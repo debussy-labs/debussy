@@ -2,11 +2,15 @@
 
 A storage URI is a local path (or ``file://<path>``), or a cloud URI:
 ``gs://<bucket>/<path>`` (``debussy.provider.gcp.storage``, extra ``gcp``).
-A provider adds its scheme to ``replace_directory``.
+A provider adds its scheme to ``replace_directory``. With a storage root
+set (``debussy.provider.nocloud``), ``gs://`` URIs are written under that
+directory instead.
 """
 
 import shutil
 from pathlib import Path
+
+from debussy.provider.nocloud import local_uri
 
 
 def replace_directory(
@@ -15,7 +19,7 @@ def replace_directory(
     """Replace the files under the directory ``uri`` with one file,
     ``file_name``, holding ``data``. Returns the file's URI or path.
     ``conn_id`` selects the provider's credentials, for cloud storage."""
-    uri = uri.strip().rstrip("/")
+    uri = local_uri(uri.strip().rstrip("/"))
     if uri.startswith("gs://"):
         from debussy.provider.gcp import storage
 

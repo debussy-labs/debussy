@@ -24,6 +24,7 @@ pip install "debussy[airflow-gcp,dbt]"      # add mysql and sftp for reverse ETL
 | `mysql` | reverse ETL to MySQL, and MySQL sources ingested with pandas |
 | `postgresql` | PostgreSQL sources ingested with pandas |
 | `mssql` | SQL Server sources ingested with pandas |
+| `nocloud` | running with no cloud (DuckDB stands in for BigQuery) |
 | `sftp` | reverse ETL to SFTP |
 
 `debussy-airflow` and `airflow-dbt` are no longer dependencies: their operators and hooks now live in `debussy.orchestrator.airflow`.

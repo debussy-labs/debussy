@@ -1,0 +1,54 @@
+# RDBMS ingestion with the pandas extraction engine: no dataproc_config, so the
+# extraction query runs in the task's own process. It runs on Airflow, or with
+# no cloud at all (see README.md in this folder):
+#
+#   debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
+#     --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
+#     --storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb
+composition_type: rdbms_ingestion
+os_env_prefix: SQLITE_SAKILA
+name: sqlite_sakila_ingestion
+source_name: sakila
+source_type: sqlite
+description: SQLite ingestion with pandas
+# A JSON object such as {"path": "sakila.db"}, in an environment variable.
+secret_manager_uri: env:SQLITE_SAKILA_CONNECTION
+dag_parameters:
+  dag_id: sqlite_sakila_ingestion
+  description: SQLite ingestion for the sakila sample database, without Dataproc.
+  catchup: true
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date:
+    year: 2006
+    month: 2
+    day: 15
+  end_date:
+    year: 2006
+    month: 2
+    day: 15
+  tags:
+    - framework:debussy
+    - project:example
+    - source:sqlite
+    - type:ingestion
+    - load:incremental
+    - tier:5
+  default_args:
+    owner: debussy
+ingestion_parameters:
+  - name: film_actor
+    extraction_query: >
+      SELECT actor_id, film_id, last_update
+      FROM film_actor
+      WHERE last_update >= '{{ ${SQLITE_SAKILA_WINDOW_START} }}'
+        AND last_update <  '{{ ${SQLITE_SAKILA_WINDOW_END} }}'
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__DAGS_FOLDER}/examples/data_ingestion/sqlite_sakila_ingestion/table_schemas/sqlite_sakila_film_actor.yaml
+    data_partitioning:
+      gcs_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SQLITE_SAKILA_WINDOW_START}
+        }}/_ts_window_end={{ ${SQLITE_SAKILA_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
