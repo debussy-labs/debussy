@@ -1,0 +1,72 @@
+"""The local backend builds every example with the same task ids, groups and
+edges as the Airflow backend's snapshots."""
+
+import json
+from pathlib import Path
+
+import inject
+import pytest
+
+from debussy.backends.local import LocalWorkflowService, validate_plan
+from debussy.core.pipelines import build_workflow, find_yaml_pipelines
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EXAMPLES_DIR = REPO_ROOT / "examples"
+SNAPSHOTS_DIR = REPO_ROOT / "tests/characterization/snapshots"
+EXAMPLES = list(find_yaml_pipelines(EXAMPLES_DIR, EXAMPLES_DIR / "environment.yaml"))
+
+
+@pytest.fixture
+def example_environment(monkeypatch):
+    monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(REPO_ROOT))
+    monkeypatch.setenv("DEBUSSY__PROJECT", "snapshot-project")
+    inject.clear()
+    yield
+    inject.clear()
+
+
+def _load(example):
+    try:
+        return example.load()
+    except ImportError as error:  # a composition needs an extra
+        pytest.skip(f"needs {error.name}")
+
+
+@pytest.mark.parametrize(
+    "example",
+    EXAMPLES,
+    ids=[Path(e.source).relative_to(EXAMPLES_DIR).as_posix() for e in EXAMPLES],
+)
+def test_local_plan_matches_the_airflow_snapshot(example_environment, example):
+    config, composition_cls = _load(example)
+    plan = build_workflow(config, composition_cls, LocalWorkflowService())
+    snapshot = json.loads(
+        (SNAPSHOTS_DIR / f"{plan.dag_id}.json").read_text(encoding="utf-8")
+    )
+
+    assert {
+        group.id: group.parent.id if group.parent else None
+        for group in plan.groups.values()
+    } == {
+        group_id: group["parent_group"]
+        for group_id, group in snapshot["task_groups"].items()
+    }
+    assert {
+        task.id: (task.group.id if task.group else None, sorted(task.upstream))
+        for task in plan.tasks.values()
+    } == {
+        task_id: (task["task_group"], task["upstream"])
+        for task_id, task in snapshot["tasks"].items()
+    }
+
+
+def test_validate_names_the_actions_missing_locally(example_environment):
+    example = next(e for e in EXAMPLES if "bigquery_ingestion_incr" in e.source)
+    config, composition_cls = _load(example)
+    plan = build_workflow(config, composition_cls, LocalWorkflowService())
+
+    messages = {problem.message for problem in validate_plan(plan)}
+
+    assert "no local implementation of action 'bigquery.insert_job'" in messages
+    # The start and end motifs run locally.
+    assert not any("debussy." in message for message in messages)

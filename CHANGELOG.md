@@ -30,6 +30,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - A release workflow that publishes to PyPI with Trusted Publishing and creates a GitHub Release.
 - Jinja2 as a core dependency.
 - `debussy.core.pipelines`, which finds, loads and builds pipelines for any backend (`find_yaml_pipelines`, `load_yaml_pipeline`, `build_workflow`). `load_dags` is built on it.
+- `debussy.backends.local`, a backend that builds a pipeline as a plain graph (`LocalWorkflowService`, `Plan`) with the same task ids and edges as Airflow, and `validate_plan`, which reports the tasks it cannot run locally (missing named actions or capabilities).
 
 ### Changed
 
