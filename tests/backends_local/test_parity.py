@@ -60,13 +60,20 @@ def test_local_plan_matches_the_airflow_snapshot(example_environment, example):
     }
 
 
-def test_validate_names_the_actions_missing_locally(example_environment):
-    example = next(e for e in EXAMPLES if "bigquery_ingestion_incr" in e.source)
+def _plan_of(name):
+    example = next(e for e in EXAMPLES if name in e.source)
     config, composition_cls = _load(example)
-    plan = build_workflow(config, composition_cls, LocalWorkflowService())
+    return build_workflow(config, composition_cls, LocalWorkflowService())
 
-    messages = {problem.message for problem in validate_plan(plan)}
 
-    assert "no local implementation of action 'bigquery.insert_job'" in messages
-    # The start and end motifs run locally.
-    assert not any("debussy." in message for message in messages)
+def test_the_gcp_examples_validate_locally(example_environment):
+    assert validate_plan(_plan_of("bigquery_ingestion_incr")) == []
+    assert validate_plan(_plan_of("mysql_sakila_ingestion_serverless")) == []
+
+
+def test_validate_names_the_actions_missing_locally(example_environment):
+    messages = {
+        problem.message for problem in validate_plan(_plan_of("sakila_transformation"))
+    }
+
+    assert messages == {"no local implementation of action 'dbt.run'"}

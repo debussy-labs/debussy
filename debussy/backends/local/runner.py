@@ -1,6 +1,7 @@
 """Run a ``Plan`` in-process: one task after the other, stopping at the first
 failure."""
 
+import inspect
 import json
 import logging
 import time
@@ -181,7 +182,7 @@ def run_plan(
     happened.
 
     A task is called with its params, the templated ones rendered with
-    ``context``. Its return value is passed on to later tasks:
+    ``context``, plus ``run_context`` if its callable has that parameter. Its return value is passed on to later tasks:
     ``ti.xcom_pull(task_ids="<task id>")`` reads it by task id, and
     ``task_result('<name>')`` (see ``result_of``) by its name within the motif.
     A failed task is run again ``retries`` times. After the first failure no
@@ -274,7 +275,10 @@ def _run_task(
         task_run.attempts += 1
         log.info("task started task_id=%s attempt=%d", task.id, task_run.attempts)
         try:
-            params = spec.render_params(_task_context(task, context, results))
+            task_context = _task_context(task, context, results)
+            params = spec.render_params(task_context)
+            if _wants_context(implementation):
+                params["run_context"] = task_context
             task_run.result = implementation(**params)
         except Exception as error:  # a task may raise anything
             task_run.error = "".join(
@@ -302,6 +306,14 @@ def _run_task(
         task_run.duration,
     )
     return task_run
+
+
+def _wants_context(implementation) -> bool:
+    """Whether a callable takes a ``run_context`` parameter."""
+    try:
+        return "run_context" in inspect.signature(implementation).parameters
+    except (TypeError, ValueError):  # some builtins have no signature
+        return False
 
 
 def _now() -> datetime:
