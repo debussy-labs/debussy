@@ -1,0 +1,178 @@
+"""The ``debussy`` command."""
+
+import io
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import argparse
+import importlib.util
+
+import pytest
+
+from debussy.cli import find_environment_file, main, parse_datetime, parse_param
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEMO = str(REPO_ROOT / "tests/resource/local_pipeline.py") + ":pipeline"
+BIGQUERY_INCR = str(
+    REPO_ROOT / "examples/data_ingestion/bigquery_ingestion_incr/composition.yaml"
+)
+
+
+def run_cli(*argv):
+    out = io.StringIO()
+    code = main(list(argv), out=out)
+    return code, out.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DEBUSSY__PROJECT", "p")
+    monkeypatch.delenv("DEBUSSY__DAGS_FOLDER", raising=False)
+
+
+def test_validate_a_pipeline_that_runs_locally():
+    code, out = run_cli("validate", DEMO)
+    assert code == 0
+    assert out == "demo: valid, 2 tasks can run locally\n"
+
+
+def test_plan_prints_the_tasks_in_order():
+    code, out = run_cli("plan", DEMO)
+    assert code == 0
+    lines = out.splitlines()
+    assert lines[0] == "Pipeline demo: 2 tasks"
+    assert lines[1].startswith("1. Demo.Hello.Greet.greet  [")
+    assert lines[1].endswith("greet]")
+    assert lines[2].startswith("2. Demo.Hello.Greet.shout  [")
+    assert lines[2].endswith("shout]  (after 1)")
+    assert len(lines) == 3
+
+
+def test_plan_json():
+    code, out = run_cli("plan", DEMO, "--json")
+    data = json.loads(out)
+    assert code == 0
+    assert data["dag_id"] == "demo"
+    assert [task["id"] for task in data["tasks"]] == [
+        "Demo.Hello.Greet.greet",
+        "Demo.Hello.Greet.shout",
+    ]
+    assert data["problems"] == []
+
+
+def test_run_writes_a_summary(tmp_path):
+    code, out = run_cli(
+        "run",
+        DEMO,
+        "--logical-date",
+        "2026-11-26",
+        "--param",
+        "name=debussy",
+        "--param",
+        "fail=no",
+        "--run-id",
+        "r:1",
+        "-q",
+    )
+    assert code == 0, out
+    summary_path = tmp_path / ".debussy/runs/demo/r-1.json"
+    assert (
+        f"demo: success (2 success). Summary: {Path('.debussy/runs/demo/r-1.json')}"
+        in out
+    )
+    summary = json.loads(summary_path.read_text())
+    assert summary["run_id"] == "r:1"
+    assert summary["params"] == {"name": "debussy", "fail": "no"}
+    assert summary["tasks"][1]["result"] == "HELLO DEBUSSY 2026-11-26"
+
+
+def test_run_failure(tmp_path):
+    summary = tmp_path / "out.json"
+    code, out = run_cli(
+        "run",
+        DEMO,
+        "--param",
+        "name=x",
+        "--param",
+        "fail=yes",
+        "--summary",
+        str(summary),
+        "-q",
+    )
+    assert code == 1
+    assert "demo: failed (1 failed, 1 success)" in out
+    assert "Demo.Hello.Greet.shout: RuntimeError: asked to fail" in out
+    assert json.loads(summary.read_text())["state"] == "failed"
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("google") is None,
+    reason="the ingestion compositions need google-cloud-bigquery",
+)
+def test_yaml_pipeline_with_actions_missing_locally():
+    code, out = run_cli("validate", BIGQUERY_INCR, "--root", str(REPO_ROOT))
+    assert code == 1
+    assert "bigquery_ingestion_incr: 4 problem(s)" in out
+
+    code, out = run_cli("plan", BIGQUERY_INCR, "--root", str(REPO_ROOT))
+    assert code == 0
+    assert "Pipeline bigquery_ingestion_incr: 7 tasks" in out
+    assert "Cannot run locally (4 problem(s))" in out
+
+    code, out = run_cli("run", BIGQUERY_INCR, "--root", str(REPO_ROOT), "-q")
+    assert code == 1
+    assert "cannot run 'bigquery_ingestion_incr'" in out
+
+
+def test_load_errors_exit_with_2(capsys, tmp_path):
+    assert run_cli("plan", "missing.yaml")[0] == 2
+    assert "No such file: missing.yaml" in capsys.readouterr().err
+
+    pipeline = tmp_path / "p.yaml"
+    pipeline.write_text("composition_type: bigquery_ingestion\n")
+    assert run_cli("plan", str(pipeline))[0] == 2
+    assert "No environment.yaml found" in capsys.readouterr().err
+
+    assert run_cli("plan", "nomodule_xyz:thing")[0] == 2
+    assert run_cli("plan", "missing.py:thing")[0] == 2
+
+
+def test_find_environment_file(tmp_path):
+    (tmp_path / "environment.yaml").write_text("project: p\n")
+    nested = tmp_path / "a" / "b"
+    nested.mkdir(parents=True)
+    pipeline = nested / "p.yaml"
+    pipeline.write_text("")
+
+    assert find_environment_file(pipeline) == (tmp_path / "environment.yaml").resolve()
+
+
+def test_parse_param():
+    assert parse_param("n=3") == ("n", 3)
+    assert parse_param("flag=true") == ("flag", True)
+    assert parse_param("ratio=0.5") == ("ratio", 0.5)
+    assert parse_param("answer=no") == ("answer", "no")
+    assert parse_param("s=a b") == ("s", "a b")
+    assert parse_param("empty=") == ("empty", "")
+    assert parse_param("d={a: 1}") == ("d", "{a: 1}")
+    with pytest.raises(argparse.ArgumentTypeError):
+        parse_param("novalue")
+
+
+def test_parse_datetime():
+    assert parse_datetime("2026-11-26") == datetime(2026, 11, 26, tzinfo=timezone.utc)
+    assert (
+        parse_datetime("2026-11-26T03:00:00-03:00").utcoffset().total_seconds()
+        == -10800
+    )
+    with pytest.raises(argparse.ArgumentTypeError):
+        parse_datetime("yesterday")
+
+
+def test_version(capsys):
+    with pytest.raises(SystemExit) as exit_:
+        main(["--version"])
+    assert exit_.value.code == 0
+    assert capsys.readouterr().out.strip()
