@@ -1,7 +1,6 @@
 """The ``debussy`` command."""
 
 import argparse
-import importlib.util
 import io
 import json
 from datetime import UTC, datetime
@@ -108,10 +107,6 @@ def test_run_failure(tmp_path):
     assert json.loads(summary.read_text())["state"] == "failed"
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("google") is None,
-    reason="the ingestion compositions need google-cloud-bigquery",
-)
 def test_yaml_pipeline_with_actions_missing_locally():
     code, out = run_cli("validate", BIGQUERY_INCR, "--root", str(REPO_ROOT))
     assert code == 1

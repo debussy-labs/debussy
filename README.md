@@ -83,17 +83,18 @@ To get started:
 
 ### Installation
 
-The base package (`pip install debussy`) contains only the engine-neutral core and depends on `Inject` and `yaml_env_var_parser`. Everything else is an extra:
+The base package (`pip install debussy`) contains the engine-neutral core, the local backend and the `debussy` command, pandas and pyarrow. It has no cloud SDK: each cloud is an extra, and so is Airflow:
 
 | Extra | Adds | Use it for |
 | --- | --- | --- |
 | `airflow` | The Airflow backend (`debussy.backends.airflow`): Apache Airflow 3.4+ and the standard provider | Every pipeline that generates an Airflow DAG |
-| `gcp` | BigQuery, Dataproc and Cloud Storage motifs (the Airflow Google provider) | GCP-based ingestion and transformation |
+| `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc) | GCP pipelines run locally with `debussy run` |
+| `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider, whose operators the GCP motifs use | GCP pipelines on Airflow |
 | `dbt` | `dbt-bigquery` | dbt transformation pipelines |
-| `mysql` | `mysqlclient` and `pandas` | Reverse ETL to MySQL |
+| `mysql` | `mysqlclient` | Reverse ETL to MySQL |
 | `sftp` | `paramiko` | Reverse ETL to SFTP |
 
-All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow,gcp,dbt]"`, plus `mysql` and `sftp` for the reverse ETL destinations you use.
+All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `mysql` and `sftp` for the reverse ETL destinations you use.
 
 ### Defining pipelines
 

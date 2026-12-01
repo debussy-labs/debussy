@@ -1,5 +1,3 @@
-from google.cloud.bigquery.external_config import HivePartitioningOptions
-
 from debussy.core.composition.composition_base import CompositionBase
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
@@ -87,9 +85,7 @@ class DataIngestionBase(CompositionBase):
         destination_partition,
         table_definition,
     ):
-        hive_options = HivePartitioningOptions()
-        hive_options.mode = "AUTO"
-        hive_options.source_uri_prefix = source_uri_prefix
+        hive_options = {"mode": "AUTO", "sourceUriPrefix": source_uri_prefix}
         motif = LoadGcsToBigQueryHivePartitionMotif(
             name="load_bigquery_from_gcs_hive_partition_motif",
             gcs_partition=gcs_partition,

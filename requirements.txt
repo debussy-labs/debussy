@@ -1,3 +1,6 @@
 Inject
 yaml_env_var_parser
 Jinja2>=3.1
+# Default processing engine and Parquet files.
+pandas>=2.1,<4
+pyarrow>=15
