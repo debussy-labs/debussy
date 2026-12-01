@@ -29,6 +29,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - Characterization tests that compare every example DAG with a committed snapshot, and CI on GitHub Actions.
 - A release workflow that publishes to PyPI with Trusted Publishing and creates a GitHub Release.
 - Jinja2 as a core dependency.
+- `debussy.core.pipelines`, which finds, loads and builds pipelines for any backend (`find_yaml_pipelines`, `load_yaml_pipeline`, `build_workflow`). `load_dags` is built on it.
 
 ### Changed
 

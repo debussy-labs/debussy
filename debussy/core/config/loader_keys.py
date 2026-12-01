@@ -1,6 +1,6 @@
 """Keys of a composition YAML file that tell a loader how to build the pipeline.
 
-They are read by the loader (see ``debussy.backends.airflow.load_dags``), not by
+They are read by the loader (see ``debussy.core.pipelines``), not by
 the composition config classes, which drop them when they load the file.
 """
 
