@@ -3,6 +3,7 @@
     debussy validate pipelines/sales.yaml
     debussy plan pipelines/sales.yaml [--json]
     debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
+    debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
 
 A pipeline is a YAML file with a ``composition_type`` key, or a pipeline
 defined in Python, given as ``path/to/file.py:name`` or ``package.module:name``
@@ -19,6 +20,7 @@ import os
 import re
 import runpy
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
@@ -28,6 +30,8 @@ from debussy.backends.local import (
     LocalWorkflowService,
     Plan,
     PlanNotRunnable,
+    RunResult,
+    TaskState,
     run_plan,
     validate_plan,
 )
@@ -214,6 +218,30 @@ def make_parser() -> argparse.ArgumentParser:
         f"{DEFAULT_RUNS_DIR}/<pipeline>/<run id>.json)",
     )
     run.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        metavar="TASK",
+        help="run only this task: a task id or a pattern such as '*.LoadMotif.*'"
+        " (repeatable)",
+    )
+    run.add_argument(
+        "--from",
+        dest="from_tasks",
+        action="append",
+        default=[],
+        metavar="TASK",
+        help="run this task and every task after it (repeatable)",
+    )
+    run.add_argument(
+        "--resume",
+        metavar="SUMMARY",
+        help="continue an earlier run from its JSON summary: same dates, run"
+        " start, run id and params, earlier results kept. Without --only or"
+        " --from, runs the tasks that did not succeed. The summary is updated"
+        " in place unless --summary is given",
+    )
+    run.add_argument(
         "--retry-delay",
         type=float,
         default=0.0,
@@ -293,6 +321,43 @@ def _summary_path(args, dag_id: str, run_id: str) -> Path:
     return DEFAULT_RUNS_DIR / dag_id / f"{safe_run_id}.json"
 
 
+def _selection(args, plan: Plan, previous) -> Optional[set]:
+    """The task ids a partial run selects, or None for every task."""
+    if not (args.only or args.from_tasks):
+        if previous is None:
+            return None
+        succeeded = {
+            task.task_id for task in previous.tasks if task.state is TaskState.SUCCESS
+        }
+        return set(plan.tasks) - succeeded
+    selected = plan.select(args.only) if args.only else set()
+    if args.from_tasks:
+        selected |= plan.downstream_of(plan.select(args.from_tasks))
+    return selected
+
+
+def _run_context(args, plan: Plan, previous) -> RunContext:
+    if previous is None:
+        return RunContext(
+            logical_date=args.logical_date or datetime.now(timezone.utc),
+            data_interval_start=args.data_interval_start,
+            data_interval_end=args.data_interval_end,
+            run_id=args.run_id or "",
+            dag_id=plan.dag_id,
+            params=dict(args.param),
+        )
+    if args.logical_date or args.data_interval_start or args.data_interval_end:
+        raise CliError("--resume reuses the earlier run's dates; drop the date options")
+    if args.run_id and args.run_id != previous.run_id:
+        raise CliError("--resume reuses the earlier run's run id; drop --run-id")
+    if previous.dag_id != plan.dag_id:
+        raise CliError(
+            f"{args.resume} is a run of {previous.dag_id!r}, not {plan.dag_id!r}"
+        )
+    context = previous.context
+    return replace(context, params={**context.params, **dict(args.param)})
+
+
 def cmd_run(args, out) -> int:
     logging.basicConfig(
         level=logging.WARNING if args.quiet else logging.INFO,
@@ -300,27 +365,38 @@ def cmd_run(args, out) -> int:
         stream=sys.stderr,
     )
     plan = build_plan(args.pipeline, args.env)
-    context = RunContext(
-        logical_date=args.logical_date or datetime.now(timezone.utc),
-        data_interval_start=args.data_interval_start,
-        data_interval_end=args.data_interval_end,
-        run_id=args.run_id or "",
-        dag_id=plan.dag_id,
-        params=dict(args.param),
-    )
     try:
-        result = run_plan(plan, context, retry_delay=args.retry_delay)
+        previous = RunResult.read(args.resume) if args.resume else None
+    except (OSError, ValueError, KeyError) as error:
+        raise CliError(f"Cannot read the run summary {args.resume}: {error}") from None
+    context = _run_context(args, plan, previous)
+    selected = _selection(args, plan, previous)
+    if selected is not None and not selected:
+        print(f"{plan.dag_id}: nothing to run, every task already succeeded", file=out)
+        return EXIT_OK
+    try:
+        result = run_plan(
+            plan,
+            context,
+            retry_delay=args.retry_delay,
+            select=selected,
+            previous=previous,
+        )
     except PlanNotRunnable as error:
         print(str(error), file=out)
         return EXIT_FAILED
-    path = result.write(_summary_path(args, plan.dag_id, result.run_id))
+    if args.summary or not args.resume:
+        summary_path = _summary_path(args, plan.dag_id, result.run_id)
+    else:
+        summary_path = Path(args.resume)
+    path = result.write(summary_path)
     counts = {}
     for task in result.tasks:
         counts[task.state.value] = counts.get(task.state.value, 0) + 1
     detail = ", ".join(f"{count} {state}" for state, count in sorted(counts.items()))
     print(f"{plan.dag_id}: {result.state} ({detail}). Summary: {path}", file=out)
     for task in result.tasks:
-        if task.error:
+        if task.error and (selected is None or task.task_id in selected):
             print(f"  {task.task_id}: {task.error}", file=out)
     return EXIT_OK if result.succeeded else EXIT_FAILED
 

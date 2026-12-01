@@ -33,6 +33,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - `debussy.backends.local`, a backend that builds a pipeline as a plain graph (`LocalWorkflowService`, `Plan`) with the same task ids and edges as Airflow, and `validate_plan`, which reports the tasks it cannot run locally (missing named actions or capabilities).
 - `debussy.backends.local.run_plan`, which runs a plan in-process: tasks in topological order, templated params rendered with the `RunContext`, results passed on (`ti.xcom_pull` by task id, `task_result` by name within the motif), retries, stop at the first failure (`always_run` tasks still run), structured logs on the `debussy.run` logger and a JSON run summary (`RunResult.write`).
 - The `debussy` command (also `python -m debussy`): `validate`, `plan [--json]` and `run [--logical-date] [--data-interval-start/end] [--param KEY=VALUE] [--summary FILE]` for a pipeline YAML file or a Python pipeline (`file.py:name` or `module:name`). It runs pipelines with the local backend, without Airflow, and writes the run summary to `.debussy/runs/<pipeline>/<run id>.json`.
+- Partial reprocessing with the local backend ([#35](https://github.com/debussy-labs/debussy/issues/35)): `debussy run --only TASK` and `--from TASK` run a subset of the tasks (ids or patterns), and `--resume SUMMARY` continues an earlier run with its dates, `dag_run.start_date`, run id, params and results, rerunning the tasks that did not succeed. `run_plan` takes `select` and `previous`, and `RunResult.read` loads a summary.
 
 ### Changed
 

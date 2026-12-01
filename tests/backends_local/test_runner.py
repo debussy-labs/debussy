@@ -254,3 +254,82 @@ def test_logs(build, caplog):
     assert "run started dag_id=pipe run_id=r1" in caplog.text
     assert "task finished task_id=M.P.A.t state=success attempts=1" in caplog.text
     assert "run finished dag_id=pipe run_id=r1 state=success" in caplog.text
+
+
+def test_a_partial_run_skips_the_tasks_it_does_not_select(build):
+    ran = []
+    plan = build(
+        [
+            ("A", [TaskSpec(name="t", action=lambda: ran.append("A"))]),
+            ("B", [TaskSpec(name="q", action="bigquery.insert_job")]),
+            ("C", [TaskSpec(name="t", action=lambda: ran.append("C"))]),
+        ]
+    )
+
+    # B cannot run locally, but it is not selected.
+    run = run_plan(plan, context(), select={"M.P.C.t"})
+
+    assert ran == ["C"]
+    assert run.succeeded
+    assert [task.state for task in run.tasks] == [
+        TaskState.SKIPPED,
+        TaskState.SKIPPED,
+        TaskState.SUCCESS,
+    ]
+    with pytest.raises(ValueError, match="Unknown task ids"):
+        run_plan(plan, context(), select={"nope"})
+
+
+def test_a_resumed_run_keeps_earlier_results_and_states(build, tmp_path):
+    attempts = []
+
+    def flaky(value):
+        attempts.append(value)
+        if len(attempts) == 1:
+            raise RuntimeError("first time")
+        return value + "1"
+
+    plan = build(
+        [
+            ("A", [TaskSpec(name="t", action=lambda: 41)]),
+            (
+                "B",
+                [
+                    TaskSpec(
+                        name="t",
+                        action=flaky,
+                        params={"value": "{{ ti.xcom_pull(task_ids='M.P.A.t') }}"},
+                        templated={"value"},
+                    )
+                ],
+            ),
+        ]
+    )
+    first = run_plan(plan, context(run_id="r1"))
+    assert first.task("M.P.B.t").state is TaskState.FAILED
+    first.write(tmp_path / "r1.json")
+    previous = type(first).read(tmp_path / "r1.json")
+
+    resumed = run_plan(plan, previous.context, select={"M.P.B.t"}, previous=previous)
+
+    assert resumed.succeeded
+    assert resumed.run_id == "r1"
+    assert resumed.context.run_start == first.context.run_start
+    assert resumed.task("M.P.A.t").result == 41
+    assert resumed.task("M.P.A.t").attempts == 1  # kept, not run again
+    assert resumed.task("M.P.B.t").result == "411"  # rendered templates are strings
+
+
+def test_an_unselected_task_that_failed_earlier_holds_back_its_downstream(build):
+    plan = build(
+        [
+            ("A", [TaskSpec(name="t", action=lambda: 1 / 0)]),
+            ("B", [TaskSpec(name="t", action=lambda: 1)]),
+        ]
+    )
+    first = run_plan(plan, context())
+
+    again = run_plan(plan, first.context, select={"M.P.B.t"}, previous=first)
+
+    assert again.task("M.P.A.t").state is TaskState.FAILED
+    assert again.task("M.P.B.t").state is TaskState.UPSTREAM_FAILED

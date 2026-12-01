@@ -23,10 +23,12 @@ def validate_plan(
     plan: Plan,
     registry: Optional[ActionRegistry] = None,
     capabilities: Iterable = LOCAL_CAPABILITIES,
+    task_ids: Optional[Iterable[str]] = None,
 ) -> List[Problem]:
     """Every reason the plan cannot run locally, in task order. Empty when it
     can: each named action has a local implementation, and the backend has
-    every capability the tasks need."""
+    every capability the tasks need. ``task_ids`` limits the check to the
+    tasks a partial run selects."""
     registry = actions if registry is None else registry
     capabilities = frozenset(capabilities)
     problems = []
@@ -34,6 +36,9 @@ def validate_plan(
         tasks = plan.topological_order()
     except ValueError as error:
         return [Problem(plan.dag_id, str(error))]
+    if task_ids is not None:
+        selected = set(task_ids)
+        tasks = [task for task in tasks if task.id in selected]
     for task in tasks:
         spec = task.spec
         if spec.is_named_action and spec.action not in registry:

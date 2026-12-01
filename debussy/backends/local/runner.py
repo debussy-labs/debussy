@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Union
 
 from debussy.backends.local.actions import actions
 from debussy.backends.local.plan import Plan, PlannedTask
@@ -26,6 +26,12 @@ class TaskState(str, Enum):
     UPSTREAM_FAILED = "upstream_failed"
     #: Not run, because the run stopped after a failure elsewhere.
     NOT_RUN = "not_run"
+    #: Not selected by a partial run.
+    SKIPPED = "skipped"
+
+
+#: States that let downstream tasks run.
+_DONE = (TaskState.SUCCESS, TaskState.SKIPPED)
 
 
 class PlanNotRunnable(Exception):
@@ -82,7 +88,9 @@ class RunResult:
 
     @property
     def succeeded(self) -> bool:
-        return all(task.state is TaskState.SUCCESS for task in self.tasks)
+        """No task failed or was left out by a failure. Tasks a partial run
+        did not select do not count."""
+        return all(task.state in _DONE for task in self.tasks)
 
     @property
     def state(self) -> str:
@@ -110,6 +118,44 @@ class RunResult:
             "tasks": [task.to_dict() for task in self.tasks],
         }
 
+    @classmethod
+    def from_dict(cls, data: dict) -> "RunResult":
+        """Read back what ``to_dict`` wrote."""
+        context = RunContext(
+            logical_date=_parse(data["logical_date"]),
+            data_interval_start=_parse(data.get("data_interval_start")),
+            data_interval_end=_parse(data.get("data_interval_end")),
+            run_start=_parse(data.get("run_start")),
+            run_id=data["run_id"],
+            dag_id=data["dag_id"],
+            params=data.get("params") or {},
+        )
+        tasks = [
+            TaskRun(
+                task_id=task["task_id"],
+                state=TaskState(task["state"]),
+                attempts=task.get("attempts", 0),
+                started_at=_parse(task.get("started_at")),
+                ended_at=_parse(task.get("ended_at")),
+                result=task.get("result"),
+                error=task.get("error"),
+            )
+            for task in data.get("tasks", [])
+        ]
+        return cls(
+            data["dag_id"],
+            data["run_id"],
+            context,
+            tasks,
+            started_at=_parse(data.get("started_at")),
+            ended_at=_parse(data.get("ended_at")),
+        )
+
+    @classmethod
+    def read(cls, path: Union[str, Path]) -> "RunResult":
+        """Read a run summary written by ``write``."""
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
     def write(self, path: Union[str, Path]) -> Path:
         """Write the run summary as JSON to ``path`` and return it."""
         path = Path(path)
@@ -127,6 +173,8 @@ def run_plan(
     *,
     registry: Optional[ActionRegistry] = None,
     retry_delay: float = 0.0,
+    select: Optional[Iterable[str]] = None,
+    previous: Optional[RunResult] = None,
 ) -> RunResult:
     """Run every task of ``plan`` in topological order and return what
     happened.
@@ -138,11 +186,23 @@ def run_plan(
     A failed task is run again ``retries`` times. After the first failure no
     other task runs, except the ``always_run`` ones (for example, cleanup).
 
+    A partial run (``select``, task ids) runs only those tasks. The others
+    are ``skipped`` and do not hold back the selected ones. With ``previous``,
+    an earlier run of the same pipeline, the tasks not selected keep their
+    earlier state and result, so the selected ones read the results they
+    produced. Pass the earlier run's context too, so templates see the same
+    dates, including ``dag_run.start_date``.
+
     Raises ``PlanNotRunnable`` before running anything if the local backend
-    cannot run some task (see ``validate_plan``).
+    cannot run some selected task (see ``validate_plan``).
     """
     registry = actions if registry is None else registry
-    problems = validate_plan(plan, registry)
+    selected = set(plan.tasks) if select is None else set(select)
+    unknown = selected - plan.tasks.keys()
+    if unknown:
+        raise ValueError(f"Unknown task ids for {plan.dag_id!r}: {sorted(unknown)}")
+    earlier = {task.task_id: task for task in previous.tasks} if previous else {}
+    problems = validate_plan(plan, registry, task_ids=selected)
     if problems:
         raise PlanNotRunnable(plan.dag_id, problems)
 
@@ -156,14 +216,16 @@ def run_plan(
 
     log.info("run started dag_id=%s run_id=%s", plan.dag_id, run_id)
     for task in plan.topological_order():
-        if not task.spec.always_run and (
-            failed or any(states[up] is not TaskState.SUCCESS for up in task.upstream)
-        ):
-            state = (
-                TaskState.UPSTREAM_FAILED
-                if any(states[up] is not TaskState.SUCCESS for up in task.upstream)
-                else TaskState.NOT_RUN
-            )
+        if task.id not in selected:
+            kept = earlier.get(task.id) or TaskRun(task.id, TaskState.SKIPPED)
+            states[task.id] = kept.state
+            run.tasks.append(kept)
+            if kept.state is TaskState.SUCCESS:
+                results[task.id] = kept.result
+            continue
+        upstream_failed = any(states[up] not in _DONE for up in task.upstream)
+        if not task.spec.always_run and (failed or upstream_failed):
+            state = TaskState.UPSTREAM_FAILED if upstream_failed else TaskState.NOT_RUN
             states[task.id] = state
             run.tasks.append(TaskRun(task.id, state))
             log.info("task skipped task_id=%s state=%s", task.id, state.value)
@@ -243,6 +305,10 @@ def _run_task(
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _parse(value: Optional[str]) -> Optional[datetime]:
+    return datetime.fromisoformat(value) if value else None
 
 
 def _iso(value: Optional[datetime]) -> Optional[str]:

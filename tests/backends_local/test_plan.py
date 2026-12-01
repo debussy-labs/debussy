@@ -178,3 +178,17 @@ def test_to_dict(service, phrase):
         "retries": 1,
         "always_run": False,
     }
+
+
+def test_select_and_downstream_of(service, phrase):
+    plan, phrase_group = phrase
+    a = service.build_tasks("A", [spec("x"), spec("y")], plan, phrase_group)
+    b = service.build_tasks("B", [spec("x")], plan, phrase_group)
+    service.chain_tasks(a, b)
+
+    assert plan.select(["M.P.A.y"]) == {"M.P.A.y"}
+    assert plan.select(["*.x"]) == {"M.P.A.x", "M.P.B.x"}
+    with pytest.raises(ValueError, match="No task of 'pipe' matches 'zzz'"):
+        plan.select(["zzz"])
+    assert plan.downstream_of({"M.P.A.y"}) == {"M.P.A.y", "M.P.B.x"}
+    assert validate_plan(plan, task_ids={"M.P.B.x"}) == []

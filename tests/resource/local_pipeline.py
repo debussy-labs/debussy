@@ -20,6 +20,11 @@ def shout(text, fail):
     return text.upper()
 
 
+def landing_path(start):
+    # Like the examples' _ingestion_ts={{ dag_run.start_date }} partitions.
+    return f"landing/_ingestion_ts={start}"
+
+
 class DemoComposition:
     @inject.params(config=ConfigComposition, workflow_service=PWorkflowService)
     def __init__(self, *, config, workflow_service):
@@ -50,6 +55,20 @@ class DemoComposition:
             plan,
             phrase,
         )
+        stamp = service.build_tasks(
+            "Stamp",
+            [
+                TaskSpec(
+                    name="path",
+                    action=landing_path,
+                    params={"start": "{{ dag_run.start_date }}"},
+                    templated={"start"},
+                )
+            ],
+            plan,
+            phrase,
+        )
+        service.chain_tasks(plan.groups["Demo.Hello.Greet"], stamp)
         return plan
 
 

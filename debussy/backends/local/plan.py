@@ -1,7 +1,8 @@
 """The graph the local backend builds: groups, tasks and their edges."""
 
+import fnmatch
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Optional, Union
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Union
 
 from debussy.core.tasks import TaskSpec
 
@@ -127,6 +128,30 @@ class Plan:
                 done.add(task_id)
                 del remaining[task_id]
         return order
+
+    def select(self, patterns: Iterable[str]) -> Set[str]:
+        """The ids of the tasks matching any of ``patterns``: a task id, or a
+        shell-style pattern such as ``*.LoadMotif.*``. A pattern that matches
+        nothing raises ``ValueError``."""
+        selected: Set[str] = set()
+        for pattern in patterns:
+            matches = {
+                task_id
+                for task_id in self.tasks
+                if task_id == pattern or fnmatch.fnmatchcase(task_id, pattern)
+            }
+            if not matches:
+                raise ValueError(f"No task of {self.dag_id!r} matches {pattern!r}")
+            selected |= matches
+        return selected
+
+    def downstream_of(self, task_ids: Iterable[str]) -> Set[str]:
+        """``task_ids`` and every task that runs after one of them."""
+        result = set(task_ids)
+        for task in self.topological_order():
+            if task.upstream & result:
+                result.add(task.id)
+        return result
 
     def __iter__(self) -> Iterator[PlannedTask]:
         return iter(self.topological_order())
