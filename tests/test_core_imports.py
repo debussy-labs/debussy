@@ -1,6 +1,7 @@
 """The core must import without Airflow, a cloud SDK or dbt.
 
-Airflow-specific code lives in ``debussy.backends.airflow``. Motifs describe
+Airflow-specific code lives in ``debussy.backends.airflow``; the local backend
+(``debussy.backends.local``) must import without it. Motifs describe
 their work with the engine-neutral task contract (``debussy.core.tasks``), so
 they import without Airflow; the pipeline compositions still build Airflow
 objects directly. Every other module has to import with Airflow blocked, even
@@ -14,7 +15,7 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "debussy"
 
 # Directories whose modules need Airflow.
-AIRFLOW_ONLY_DIRS = {"backends", "composition"}
+AIRFLOW_ONLY_DIRS = {"airflow", "composition"}
 # ``composition`` is Airflow-only only below ``pipeline``: the core version of
 # this package must stay importable.
 CORE_DIRS = {PACKAGE_ROOT / "core"}
@@ -40,6 +41,8 @@ def test_core_modules_import_without_airflow():
     assert "debussy.pipeline.reverse_etl.config.reverse_etl" in modules
     assert "debussy.core.tasks.context" in modules
     assert "debussy.core.pipelines" in modules
+    assert "debussy.backends.local.service" in modules
+    assert "debussy.backends.airflow.service" not in modules
     assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
     assert "debussy.pipeline.data_ingestion.motif.export_table" in modules
 
