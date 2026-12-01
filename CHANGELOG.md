@@ -4,7 +4,7 @@ All notable changes to Debussy are documented here. The format follows [Keep a C
 
 ## [Unreleased] - 2.0.0
 
-Pre-releases: 2.0.0.dev1 (2026-11-27), 2.0.0.dev2 (2026-11-28).
+Pre-releases: 2.0.0.dev1 (2026-11-27), 2.0.0.dev2 (2026-11-28), 2.0.0rc1 (local orchestrator and `debussy` command).
 
 ### Breaking changes
 
@@ -30,6 +30,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - Characterization tests that compare every example DAG with a committed snapshot, and CI on GitHub Actions.
 - A release workflow that publishes to PyPI with Trusted Publishing and creates a GitHub Release.
 - Jinja2 as a core dependency.
+- A guide to local runs, [docs/local.md](https://github.com/debussy-labs/debussy/blob/main/docs/local.md).
 - `pandas` and `pyarrow` as core dependencies. The `gcp` extra is the Google Cloud client libraries (`google-cloud-bigquery`, `google-cloud-storage`, `google-cloud-dataproc`), so GCP pipelines can run locally without Airflow, and the new `airflow-gcp` extra adds Airflow and its Google provider. The base install has no cloud SDK, so other clouds can be added as extras of their own. `mysql` no longer lists `pandas`.
 - `debussy.core.pipelines`, which finds, loads and builds pipelines for any orchestrator (`find_yaml_pipelines`, `load_yaml_pipeline`, `build_workflow`). `load_dags` is built on it.
 - `debussy.orchestrator.local`, an orchestrator that builds a pipeline as a plain graph (`LocalWorkflowService`, `Plan`) with the same task ids and edges as Airflow, and `validate_plan`, which reports the tasks it cannot run locally (missing named actions or capabilities).

@@ -1,0 +1,112 @@
+# Running pipelines locally
+
+Debussy 2.0 runs pipelines without Airflow. The `debussy` command builds a pipeline with the local orchestrator (`debussy.orchestrator.local`) and runs its tasks one after the other in the current process. The tasks, their ids and their order are the same as in the Airflow DAG, so a pipeline is written once and runs in both places.
+
+Local runs are meant for development, CI, demos and small production jobs that do not need a scheduler. Scheduling, catchup and parallel tasks stay with Airflow.
+
+## Install
+
+```bash
+pip install "debussy[gcp]"     # the core, the CLI and the Google Cloud client libraries
+pip install "debussy[nocloud]" # the core, the CLI and DuckDB, to run with no cloud at all
+```
+
+The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra.
+
+Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas.
+
+## Commands
+
+```bash
+debussy validate pipelines/sales.yaml
+debussy plan pipelines/sales.yaml [--json]
+debussy run pipelines/sales.yaml --logical-date 2026-11-26
+```
+
+- `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
+- `plan` prints the tasks in the order they run, with their actions and dependencies.
+- `run` validates, then runs the tasks. Run `debussy run --help` for every option.
+
+A pipeline is a YAML file with a `composition_type` key, or a pipeline defined in Python: `path/to/file.py:name` or `package.module:name`, where `name` is a config object or a `(config, composition class)` pair.
+
+Common options:
+
+| Option | Meaning |
+| --- | --- |
+| `--env FILE` | The environment YAML. Default: the nearest `environment.yaml` next to the pipeline or in a parent folder. |
+| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. |
+| `--logical-date DATE` | The date the run is for, in ISO format. Default: now, in UTC. |
+| `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
+| `--param KEY=VALUE` | A run parameter, available in templates as `{{ params.KEY }}`. Numbers and `true`/`false` are typed; everything else is a string. |
+| `--run-id ID` | The run id. Default: `local__<start time>`. |
+| `--summary FILE` | Where to write the JSON run summary. Default: `.debussy/runs/<pipeline>/<run id>.json`. |
+| `-q` | Log only warnings and errors. |
+
+Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
+
+## How a run works
+
+- Templated task params are rendered with Jinja and Airflow's names: `logical_date`, `data_interval_start`, `data_interval_end`, `run_start` (also `dag_run.start_date`), `run_id`, `ts_nodash`, `params`, `ti.xcom_pull(task_ids=...)` and more.
+- A task's return value is passed on to later tasks, by task id (`ti.xcom_pull`) and by name within the motif (`result_of()`).
+- A failed task is retried as many times as its `retries` say (`--retry-delay` waits between attempts).
+- `run_start` is when the run started. Build raw vault paths with it rather than `dag_run.start_date`: on Airflow it comes from the movement's `begin_dag` task, so it survives clearing tasks of a finished run, and locally `--resume` keeps it.
+- After the first failure no other task runs, except `always_run` tasks such as a cluster cleanup. This is stricter than Airflow, where a task after a successful cleanup would still run.
+- Logs are `key=value` lines on the `debussy.run` logger, and the JSON summary records every task's state, attempts, times, result and error.
+
+## Partial reprocessing
+
+```bash
+debussy run pipelines/sales.yaml --only '*.LoadMotif.*'
+debussy run pipelines/sales.yaml --from DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase
+debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
+```
+
+- `--only TASK` runs only the matching tasks, and `--from TASK` runs the matching tasks and everything after them. Both take task ids or patterns and can be repeated. The other tasks are skipped.
+- `--resume SUMMARY` continues an earlier run with its dates, `run_start`, run id, params and task results, so the rerun writes to the same partitions. Without `--only` or `--from` it reruns the tasks that did not succeed. The summary is updated in place.
+
+## Google Cloud
+
+The BigQuery (`bigquery.insert_job`, `create_table`, `update_table`) and Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection. Locally it selects the credentials:
+
+- `DEBUSSY__GCP__<CONN_ID>`, the connection id in upper case, holding a JSON object with any of `project`, `key_path` (a service account key file) and `location`:
+
+  ```bash
+  export DEBUSSY__GCP__GOOGLE_CLOUD_DEBUSSY='{"project": "my-project", "key_path": "~/keys/debussy.json"}'
+  ```
+
+- Otherwise Application Default Credentials (`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`), with the project from `GOOGLE_CLOUD_PROJECT` or the credentials.
+
+## RDBMS ingestion with pandas
+
+An `rdbms_ingestion` pipeline without a `dataproc_config` uses the pandas extraction engine (`debussy.engine.pandas`; `extraction_engine: pandas`, the default then). The extraction query runs in the task's own process with SQLAlchemy, gets the same `_hash_key` column as the Dataproc PySpark script, and is written to the raw vault as one Parquet file. It runs on Airflow as a Python task and locally. Pipelines with a `dataproc_config` keep Dataproc (`extraction_engine: dataproc`).
+
+`secret_manager_uri` says where the source connection is, as a JSON object (`debussy.provider.secrets`):
+
+| Value | Read from |
+| --- | --- |
+| `projects/<project>/secrets/<name>` | Secret Manager, latest version |
+| `env:<VARIABLE>` | an environment variable |
+| `file:<path>` | a file |
+
+The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source_name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
+
+## With no cloud
+
+With the `nocloud` extra (`debussy.provider.nocloud`), a GCP pipeline can run with no cloud at all, without the `gcp` extra:
+
+```bash
+debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb
+```
+
+- `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`.
+- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the BigQuery actions on a DuckDB file. A BigQuery table `<project>.<dataset>.<table>` is the DuckDB table `<dataset>.<table>`. Tables keep their columns and time partitioning, and Parquet load jobs support Hive partitions, write dispositions and partition decorators. Query, extract and copy jobs are BigQuery SQL and are not supported.
+
+[`examples/data_ingestion/sqlite_sakila_ingestion`](../examples/data_ingestion/sqlite_sakila_ingestion) walks through it: SQLite, Parquet files in a folder, DuckDB. CI runs it on every change.
+
+## What runs only on Airflow
+
+`debussy validate` names the tasks the local orchestrator cannot run. Today these are:
+
+- `storage.to_storage` and `storage.to_rdbms` (the reverse ETL pipelines), whose params are Airflow hooks.
+- `dbt.run` (dbt transformation pipelines).
+- On a DuckDB warehouse, BigQuery query, extract and copy jobs, so the BigQuery ingestion examples need BigQuery.

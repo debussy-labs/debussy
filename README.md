@@ -258,7 +258,7 @@ debussy plan pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
-With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` keeps the BigQuery tables and load jobs in a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change.
+With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` keeps the BigQuery tables and load jobs in a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
 
 ## Integrations
 
