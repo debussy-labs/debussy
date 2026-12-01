@@ -83,15 +83,17 @@ To get started:
 
 ### Installation
 
-The base package (`pip install debussy`) contains the engine-neutral core, the local backend and the `debussy` command, pandas and pyarrow. It has no cloud SDK: each cloud is an extra, and so is Airflow:
+The base package (`pip install debussy`) contains the engine-neutral core, the local backend and the `debussy` command, pandas, pyarrow and SQLAlchemy. It has no cloud SDK: each cloud is an extra, and so is Airflow:
 
 | Extra | Adds | Use it for |
 | --- | --- | --- |
 | `airflow` | The Airflow backend (`debussy.backends.airflow`): Apache Airflow 3.4+ and the standard provider | Every pipeline that generates an Airflow DAG |
-| `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc) | GCP pipelines run locally with `debussy run` |
+| `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc, Secret Manager) | GCP pipelines run locally with `debussy run` |
 | `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider, whose operators the GCP motifs use | GCP pipelines on Airflow |
 | `dbt` | `dbt-bigquery` | dbt transformation pipelines |
-| `mysql` | `mysqlclient` | Reverse ETL to MySQL |
+| `mysql` | `mysqlclient` and `PyMySQL` | Reverse ETL to MySQL, and MySQL sources ingested with pandas |
+| `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas |
+| `mssql` | `pymssql` | SQL Server sources ingested with pandas |
 | `sftp` | `paramiko` | Reverse ETL to SFTP |
 
 All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `mysql` and `sftp` for the reverse ETL destinations you use.

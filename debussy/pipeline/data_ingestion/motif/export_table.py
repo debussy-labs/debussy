@@ -8,6 +8,7 @@ from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_inges
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
+from debussy.pipeline.data_ingestion.rdbms_extract import rdbms_to_parquet
 from debussy.pipeline.reverse_etl.motif.bigquery_query_job import BigQueryQueryJobMotif
 
 
@@ -340,6 +341,49 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
                     "gcp_conn_id": environment.data_lakehouse_connection_id,
                 },
                 templated={"batch", "batch_id"},
+            ),
+        ]
+
+
+class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
+    """Extract a query to Parquet with pandas, in the task's own process (see
+    ``debussy.pipeline.data_ingestion.rdbms_extract``)."""
+
+    config: ConfigRdbmsDataIngestion
+
+    def __init__(
+        self,
+        movement_parameters: RdbmsDataIngestionMovementParameters,
+        gcs_partition: str,
+        name=None,
+    ) -> None:
+        super().__init__(name=name)
+        self.movement_parameters = movement_parameters
+        self.gcs_partition = gcs_partition
+
+    @property
+    def config(self) -> ConfigRdbmsDataIngestion:
+        return super().config
+
+    def setup(self, destination_storage_uri: str):
+        self.destination_storage_uri = destination_storage_uri
+        return self
+
+    def tasks(self):
+        return [
+            begin_task(self.movement_parameters.name),
+            TaskSpec(
+                name="rdbms_to_raw_vault",
+                action=rdbms_to_parquet,
+                params={
+                    "source_type": self.config.source_type,
+                    "secret_uri": self.config.secret_manager_uri,
+                    "database": self.config.source_name,
+                    "query": self.movement_parameters.extraction_query,
+                    "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
+                    "gcp_conn_id": self.config.environment.data_lakehouse_connection_id,
+                },
+                templated={"query", "output_uri"},
             ),
         ]
 
