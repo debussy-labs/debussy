@@ -39,6 +39,7 @@ def test_core_modules_import_without_airflow():
     assert "debussy.core.composition.composition_base" in modules
     assert "debussy.pipeline.reverse_etl.config.reverse_etl" in modules
     assert "debussy.core.tasks.context" in modules
+    assert "debussy.core.pipelines" in modules
     assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
     assert "debussy.pipeline.data_ingestion.motif.export_table" in modules
 

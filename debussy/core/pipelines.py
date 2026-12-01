@@ -1,0 +1,198 @@
+"""Find, load and build pipelines, for any backend.
+
+Pipelines come from two places, and both build the same config objects:
+
+* YAML files. A YAML file is a pipeline when it has a top-level
+  ``composition_type`` key (see ``COMPOSITION_TYPES``); other YAML files, such
+  as table schemas, are ignored.
+* Config objects built in Python.
+
+A backend turns a pipeline into its own workflow with ``build_workflow`` and
+its ``PWorkflowService``: the Airflow backend builds DAGs
+(``debussy.backends.airflow.load_dags``), the local backend builds a plan it
+runs in-process.
+
+Nothing here imports Airflow. The composition and config classes are imported
+only when a pipeline of their type is loaded, because some of them need the
+Airflow backend.
+"""
+
+import functools
+import importlib
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Dict, Iterator, Optional, Tuple, Union
+
+import inject
+
+from debussy.core.config.config_composition import ConfigComposition
+from debussy.core.config.loader_keys import COMPOSITION_TYPE_KEY, ENV_PREFIX_KEY
+from debussy.core.service.workflow.protocol import PWorkflowService
+
+#: composition_type -> (config class, composition class), as
+#: ``"module:attribute"`` import paths. A composition class has an
+#: ``auto_play()`` method that builds its workflow.
+COMPOSITION_TYPES: Dict[str, Tuple[str, str]] = {
+    "bigquery_ingestion": (
+        "debussy.pipeline.data_ingestion.config.bigquery_data_ingestion"
+        ":ConfigBigQueryDataIngestion",
+        "debussy.pipeline.data_ingestion.composition.bigquery_ingestion"
+        ":BigQueryIngestionComposition",
+    ),
+    "rdbms_ingestion": (
+        "debussy.pipeline.data_ingestion.config.rdbms_data_ingestion"
+        ":ConfigRdbmsDataIngestion",
+        "debussy.pipeline.data_ingestion.composition.rdbms_ingestion"
+        ":RdbmsIngestionComposition",
+    ),
+    "dbt_transformation": (
+        "debussy.pipeline.data_transformation.config.transform"
+        ":ConfigTransformComposition",
+        "debussy.pipeline.data_transformation.composition.dbt_transformation"
+        ":DbtTransformationComposition",
+    ),
+    "reverse_etl_bigquery_to_mysql": (
+        "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
+        "debussy.pipeline.reverse_etl.composition.bigquery_to_mysql:BigQueryToMysql",
+    ),
+    "reverse_etl_bigquery_to_storage": (
+        "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
+        "debussy.pipeline.reverse_etl.composition.bigquery_to_storage"
+        ":ReverseEtlBigQueryToStorageComposition",
+    ),
+}
+
+#: A pipeline defined in Python: a config object, or a (config, composition
+#: class) pair for a composition that is not in ``COMPOSITION_TYPES``.
+Pipeline = Union[ConfigComposition, Tuple[ConfigComposition, type]]
+
+YAML_SUFFIXES = (".yaml", ".yml")
+_TOP_LEVEL_KEY = r"^{key}\s*:\s*['\"]?([\w.-]+)['\"]?\s*(?:#.*)?$"
+
+
+def import_object(path: str):
+    """The object at ``"package.module:attribute"``."""
+    module_name, _, attribute = path.partition(":")
+    if not module_name or not attribute:
+        raise ValueError(f"Expected 'module:attribute', got {path!r}")
+    return getattr(importlib.import_module(module_name), attribute)
+
+
+def composition_classes(composition_type: str) -> Tuple[type, type]:
+    """The (config class, composition class) of a composition type."""
+    try:
+        config_path, composition_path = COMPOSITION_TYPES[composition_type]
+    except KeyError:
+        raise ValueError(
+            f"unknown {COMPOSITION_TYPE_KEY} {composition_type!r}; "
+            f"expected one of {sorted(COMPOSITION_TYPES)}"
+        ) from None
+    return import_object(config_path), import_object(composition_path)
+
+
+def top_level_value(text: str, key: str) -> Optional[str]:
+    """The value of a top-level scalar ``key`` in YAML ``text``, read without
+    parsing the file."""
+    match = re.search(_TOP_LEVEL_KEY.format(key=re.escape(key)), text, re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def composition_type_of(path: Union[str, Path]) -> Optional[str]:
+    """The ``composition_type`` of a YAML file, or None if it is not a
+    pipeline."""
+    path = Path(path)
+    if path.suffix not in YAML_SUFFIXES or not path.is_file():
+        return None
+    return top_level_value(path.read_text(encoding="utf-8"), COMPOSITION_TYPE_KEY)
+
+
+def _set_window_variables(env_prefix: str) -> None:
+    # The YAML may reference these as ${<prefix>_WINDOW_START}. They are
+    # template expressions, rendered by the backend with the run's dates.
+    os.environ[f"{env_prefix}_WINDOW_START"] = (
+        "logical_date.strftime('%Y-%m-%d 00:00:00')"
+    )
+    os.environ[f"{env_prefix}_WINDOW_END"] = (
+        "data_interval_end.strftime('%Y-%m-%d 00:00:00')"
+    )
+
+
+def load_yaml_pipeline(
+    path: Union[str, Path], environment_file: Union[str, Path]
+) -> Tuple[ConfigComposition, type]:
+    """Load a pipeline YAML file: its config and its composition class."""
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    composition_type = top_level_value(text, COMPOSITION_TYPE_KEY)
+    if composition_type is None:
+        raise ValueError(f"{path}: not a pipeline, it has no {COMPOSITION_TYPE_KEY}")
+    try:
+        config_cls, composition_cls = composition_classes(composition_type)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from None
+    env_prefix = top_level_value(text, ENV_PREFIX_KEY)
+    if env_prefix:
+        _set_window_variables(env_prefix)
+    config = config_cls.load_from_file(
+        composition_config_file_path=str(path), env_file_path=str(environment_file)
+    )
+    return config, composition_cls
+
+
+def composition_class_for(config: ConfigComposition) -> type:
+    """The registered composition class of a config object."""
+    for config_path, composition_path in COMPOSITION_TYPES.values():
+        if type(config) is import_object(config_path):
+            return import_object(composition_path)
+    raise ValueError(
+        f"No composition is registered for config {type(config).__name__}; "
+        "pass a (config, composition class) pair"
+    )
+
+
+def python_pipeline(pipeline: Pipeline) -> Tuple[ConfigComposition, type]:
+    """The config and composition class of a pipeline defined in Python."""
+    if isinstance(pipeline, tuple):
+        return pipeline
+    return pipeline, composition_class_for(pipeline)
+
+
+@dataclass(frozen=True)
+class PipelineSource:
+    """A pipeline found but not loaded yet."""
+
+    #: Where it comes from: a YAML path, or ``"<python>"``.
+    source: str
+    #: Returns its config and composition class.
+    load: Callable[[], Tuple[ConfigComposition, type]]
+
+
+def find_yaml_pipelines(
+    pipelines_dir: Union[str, Path], environment_file: Union[str, Path]
+) -> Iterator[PipelineSource]:
+    """Every pipeline YAML file under ``pipelines_dir``, recursively, in path
+    order."""
+    for path in sorted(Path(pipelines_dir).rglob("*")):
+        if composition_type_of(path) is None:
+            continue
+        yield PipelineSource(
+            str(path), functools.partial(load_yaml_pipeline, path, environment_file)
+        )
+
+
+def build_workflow(
+    config: ConfigComposition,
+    composition_cls: type,
+    workflow_service: PWorkflowService,
+):
+    """Build one pipeline with ``workflow_service`` and return its workflow
+    (a DAG on Airflow). Rebinds the injected dependencies."""
+
+    def inject_fn(binder: inject.Binder):
+        binder.bind(PWorkflowService, workflow_service)
+        binder.bind(ConfigComposition, config)
+
+    inject.clear_and_configure(inject_fn, bind_in_runtime=False)
+    return composition_cls().auto_play()
