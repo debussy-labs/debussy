@@ -31,6 +31,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - Jinja2 as a core dependency.
 - `debussy.core.pipelines`, which finds, loads and builds pipelines for any backend (`find_yaml_pipelines`, `load_yaml_pipeline`, `build_workflow`). `load_dags` is built on it.
 - `debussy.backends.local`, a backend that builds a pipeline as a plain graph (`LocalWorkflowService`, `Plan`) with the same task ids and edges as Airflow, and `validate_plan`, which reports the tasks it cannot run locally (missing named actions or capabilities).
+- `debussy.backends.local.run_plan`, which runs a plan in-process: tasks in topological order, templated params rendered with the `RunContext`, results passed on (`ti.xcom_pull` by task id, `task_result` by name within the motif), retries, stop at the first failure (`always_run` tasks still run), structured logs on the `debussy.run` logger and a JSON run summary (`RunResult.write`).
 
 ### Changed
 
