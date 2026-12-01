@@ -39,12 +39,13 @@ airflow = [
     "apache-airflow-providers-common-sql",
     "apache-airflow-providers-standard",
 ]
-# Google Cloud client libraries: BigQuery, Cloud Storage and Dataproc, for
-# GCP pipelines run locally (debussy run).
+# Google Cloud client libraries: BigQuery, Cloud Storage, Dataproc and Secret
+# Manager, for GCP pipelines run locally (debussy run).
 gcp = [
     "google-cloud-bigquery>=3.20,<4",
     "google-cloud-storage>=2.16,<4",
     "google-cloud-dataproc>=5.9,<6",
+    "google-cloud-secret-manager>=2.16,<3",
 ]
 # GCP pipelines on Airflow: the Airflow orchestrator, the client libraries and the
 # Airflow Google provider, whose operators the GCP motifs use.
@@ -54,8 +55,14 @@ airflow-gcp = [
 ]
 # dbt transformation pipelines.
 dbt = ["dbt-bigquery"]
-# Reverse ETL to MySQL.
-mysql = ["mysqlclient"]
+# MySQL: PyMySQL for RDBMS ingestion with pandas, mysqlclient for reverse ETL.
+mysql = [
+    "mysqlclient",
+    "PyMySQL",
+]
+# PostgreSQL and SQL Server sources for RDBMS ingestion with pandas.
+postgresql = ["psycopg[binary]"]
+mssql = ["pymssql"]
 # Reverse ETL to SFTP.
 sftp = ["paramiko"]
 

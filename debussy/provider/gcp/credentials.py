@@ -1,7 +1,7 @@
 """Which credentials and project a Google Cloud connection id uses.
 
-``gcp_conn_id`` names an Airflow connection on Airflow. Outside Airflow it
-selects:
+Inside an Airflow task, ``gcp_conn_id`` names an Airflow connection, read with
+the Airflow Google provider. Elsewhere it selects:
 
 * ``DEBUSSY__GCP__<CONN_ID>`` (the connection id in upper case), a JSON
   object with any of ``project``, ``key_path`` (a service account key file)
@@ -66,3 +66,17 @@ def credentials(settings: GcpSettings) -> tuple[Any, str | None]:
 
     creds, project = google.auth.default(scopes=SCOPES)
     return creds, settings.project or project
+
+
+def connection_credentials(gcp_conn_id: str | None) -> tuple[Any, str | None]:
+    """The credentials and project of ``gcp_conn_id``: its Airflow connection
+    when this runs inside an Airflow task, else ``gcp_settings``."""
+    if os.environ.get("AIRFLOW_CTX_DAG_ID"):
+        # Airflow exports the task's context as AIRFLOW_CTX_* variables.
+        from airflow.providers.google.common.hooks.base_google import (
+            GoogleBaseHook,
+        )
+
+        hook = GoogleBaseHook(gcp_conn_id=gcp_conn_id or DEFAULT_CONN_ID)
+        return hook.get_credentials_and_project_id()
+    return credentials(gcp_settings(gcp_conn_id))
