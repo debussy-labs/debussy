@@ -21,7 +21,7 @@ def shout(text, fail):
 
 
 def landing_path(start):
-    # Like the examples' _ingestion_ts={{ dag_run.start_date }} partitions.
+    # Like the examples' _ingestion_ts={{ run_start }} partitions.
     return f"landing/_ingestion_ts={start}"
 
 
@@ -61,7 +61,7 @@ class DemoComposition:
                 TaskSpec(
                     name="path",
                     action=landing_path,
-                    params={"start": "{{ dag_run.start_date }}"},
+                    params={"start": "{{ run_start }}"},
                     templated={"start"},
                 )
             ],

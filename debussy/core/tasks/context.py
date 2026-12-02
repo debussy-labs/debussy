@@ -96,7 +96,8 @@ class RunContext:
     """The values a task can use at run time, and the templates they fill.
 
     The names exposed to templates are the ones Debussy pipelines use with
-    Airflow (``logical_date``, ``data_interval_end``, ``dag_run.start_date``,
+    Airflow (``logical_date``, ``data_interval_end``, ``run_start``,
+    ``dag_run.start_date``,
     ``ts_nodash``, ``macros.ds_format``, ``ti.id``, ``ti.xcom_pull`` and a few
     more, see ``template_variables``), so a pipeline's YAML renders the same
     way on every backend. ``task_result(name)``, written by
@@ -111,7 +112,9 @@ class RunContext:
     data_interval_start: Optional[datetime] = None
     #: End of the data interval. Defaults to ``logical_date``.
     data_interval_end: Optional[datetime] = None
-    #: When the run started. Defaults to now.
+    #: When the run started, available as ``run_start`` (and
+    #: ``dag_run.start_date``) in templates. A resumed run keeps it, so paths
+    #: built from it name the first run's files. Defaults to now.
     run_start: Optional[datetime] = None
     #: Identifies the run.
     run_id: str = ""
@@ -166,6 +169,7 @@ class RunContext:
             "ts_nodash": logical_date.strftime("%Y%m%dT%H%M%S"),
             "ts_nodash_with_tz": ts.replace("-", "").replace(":", ""),
             "run_id": self.run_id,
+            "run_start": self.run_start,
             "params": dict(self.params),
             "dag": SimpleNamespace(dag_id=self.dag_id),
             "dag_run": SimpleNamespace(
