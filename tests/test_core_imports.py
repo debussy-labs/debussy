@@ -29,7 +29,7 @@ def _is_airflow_only(path: Path) -> bool:
 
 def _module_names():
     for path in sorted(PACKAGE_ROOT.rglob("*.py")):
-        if path.name == "__init__.py" or _is_airflow_only(path):
+        if path.name in ("__init__.py", "__main__.py") or _is_airflow_only(path):
             continue
         relative = path.relative_to(PACKAGE_ROOT.parent).with_suffix("")
         yield ".".join(relative.parts)
@@ -41,6 +41,7 @@ def test_core_modules_import_without_airflow():
     assert "debussy.pipeline.reverse_etl.config.reverse_etl" in modules
     assert "debussy.core.tasks.context" in modules
     assert "debussy.core.pipelines" in modules
+    assert "debussy.cli" in modules
     assert "debussy.backends.local.service" in modules
     assert "debussy.backends.airflow.service" not in modules
     assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
