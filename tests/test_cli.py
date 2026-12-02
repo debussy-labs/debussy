@@ -35,19 +35,20 @@ def isolated(tmp_path, monkeypatch):
 def test_validate_a_pipeline_that_runs_locally():
     code, out = run_cli("validate", DEMO)
     assert code == 0
-    assert out == "demo: valid, 2 tasks can run locally\n"
+    assert out == "demo: valid, 3 tasks can run locally\n"
 
 
 def test_plan_prints_the_tasks_in_order():
     code, out = run_cli("plan", DEMO)
     assert code == 0
     lines = out.splitlines()
-    assert lines[0] == "Pipeline demo: 2 tasks"
+    assert lines[0] == "Pipeline demo: 3 tasks"
     assert lines[1].startswith("1. Demo.Hello.Greet.greet  [")
     assert lines[1].endswith("greet]")
     assert lines[2].startswith("2. Demo.Hello.Greet.shout  [")
     assert lines[2].endswith("shout]  (after 1)")
-    assert len(lines) == 3
+    assert lines[3].startswith("3. Demo.Hello.Stamp.path  [")
+    assert len(lines) == 4
 
 
 def test_plan_json():
@@ -58,6 +59,7 @@ def test_plan_json():
     assert [task["id"] for task in data["tasks"]] == [
         "Demo.Hello.Greet.greet",
         "Demo.Hello.Greet.shout",
+        "Demo.Hello.Stamp.path",
     ]
     assert data["problems"] == []
 
@@ -79,7 +81,7 @@ def test_run_writes_a_summary(tmp_path):
     assert code == 0, out
     summary_path = tmp_path / ".debussy/runs/demo/r-1.json"
     assert (
-        f"demo: success (2 success). Summary: {Path('.debussy/runs/demo/r-1.json')}"
+        f"demo: success (3 success). Summary: {Path('.debussy/runs/demo/r-1.json')}"
         in out
     )
     summary = json.loads(summary_path.read_text())
@@ -102,7 +104,7 @@ def test_run_failure(tmp_path):
         "-q",
     )
     assert code == 1
-    assert "demo: failed (1 failed, 1 success)" in out
+    assert "demo: failed (1 failed, 1 success, 1 upstream_failed)" in out
     assert "Demo.Hello.Greet.shout: RuntimeError: asked to fail" in out
     assert json.loads(summary.read_text())["state"] == "failed"
 
@@ -176,3 +178,88 @@ def test_version(capsys):
         main(["--version"])
     assert exit_.value.code == 0
     assert capsys.readouterr().out.strip()
+
+
+def test_resume_reruns_what_failed_with_the_same_run_start(tmp_path):
+    """Issue #35: a partial reprocessing keeps dag_run.start_date, so paths
+    built from it point at the files of the original run."""
+    first = tmp_path / "first.json"
+    code, _ = run_cli(
+        "run",
+        DEMO,
+        "--param",
+        "name=x",
+        "--param",
+        "fail=yes",
+        "--summary",
+        str(first),
+        "-q",
+    )
+    assert code == 1
+    original = json.loads(first.read_text())
+
+    code, out = run_cli("run", DEMO, "--resume", str(first), "--param", "fail=no", "-q")
+
+    assert code == 0, out
+    resumed = json.loads(first.read_text())  # updated in place
+    tasks = {task["task_id"]: task for task in resumed["tasks"]}
+    assert resumed["state"] == "success"
+    assert resumed["run_id"] == original["run_id"]
+    assert resumed["run_start"] == original["run_start"]
+    assert resumed["params"] == {"name": "x", "fail": "no"}
+    # greet kept its earlier result and was not run again.
+    assert tasks["Demo.Hello.Greet.greet"] == original["tasks"][0]
+    assert tasks["Demo.Hello.Greet.shout"]["result"].startswith("HELLO X ")
+    assert tasks["Demo.Hello.Stamp.path"]["result"] == (
+        f"landing/_ingestion_ts={datetime.fromisoformat(original['run_start'])}"
+    )
+
+    code, out = run_cli("run", DEMO, "--resume", str(first))
+    assert code == 0
+    assert "nothing to run" in out
+
+
+def test_only_and_from(tmp_path):
+    summary = tmp_path / "s.json"
+    code, out = run_cli(
+        "run", DEMO, "--only", "*.path", "--summary", str(summary), "-q"
+    )
+    assert code == 0, out
+    states = [task["state"] for task in json.loads(summary.read_text())["tasks"]]
+    assert states == ["skipped", "skipped", "success"]
+
+    code, out = run_cli(
+        "run",
+        DEMO,
+        "--from",
+        "Demo.Hello.Greet.shout",
+        "--param",
+        "fail=no",
+        "--summary",
+        str(summary),
+        "-q",
+    )
+    assert code == 0, out
+    states = [task["state"] for task in json.loads(summary.read_text())["tasks"]]
+    assert states == ["skipped", "success", "success"]
+
+
+def test_resume_rejects_new_dates(tmp_path):
+    first = tmp_path / "first.json"
+    run_cli(
+        "run",
+        DEMO,
+        "--param",
+        "name=x",
+        "--param",
+        "fail=yes",
+        "--summary",
+        str(first),
+        "-q",
+    )
+    assert (
+        run_cli("run", DEMO, "--resume", str(first), "--logical-date", "2026-01-01")[0]
+        == 2
+    )
+    assert run_cli("run", DEMO, "--resume", str(tmp_path / "missing.json"))[0] == 2
+    assert run_cli("run", DEMO, "--only", "nothing-matches")[0] == 2
