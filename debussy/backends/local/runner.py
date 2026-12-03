@@ -8,7 +8,7 @@ import traceback
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ from debussy.core.tasks import ActionRegistry, RunContext
 log = logging.getLogger("debussy.run")
 
 
-class TaskState(str, Enum):
+class TaskState(StrEnum):
     SUCCESS = "success"
     FAILED = "failed"
     #: Not run, because an upstream task failed.

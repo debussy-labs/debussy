@@ -86,10 +86,6 @@ select = [
     "UP",              # pyupgrade, for Python 3.11+
     "B",               # bugbear
 ]
-ignore = [
-    # StrEnum changes str() of the members, which callers rely on.
-    "UP042",
-]
 
 [tool.ruff.lint.isort]
 known-first-party = ["debussy", "tests"]

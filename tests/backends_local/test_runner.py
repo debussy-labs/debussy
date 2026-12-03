@@ -333,3 +333,10 @@ def test_an_unselected_task_that_failed_earlier_holds_back_its_downstream(build)
 
     assert again.task("M.P.A.t").state is TaskState.FAILED
     assert again.task("M.P.B.t").state is TaskState.UPSTREAM_FAILED
+
+
+def test_task_states_print_as_their_value():
+    from debussy.backends.local import TaskState
+
+    assert str(TaskState.UPSTREAM_FAILED) == "upstream_failed"
+    assert f"{TaskState.SUCCESS}" == "success" == TaskState.SUCCESS

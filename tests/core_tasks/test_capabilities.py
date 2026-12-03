@@ -17,6 +17,8 @@ def test_capability_values_are_stable():
         "xcom",
     }
     assert Capability("retries") is Capability.RETRIES
+    # A StrEnum: members print as their value.
+    assert str(Capability.XCOM) == f"{Capability.XCOM}" == "xcom"
 
 
 def test_check_passes_when_everything_is_provided():
