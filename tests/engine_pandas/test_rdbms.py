@@ -23,7 +23,9 @@ from debussy.provider.gcp import storage as gcp_storage
 from tests.orchestrator_local.test_gcp import FakeBigQuery
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PIPELINE = REPO_ROOT / "tests/resource/sqlite_ingestion/composition.yaml"
+PIPELINE = (
+    REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml"
+)
 ENVIRONMENT = REPO_ROOT / "examples/environment.yaml"
 
 
@@ -257,10 +259,11 @@ def test_run_the_pandas_pipeline_end_to_end(sakila, monkeypatch):
     extract = next(t for t in run.tasks if t.task_id.endswith("rdbms_to_raw_vault"))
     assert extract.result["rows"] == 2  # only the rows of 2006-02-15
     [(data, uri)] = uploads
-    assert uri == (
+    assert uri.startswith(
         "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/"
         "_load_flag=incr/_ts_window_start=2006-02-15 00:00:00/"
-        "_ts_logical=2006-02-15 00:00:00+0000"
+        "_ts_window_end=2006-02-16 00:00:00/_ts_logical=2006-02-15 00:00:00+0000/"
+        "_ts_ingestion="
     )
     jobs = [job for client in clients for job in client.jobs]
     assert [next(iter(job)) for job in jobs] == ["load"]

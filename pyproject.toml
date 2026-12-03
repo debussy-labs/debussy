@@ -63,6 +63,9 @@ mysql = [
 # PostgreSQL and SQL Server sources for RDBMS ingestion with pandas.
 postgresql = ["psycopg[binary]"]
 mssql = ["pymssql"]
+# Local runs with no cloud: DuckDB stands in for BigQuery
+# (debussy run --warehouse).
+nocloud = ["duckdb>=1.1"]
 # Reverse ETL to SFTP.
 sftp = ["paramiko"]
 

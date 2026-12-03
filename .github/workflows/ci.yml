@@ -90,7 +90,7 @@ jobs:
           uv venv --python 3.11 .venv
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-          uv pip install -e ".[gcp]" pytest
+          uv pip install -e ".[gcp,nocloud]" pytest
 
       - name: Check that Airflow is not installed
         run: |
@@ -99,12 +99,51 @@ jobs:
       - name: Test
         run: pytest -v
 
+  no-cloud:
+    name: No cloud
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          cache-suffix: no-cloud
+
+      - name: Install the core with DuckDB only
+        run: |
+          uv venv --python 3.11 .venv
+          echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install -e ".[nocloud]"
+
+      - name: Check that no cloud SDK or Airflow is installed
+        run: |
+          python -c "import importlib.util, sys; sys.exit(any(importlib.util.find_spec(m) for m in ('airflow', 'google')))"
+
+      # The no-cloud slice: a SQLite source, Parquet files in a local folder
+      # standing in for Cloud Storage and DuckDB standing in for BigQuery.
+      - name: Run the SQLite example with no cloud
+        env:
+          EXAMPLE: examples/data_ingestion/sqlite_sakila_ingestion
+          SLICE: ${{ runner.temp }}/no-cloud
+        run: |
+          mkdir -p "$SLICE"
+          python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" "$SLICE/sakila.db" "$EXAMPLE/sakila.sql"
+          export SQLITE_SAKILA_CONNECTION="{\"path\": \"$SLICE/sakila.db\"}"
+          debussy validate "$EXAMPLE/composition.yaml"
+          debussy run "$EXAMPLE/composition.yaml" \
+            --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
+            --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
+            --summary "$SLICE/run.json"
+          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
+
   # Keep this job's name stable: the main branch ruleset requires it as a status
   # check. It passes only when every job above passed.
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [lint, test, core-without-airflow]
+    needs: [lint, test, core-without-airflow, no-cloud]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -112,3 +151,4 @@ jobs:
           test "${{ needs.lint.result }}" = "success"
           test "${{ needs.test.result }}" = "success"
           test "${{ needs.core-without-airflow.result }}" = "success"
+          test "${{ needs.no-cloud.result }}" = "success"

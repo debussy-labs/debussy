@@ -4,6 +4,7 @@
     debussy plan pipelines/sales.yaml [--json]
     debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
     debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
+    debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
 
 A pipeline is a YAML file with a ``composition_type`` key, or a pipeline
 defined in Python, given as ``path/to/file.py:name`` or ``package.module:name``
@@ -43,6 +44,7 @@ from debussy.orchestrator.local import (
     run_plan,
     validate_plan,
 )
+from debussy.provider import nocloud
 
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 DEFAULT_RUNS_DIR = Path(".debussy") / "runs"
@@ -249,6 +251,18 @@ def make_parser() -> argparse.ArgumentParser:
         help="wait between the attempts of a failed task (default: 0)",
     )
     run.add_argument(
+        "--storage-root",
+        metavar="DIR",
+        help="read and write gs://<bucket>/<path> as DIR/<bucket>/<path> "
+        f"instead of Cloud Storage (sets {nocloud.STORAGE_ROOT_VARIABLE})",
+    )
+    run.add_argument(
+        "--warehouse",
+        metavar="FILE",
+        help="run the BigQuery tables and load jobs on this DuckDB file instead "
+        f"of BigQuery (sets {nocloud.WAREHOUSE_VARIABLE}; needs debussy[nocloud])",
+    )
+    run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
     )
     return parser
@@ -364,6 +378,12 @@ def cmd_run(args, out) -> int:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         stream=sys.stderr,
     )
+    if args.storage_root:
+        os.environ[nocloud.STORAGE_ROOT_VARIABLE] = str(
+            Path(args.storage_root).resolve()
+        )
+    if args.warehouse:
+        os.environ[nocloud.WAREHOUSE_VARIABLE] = str(Path(args.warehouse).resolve())
     plan = build_plan(args.pipeline, args.env)
     try:
         previous = RunResult.read(args.resume) if args.resume else None

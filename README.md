@@ -94,6 +94,7 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `mysql` | `mysqlclient` and `PyMySQL` | Reverse ETL to MySQL, and MySQL sources ingested with pandas |
 | `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas |
 | `mssql` | `pymssql` | SQL Server sources ingested with pandas |
+| `nocloud` | `duckdb` | Running with no cloud: DuckDB stands in for BigQuery |
 | `sftp` | `paramiko` | Reverse ETL to SFTP |
 
 All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `mysql` and `sftp` for the reverse ETL destinations you use.
@@ -235,8 +236,10 @@ debussy/
 └── provider/           # where the data and the credentials are, one package per cloud
     ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
     ├── storage.py      #   write files to a local folder or cloud storage
-    └── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
-                        #   (extra: gcp)
+    ├── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
+    │                   #   (extra: gcp)
+    └── nocloud/        #   a local folder for cloud storage and a DuckDB file for the
+                        #   warehouse (extra: nocloud)
 ```
 
 Where to add things:
@@ -244,6 +247,18 @@ Where to add things:
 - A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `bigquery.insert_job`.
 - A named action is implemented once per orchestrator: as an Airflow operator in `orchestrator/airflow/operator_actions.py`, and as a callable registered in `orchestrator/local/actions.py`, usually from a provider.
 - A cloud goes in `provider/<cloud>/` with its extra; an engine in `engine/<engine>/`.
+
+### Running pipelines without Airflow
+
+The `debussy` command validates, plans and runs a pipeline in-process. GCP pipelines need the `gcp` extra, which has the Google Cloud client libraries:
+
+```bash
+debussy validate pipelines/sales.yaml
+debussy plan pipelines/sales.yaml
+debussy run pipelines/sales.yaml --logical-date 2026-11-26
+```
+
+With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` keeps the BigQuery tables and load jobs in a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change.
 
 ## Integrations
 

@@ -232,7 +232,7 @@ def test_pandas_rdbms_ingestion_runs_as_a_python_task(airflow_conf, monkeypatch)
     root = Path(__file__).resolve().parents[1]
     monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(root))
     config, composition_cls = load_yaml_pipeline(
-        root / "tests/resource/sqlite_ingestion/composition.yaml",
+        root / "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml",
         root / "examples/environment.yaml",
     )
     dag = build_dag(config, composition_cls)

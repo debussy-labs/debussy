@@ -1,0 +1,331 @@
+{
+  "catchup": true,
+  "dag_id": "sqlite_sakila_ingestion",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "SQLite ingestion for the sakila sample database, without Dataproc.",
+  "end_date": "2006-02-15T00:00:00+00:00",
+  "max_active_runs": 1,
+  "schedule": "@daily",
+  "start_date": "2006-02-15T00:00:00+00:00",
+  "tags": [
+    "framework:debussy",
+    "load:incremental",
+    "project:example",
+    "source:sqlite",
+    "tier:5",
+    "type:ingestion"
+  ],
+  "task_groups": {
+    "DataIngestionMovement_film_actor": {
+      "parent_group": null
+    },
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase": {
+      "parent_group": "DataIngestionMovement_film_actor"
+    },
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+      "parent_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase"
+    },
+    "DataIngestionMovement_film_actor.EndPhrase": {
+      "parent_group": "DataIngestionMovement_film_actor"
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase": {
+      "parent_group": "DataIngestionMovement_film_actor"
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif": {
+      "parent_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase"
+    },
+    "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase": {
+      "parent_group": "DataIngestionMovement_film_actor"
+    },
+    "DataIngestionMovement_film_actor.StartPhrase": {
+      "parent_group": "DataIngestionMovement_film_actor"
+    },
+    "DataIngestionMovement_film_actor.StartPhrase.StartMotif": {
+      "parent_group": "DataIngestionMovement_film_actor.StartPhrase"
+    }
+  },
+  "tasks": {
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
+      "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "templated_fields": {
+        "dataset_id": "raw",
+        "gcp_conn_id": "google_cloud_debussy",
+        "gcs_schema_object": null,
+        "google_cloud_storage_conn_id": "google_cloud_default",
+        "impersonation_chain": null,
+        "project_id": "modular-aileron-191222",
+        "table_id": "sqlite_sakila_film_actor",
+        "table_resource": {
+          "schema": {
+            "fields": [
+              {
+                "description": "A foreign key identifying the actor",
+                "fields": null,
+                "mode": null,
+                "name": "actor_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "A foreign key identifying the film",
+                "fields": null,
+                "mode": null,
+                "name": "film_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "When the row was created or most recently updated",
+                "fields": null,
+                "mode": null,
+                "name": "last_update",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "incr = incremental data ingestion; full = full data ingestion",
+                "fields": null,
+                "mode": null,
+                "name": "_load_flag",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              },
+              {
+                "description": "Ingestion window start at source timezone",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_window_start",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Ingestion window end at source timezone",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_window_end",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "The run logical date",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_logical",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Clock time when the ingestion run started",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_ingestion",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                "fields": null,
+                "mode": null,
+                "name": "_hash_key",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              }
+            ]
+          },
+          "timePartitioning": {
+            "expirationMs": null,
+            "field": "_ts_window_start",
+            "type": "DAY"
+          }
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
+      "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "templated_fields": {
+        "dataset_id": "raw",
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "project_id": "modular-aileron-191222",
+        "table_id": "sqlite_sakila_film_actor"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+      ]
+    },
+    "DataIngestionMovement_film_actor.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataIngestionMovement_film_actor.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+      ]
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.begin_film_actor": {
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+      ]
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.engine.pandas.rdbms.rdbms_to_parquet>",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "database": {
+            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
+              "value": "sakila"
+            }
+          },
+          "gcp_conn_id": {
+            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
+              "value": "google_cloud_debussy"
+            }
+          },
+          "output_uri": "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+          "query": "SELECT actor_id, film_id, last_update FROM film_actor WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
+          "secret_uri": {
+            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
+              "value": "env:SQLITE_SAKILA_CONNECTION"
+            }
+          },
+          "source_type": {
+            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
+              "value": "sqlite"
+            }
+          }
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.begin_film_actor"
+      ]
+    },
+    "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "task_group": "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase",
+      "templated_fields": {
+        "configuration": {
+          "load": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "raw",
+              "projectId": "modular-aileron-191222",
+              "tableId": "sqlite_sakila_film_actor${{ logical_date.strftime('%Y%m%d') }}"
+            },
+            "hivePartitioningOptions": {
+              "mode": "AUTO",
+              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor"
+            },
+            "schema": {
+              "fields": [
+                {
+                  "description": "A foreign key identifying the actor",
+                  "fields": null,
+                  "mode": null,
+                  "name": "actor_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "A foreign key identifying the film",
+                  "fields": null,
+                  "mode": null,
+                  "name": "film_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "When the row was created or most recently updated",
+                  "fields": null,
+                  "mode": null,
+                  "name": "last_update",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "TIMESTAMP"
+                }
+              ]
+            },
+            "schemaUpdateOptions": null,
+            "sourceFormat": "PARQUET",
+            "sourceUris": [
+              "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+            ],
+            "timePartitioning": null,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault"
+      ]
+    },
+    "DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "task_group": "DataIngestionMovement_film_actor.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "DataIngestionMovement_film_actor.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "task_group": "DataIngestionMovement_film_actor.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigRdbmsDataIngestion name=sqlite_sakila_ingestion>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag"
+      ]
+    }
+  }
+}
