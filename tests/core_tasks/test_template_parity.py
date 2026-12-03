@@ -60,13 +60,17 @@ def test_snapshot_template_renders_locally(dag_id, template):
 def test_templates_render_like_airflow():
     pendulum = pytest.importorskip("pendulum")
     pytest.importorskip("airflow")
-    from airflow.sdk import DAG
     from airflow.sdk.execution_time import macros
+
+    from debussy.backends.airflow.service import AirflowService
 
     logical_date = pendulum.datetime(2026, 3, 4, 5, 6, 7, tz="UTC")
     start = logical_date + timedelta(hours=20)
     ti_id = uuid.uuid4()
-    environment = DAG(dag_id="parity").get_template_env()
+    # A Debussy DAG's environment, which adds run_start.
+    environment = AirflowService.workflow_dag(
+        "parity", schedule=None, start_date=datetime(2026, 1, 1)
+    ).get_template_env()
     airflow_variables = {
         "logical_date": logical_date,
         "data_interval_start": logical_date - timedelta(days=1),

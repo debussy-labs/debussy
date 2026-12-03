@@ -181,7 +181,7 @@ def test_version(capsys):
 
 
 def test_resume_reruns_what_failed_with_the_same_run_start(tmp_path):
-    """Issue #35: a partial reprocessing keeps dag_run.start_date, so paths
+    """Issue #35: a partial reprocessing keeps run_start, so paths
     built from it point at the files of the original run."""
     first = tmp_path / "first.json"
     code, _ = run_cli(

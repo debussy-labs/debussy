@@ -75,7 +75,7 @@ config_composition = ConfigRdbmsDataIngestion(
                     "_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') "
                     "}}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') "
                     "}}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') "
-                    "}}/_ts_ingestion={{ dag_run.start_date.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+                    "}}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
                 ),
                 destination_partition="{{ logical_date.strftime('%Y%m%d') }}",
             ),

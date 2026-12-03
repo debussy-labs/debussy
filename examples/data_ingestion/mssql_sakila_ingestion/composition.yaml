@@ -48,7 +48,7 @@ ingestion_parameters:
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ dag_run.start_date.strftime('%Y-%m-%d %H:%M:%S%z') }}
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
   - name: city
     extraction_query: >
@@ -63,7 +63,7 @@ ingestion_parameters:
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ dag_run.start_date.strftime('%Y-%m-%d %H:%M:%S%z') }}
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
   - name: store
     extraction_query: >
@@ -78,7 +78,7 @@ ingestion_parameters:
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ dag_run.start_date.strftime('%Y-%m-%d %H:%M:%S%z') }}
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
   - name: inventory
     extraction_query: >
@@ -93,7 +93,7 @@ ingestion_parameters:
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ dag_run.start_date.strftime('%Y-%m-%d %H:%M:%S%z') }}
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
   - name: staff
     extraction_query: >
@@ -108,5 +108,5 @@ ingestion_parameters:
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ dag_run.start_date.strftime('%Y-%m-%d %H:%M:%S%z') }}
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"

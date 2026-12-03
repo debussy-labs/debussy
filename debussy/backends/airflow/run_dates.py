@@ -9,9 +9,16 @@ context, so every Debussy template, which reads the run's dates, fails with
 A Debussy DAG treats such a run as if it had been triggered with its
 ``run_after`` time as logical date, which is what passing ``--logical-date``
 with the trigger time does: the data interval comes from the DAG's timetable.
+
+Its templates can also use ``run_start``: when the run started, read from the
+XCom of the movement's ``begin_dag`` task (``StartOperator``). Unlike
+``dag_run.start_date``, which Airflow resets when tasks of a finished run are
+cleared, it keeps its value as long as ``begin_dag`` is not run again, so a
+task rerun alone still finds the files the first run wrote (issue #35).
 """
 
 import copy
+from datetime import datetime
 from typing import Any, Mapping, MutableMapping, Optional, Tuple
 
 import jinja2
@@ -73,16 +80,85 @@ def fill_run_dates(context: MutableMapping[str, Any]) -> None:
     context.update(missing_run_dates(context))
 
 
+#: The task id suffix of the task whose XCom holds the run start.
+BEGIN_TASK_SUFFIX = "begin_dag"
+
+
+def begin_task_id(task) -> Optional[str]:
+    """The id of the ``begin_dag`` task upstream of ``task`` that shares the
+    longest task id prefix with it (its own movement's), or None."""
+    candidates = [
+        upstream.task_id
+        for upstream in task.get_flat_relatives(upstream=True)
+        if upstream.task_id.rsplit(".", 1)[-1] == BEGIN_TASK_SUFFIX
+    ]
+    if not candidates:
+        return None
+
+    def shared_prefix(task_id: str) -> int:
+        count = 0
+        for mine, theirs in zip(task.task_id.split("."), task_id.split(".")):
+            if mine != theirs:
+                break
+            count += 1
+        return count
+
+    return max(sorted(candidates), key=shared_prefix)
+
+
+def run_start(context: Mapping[str, Any]):
+    """When the run started: the ``current_date`` the movement's
+    ``begin_dag`` task returned, else ``dag_run.start_date``."""
+    ti = context.get("ti") or context.get("task_instance")
+    task = context.get("task") or getattr(ti, "task", None)
+    begin = begin_task_id(task) if task is not None else None
+    if ti is not None and begin is not None:
+        try:
+            value = ti.xcom_pull(task_ids=begin)
+        except Exception:  # no XCom backend, e.g. rendering outside a run
+            value = None
+        if isinstance(value, Mapping) and value.get("current_date"):
+            return _coerce(datetime.fromisoformat(value["current_date"]))
+    return getattr(context.get("dag_run"), "start_date", None)
+
+
+class _LazyRunStart:
+    """``run_start`` for templates, read only when a template uses it."""
+
+    def __init__(self, context: Mapping[str, Any]):
+        self._context = context
+        self._resolved = False
+        self._value = None
+
+    def _get(self):
+        if not self._resolved:
+            self._value = run_start(self._context)
+            self._resolved = True
+        return self._value
+
+    def __getattr__(self, name):
+        return getattr(self._get(), name)
+
+    def __str__(self):
+        return str(self._get())
+
+    def __format__(self, spec):
+        return format(self._get(), spec)
+
+
 class RunDatesContext(jinja2.runtime.Context):
-    """Jinja context that adds the run dates when the run has none.
+    """Jinja context that adds the run dates when the run has none, and
+    ``run_start``.
 
     Airflow renders through ``environment.context_class`` directly, without
-    ``Template.render``, so the dates are added here."""
+    ``Template.render``, so the values are added here."""
 
     def __init__(self, environment, parent, name, blocks, globals=None):
-        if dates := missing_run_dates(parent):
+        dates = missing_run_dates(parent)
+        if dates or "run_start" not in parent:
             parent = copy.copy(parent)
             parent.update(dates)
+            parent.setdefault("run_start", _LazyRunStart(parent))
         super().__init__(environment, parent, name, blocks, globals)
 
 
