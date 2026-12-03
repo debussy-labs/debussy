@@ -10,16 +10,44 @@ from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_inges
     RdbmsDataIngestionMovementParameters,
 )
 
+#: Extraction engines: pandas reads the query in the task's own process,
+#: dataproc runs a PySpark job on a Dataproc cluster or serverless batch. Each
+#: has a motif builder in RdbmsIngestionComposition.extraction_motif_builders.
+EXTRACTION_ENGINES = ("pandas", "dataproc")
+
 
 @dataclass(frozen=True)
 class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
+    #: Where the source connection is: a Secret Manager secret
+    #: (``projects/<project>/secrets/<name>``), ``env:<VARIABLE>`` or
+    #: ``file:<path>``. See ``debussy.provider.secrets``.
     secret_manager_uri: str
-    dataproc_config: dict
+    dataproc_config: dict | None = None
+    #: ``pandas`` or ``dataproc``. Defaults to ``dataproc`` when a
+    #: ``dataproc_config`` is given, else ``pandas``.
+    extraction_engine: str | None = None
 
     def __post_init__(self):
+        engine = self.extraction_engine or (
+            "dataproc" if self.dataproc_config is not None else "pandas"
+        )
+        if engine not in EXTRACTION_ENGINES:
+            raise ValueError(
+                f"Invalid extraction_engine {engine!r}; "
+                f"expected one of {list(EXTRACTION_ENGINES)}"
+            )
+        object.__setattr__(self, "extraction_engine", engine)
+        if engine == "dataproc" and self.dataproc_config is None:
+            raise ValueError(
+                "extraction_engine dataproc needs dataproc_config "
+                "(or dataproc_serverless_config)"
+            )
         # Fill in the default PySpark script here and not in load_from_file, so a
         # config built in Python is complete too.
-        if self.dataproc_config.get("pyspark_script") is None:
+        if (
+            self.dataproc_config is not None
+            and self.dataproc_config.get("pyspark_script") is None
+        ):
             dataproc_config = {
                 **self.dataproc_config,
                 "pyspark_script": (
@@ -57,15 +85,8 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
                 "Use either dataproc_config or dataproc_serverless_config, not both!"
             )
 
-        if any(
-            key in config for key in ("dataproc_config", "dataproc_serverless_config")
-        ):
-            if config.get("dataproc_serverless_config") is not None:
-                config["dataproc_config"] = config.pop("dataproc_serverless_config")
-                config["dataproc_config"]["type"] = "serverless"
-        else:
-            raise ValueError(
-                "Required dataproc_config (or dataproc_serverless_config) config parameter missing!"
-            )
+        if config.get("dataproc_serverless_config") is not None:
+            config["dataproc_config"] = config.pop("dataproc_serverless_config")
+            config["dataproc_config"]["type"] = "serverless"
 
         return cls(**config)

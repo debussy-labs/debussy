@@ -83,15 +83,17 @@ To get started:
 
 ### Installation
 
-The base package (`pip install debussy`) contains the orchestrator-neutral core, the local orchestrator and the `debussy` command, pandas and pyarrow. It has no cloud SDK: each cloud is an extra, and so is Airflow:
+The base package (`pip install debussy`) contains the orchestrator-neutral core, the local orchestrator and the `debussy` command, pandas, pyarrow and SQLAlchemy. It has no cloud SDK: each cloud is an extra, and so is Airflow:
 
 | Extra | Adds | Use it for |
 | --- | --- | --- |
 | `airflow` | The Airflow orchestrator (`debussy.orchestrator.airflow`): Apache Airflow 3.4+ and the standard provider | Every pipeline that generates an Airflow DAG |
-| `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc) | GCP pipelines run locally with `debussy run` |
+| `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc, Secret Manager) | GCP pipelines run locally with `debussy run` |
 | `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider, whose operators the GCP motifs use | GCP pipelines on Airflow |
 | `dbt` | `dbt-bigquery` | dbt transformation pipelines |
-| `mysql` | `mysqlclient` | Reverse ETL to MySQL |
+| `mysql` | `mysqlclient` and `PyMySQL` | Reverse ETL to MySQL, and MySQL sources ingested with pandas |
+| `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas |
+| `mssql` | `pymssql` | SQL Server sources ingested with pandas |
 | `sftp` | `paramiko` | Reverse ETL to SFTP |
 
 All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `mysql` and `sftp` for the reverse ETL destinations you use.
@@ -221,7 +223,8 @@ debussy/
 ├── core/               # the semantic model (composition, movement, phrase, motif), the
 │                       # orchestrator-neutral task contract and pipeline loading.
 │                       # Imports no orchestrator, engine or cloud SDK
-├── engine/             # processing engines that run inside a task: pandas, later polars…
+├── engine/             # processing engines that run inside a task
+│   └── pandas/         #   the default engine (base install): RDBMS extraction to Parquet
 ├── orchestrator/       # where the pipelines run
 │   ├── airflow/        #   DAGs: operators, hooks, the load_dags loader (extra: airflow)
 │   └── local/          #   in-process runs, used by the debussy command (base install)
@@ -230,7 +233,10 @@ debussy/
 │   ├── data_transformation/  # dbt
 │   └── reverse_etl/    #   from the lakehouse back to databases and files
 └── provider/           # where the data and the credentials are, one package per cloud
-    └── gcp/            #   credentials, BigQuery and Dataproc (extra: gcp)
+    ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
+    ├── storage.py      #   write files to a local folder or cloud storage
+    └── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
+                        #   (extra: gcp)
 ```
 
 Where to add things:

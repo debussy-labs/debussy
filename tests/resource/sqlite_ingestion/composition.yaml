@@ -1,0 +1,32 @@
+composition_type: rdbms_ingestion
+os_env_prefix: SQLITE_SAKILA
+name: sqlite_sakila_ingestion
+source_name: sakila
+source_type: sqlite
+description: SQLite ingestion with the pandas extraction engine
+secret_manager_uri: env:SQLITE_SAKILA_CONNECTION
+dag_parameters:
+  dag_id: sqlite_sakila_ingestion
+  description: SQLite ingestion, no Dataproc.
+  catchup: false
+  schedule: "@daily"
+  start_date:
+    year: 2006
+    month: 2
+    day: 15
+  default_args:
+    owner: debussy
+ingestion_parameters:
+  - name: film_actor
+    extraction_query: >
+      SELECT actor_id, film_id, last_update
+      FROM film_actor
+      WHERE last_update >= '{{ ${SQLITE_SAKILA_WINDOW_START} }}'
+        AND last_update <  '{{ ${SQLITE_SAKILA_WINDOW_END} }}'
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__DAGS_FOLDER}/examples/data_ingestion/mysql_sakila_ingestion/table_schemas/mysql_sakila_film_actor.yaml
+    data_partitioning:
+      gcs_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SQLITE_SAKILA_WINDOW_START}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"

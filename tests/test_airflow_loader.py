@@ -2,6 +2,7 @@
 
 import copy
 import datetime as dt
+from pathlib import Path
 
 import inject
 import pytest
@@ -219,3 +220,25 @@ def test_a_broken_pipeline_does_not_hide_the_others(airflow_conf, caplog):
 def test_pipelines_dir_needs_an_environment_file():
     with pytest.raises(ValueError, match="environment_file"):
         load_dags({}, pipelines_dir="pipelines")
+
+
+def test_pandas_rdbms_ingestion_runs_as_a_python_task(airflow_conf, monkeypatch):
+    from airflow.providers.standard.operators.python import PythonOperator
+
+    from debussy.core.pipelines import load_yaml_pipeline
+    from debussy.engine.pandas.rdbms import rdbms_to_parquet
+    from debussy.orchestrator.airflow.loader import build_dag
+
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(root))
+    config, composition_cls = load_yaml_pipeline(
+        root / "tests/resource/sqlite_ingestion/composition.yaml",
+        root / "examples/environment.yaml",
+    )
+    dag = build_dag(config, composition_cls)
+    inject.clear()
+
+    [task] = [t for t in dag.tasks if t.task_id.endswith("rdbms_to_raw_vault")]
+    assert isinstance(task, PythonOperator)
+    assert task.python_callable is rdbms_to_parquet
+    assert not any("dataproc" in t.task_id for t in dag.tasks)
