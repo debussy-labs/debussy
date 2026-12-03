@@ -5,7 +5,7 @@ and each backend submits them its own way.
 """
 
 import re
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
     from google.cloud.bigquery.external_config import HivePartitioningOptions
@@ -162,7 +162,7 @@ class BigQueryJobMixin:
         schema: dict | None = None,
         schema_update_options: list[str] | None = None,
         time_partitioning: dict | None = None,
-        hive_partitioning_options: Optional["HivePartitioningOptions"] = None,
+        hive_partitioning_options: Union[dict, "HivePartitioningOptions", None] = None,
     ):
         """
         https://cloud.google.com/bigquery/docs/reference/rest/v2/Job#JobConfigurationLoad
@@ -170,10 +170,12 @@ class BigQueryJobMixin:
         destination_table_ref = TableReference(table_uri=destination_table).to_dict()
         if isinstance(source_uris, str):
             source_uris = [source_uris]
+        # The REST representation, or a google-cloud-bigquery
+        # HivePartitioningOptions.
         hive_partitioning_options_ref = (
             hive_partitioning_options.to_api_repr()
-            if hive_partitioning_options
-            else None
+            if hasattr(hive_partitioning_options, "to_api_repr")
+            else hive_partitioning_options or None
         )
         return {
             "load": {

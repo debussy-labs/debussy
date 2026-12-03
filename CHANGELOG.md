@@ -13,7 +13,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - **The package is renamed from `debussy_concert` to `debussy`.** Install `debussy` and replace `debussy_concert` with `debussy` in your imports.
 - **Environment variables use the prefix `DEBUSSY__`, not `DEBUSSY_CONCERT__`.** Rename them in your YAML files, for example `${DEBUSSY__DAGS_FOLDER}`.
 - **Python 3.11+ and Airflow 3.4+ are required.** Upgrade your Airflow environment (on Cloud Composer, Composer 3 with Airflow 3).
-- **Airflow, Google Cloud, dbt, MySQL and SFTP dependencies are extras.** Install the ones you use, for example `pip install "debussy[airflow,gcp,dbt]"`.
+- **Airflow, Google Cloud, dbt, MySQL and SFTP dependencies are extras.** Install the ones you use, for example `pip install "debussy[airflow-gcp,dbt]"`: `airflow-gcp` is Airflow with the Google provider, and `gcp` alone is the Google Cloud client libraries for local runs.
 - **`debussy-airflow` and `airflow-dbt` are no longer dependencies.** Their operators and hooks are in `debussy.backends.airflow`. Uninstall them unless other code needs them.
 - **`airflow_easy_setup` and the per-pipeline DAG files are removed.** Add one DAGs-folder file that calls `debussy.backends.airflow.load_dags`, and move `composition_type` and `os_env_prefix` into each composition YAML.
 - **`dag_parameters.schedule_interval` is now `schedule`.** Rename the key in your YAML files and `ConfigDagParameters` calls.
@@ -29,6 +29,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - Characterization tests that compare every example DAG with a committed snapshot, and CI on GitHub Actions.
 - A release workflow that publishes to PyPI with Trusted Publishing and creates a GitHub Release.
 - Jinja2 as a core dependency.
+- `pandas` and `pyarrow` as core dependencies. The `gcp` extra is the Google Cloud client libraries (`google-cloud-bigquery`, `google-cloud-storage`, `google-cloud-dataproc`), so GCP pipelines can run locally without Airflow, and the new `airflow-gcp` extra adds Airflow and its Google provider. The base install has no cloud SDK, so other clouds can be added as extras of their own. `mysql` no longer lists `pandas`.
 - `debussy.core.pipelines`, which finds, loads and builds pipelines for any backend (`find_yaml_pipelines`, `load_yaml_pipeline`, `build_workflow`). `load_dags` is built on it.
 - `debussy.backends.local`, a backend that builds a pipeline as a plain graph (`LocalWorkflowService`, `Plan`) with the same task ids and edges as Airflow, and `validate_plan`, which reports the tasks it cannot run locally (missing named actions or capabilities).
 - `debussy.backends.local.run_plan`, which runs a plan in-process: tasks in topological order, templated params rendered with the `RunContext`, results passed on (`ti.xcom_pull` by task id, `task_result` by name within the motif), retries, stop at the first failure (`always_run` tasks still run), structured logs on the `debussy.run` logger and a JSON run summary (`RunResult.write`).

@@ -1,11 +1,14 @@
-"""The core must import without Airflow, a cloud SDK or dbt.
+"""Everything but the Airflow backend must import without Airflow, a cloud SDK
+or dbt.
 
 Airflow-specific code lives in ``debussy.backends.airflow``; the local backend
-(``debussy.backends.local``) must import without it. Motifs describe
-their work with the engine-neutral task contract (``debussy.core.tasks``), so
-they import without Airflow; the pipeline compositions still build Airflow
-objects directly. Every other module has to import with Airflow blocked, even
-when Airflow is installed.
+(``debussy.backends.local``) and the CLI must import without it. Motifs
+describe their work with the engine-neutral task contract
+(``debussy.core.tasks``), so they import without Airflow; only the reverse ETL
+compositions still build Airflow objects directly. Every other module has to
+import with Airflow and the Google Cloud libraries blocked, even when they are
+installed: the base install has neither. Modules that call Google Cloud import
+its client libraries inside the functions that need them.
 """
 
 import subprocess
@@ -14,17 +17,17 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "debussy"
 
-# Directories whose modules need Airflow.
-AIRFLOW_ONLY_DIRS = {"airflow", "composition"}
-# ``composition`` is Airflow-only only below ``pipeline``: the core version of
-# this package must stay importable.
-CORE_DIRS = {PACKAGE_ROOT / "core"}
+# Modules that need Airflow: the Airflow backend, and the compositions that
+# still build Airflow objects directly.
+AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "backends" / "airflow"
+AIRFLOW_ONLY_MODULES = {
+    PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_mysql.py",
+    PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_storage.py",
+}
 
 
 def _is_airflow_only(path: Path) -> bool:
-    if any(core in path.parents for core in CORE_DIRS):
-        return False
-    return bool(AIRFLOW_ONLY_DIRS & set(path.relative_to(PACKAGE_ROOT).parts[:-1]))
+    return AIRFLOW_ONLY_DIR in path.parents or path in AIRFLOW_ONLY_MODULES
 
 
 def _module_names():
@@ -35,7 +38,7 @@ def _module_names():
         yield ".".join(relative.parts)
 
 
-def test_core_modules_import_without_airflow():
+def test_core_modules_import_without_airflow_or_google_cloud():
     modules = list(_module_names())
     assert "debussy.core.composition.composition_base" in modules
     assert "debussy.pipeline.reverse_etl.config.reverse_etl" in modules
@@ -44,16 +47,20 @@ def test_core_modules_import_without_airflow():
     assert "debussy.cli" in modules
     assert "debussy.backends.local.service" in modules
     assert "debussy.backends.airflow.service" not in modules
+    assert "debussy.pipeline.data_ingestion.composition.rdbms_ingestion" in modules
     assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
     assert "debussy.pipeline.data_ingestion.motif.export_table" in modules
 
     script = (
         "import importlib, sys\n"
-        "sys.modules['airflow'] = None  # `import airflow...` raises ImportError\n"
+        "# Namespace package .pth files may load google.* at startup.\n"
+        "before = set(sys.modules)\n"
+        "# `import airflow...` and `import google...` raise ImportError.\n"
+        "sys.modules['airflow'] = sys.modules['google'] = None\n"
         f"for name in {modules!r}:\n"
         "    importlib.import_module(name)\n"
-        "leaked = sorted(m for m in sys.modules if m.split('.')[0] == 'airflow' "
-        "and sys.modules[m] is not None)\n"
+        "leaked = sorted(m for m in set(sys.modules) - before "
+        "if m.split('.')[0] in ('airflow', 'google') and sys.modules[m] is not None)\n"
         "assert not leaked, leaked\n"
     )
     result = subprocess.run(

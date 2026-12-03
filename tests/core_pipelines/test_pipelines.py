@@ -28,27 +28,9 @@ ENVIRONMENT_FILE = EXAMPLES_DIR / "environment.yaml"
 BIGQUERY_INCR = EXAMPLES_DIR / "data_ingestion/bigquery_ingestion_incr/composition.yaml"
 
 
-def _installed(module: str) -> bool:
-    try:
-        return importlib.util.find_spec(module) is not None
-    except ModuleNotFoundError:  # a parent package is missing
-        return False
-
-
-HAS_AIRFLOW = _installed("airflow")
-HAS_BIGQUERY = _installed("google.cloud.bigquery")
-# What each composition imports beyond the core install.
-NEEDS = {
-    "bigquery_ingestion": HAS_BIGQUERY,
-    "rdbms_ingestion": HAS_BIGQUERY,
-    "dbt_transformation": True,
-    # These build Airflow objects directly.
-    "reverse_etl_bigquery_to_mysql": HAS_AIRFLOW,
-    "reverse_etl_bigquery_to_storage": HAS_AIRFLOW,
-}
-needs_bigquery = pytest.mark.skipif(
-    not HAS_BIGQUERY, reason="needs google-cloud-bigquery"
-)
+HAS_AIRFLOW = importlib.util.find_spec("airflow") is not None
+# The reverse ETL compositions build Airflow objects directly.
+NEEDS_AIRFLOW = {"reverse_etl_bigquery_to_mysql", "reverse_etl_bigquery_to_storage"}
 
 
 class RecordingWorkflowService(WorkflowServiceForTesting):
@@ -118,8 +100,8 @@ def test_every_registered_type_has_an_example():
 
 @pytest.mark.parametrize("composition_type", sorted(COMPOSITION_TYPES))
 def test_composition_classes_resolve(composition_type):
-    if not NEEDS[composition_type]:
-        pytest.skip("this composition needs packages that are not installed")
+    if composition_type in NEEDS_AIRFLOW and not HAS_AIRFLOW:
+        pytest.skip("this composition needs Airflow")
     config_cls, composition_cls = composition_classes(composition_type)
     assert hasattr(config_cls, "load_from_file")
     assert hasattr(composition_cls, "auto_play")
@@ -150,7 +132,6 @@ def test_import_object():
         pipelines.import_object("pathlib.Path")
 
 
-@needs_bigquery
 def test_build_a_yaml_pipeline_without_airflow(dags_folder):
     config, composition_cls = load_yaml_pipeline(BIGQUERY_INCR, ENVIRONMENT_FILE)
 
@@ -163,7 +144,6 @@ def test_build_a_yaml_pipeline_without_airflow(dags_folder):
     assert service.edges
 
 
-@needs_bigquery
 def test_python_pipeline(dags_folder):
     config, composition_cls = load_yaml_pipeline(BIGQUERY_INCR, ENVIRONMENT_FILE)
 

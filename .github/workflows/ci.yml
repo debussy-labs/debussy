@@ -83,12 +83,14 @@ jobs:
         with:
           cache-suffix: core
 
-      - name: Install the core only
+      - name: Install the core with the Google Cloud client libraries
+        # The base install has no cloud SDK; test_core_imports checks that the
+        # core imports without them.
         run: |
           uv venv --python 3.11 .venv
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-          uv pip install -e . pytest
+          uv pip install -e ".[gcp]" pytest
 
       - name: Check that Airflow is not installed
         run: |

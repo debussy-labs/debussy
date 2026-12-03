@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Union
 
 from debussy.core.entities.table import BigQueryTable
 from debussy.core.motif.motif_base import MotifBase
@@ -21,7 +21,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
         destination_partition: str,
         write_disposition: str | None = None,
         create_disposition: str | None = None,
-        hive_partitioning_options: Optional["HivePartitioningOptions"] = None,
+        hive_partitioning_options: Union[dict, "HivePartitioningOptions", None] = None,
         table_definition: BigQueryTable | None = None,
         schema_update_options=None,
         gcp_conn_id="google_cloud_default",

@@ -12,13 +12,14 @@ The package is now `debussy`, not `debussy_concert`, and the Airflow, Google Clo
 
 ```bash
 pip uninstall debussy_concert debussy-airflow airflow-dbt
-pip install "debussy[airflow,gcp,dbt]"      # add mysql and sftp for reverse ETL
+pip install "debussy[airflow-gcp,dbt]"      # add mysql and sftp for reverse ETL
 ```
 
 | Extra | Needed for |
 | --- | --- |
 | `airflow` | the Airflow backend (`debussy.backends.airflow`) |
-| `gcp` | BigQuery, Dataproc and Cloud Storage motifs (includes `airflow`) |
+| `airflow-gcp` | BigQuery, Dataproc and Cloud Storage motifs on Airflow (the Airflow Google provider; includes `airflow` and `gcp`) |
+| `gcp` | the Google Cloud client libraries, for GCP pipelines run locally |
 | `dbt` | dbt transformation pipelines |
 | `mysql` | reverse ETL to MySQL |
 | `sftp` | reverse ETL to SFTP |
