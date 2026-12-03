@@ -11,9 +11,9 @@ pytest.importorskip("airflow")
 import yaml  # noqa: E402
 from airflow.configuration import conf  # noqa: E402
 
-from debussy.backends.airflow import load_dags  # noqa: E402
 from debussy.core.config.config_dag_parameters import ConfigDagParameters  # noqa: E402
 from debussy.core.config.config_environment import ConfigEnvironment  # noqa: E402
+from debussy.orchestrator.airflow import load_dags  # noqa: E402
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (  # noqa: E402
     RdbmsDataIngestionMovementParameters,
 )

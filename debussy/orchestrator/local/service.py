@@ -1,16 +1,16 @@
-"""``PWorkflowService`` for the local backend: records a ``Plan``."""
+"""``PWorkflowService`` for the local orchestrator: records a ``Plan``."""
 
 from collections.abc import Sequence
 from itertools import pairwise
 
-from debussy.backends.local.plan import Group, Plan, PlannedTask
 from debussy.core.service.workflow.protocol import PWorkflowService
 from debussy.core.tasks import TaskSpec, validate_tasks
+from debussy.orchestrator.local.plan import Group, Plan, PlannedTask
 
 
 class LocalWorkflowService(PWorkflowService):
     """Builds a pipeline as a ``Plan`` of groups and ``TaskSpec``s, with the
-    same task ids and edges as the Airflow backend."""
+    same task ids and edges as the Airflow orchestrator."""
 
     def workflow_dag(self, dag_id, **kwargs) -> Plan:
         return Plan(dag_id=dag_id, dag_kwargs=dict(kwargs))

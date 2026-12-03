@@ -1,9 +1,9 @@
-"""Everything but the Airflow backend must import without Airflow, a cloud SDK
+"""Everything but the Airflow orchestrator must import without Airflow, a cloud SDK
 or dbt.
 
-Airflow-specific code lives in ``debussy.backends.airflow``; the local backend
-(``debussy.backends.local``) and the CLI must import without it. Motifs
-describe their work with the engine-neutral task contract
+Airflow-specific code lives in ``debussy.orchestrator.airflow``; the local orchestrator
+(``debussy.orchestrator.local``) and the CLI must import without it. Motifs
+describe their work with the orchestrator-neutral task contract
 (``debussy.core.tasks``), so they import without Airflow; only the reverse ETL
 compositions still build Airflow objects directly. Every other module has to
 import with Airflow and the Google Cloud libraries blocked, even when they are
@@ -17,9 +17,9 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "debussy"
 
-# Modules that need Airflow: the Airflow backend, and the compositions that
+# Modules that need Airflow: the Airflow orchestrator, and the compositions that
 # still build Airflow objects directly.
-AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "backends" / "airflow"
+AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "orchestrator" / "airflow"
 AIRFLOW_ONLY_MODULES = {
     PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_mysql.py",
     PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_storage.py",
@@ -45,8 +45,8 @@ def test_core_modules_import_without_airflow_or_google_cloud():
     assert "debussy.core.tasks.context" in modules
     assert "debussy.core.pipelines" in modules
     assert "debussy.cli" in modules
-    assert "debussy.backends.local.service" in modules
-    assert "debussy.backends.airflow.service" not in modules
+    assert "debussy.orchestrator.local.service" in modules
+    assert "debussy.orchestrator.airflow.service" not in modules
     assert "debussy.pipeline.data_ingestion.composition.rdbms_ingestion" in modules
     assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
     assert "debussy.pipeline.data_ingestion.motif.export_table" in modules

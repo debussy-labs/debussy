@@ -44,9 +44,9 @@ def test_invalid_names(name):
 def test_unknown_action():
     with pytest.raises(UnknownActionError) as error:
         ActionRegistry("local").resolve("dbt.run")
-    assert error.value.backend == "local"
+    assert error.value.orchestrator == "local"
     assert error.value.action == "dbt.run"
-    assert str(error.value) == "The local backend has no action named 'dbt.run'"
+    assert str(error.value) == "The local orchestrator has no action named 'dbt.run'"
     assert isinstance(error.value, LookupError)
 
 

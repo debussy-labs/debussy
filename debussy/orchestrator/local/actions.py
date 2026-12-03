@@ -1,14 +1,15 @@
-"""What the local backend can run: its capabilities and named actions."""
+"""What the local orchestrator can run: its capabilities and named actions."""
 
 import logging
 from datetime import UTC, datetime
 
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
+from debussy.provider.gcp import bigquery, dataproc
 
 log = logging.getLogger(__name__)
 
-#: The local backend runs Python in-process, one task after the other. It has
-#: no scheduler and no engine-specific operators.
+#: The local orchestrator runs Python in-process, one task after the other. It has
+#: no scheduler and no orchestrator-specific operators.
 LOCAL_CAPABILITIES = frozenset(
     {Capability.TEMPLATING, Capability.XCOM, Capability.RETRIES}
 )
@@ -26,7 +27,7 @@ def _iso(value: datetime | None) -> str | None:
 @actions.register("debussy.begin")
 def begin(phase: str = "dag", run_context: RunContext | None = None) -> dict:
     """Marks the start of a pipeline or phase and returns the run's dates,
-    like the Airflow backend's ``StartOperator``."""
+    like the Airflow orchestrator's ``StartOperator``."""
     log.info("Debussy %s begins", phase)
     dates = {"current_date": datetime.now(UTC).isoformat()}
     if run_context is not None:
@@ -44,5 +45,15 @@ def noop(**_) -> None:
     """Does nothing; marks a point in the pipeline."""
 
 
-# The Google Cloud actions register themselves on import.
-from debussy.backends.local import gcp  # noqa: E402,F401
+# Google Cloud (debussy.provider.gcp). The client libraries are imported only
+# when an action runs, so registering them needs no extra.
+for _name, _action in (
+    ("bigquery.insert_job", bigquery.insert_job),
+    ("bigquery.create_table", bigquery.create_table),
+    ("bigquery.update_table", bigquery.update_table),
+    ("dataproc.create_cluster", dataproc.create_cluster),
+    ("dataproc.submit_job", dataproc.submit_job),
+    ("dataproc.delete_cluster", dataproc.delete_cluster),
+    ("dataproc.create_batch", dataproc.create_batch),
+):
+    actions.register(_name, _action)

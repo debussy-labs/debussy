@@ -1,4 +1,4 @@
-"""Find, load and build pipelines, for any backend.
+"""Find, load and build pipelines, for any orchestrator.
 
 Pipelines come from two places, and both build the same config objects:
 
@@ -7,14 +7,14 @@ Pipelines come from two places, and both build the same config objects:
   as table schemas, are ignored.
 * Config objects built in Python.
 
-A backend turns a pipeline into its own workflow with ``build_workflow`` and
-its ``PWorkflowService``: the Airflow backend builds DAGs
-(``debussy.backends.airflow.load_dags``), the local backend builds a plan it
+An orchestrator turns a pipeline into its own workflow with ``build_workflow`` and
+its ``PWorkflowService``: the Airflow orchestrator builds DAGs
+(``debussy.orchestrator.airflow.load_dags``), the local orchestrator builds a plan it
 runs in-process.
 
 Nothing here imports Airflow. The composition and config classes are imported
 only when a pipeline of their type is loaded, because some of them need the
-Airflow backend.
+Airflow orchestrator.
 """
 
 import functools
@@ -110,7 +110,7 @@ def composition_type_of(path: str | Path) -> str | None:
 
 def _set_window_variables(env_prefix: str) -> None:
     # The YAML may reference these as ${<prefix>_WINDOW_START}. They are
-    # template expressions, rendered by the backend with the run's dates.
+    # template expressions, rendered by the orchestrator with the run's dates.
     os.environ[f"{env_prefix}_WINDOW_START"] = (
         "logical_date.strftime('%Y-%m-%d 00:00:00')"
     )

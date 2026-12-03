@@ -6,7 +6,7 @@ pytest.importorskip("airflow")
 
 from airflow.sdk.exceptions import AirflowNotFoundException  # noqa: E402
 
-from debussy.backends.airflow.hooks import GCSHook  # noqa: E402
+from debussy.orchestrator.airflow.hooks import GCSHook  # noqa: E402
 
 
 def test_gcs_hook_reads_its_connection_on_first_use(monkeypatch):

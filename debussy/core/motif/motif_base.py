@@ -34,10 +34,10 @@ class PClusterMotifMixin(PMotif, Protocol):
 class MotifBase(PMotif, ABC):
     """Base class of every motif.
 
-    A motif either describes its work as engine-neutral tasks, by defining
+    A motif either describes its work as orchestrator-neutral tasks, by defining
     ``tasks()`` (see ``debussy.core.tasks.PTaskMotif``), or overrides
-    ``build()`` to build engine-specific tasks itself. Only motifs with
-    ``tasks()`` can run on any backend.
+    ``build()`` to build orchestrator-specific tasks itself. Only motifs with
+    ``tasks()`` can run on any orchestrator.
     """
 
     #: Whether ``build()`` puts the tasks from ``tasks()`` in a group named

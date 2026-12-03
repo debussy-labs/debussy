@@ -3,7 +3,7 @@
 Every YAML file below ``examples/`` with a ``composition_type`` key becomes a DAG.
 """
 
-from debussy.backends.airflow import load_dags
+from debussy.orchestrator.airflow import load_dags
 
 load_dags(
     globals(),

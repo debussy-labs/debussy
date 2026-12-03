@@ -101,7 +101,7 @@ class RunContext:
     ``dag_run.start_date``,
     ``ts_nodash``, ``macros.ds_format``, ``ti.id``, ``ti.xcom_pull`` and a few
     more, see ``template_variables``), so a pipeline's YAML renders the same
-    way on every backend. ``task_result(name)``, written by
+    way on every orchestrator. ``task_result(name)``, written by
     ``debussy.core.tasks.result_of``, reads ``results``: the executor gives
     each task a context whose results are keyed by the task names of its
     motif.

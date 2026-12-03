@@ -177,7 +177,7 @@
       ]
     },
     "DataIngestionMovement_sintetico_incr.IngestionSourceToRawVaultStoragePhrase.ExportBigQueryQueryToGcsMotif": {
-      "operator": "debussy.backends.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_sintetico_incr.IngestionSourceToRawVaultStoragePhrase",
       "templated_fields": {
         "configuration": {
@@ -201,7 +201,7 @@
       ]
     },
     "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
-      "operator": "debussy.backends.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -290,7 +290,7 @@
       ]
     },
     "DataIngestionMovement_sintetico_incr.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_sintetico_incr.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

@@ -1,4 +1,4 @@
-"""The start and end motifs describe their work with engine-neutral tasks."""
+"""The start and end motifs describe their work with orchestrator-neutral tasks."""
 
 import logging
 

@@ -1,4 +1,4 @@
-"""Turns engine-neutral ``TaskSpec`` objects into Airflow operators."""
+"""Turns orchestrator-neutral ``TaskSpec`` objects into Airflow operators."""
 
 import dataclasses
 from collections.abc import Callable, Mapping
@@ -24,7 +24,7 @@ AIRFLOW_CAPABILITIES = frozenset(Capability)
 #: and passes the templated params to templated operator fields.
 OperatorFactory = Callable[..., BaseOperator]
 
-#: Named actions of the Airflow backend.
+#: Named actions of the Airflow orchestrator.
 actions: ActionRegistry = ActionRegistry("airflow")
 
 # Values Airflow renders when they are in a templated field. Other objects are
@@ -118,6 +118,6 @@ def _param_value(spec: TaskSpec, key: str, value: Any) -> Any:
     return literal(value)
 
 
-# Registers the backend's named actions. Imported last because it imports
+# Registers the orchestrator's named actions. Imported last because it imports
 # ``actions`` from this module.
-from debussy.backends.airflow import operator_actions  # noqa: E402, F401
+from debussy.orchestrator.airflow import operator_actions  # noqa: E402, F401

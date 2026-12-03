@@ -2,14 +2,14 @@
 
 import pytest
 
-from debussy.backends.local import (
+from debussy.core.tasks import Capability, TaskSpec
+from debussy.orchestrator.local import (
     LOCAL_CAPABILITIES,
     LocalWorkflowService,
     Problem,
     actions,
     validate_plan,
 )
-from debussy.core.tasks import Capability, TaskSpec
 
 
 def call(**kwargs):
@@ -110,7 +110,7 @@ def test_cycles_are_reported(service, phrase):
     assert validate_plan(plan)[0].message.startswith("Cycle")
 
 
-def test_validate_accepts_what_the_local_backend_runs(service, phrase):
+def test_validate_accepts_what_the_local_orchestrator_runs(service, phrase):
     plan, phrase_group = phrase
     service.build_tasks(
         "Motif",
@@ -143,7 +143,7 @@ def test_validate_reports_every_problem(service, phrase):
         ),
         Problem(
             "M.P.Motif.native",
-            "needs capabilities the local backend lacks: native_operator",
+            "needs capabilities the local orchestrator lacks: native_operator",
         ),
     ]
     assert str(validate_plan(plan)[0]).startswith("M.P.Motif.query: ")

@@ -4,7 +4,10 @@ from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import Capability, TaskSpec
 
 if TYPE_CHECKING:
-    from debussy.backends.airflow.hooks import DbApiHookInterface, StorageHookInterface
+    from debussy.orchestrator.airflow.hooks import (
+        DbApiHookInterface,
+        StorageHookInterface,
+    )
 
 
 class StorageToRdbmsQueryMotif(MotifBase):
@@ -43,7 +46,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
                     **self.op_kw_args,
                 },
                 templated={"storage_file_uri", "table_name"},
-                # The hooks are Airflow hooks until connectors are engine-neutral.
+                # The hooks are Airflow hooks until connectors are orchestrator-neutral.
                 requires={Capability.NATIVE_OPERATOR},
             )
         ]

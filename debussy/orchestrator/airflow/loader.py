@@ -2,12 +2,12 @@
 
 Pipelines come from YAML files under ``pipelines_dir`` and from config objects
 built in Python and passed in ``pipelines``. Finding and loading them is
-engine-neutral and lives in ``debussy.core.pipelines``; this module turns each
+orchestrator-neutral and lives in ``debussy.core.pipelines``; this module turns each
 one into an Airflow DAG.
 
 Typical DAGs-folder file::
 
-    from debussy.backends.airflow import load_dags
+    from debussy.orchestrator.airflow import load_dags
 
     load_dags(globals(), pipelines_dir="pipelines", environment_file="environment.yaml")
 
@@ -24,7 +24,6 @@ from pathlib import Path
 from airflow.configuration import conf
 from airflow.sdk import DAG
 
-from debussy.backends.airflow.service import AirflowService
 from debussy.core.config.config_composition import ConfigComposition
 from debussy.core.pipelines import (
     Pipeline,
@@ -34,6 +33,7 @@ from debussy.core.pipelines import (
     python_pipeline,
 )
 from debussy.core.service.workflow.protocol import PWorkflowService
+from debussy.orchestrator.airflow.service import AirflowService
 
 log = logging.getLogger(__name__)
 

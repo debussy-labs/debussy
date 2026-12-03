@@ -17,14 +17,14 @@ pip install "debussy[airflow-gcp,dbt]"      # add mysql and sftp for reverse ETL
 
 | Extra | Needed for |
 | --- | --- |
-| `airflow` | the Airflow backend (`debussy.backends.airflow`) |
+| `airflow` | the Airflow orchestrator (`debussy.orchestrator.airflow`) |
 | `airflow-gcp` | BigQuery, Dataproc and Cloud Storage motifs on Airflow (the Airflow Google provider; includes `airflow` and `gcp`) |
 | `gcp` | the Google Cloud client libraries, for GCP pipelines run locally |
 | `dbt` | dbt transformation pipelines |
 | `mysql` | reverse ETL to MySQL |
 | `sftp` | reverse ETL to SFTP |
 
-`debussy-airflow` and `airflow-dbt` are no longer dependencies: their operators and hooks now live in `debussy.backends.airflow`.
+`debussy-airflow` and `airflow-dbt` are no longer dependencies: their operators and hooks now live in `debussy.orchestrator.airflow`.
 
 ## 3. Rename imports and environment variables
 
@@ -41,7 +41,7 @@ Update the YAML files too: environment variables are read from them, for example
 `airflow_easy_setup` and the one-file-per-pipeline setup are gone. Delete the per-pipeline DAG files and add one file to your DAGs folder:
 
 ```python
-from debussy.backends.airflow import load_dags
+from debussy.orchestrator.airflow import load_dags
 
 load_dags(
     globals(), pipelines_dir="pipelines", environment_file="pipelines/environment.yaml"
@@ -84,10 +84,10 @@ Skip this section if your pipelines only use YAML or the config classes.
 
 | 1.x | 2.0 |
 | --- | --- |
-| `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.backends.airflow.service.AirflowService` |
+| `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.service.AirflowService` |
 | `StartMotif`, `EndMotif` (Airflow default motifs) | `debussy.core.motif.lifecycle` |
 | `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.core.service.lakehouse.bigquery_job` |
 | `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.bigquery_query_job` |
 | Airflow `DummyMotif` | removed (no replacement) |
 
-Custom motifs that override `build()` and create Airflow operators keep working. New motifs can define `tasks()` instead and return engine-neutral `TaskSpec` objects (see `debussy.core.tasks`). The Airflow backend builds those as operators.
+Custom motifs that override `build()` and create Airflow operators keep working. New motifs can define `tasks()` instead and return orchestrator-neutral `TaskSpec` objects (see `debussy.core.tasks`). The Airflow orchestrator builds those as operators.

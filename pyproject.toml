@@ -33,7 +33,7 @@ Changelog = "https://github.com/debussy-labs/debussy/blob/main/CHANGELOG.md"
 debussy = "debussy.cli:entry_point"
 
 [project.optional-dependencies]
-# Airflow backend (debussy.backends.airflow).
+# Airflow orchestrator (debussy.orchestrator.airflow).
 airflow = [
     "apache-airflow>=3.4,<4",
     "apache-airflow-providers-common-sql",
@@ -46,7 +46,7 @@ gcp = [
     "google-cloud-storage>=2.16,<4",
     "google-cloud-dataproc>=5.9,<6",
 ]
-# GCP pipelines on Airflow: the Airflow backend, the client libraries and the
+# GCP pipelines on Airflow: the Airflow orchestrator, the client libraries and the
 # Airflow Google provider, whose operators the GCP motifs use.
 airflow-gcp = [
     "debussy[airflow,gcp]",

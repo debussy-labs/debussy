@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from airflow.sdk import BaseOperator
 
-from debussy.backends.airflow.hooks import DbApiHookInterface, StorageHookInterface
+from debussy.orchestrator.airflow.hooks import DbApiHookInterface, StorageHookInterface
 
 
 class StorageToStorageOperator(BaseOperator):

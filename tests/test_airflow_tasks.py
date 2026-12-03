@@ -1,4 +1,4 @@
-"""The Airflow backend builds operators from engine-neutral task specs."""
+"""The Airflow orchestrator builds operators from orchestrator-neutral task specs."""
 
 import datetime as dt
 
@@ -11,12 +11,6 @@ from airflow.providers.standard.operators.empty import EmptyOperator  # noqa: E4
 from airflow.providers.standard.operators.python import PythonOperator  # noqa: E402
 from airflow.sdk import DAG, TaskGroup  # noqa: E402
 
-from debussy.backends.airflow import tasks as airflow_tasks  # noqa: E402
-from debussy.backends.airflow.service import AirflowService  # noqa: E402
-from debussy.backends.airflow.tasks import (  # noqa: E402
-    build_task,
-    resolve_task_results,
-)
 from debussy.core.motif.motif_base import MotifBase  # noqa: E402
 from debussy.core.tasks import (  # noqa: E402
     ActionRegistry,
@@ -25,6 +19,12 @@ from debussy.core.tasks import (  # noqa: E402
     UnknownActionError,
     UnsupportedCapabilityError,
     result_of,
+)
+from debussy.orchestrator.airflow import tasks as airflow_tasks  # noqa: E402
+from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
+from debussy.orchestrator.airflow.tasks import (  # noqa: E402
+    build_task,
+    resolve_task_results,
 )
 
 LOGICAL_DATE = pendulum.datetime(2026, 3, 4, 5, 6, 7, tz="UTC")
@@ -104,12 +104,12 @@ def test_named_action_uses_the_registered_factory(dag):
 
 
 def test_unknown_named_action(dag):
-    with pytest.raises(UnknownActionError, match="airflow backend"):
+    with pytest.raises(UnknownActionError, match="airflow orchestrator"):
         build_task(TaskSpec(name="t", action="no.such.action"), dag=dag)
 
 
-def test_the_default_registry_is_the_backend_registry():
-    assert airflow_tasks.actions.backend == "airflow"
+def test_the_default_registry_is_the_orchestrator_registry():
+    assert airflow_tasks.actions.orchestrator == "airflow"
 
 
 def test_capabilities_are_checked(dag, monkeypatch):

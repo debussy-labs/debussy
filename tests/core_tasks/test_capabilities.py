@@ -8,7 +8,7 @@ from debussy.core.tasks import (
 
 
 def test_capability_values_are_stable():
-    # Backends and configuration refer to capabilities by these strings.
+    # Orchestrators and configuration refer to capabilities by these strings.
     assert {capability.value for capability in Capability} == {
         "scheduling",
         "retries",
@@ -40,5 +40,5 @@ def test_check_reports_every_missing_capability():
     assert error.value.subject == "BigQueryQueryJobMotif"
     assert error.value.missing == {Capability.XCOM, Capability.SCHEDULING}
     assert str(error.value) == (
-        "BigQueryQueryJobMotif needs capabilities the backend lacks: scheduling, xcom"
+        "BigQueryQueryJobMotif needs capabilities the orchestrator lacks: scheduling, xcom"
     )
