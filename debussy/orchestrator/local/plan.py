@@ -1,4 +1,4 @@
-"""The graph the local backend builds: groups, tasks and their edges."""
+"""The graph the local orchestrator builds: groups, tasks and their edges."""
 
 import fnmatch
 from collections.abc import Iterable, Iterator
@@ -68,7 +68,7 @@ Node = Group | PlannedTask
 
 @dataclass(eq=False)
 class Plan:
-    """A pipeline as the local backend runs it."""
+    """A pipeline as the local orchestrator runs it."""
 
     dag_id: str
     #: The DAG arguments from the YAML (schedule, start_date, ...).

@@ -13,10 +13,10 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from debussy.backends.local.actions import actions
-from debussy.backends.local.plan import Plan, PlannedTask
-from debussy.backends.local.validate import Problem, validate_plan
 from debussy.core.tasks import ActionRegistry, RunContext
+from debussy.orchestrator.local.actions import actions
+from debussy.orchestrator.local.plan import Plan, PlannedTask
+from debussy.orchestrator.local.validate import Problem, validate_plan
 
 log = logging.getLogger("debussy.run")
 
@@ -37,12 +37,12 @@ _DONE = (TaskState.SUCCESS, TaskState.SKIPPED)
 
 
 class PlanNotRunnable(Exception):
-    """The local backend cannot run the plan; ``problems`` says why."""
+    """The local orchestrator cannot run the plan; ``problems`` says why."""
 
     def __init__(self, dag_id: str, problems: list[Problem]) -> None:
         self.problems = problems
         lines = "\n".join(f"  {problem}" for problem in problems)
-        super().__init__(f"The local backend cannot run {dag_id!r}:\n{lines}")
+        super().__init__(f"The local orchestrator cannot run {dag_id!r}:\n{lines}")
 
 
 @dataclass
@@ -195,7 +195,7 @@ def run_plan(
     produced. Pass the earlier run's context too, so templates see the same
     dates, including ``dag_run.start_date``.
 
-    Raises ``PlanNotRunnable`` before running anything if the local backend
+    Raises ``PlanNotRunnable`` before running anything if the local orchestrator
     cannot run some selected task (see ``validate_plan``).
     """
     registry = actions if registry is None else registry

@@ -1,7 +1,7 @@
 """BigQuery job and table references as BigQuery REST API dictionaries.
 
-Nothing here depends on an engine: motifs use these to describe BigQuery jobs,
-and each backend submits them its own way.
+Nothing here depends on an orchestrator: motifs use these to describe BigQuery jobs,
+and each orchestrator submits them its own way.
 """
 
 import re

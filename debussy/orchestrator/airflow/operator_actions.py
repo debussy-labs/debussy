@@ -8,12 +8,12 @@ pipelines that use them.
 
 from importlib import import_module
 
-from debussy.backends.airflow.tasks import actions
+from debussy.orchestrator.airflow.tasks import actions
 
 #: Action name -> "module:OperatorClass". The spec's params are passed to the
 #: operator as keyword arguments.
 OPERATOR_ACTIONS = {
-    "bigquery.insert_job": "debussy.backends.airflow.bigquery_job:BigQueryInsertJobOperator",
+    "bigquery.insert_job": "debussy.orchestrator.airflow.bigquery_job:BigQueryInsertJobOperator",
     "bigquery.create_table": (
         "airflow.providers.google.cloud.operators.bigquery:BigQueryCreateTableOperator"
     ),
@@ -28,15 +28,15 @@ OPERATOR_ACTIONS = {
         "airflow.providers.google.cloud.operators.dataproc:DataprocSubmitJobOperator"
     ),
     "dataproc.delete_cluster": (
-        "debussy.backends.airflow.dataproc:DebussyDataprocDeleteClusterOperator"
+        "debussy.orchestrator.airflow.dataproc:DebussyDataprocDeleteClusterOperator"
     ),
     "dataproc.create_batch": (
-        "debussy.backends.airflow.dataproc:DataprocServerlessSubmitJobOperator"
+        "debussy.orchestrator.airflow.dataproc:DataprocServerlessSubmitJobOperator"
     ),
     "debussy.noop": "airflow.providers.standard.operators.empty:EmptyOperator",
-    "dbt.run": "debussy.backends.airflow.dbt:DebussyDbtRunOperator",
-    "storage.to_rdbms": "debussy.backends.airflow.operators:StorageToRdbmsOperator",
-    "storage.to_storage": "debussy.backends.airflow.operators:StorageToStorageOperator",
+    "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
+    "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
+    "storage.to_storage": "debussy.orchestrator.airflow.operators:StorageToStorageOperator",
 }
 
 
@@ -71,7 +71,7 @@ for _name, _path in OPERATOR_ACTIONS.items():
 def begin(spec, *, dag, task_group, **operator_kwargs):
     """The first task of a phase (``StartOperator``), which returns the run's
     dates. Its name must be ``begin_<phase>``."""
-    from debussy.backends.airflow.motifs import StartOperator
+    from debussy.orchestrator.airflow.motifs import StartOperator
 
     phase = spec.params["phase"]
     if spec.name != f"begin_{phase}":

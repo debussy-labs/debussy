@@ -4,7 +4,7 @@ from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import Capability, TaskSpec
 
 if TYPE_CHECKING:
-    from debussy.backends.airflow.hooks import StorageHookInterface
+    from debussy.orchestrator.airflow.hooks import StorageHookInterface
 
 
 class StorageToStorageMotif(MotifBase):
@@ -38,7 +38,7 @@ class StorageToStorageMotif(MotifBase):
                     "destination_file_uri": self.destiny_file_uri,
                 },
                 templated={"origin_file_uri", "destination_file_uri"},
-                # The hooks are Airflow hooks until connectors are engine-neutral.
+                # The hooks are Airflow hooks until connectors are orchestrator-neutral.
                 requires={Capability.NATIVE_OPERATOR},
             )
         ]

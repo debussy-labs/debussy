@@ -1,11 +1,11 @@
-"""What a backend can do, and what a task needs from it."""
+"""What an orchestrator can do, and what a task needs from it."""
 
 from collections.abc import Iterable
 from enum import StrEnum
 
 
 class Capability(StrEnum):
-    """A feature a task may need from the backend that runs it."""
+    """A feature a task may need from the orchestrator that runs it."""
 
     #: Runs a pipeline on a schedule, without a person starting it.
     SCHEDULING = "scheduling"
@@ -13,7 +13,7 @@ class Capability(StrEnum):
     RETRIES = "retries"
     #: Renders the templated parameters of a task with a ``RunContext``.
     TEMPLATING = "templating"
-    #: Runs an engine-specific operator, not only a Python callable.
+    #: Runs an orchestrator-specific operator, not only a Python callable.
     NATIVE_OPERATOR = "native_operator"
     #: Passes a task's return value to later tasks (``ti.xcom_pull`` in
     #: templates).
@@ -21,13 +21,15 @@ class Capability(StrEnum):
 
 
 class UnsupportedCapabilityError(Exception):
-    """A task needs capabilities the chosen backend does not have."""
+    """A task needs capabilities the chosen orchestrator does not have."""
 
     def __init__(self, subject: str, missing: Iterable[Capability]) -> None:
         self.subject = subject
         self.missing = frozenset(missing)
         names = ", ".join(sorted(capability.value for capability in self.missing))
-        super().__init__(f"{subject} needs capabilities the backend lacks: {names}")
+        super().__init__(
+            f"{subject} needs capabilities the orchestrator lacks: {names}"
+        )
 
 
 def check_capabilities(

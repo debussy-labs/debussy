@@ -1,7 +1,7 @@
-"""The engine-neutral task contract.
+"""The orchestrator-neutral task contract.
 
-A motif describes what to run as ``TaskSpec`` objects; a backend decides how to
-run them. Nothing here imports Airflow or any other engine.
+A motif describes what to run as ``TaskSpec`` objects; an orchestrator decides how to
+run them. Nothing here imports Airflow or any other orchestrator.
 """
 
 from debussy.core.tasks.capabilities import (

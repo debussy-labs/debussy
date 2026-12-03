@@ -1,4 +1,4 @@
-"""Backend implementations of named actions."""
+"""Orchestrator implementations of named actions."""
 
 from collections.abc import Callable
 from typing import Generic, TypeVar
@@ -11,22 +11,24 @@ Implementation = TypeVar("Implementation")
 class UnknownActionError(LookupError):
     """No implementation is registered for an action name."""
 
-    def __init__(self, backend: str, action: str) -> None:
-        self.backend = backend
+    def __init__(self, orchestrator: str, action: str) -> None:
+        self.orchestrator = orchestrator
         self.action = action
-        super().__init__(f"The {backend} backend has no action named {action!r}")
+        super().__init__(
+            f"The {orchestrator} orchestrator has no action named {action!r}"
+        )
 
 
 class ActionRegistry(Generic[Implementation]):
-    """Maps action names to one backend's implementations.
+    """Maps action names to one orchestrator's implementations.
 
-    Each backend keeps its own registry, and decides what an implementation
-    is: the Airflow backend registers operator factories, a local executor
+    Each orchestrator keeps its own registry, and decides what an implementation
+    is: the Airflow orchestrator registers operator factories, a local executor
     registers Python callables.
     """
 
-    def __init__(self, backend: str) -> None:
-        self.backend = backend
+    def __init__(self, orchestrator: str) -> None:
+        self.orchestrator = orchestrator
         self._actions: dict[str, Implementation] = {}
 
     def register(
@@ -48,7 +50,7 @@ class ActionRegistry(Generic[Implementation]):
         def decorator(target: Implementation) -> Implementation:
             if name in self._actions and not replace:
                 raise ValueError(
-                    f"The {self.backend} backend already has an action named {name!r}"
+                    f"The {self.orchestrator} orchestrator already has an action named {name!r}"
                 )
             self._actions[name] = target
             return target
@@ -61,7 +63,7 @@ class ActionRegistry(Generic[Implementation]):
         try:
             return self._actions[name]
         except KeyError:
-            raise UnknownActionError(self.backend, name) from None
+            raise UnknownActionError(self.orchestrator, name) from None
 
     def resolve_spec(self, spec: TaskSpec) -> "Implementation | Callable":
         """The implementation of a named action, or the spec's own callable."""

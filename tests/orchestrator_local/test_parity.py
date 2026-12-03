@@ -1,5 +1,5 @@
-"""The local backend builds every example with the same task ids, groups and
-edges as the Airflow backend's snapshots."""
+"""The local orchestrator builds every example with the same task ids, groups and
+edges as the Airflow orchestrator's snapshots."""
 
 import json
 from pathlib import Path
@@ -7,8 +7,8 @@ from pathlib import Path
 import inject
 import pytest
 
-from debussy.backends.local import LocalWorkflowService, validate_plan
 from debussy.core.pipelines import build_workflow, find_yaml_pipelines
+from debussy.orchestrator.local import LocalWorkflowService, validate_plan
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES_DIR = REPO_ROOT / "examples"

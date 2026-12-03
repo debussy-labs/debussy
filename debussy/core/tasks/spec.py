@@ -1,4 +1,4 @@
-"""The engine-neutral description of one unit of work."""
+"""The orchestrator-neutral description of one unit of work."""
 
 import re
 from collections.abc import Callable, Iterable, Mapping
@@ -11,37 +11,37 @@ from debussy.core.tasks.capabilities import Capability
 if TYPE_CHECKING:
     from debussy.core.tasks.context import RunContext
 
-#: A Python callable, or the name of an action each backend implements (for
+#: A Python callable, or the name of an action each orchestrator implements (for
 #: example ``"bigquery.query"``), resolved through an ``ActionRegistry``.
 Action = Callable[..., Any] | str
 
-# Characters a task name may use: the ones every backend accepts as a task id.
+# Characters a task name may use: the ones every orchestrator accepts as a task id.
 _NAME_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 
 
 @dataclass(frozen=True)
 class TaskSpec:
-    """What one task runs, without naming the engine that runs it.
+    """What one task runs, without naming the orchestrator that runs it.
 
     A motif describes its work as a sequence of specs, which run in order. The
-    backend decides how: the Airflow backend turns a spec into an operator, a
+    orchestrator decides how: the Airflow orchestrator turns a spec into an operator, a
     local executor calls it in-process.
     """
 
-    #: Unique within its motif. Backends use it as the task id.
+    #: Unique within its motif. Orchestrators use it as the task id.
     name: str
     #: A Python callable, called with the rendered ``params`` as keyword
-    #: arguments, or the name of a backend action.
+    #: arguments, or the name of an orchestrator action.
     action: Action
     #: Arguments for the action.
     params: Mapping[str, Any] = field(default_factory=dict)
     #: Names of the ``params`` rendered as templates before the task runs.
     templated: frozenset = frozenset()
-    #: Capabilities the backend needs, on top of the ones implied by
+    #: Capabilities the orchestrator needs, on top of the ones implied by
     #: ``templated`` and ``retries`` (see ``required_capabilities``).
     requires: frozenset = frozenset()
     #: How many times to run the task again after a failure. ``None`` leaves
-    #: it to the backend's default.
+    #: it to the orchestrator's default.
     retries: int | None = None
     #: Run the task even when an earlier task of the motif failed, for example
     #: to delete a cluster an earlier task created.
@@ -88,12 +88,12 @@ class TaskSpec:
 
     @property
     def is_named_action(self) -> bool:
-        """True when the action is a name the backend resolves."""
+        """True when the action is a name the orchestrator resolves."""
         return isinstance(self.action, str)
 
     @property
     def required_capabilities(self) -> frozenset:
-        """Every capability the backend needs to run this task."""
+        """Every capability the orchestrator needs to run this task."""
         implied = set()
         if self.templated:
             implied.add(Capability.TEMPLATING)
@@ -121,8 +121,8 @@ def result_of(task_name: str) -> str:
     """A template expression for the result of an earlier task of the same
     motif, to use in a templated param.
 
-    For example ``f"cluster-{result_of('name_suffix')}"``. Each backend
-    resolves it: the Airflow backend reads the task's XCom.
+    For example ``f"cluster-{result_of('name_suffix')}"``. Each orchestrator
+    resolves it: the Airflow orchestrator reads the task's XCom.
     """
     if not isinstance(task_name, str) or not _NAME_PATTERN.match(task_name):
         raise ValueError(f"Invalid task name {task_name!r}")
@@ -138,7 +138,7 @@ TASK_RESULT_PATTERN = re.compile(
 def validate_tasks(specs: Iterable[TaskSpec]) -> tuple:
     """Check a motif's specs and return them as a tuple.
 
-    Names must be unique, because backends use them as task ids within the
+    Names must be unique, because orchestrators use them as task ids within the
     motif.
     """
     specs = tuple(specs)

@@ -1,4 +1,4 @@
-"""The Airflow backend's named actions build the operators motifs need."""
+"""The Airflow orchestrator's named actions build the operators motifs need."""
 
 import datetime as dt
 
@@ -9,16 +9,16 @@ pytest.importorskip("airflow")
 
 from airflow.sdk import DAG, TaskGroup  # noqa: E402
 
-from debussy.backends.airflow.operator_actions import (  # noqa: E402
-    OPERATOR_ACTIONS,
-    _import,
-)
-from debussy.backends.airflow.service import AirflowService  # noqa: E402
-from debussy.backends.airflow.tasks import actions, build_task  # noqa: E402
 from debussy.core.config.config_composition import ConfigComposition  # noqa: E402
 from debussy.core.motif.motif_base import MotifBase  # noqa: E402
 from debussy.core.service.workflow.protocol import PWorkflowService  # noqa: E402
 from debussy.core.tasks import TaskSpec  # noqa: E402
+from debussy.orchestrator.airflow.operator_actions import (  # noqa: E402
+    OPERATOR_ACTIONS,
+    _import,
+)
+from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
+from debussy.orchestrator.airflow.tasks import actions, build_task  # noqa: E402
 from debussy.pipeline.data_ingestion.motif.create_external_table import (  # noqa: E402
     CreateExternalBigQueryTableMotif,
 )
@@ -114,7 +114,7 @@ def test_factory_builds_the_operator_with_the_params():
     )
     operator = build_task(spec, dag=dag, task_group=group)
     assert type(operator).__qualname__ == "BigQueryInsertJobOperator"
-    assert type(operator).__module__ == "debussy.backends.airflow.bigquery_job"
+    assert type(operator).__module__ == "debussy.orchestrator.airflow.bigquery_job"
     assert operator.task_id == "Motif.query"
     assert operator.configuration == {"query": {"query": "select 1"}}
     assert operator.gcp_conn_id == "c"
@@ -133,7 +133,7 @@ def _dag():
 
 
 def test_begin_builds_the_start_operator():
-    from debussy.backends.airflow.motifs import StartOperator
+    from debussy.orchestrator.airflow.motifs import StartOperator
 
     spec = TaskSpec(name="begin_film", action="debussy.begin", params={"phase": "film"})
     operator = build_task(spec, dag=_dag())

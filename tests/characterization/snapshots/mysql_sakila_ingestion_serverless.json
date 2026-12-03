@@ -361,7 +361,7 @@
       ]
     },
     "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.begin_film": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -370,7 +370,7 @@
       ]
     },
     "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.create_dataproc_serverless": {
-      "operator": "debussy.backends.airflow.dataproc.DataprocServerlessSubmitJobOperator",
+      "operator": "debussy.orchestrator.airflow.dataproc.DataprocServerlessSubmitJobOperator",
       "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif",
       "templated_fields": {
         "batch": {
@@ -408,7 +408,7 @@
       ]
     },
     "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
-      "operator": "debussy.backends.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -577,7 +577,7 @@
       ]
     },
     "DataIngestionMovement_film.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_film.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -758,7 +758,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.begin_film_actor": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -767,7 +767,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.create_dataproc_serverless": {
-      "operator": "debussy.backends.airflow.dataproc.DataprocServerlessSubmitJobOperator",
+      "operator": "debussy.orchestrator.airflow.dataproc.DataprocServerlessSubmitJobOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif",
       "templated_fields": {
         "batch": {
@@ -805,7 +805,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
-      "operator": "debussy.backends.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -874,7 +874,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_film_actor.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -1055,7 +1055,7 @@
       ]
     },
     "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.begin_film_category": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -1064,7 +1064,7 @@
       ]
     },
     "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.create_dataproc_serverless": {
-      "operator": "debussy.backends.airflow.dataproc.DataprocServerlessSubmitJobOperator",
+      "operator": "debussy.orchestrator.airflow.dataproc.DataprocServerlessSubmitJobOperator",
       "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif",
       "templated_fields": {
         "batch": {
@@ -1102,7 +1102,7 @@
       ]
     },
     "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
-      "operator": "debussy.backends.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -1171,7 +1171,7 @@
       ]
     },
     "DataIngestionMovement_film_category.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_film_category.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

@@ -6,10 +6,10 @@ from debussy.core.tasks.spec import TaskSpec
 
 @runtime_checkable
 class PTaskMotif(Protocol):
-    """A motif that describes its work as engine-neutral tasks.
+    """A motif that describes its work as orchestrator-neutral tasks.
 
-    Any backend can run such a motif. A motif that only has ``build()`` builds
-    Airflow tasks directly, so only the Airflow backend can run it.
+    Any orchestrator can run such a motif. A motif that only has ``build()`` builds
+    Airflow tasks directly, so only the Airflow orchestrator can run it.
     """
 
     name: str

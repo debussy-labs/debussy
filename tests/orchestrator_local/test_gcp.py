@@ -1,4 +1,5 @@
-"""The local Google Cloud actions, with fake clients."""
+"""The Google Cloud actions (debussy.provider.gcp) on the local orchestrator,
+with fake clients."""
 
 import json
 from datetime import datetime
@@ -9,10 +10,13 @@ import inject
 import pytest
 from google.api_core.exceptions import AlreadyExists, Conflict, NotFound
 
-from debussy.backends.local import LocalWorkflowService, actions, gcp, run_plan
-from debussy.backends.local.actions import begin
 from debussy.core.pipelines import build_workflow, load_yaml_pipeline
 from debussy.core.tasks import RunContext
+from debussy.orchestrator.local import LocalWorkflowService, actions, run_plan
+from debussy.orchestrator.local.actions import begin
+from debussy.provider.gcp import bigquery as gcp_bigquery
+from debussy.provider.gcp import credentials as gcp_credentials
+from debussy.provider.gcp import dataproc as gcp_dataproc
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,42 +60,50 @@ def bigquery(monkeypatch):
         clients.append(client)
         return client
 
-    monkeypatch.setattr(gcp, "bigquery_client", factory)
+    monkeypatch.setattr(gcp_bigquery, "bigquery_client", factory)
     return clients
 
 
 def test_gcp_settings(monkeypatch):
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "fallback")
-    assert gcp.gcp_settings("google_cloud_debussy") == gcp.GcpSettings("fallback")
+    assert gcp_credentials.gcp_settings(
+        "google_cloud_debussy"
+    ) == gcp_credentials.GcpSettings("fallback")
 
     monkeypatch.setenv(
         "DEBUSSY__GCP__GOOGLE_CLOUD_DEBUSSY",
         json.dumps({"project": "p", "key_path": "~/key.json", "location": "US"}),
     )
-    assert gcp.gcp_settings("google_cloud_debussy") == gcp.GcpSettings(
-        "p", "~/key.json", "US"
-    )
+    assert gcp_credentials.gcp_settings(
+        "google_cloud_debussy"
+    ) == gcp_credentials.GcpSettings("p", "~/key.json", "US")
 
     monkeypatch.setenv("DEBUSSY__GCP__BAD", "{nope")
     with pytest.raises(ValueError, match="JSON object"):
-        gcp.gcp_settings("bad")
+        gcp_credentials.gcp_settings("bad")
     monkeypatch.setenv("DEBUSSY__GCP__ODD", json.dumps({"password": "x"}))
     with pytest.raises(ValueError, match="accepts project, key_path and location"):
-        gcp.gcp_settings("odd")
+        gcp_credentials.gcp_settings("odd")
 
 
 def test_application_default_credentials(monkeypatch):
     import google.auth
 
     monkeypatch.setattr(google.auth, "default", lambda scopes: ("creds", "adc-proj"))
-    assert gcp.credentials(gcp.GcpSettings()) == ("creds", "adc-proj")
-    assert gcp.credentials(gcp.GcpSettings(project="mine")) == ("creds", "mine")
+    assert gcp_credentials.credentials(gcp_credentials.GcpSettings()) == (
+        "creds",
+        "adc-proj",
+    )
+    assert gcp_credentials.credentials(gcp_credentials.GcpSettings(project="mine")) == (
+        "creds",
+        "mine",
+    )
 
 
 def test_insert_job(bigquery):
     configuration = {"query": {"query": "select 1", "destinationTable": None}}
 
-    job_id = gcp.insert_job(
+    job_id = gcp_bigquery.insert_job(
         configuration=configuration, gcp_conn_id="conn", location="EU", extra=1
     )
 
@@ -102,7 +114,7 @@ def test_insert_job(bigquery):
 
 
 def test_create_table(bigquery):
-    table_id = gcp.create_table(
+    table_id = gcp_bigquery.create_table(
         project_id="p",
         dataset_id="d",
         table_id="t",
@@ -117,15 +129,15 @@ def test_create_table(bigquery):
 
 def test_create_table_that_exists(monkeypatch):
     monkeypatch.setattr(
-        gcp, "bigquery_client", lambda *a, **k: FakeBigQuery(conflict=True)
+        gcp_bigquery, "bigquery_client", lambda *a, **k: FakeBigQuery(conflict=True)
     )
-    assert gcp.create_table(dataset_id="d", table_id="t", if_exists="ignore")
+    assert gcp_bigquery.create_table(dataset_id="d", table_id="t", if_exists="ignore")
     with pytest.raises(Conflict):
-        gcp.create_table(dataset_id="d", table_id="t", if_exists="fail")
+        gcp_bigquery.create_table(dataset_id="d", table_id="t", if_exists="fail")
 
 
 def test_update_table(bigquery):
-    gcp.update_table(
+    gcp_bigquery.update_table(
         project_id="p",
         dataset_id="d",
         table_id="t",
@@ -178,15 +190,17 @@ def dataproc(monkeypatch):
         client = made.setdefault((kind, region), FakeDataproc(made.get("error")))
         return client
 
-    monkeypatch.setattr(gcp, "dataproc_client", factory)
+    monkeypatch.setattr(gcp_dataproc, "dataproc_client", factory)
     return made
 
 
 def test_dataproc_cluster_job_and_batch(dataproc):
-    assert gcp.create_cluster("p", "r", "c1", {"master_config": {}}) == "c1"
-    assert gcp.submit_job({"placement": {"cluster_name": "c1"}}, "r", "p") == "j1"
-    assert gcp.delete_cluster("p", "r", "c1") == "c1"
-    assert gcp.create_batch("p", "r", {"pyspark_batch": {}}, "b1") == (
+    assert gcp_dataproc.create_cluster("p", "r", "c1", {"master_config": {}}) == "c1"
+    assert (
+        gcp_dataproc.submit_job({"placement": {"cluster_name": "c1"}}, "r", "p") == "j1"
+    )
+    assert gcp_dataproc.delete_cluster("p", "r", "c1") == "c1"
+    assert gcp_dataproc.create_batch("p", "r", {"pyspark_batch": {}}, "b1") == (
         "projects/p/batches/b1"
     )
 
@@ -206,13 +220,15 @@ def test_dataproc_cluster_job_and_batch(dataproc):
 
 def test_existing_and_missing_clusters_are_not_errors(monkeypatch):
     monkeypatch.setattr(
-        gcp, "dataproc_client", lambda *a, **k: FakeDataproc(AlreadyExists("x"))
+        gcp_dataproc,
+        "dataproc_client",
+        lambda *a, **k: FakeDataproc(AlreadyExists("x")),
     )
-    assert gcp.create_cluster("p", "r", "c1", {}) == "c1"
+    assert gcp_dataproc.create_cluster("p", "r", "c1", {}) == "c1"
     monkeypatch.setattr(
-        gcp, "dataproc_client", lambda *a, **k: FakeDataproc(NotFound("x"))
+        gcp_dataproc, "dataproc_client", lambda *a, **k: FakeDataproc(NotFound("x"))
     )
-    assert gcp.delete_cluster("p", "r", "c1") == "c1"
+    assert gcp_dataproc.delete_cluster("p", "r", "c1") == "c1"
 
 
 def test_begin_returns_the_run_dates():

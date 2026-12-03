@@ -250,7 +250,7 @@
       ]
     },
     "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_address": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -367,7 +367,7 @@
       ]
     },
     "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster": {
-      "operator": "debussy.backends.airflow.dataproc.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.orchestrator.airflow.dataproc.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_hourly', task_ids='DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
@@ -417,7 +417,7 @@
       ]
     },
     "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
-      "operator": "debussy.backends.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -546,7 +546,7 @@
       ]
     },
     "DataIngestionMovement_address.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.backends.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
       "task_group": "DataIngestionMovement_address.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

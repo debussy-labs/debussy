@@ -34,7 +34,7 @@ class PWorkflowService(Protocol):
         phrase_group,
         grouped: bool = True,
     ):
-        """Build a motif's engine-neutral tasks, run in order.
+        """Build a motif's orchestrator-neutral tasks, run in order.
 
         With ``grouped``, the tasks go in a motif group named ``group_id``,
         which is returned. Without it, there must be exactly one task, built

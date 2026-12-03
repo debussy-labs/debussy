@@ -1,8 +1,8 @@
-from debussy.backends.airflow.hooks import GCSHook, MySqlConnectorHook
 from debussy.core.composition.composition_base import CompositionBase
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
+from debussy.orchestrator.airflow.hooks import GCSHook, MySqlConnectorHook
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     CsvFile,
     ReverseEtlMovementParameters,

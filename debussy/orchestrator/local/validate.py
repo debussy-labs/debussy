@@ -1,16 +1,16 @@
-"""Check that the local backend can run a plan."""
+"""Check that the local orchestrator can run a plan."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from debussy.backends.local.actions import LOCAL_CAPABILITIES, actions
-from debussy.backends.local.plan import Plan
 from debussy.core.tasks import ActionRegistry
+from debussy.orchestrator.local.actions import LOCAL_CAPABILITIES, actions
+from debussy.orchestrator.local.plan import Plan
 
 
 @dataclass(frozen=True)
 class Problem:
-    """Why the local backend cannot run one task."""
+    """Why the local orchestrator cannot run one task."""
 
     task_id: str
     message: str
@@ -26,7 +26,7 @@ def validate_plan(
     task_ids: Iterable[str] | None = None,
 ) -> list[Problem]:
     """Every reason the plan cannot run locally, in task order. Empty when it
-    can: each named action has a local implementation, and the backend has
+    can: each named action has a local implementation, and the orchestrator has
     every capability the tasks need. ``task_ids`` limits the check to the
     tasks a partial run selects."""
     registry = actions if registry is None else registry
@@ -49,6 +49,8 @@ def validate_plan(
         if missing:
             names = ", ".join(sorted(capability.value for capability in missing))
             problems.append(
-                Problem(task.id, f"needs capabilities the local backend lacks: {names}")
+                Problem(
+                    task.id, f"needs capabilities the local orchestrator lacks: {names}"
+                )
             )
     return problems

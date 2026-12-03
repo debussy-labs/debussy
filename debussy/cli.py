@@ -26,15 +26,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from debussy import __version__
-from debussy.backends.local import (
-    LocalWorkflowService,
-    Plan,
-    PlanNotRunnable,
-    RunResult,
-    TaskState,
-    run_plan,
-    validate_plan,
-)
 from debussy.core.pipelines import (
     YAML_SUFFIXES,
     build_workflow,
@@ -43,6 +34,15 @@ from debussy.core.pipelines import (
     python_pipeline,
 )
 from debussy.core.tasks import RunContext
+from debussy.orchestrator.local import (
+    LocalWorkflowService,
+    Plan,
+    PlanNotRunnable,
+    RunResult,
+    TaskState,
+    run_plan,
+    validate_plan,
+)
 
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 DEFAULT_RUNS_DIR = Path(".debussy") / "runs"
