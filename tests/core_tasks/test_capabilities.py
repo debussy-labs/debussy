@@ -17,6 +17,8 @@ def test_capability_values_are_stable():
         "xcom",
     }
     assert Capability("retries") is Capability.RETRIES
+    # A StrEnum: members print as their value.
+    assert str(Capability.XCOM) == f"{Capability.XCOM}" == "xcom"
 
 
 def test_check_passes_when_everything_is_provided():
@@ -38,6 +40,5 @@ def test_check_reports_every_missing_capability():
     assert error.value.subject == "BigQueryQueryJobMotif"
     assert error.value.missing == {Capability.XCOM, Capability.SCHEDULING}
     assert str(error.value) == (
-        "BigQueryQueryJobMotif needs capabilities the backend lacks:"
-        " scheduling, xcom"
+        "BigQueryQueryJobMotif needs capabilities the backend lacks: scheduling, xcom"
     )

@@ -16,7 +16,7 @@ class StorageToStorageMotif(MotifBase):
         origin_storage_hook: "StorageHookInterface",
         destiny_storage_hook: "StorageHookInterface",
         destiny_file_uri,
-        name=None
+        name=None,
     ) -> None:
         super().__init__(name=name)
         self.origin_storage_hook = origin_storage_hook

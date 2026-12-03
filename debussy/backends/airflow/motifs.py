@@ -1,6 +1,6 @@
 """Operators behind the start motif (``debussy.core.motif.lifecycle``)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from airflow.sdk import BaseOperator
 
@@ -25,5 +25,5 @@ class StartOperator(BaseOperator):
             "logical_date": isoformat(context.get("logical_date")),
             "data_interval_start": isoformat(context.get("data_interval_start")),
             "data_interval_end": isoformat(context.get("data_interval_end")),
-            "current_date": datetime.now(timezone.utc).isoformat(),
+            "current_date": datetime.now(UTC).isoformat(),
         }

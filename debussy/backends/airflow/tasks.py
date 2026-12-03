@@ -1,7 +1,8 @@
 """Turns engine-neutral ``TaskSpec`` objects into Airflow operators."""
 
 import dataclasses
-from typing import Any, Callable, Mapping
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from airflow.providers.standard.operators.python import PythonOperator
 from airflow.sdk import BaseOperator, TriggerRule, literal

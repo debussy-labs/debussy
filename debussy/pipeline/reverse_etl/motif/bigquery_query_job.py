@@ -1,5 +1,3 @@
-from typing import Optional
-
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExecuteQueryMotif
 from debussy.core.service.lakehouse.bigquery_job import (
@@ -18,9 +16,9 @@ class BigQueryQueryJobMotif(MotifBase, BigQueryJobMixin, PExecuteQueryMotif):
         name=None,
         write_disposition=None,
         create_disposition=None,
-        time_partitioning: Optional[BigQueryTimePartitioning] = None,
+        time_partitioning: BigQueryTimePartitioning | None = None,
         gcp_conn_id="google_cloud_default",
-        **op_kw_args
+        **op_kw_args,
     ):
         super().__init__(name=name)
 

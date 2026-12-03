@@ -17,7 +17,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
         storage_hook: "StorageHookInterface",
         destination_table: str,
         name=None,
-        **op_kw_args
+        **op_kw_args,
     ):
         super().__init__(name=name)
 

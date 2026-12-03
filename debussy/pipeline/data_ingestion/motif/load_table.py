@@ -19,10 +19,10 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
         source_format: str,
         gcs_partition: str,
         destination_partition: str,
-        write_disposition: Optional[str] = None,
-        create_disposition: Optional[str] = None,
+        write_disposition: str | None = None,
+        create_disposition: str | None = None,
         hive_partitioning_options: Optional["HivePartitioningOptions"] = None,
-        table_definition: Optional[BigQueryTable] = None,
+        table_definition: BigQueryTable | None = None,
         schema_update_options=None,
         gcp_conn_id="google_cloud_default",
         name=None,
@@ -41,9 +41,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
         self.op_kw_args = op_kw_args
 
     def setup(self, source_storage_uri_prefix: str, destination_table_uri=None):
-        self.source_uri = (
-            f"{source_storage_uri_prefix}/" f"{self.gcs_partition}/" f"*.parquet"
-        )
+        self.source_uri = f"{source_storage_uri_prefix}/{self.gcs_partition}/*.parquet"
         self.destination_table = f"{destination_table_uri}${self.destination_partition}"
 
     def tasks(self):

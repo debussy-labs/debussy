@@ -1,9 +1,8 @@
 from abc import ABC
 from dataclasses import dataclass
-from typing import List
 
-from debussy.core.config.config_environment import ConfigEnvironment
 from debussy.core.config.config_dag_parameters import ConfigDagParameters
+from debussy.core.config.config_environment import ConfigEnvironment
 from debussy.core.config.movement_parameters.base import MovementParametersBase
 
 
@@ -11,7 +10,7 @@ from debussy.core.config.movement_parameters.base import MovementParametersBase
 class ConfigComposition(ABC):
     name: str
     description: str
-    movements_parameters: List[MovementParametersBase]
+    movements_parameters: list[MovementParametersBase]
     environment: ConfigEnvironment
     dag_parameters: ConfigDagParameters
 

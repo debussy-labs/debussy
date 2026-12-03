@@ -1,4 +1,5 @@
-from typing import Any, Dict, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from airflow.providers.google.cloud.operators.dataproc import (
     DataprocCreateBatchOperator,
@@ -27,11 +28,11 @@ class DataprocServerlessSubmitJobOperator(DataprocCreateBatchOperator):
 
     def __init__(
         self,
-        region: Optional[str] = None,
-        project_id: Optional[str] = None,
-        batch: Dict[str, Any] = None,
-        batch_id: Optional[str] = None,
-        timeout: Optional[float] = None,
+        region: str | None = None,
+        project_id: str | None = None,
+        batch: dict[str, Any] = None,
+        batch_id: str | None = None,
+        timeout: float | None = None,
         gcp_conn_id: str = "google_cloud_default",
         **kwargs,
     ):

@@ -15,5 +15,3 @@ paramiko
 
 # Tooling
 pytest
-black  # version comes from the Airflow constraints
-flake8

@@ -1,17 +1,17 @@
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
-    ConfigRdbmsDataIngestion,
+from debussy.core.movement.protocols import (
+    PRawVaultStorageToDataWarehouseRawPhrase,
+)
+from debussy.core.phrase.phrase_base import PhraseBase
+from debussy.core.phrase.protocols import (
+    PCreateExternalTableMotif,
+    PMergeTableMotif,
 )
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.core.movement.protocols import (
-    PRawVaultStorageToDataWarehouseRawPhrase,
+from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+    ConfigRdbmsDataIngestion,
 )
-from debussy.core.phrase.protocols import (
-    PMergeTableMotif,
-    PCreateExternalTableMotif,
-)
-from debussy.core.phrase.phrase_base import PhraseBase
 
 
 class RawVaultStorageExternalTableToDataWarehouseRawPhrase(

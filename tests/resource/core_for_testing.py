@@ -1,10 +1,11 @@
 from dataclasses import dataclass
-from debussy.core.phrase.phrase_base import PhraseBase
+
 from debussy.core.motif.motif_base import MotifBase
+from debussy.core.phrase.phrase_base import PhraseBase
 from debussy.core.service.workflow.protocol import (
     PMotifGroup,
-    PPhraseGroup,
     PMovementGroup,
+    PPhraseGroup,
     PWorkflowDag,
 )
 

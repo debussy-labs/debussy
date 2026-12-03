@@ -1,6 +1,7 @@
 """``debussy.core.pipelines``: find, load and build pipelines without Airflow."""
 
 import importlib.util
+from itertools import pairwise
 from pathlib import Path
 
 import inject
@@ -58,7 +59,7 @@ class RecordingWorkflowService(WorkflowServiceForTesting):
         self.edges = []
 
     def chain_tasks(self, *tasks):
-        for upstream, downstream in zip(tasks, tasks[1:]):
+        for upstream, downstream in pairwise(tasks):
             self.edges.append((upstream.group_id, downstream.group_id))
 
 

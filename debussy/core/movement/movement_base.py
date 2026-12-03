@@ -1,5 +1,8 @@
-from typing import Protocol, Sequence
+from collections.abc import Sequence
+from typing import Protocol
+
 import inject
+
 from debussy.core.config.config_composition import ConfigComposition
 from debussy.core.entities.protocols import PMovementGroup
 from debussy.core.phrase.phrase_base import PPhrase
@@ -26,7 +29,7 @@ class MovementBase(PMovement):
         config: ConfigComposition,
         workflow_service: PWorkflowService,
         phrases: Sequence[PPhrase],
-        name=None
+        name=None,
     ) -> None:
         self.name = name or self.__class__.__name__
         self.config = config

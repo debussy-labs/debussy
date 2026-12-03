@@ -1,9 +1,10 @@
-from typing import Protocol, Sequence
+from collections.abc import Sequence
+from typing import Protocol
 
 from debussy.core.entities.protocols import (
     PMotifGroup,
-    PPhraseGroup,
     PMovementGroup,
+    PPhraseGroup,
     PWorkflowDag,
 )
 from debussy.core.tasks.spec import TaskSpec

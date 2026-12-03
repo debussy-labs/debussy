@@ -1,9 +1,9 @@
 from debussy.core.movement.movement_base import MovementBase
-from debussy.core.movement.protocols import PStartPhrase, PEndPhrase
-from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
+from debussy.core.movement.protocols import PEndPhrase, PStartPhrase
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     ReverseEtlMovementParameters,
 )
+from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
 
 
 class ReverseEtlMovement(MovementBase):

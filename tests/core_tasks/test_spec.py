@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -111,7 +111,7 @@ def test_required_capabilities_include_implied_ones():
 
 
 def test_render_params_only_renders_templated_values():
-    context = RunContext(logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc))
+    context = RunContext(logical_date=datetime(2026, 1, 2, tzinfo=UTC))
     spec = TaskSpec(
         name="t",
         action=noop,
@@ -132,9 +132,7 @@ def test_render_params_only_renders_templated_values():
 
 
 def test_render_params_passes_the_task_name():
-    context = RunContext(
-        logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc), run_id="r"
-    )
+    context = RunContext(logical_date=datetime(2026, 1, 2, tzinfo=UTC), run_id="r")
     spec = TaskSpec(
         name="t1", action=noop, params={"x": "{{ ti.task_id }}"}, templated={"x"}
     )
@@ -179,7 +177,7 @@ def test_always_run():
 
 def test_result_of_renders_an_earlier_result():
     context = RunContext(
-        logical_date=datetime(2026, 1, 2, tzinfo=timezone.utc),
+        logical_date=datetime(2026, 1, 2, tzinfo=UTC),
         results={"make_id": "ab12"},
     )
     assert result_of("make_id") == "{{ task_result('make_id') }}"

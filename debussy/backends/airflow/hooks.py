@@ -7,10 +7,11 @@ Airflow 3.
 import io
 import os
 import stat
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from contextlib import contextmanager
 from functools import cached_property
-from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Dict, Optional, Sequence, Union
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from airflow.providers.common.sql.hooks.sql import DbApiHook
@@ -75,7 +76,7 @@ class GCSHook(StorageHookInterface):
     def __init__(
         self,
         gcp_conn_id: str = "google_cloud_default",
-        impersonation_chain: Optional[Union[str, Sequence[str]]] = None,
+        impersonation_chain: str | Sequence[str] | None = None,
     ):
         super().__init__()
         self.gcp_conn_id = gcp_conn_id
@@ -230,7 +231,7 @@ class MySqlConnectorHook(DbApiHookInterface):
     conn_name_attr = "rdbms_conn_id"
     default_conn_name = "rdbms_conn_id"
 
-    def _get_conn_config_mysql_client(self, conn) -> Dict:
+    def _get_conn_config_mysql_client(self, conn) -> dict:
         return {
             "user": conn.login,
             "passwd": conn.password or "",

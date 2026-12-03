@@ -21,9 +21,9 @@ import functools
 import importlib
 import os
 import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, Iterator, Optional, Tuple, Union
 
 import inject
 
@@ -34,7 +34,7 @@ from debussy.core.service.workflow.protocol import PWorkflowService
 #: composition_type -> (config class, composition class), as
 #: ``"module:attribute"`` import paths. A composition class has an
 #: ``auto_play()`` method that builds its workflow.
-COMPOSITION_TYPES: Dict[str, Tuple[str, str]] = {
+COMPOSITION_TYPES: dict[str, tuple[str, str]] = {
     "bigquery_ingestion": (
         "debussy.pipeline.data_ingestion.config.bigquery_data_ingestion"
         ":ConfigBigQueryDataIngestion",
@@ -66,7 +66,7 @@ COMPOSITION_TYPES: Dict[str, Tuple[str, str]] = {
 
 #: A pipeline defined in Python: a config object, or a (config, composition
 #: class) pair for a composition that is not in ``COMPOSITION_TYPES``.
-Pipeline = Union[ConfigComposition, Tuple[ConfigComposition, type]]
+Pipeline = ConfigComposition | tuple[ConfigComposition, type]
 
 YAML_SUFFIXES = (".yaml", ".yml")
 _TOP_LEVEL_KEY = r"^{key}\s*:\s*['\"]?([\w.-]+)['\"]?\s*(?:#.*)?$"
@@ -80,7 +80,7 @@ def import_object(path: str):
     return getattr(importlib.import_module(module_name), attribute)
 
 
-def composition_classes(composition_type: str) -> Tuple[type, type]:
+def composition_classes(composition_type: str) -> tuple[type, type]:
     """The (config class, composition class) of a composition type."""
     try:
         config_path, composition_path = COMPOSITION_TYPES[composition_type]
@@ -92,14 +92,14 @@ def composition_classes(composition_type: str) -> Tuple[type, type]:
     return import_object(config_path), import_object(composition_path)
 
 
-def top_level_value(text: str, key: str) -> Optional[str]:
+def top_level_value(text: str, key: str) -> str | None:
     """The value of a top-level scalar ``key`` in YAML ``text``, read without
     parsing the file."""
     match = re.search(_TOP_LEVEL_KEY.format(key=re.escape(key)), text, re.MULTILINE)
     return match.group(1) if match else None
 
 
-def composition_type_of(path: Union[str, Path]) -> Optional[str]:
+def composition_type_of(path: str | Path) -> str | None:
     """The ``composition_type`` of a YAML file, or None if it is not a
     pipeline."""
     path = Path(path)
@@ -120,8 +120,8 @@ def _set_window_variables(env_prefix: str) -> None:
 
 
 def load_yaml_pipeline(
-    path: Union[str, Path], environment_file: Union[str, Path]
-) -> Tuple[ConfigComposition, type]:
+    path: str | Path, environment_file: str | Path
+) -> tuple[ConfigComposition, type]:
     """Load a pipeline YAML file: its config and its composition class."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
@@ -152,7 +152,7 @@ def composition_class_for(config: ConfigComposition) -> type:
     )
 
 
-def python_pipeline(pipeline: Pipeline) -> Tuple[ConfigComposition, type]:
+def python_pipeline(pipeline: Pipeline) -> tuple[ConfigComposition, type]:
     """The config and composition class of a pipeline defined in Python."""
     if isinstance(pipeline, tuple):
         return pipeline
@@ -166,11 +166,11 @@ class PipelineSource:
     #: Where it comes from: a YAML path, or ``"<python>"``.
     source: str
     #: Returns its config and composition class.
-    load: Callable[[], Tuple[ConfigComposition, type]]
+    load: Callable[[], tuple[ConfigComposition, type]]
 
 
 def find_yaml_pipelines(
-    pipelines_dir: Union[str, Path], environment_file: Union[str, Path]
+    pipelines_dir: str | Path, environment_file: str | Path
 ) -> Iterator[PipelineSource]:
     """Every pipeline YAML file under ``pipelines_dir``, recursively, in path
     order."""

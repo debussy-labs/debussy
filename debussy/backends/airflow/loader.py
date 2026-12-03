@@ -18,13 +18,14 @@ import above does.
 import functools
 import logging
 import os
+from collections.abc import Iterable, MutableMapping
 from pathlib import Path
-from typing import Dict, Iterable, List, MutableMapping, Optional, Union
 
 from airflow.configuration import conf
 from airflow.sdk import DAG
 
 from debussy.backends.airflow.service import AirflowService
+from debussy.core.config.config_composition import ConfigComposition
 from debussy.core.pipelines import (
     Pipeline,
     PipelineSource,
@@ -33,12 +34,11 @@ from debussy.core.pipelines import (
     python_pipeline,
 )
 from debussy.core.service.workflow.protocol import PWorkflowService
-from debussy.core.config.config_composition import ConfigComposition
 
 log = logging.getLogger(__name__)
 
 
-def _resolve(path: Union[str, Path], dags_folder: str) -> Path:
+def _resolve(path: str | Path, dags_folder: str) -> Path:
     path = Path(path)
     return path if path.is_absolute() else Path(dags_folder) / path
 
@@ -46,7 +46,7 @@ def _resolve(path: Union[str, Path], dags_folder: str) -> Path:
 def build_dag(
     config: ConfigComposition,
     composition_cls: type,
-    workflow_service: Optional[PWorkflowService] = None,
+    workflow_service: PWorkflowService | None = None,
 ) -> DAG:
     """Build the DAG of one pipeline. Rebinds the injected dependencies."""
     return build_workflow(config, composition_cls, workflow_service or AirflowService())
@@ -55,12 +55,12 @@ def build_dag(
 def load_dags(
     namespace: MutableMapping,
     *,
-    pipelines_dir: Union[str, Path, None] = None,
-    environment_file: Union[str, Path, None] = None,
+    pipelines_dir: str | Path | None = None,
+    environment_file: str | Path | None = None,
     pipelines: Iterable[Pipeline] = (),
-    workflow_service: Optional[PWorkflowService] = None,
+    workflow_service: PWorkflowService | None = None,
     strict: bool = False,
-) -> List[DAG]:
+) -> list[DAG]:
     """Build one DAG per pipeline and add each to ``namespace`` by its dag id.
 
     A pipeline that cannot be built is logged and skipped, so that one broken
@@ -79,7 +79,7 @@ def load_dags(
     dags_folder = conf.get("core", "dags_folder")
     os.environ["DEBUSSY__DAGS_FOLDER"] = dags_folder
 
-    found: List[PipelineSource] = []
+    found: list[PipelineSource] = []
     if pipelines_dir is not None:
         if environment_file is None:
             raise ValueError("environment_file is required with pipelines_dir")
@@ -94,9 +94,9 @@ def load_dags(
             PipelineSource("<python>", functools.partial(python_pipeline, pipeline))
         )
 
-    dags: List[DAG] = []
-    sources: Dict[str, str] = {}
-    failed: List[str] = []
+    dags: list[DAG] = []
+    sources: dict[str, str] = {}
+    failed: list[str] = []
     for found_pipeline in found:
         source = found_pipeline.source
         try:

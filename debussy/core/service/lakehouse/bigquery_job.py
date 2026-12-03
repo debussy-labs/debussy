@@ -5,7 +5,7 @@ and each backend submits them its own way.
 """
 
 import re
-from typing import TYPE_CHECKING, List, Optional, Union
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from google.cloud.bigquery.external_config import HivePartitioningOptions
@@ -55,8 +55,8 @@ class BigQueryTimePartitioning:
     def __init__(
         self,
         type: str,
-        expiration_ms: Optional[str] = None,
-        field: Optional[str] = None,
+        expiration_ms: str | None = None,
+        field: str | None = None,
     ):
         if type not in ("DAY", "HOUR", "MONTH", "YEAR"):
             raise ValueError(f"Invalid type: {type}")
@@ -77,10 +77,10 @@ class BigQueryJobMixin:
     def query_configuration(
         self,
         sql_query,
-        destination_table: Optional[str] = None,
-        create_disposition: Optional[str] = None,
-        write_disposition: Optional[str] = None,
-        time_partitioning: Optional[BigQueryTimePartitioning] = None,
+        destination_table: str | None = None,
+        create_disposition: str | None = None,
+        write_disposition: str | None = None,
+        time_partitioning: BigQueryTimePartitioning | None = None,
     ):
         time_partitioning_ref = (
             time_partitioning.to_dict() if time_partitioning else None
@@ -104,7 +104,7 @@ class BigQueryJobMixin:
     def extract_configuration(
         self,
         source_table_uri: str,
-        destination_uris: Union[List[str], str],
+        destination_uris: list[str] | str,
         field_delimiter: str = ",",
         destination_format: str = "CSV",
         print_header: bool = True,
@@ -155,13 +155,13 @@ class BigQueryJobMixin:
     def load_configuration(
         self,
         destination_table: str,
-        source_uris: Union[List[str], str],
+        source_uris: list[str] | str,
         source_format: str,
-        write_disposition: Optional[str] = None,
-        create_disposition: Optional[str] = None,
-        schema: Optional[dict] = None,
-        schema_update_options: Optional[List[str]] = None,
-        time_partitioning: Optional[dict] = None,
+        write_disposition: str | None = None,
+        create_disposition: str | None = None,
+        schema: dict | None = None,
+        schema_update_options: list[str] | None = None,
+        time_partitioning: dict | None = None,
         hive_partitioning_options: Optional["HivePartitioningOptions"] = None,
     ):
         """

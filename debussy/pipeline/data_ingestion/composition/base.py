@@ -1,25 +1,26 @@
-from debussy.core.composition.composition_base import CompositionBase
-from debussy.core.phrase.utils.start import StartPhrase
-from debussy.core.phrase.utils.end import EndPhrase
 from google.cloud.bigquery.external_config import HivePartitioningOptions
+
+from debussy.core.composition.composition_base import CompositionBase
+from debussy.core.phrase.utils.end import EndPhrase
+from debussy.core.phrase.utils.start import StartPhrase
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
 from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned import (
     TimePartitionedDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.movement.data_ingestion import (
-    DataIngestionMovement,
-)
-from debussy.pipeline.data_ingestion.phrase.raw_vault_to_raw import (
-    RawVaultStorageLoadToDataWarehouseRawPhrase,
-)
-from debussy.pipeline.data_ingestion.phrase.create_update_table_phrase import (
-    CreateOrUpdateRawTablePhrase,
+from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (
+    CreateBigQueryTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.load_table import (
     LoadGcsToBigQueryHivePartitionMotif,
 )
-from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (
-    CreateBigQueryTableMotif,
+from debussy.pipeline.data_ingestion.movement.data_ingestion import (
+    DataIngestionMovement,
+)
+from debussy.pipeline.data_ingestion.phrase.create_update_table_phrase import (
+    CreateOrUpdateRawTablePhrase,
+)
+from debussy.pipeline.data_ingestion.phrase.raw_vault_to_raw import (
+    RawVaultStorageLoadToDataWarehouseRawPhrase,
 )
 
 

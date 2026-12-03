@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+
 from debussy.core.config.movement_parameters.base import MovementParametersBase
 from debussy.core.entities.table import BigQueryTable
 

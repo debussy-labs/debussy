@@ -2,9 +2,9 @@
 
 import datetime as dt
 
+from debussy.backends.airflow import load_dags
 from debussy.core.config.config_dag_parameters import ConfigDagParameters
 from debussy.core.config.config_environment import ConfigEnvironment
-from debussy.backends.airflow import load_dags
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
 )

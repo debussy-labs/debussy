@@ -1,9 +1,9 @@
-from pytest import fixture
 import inject
+from pytest import fixture
 
-from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
-from debussy.core.service.workflow.protocol import PWorkflowService
 from debussy.core.config.config_composition import ConfigComposition
+from debussy.core.service.workflow.protocol import PWorkflowService
+from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
 

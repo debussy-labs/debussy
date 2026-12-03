@@ -1,22 +1,22 @@
-from typing import Callable
+from collections.abc import Callable
 
 from debussy.core.movement.movement_base import PMovement
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
-    ConfigRdbmsDataIngestion,
-)
+from debussy.pipeline.data_ingestion.composition.base import DataIngestionBase
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.composition.base import DataIngestionBase
+from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+    ConfigRdbmsDataIngestion,
+)
+from debussy.pipeline.data_ingestion.motif.export_table import (
+    DataprocExportRdbmsTableToGcsMotif,
+    DataprocServerlessExportRdbmsTableToGcsMotif,
+)
 from debussy.pipeline.data_ingestion.movement.data_ingestion import (
     DataIngestionMovement,
 )
 from debussy.pipeline.data_ingestion.phrase.ingestion_to_raw_vault import (
     IngestionSourceToRawVaultStoragePhrase,
-)
-from debussy.pipeline.data_ingestion.motif.export_table import (
-    DataprocExportRdbmsTableToGcsMotif,
-    DataprocServerlessExportRdbmsTableToGcsMotif,
 )
 
 

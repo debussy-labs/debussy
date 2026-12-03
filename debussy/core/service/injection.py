@@ -1,7 +1,7 @@
-from typing import Type
 import inject
-from debussy.core.service.workflow.protocol import PWorkflowService
+
 from debussy.core.config.config_composition import ConfigComposition
+from debussy.core.service.workflow.protocol import PWorkflowService
 
 
 def inject_dependencies(

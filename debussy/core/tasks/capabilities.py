@@ -1,10 +1,10 @@
 """What a backend can do, and what a task needs from it."""
 
-from enum import Enum
-from typing import Iterable
+from collections.abc import Iterable
+from enum import StrEnum
 
 
-class Capability(str, Enum):
+class Capability(StrEnum):
     """A feature a task may need from the backend that runs it."""
 
     #: Runs a pipeline on a schedule, without a person starting it.

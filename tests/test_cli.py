@@ -1,12 +1,11 @@
 """The ``debussy`` command."""
 
-import io
-import json
-from datetime import datetime, timezone
-from pathlib import Path
-
 import argparse
 import importlib.util
+import io
+import json
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -164,7 +163,7 @@ def test_parse_param():
 
 
 def test_parse_datetime():
-    assert parse_datetime("2026-11-26") == datetime(2026, 11, 26, tzinfo=timezone.utc)
+    assert parse_datetime("2026-11-26") == datetime(2026, 11, 26, tzinfo=UTC)
     assert (
         parse_datetime("2026-11-26T03:00:00-03:00").utcoffset().total_seconds()
         == -10800

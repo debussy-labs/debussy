@@ -1,13 +1,13 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jinja2
 import pytest
 
 from debussy.core.tasks import RunContext
 
-LOGICAL_DATE = datetime(2026, 3, 4, 5, 6, 7, tzinfo=timezone.utc)
-RUN_START = datetime(2026, 3, 5, 1, 2, 3, tzinfo=timezone.utc)
+LOGICAL_DATE = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
+RUN_START = datetime(2026, 3, 5, 1, 2, 3, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def test_defaults():
 
 def test_naive_dates_are_utc():
     context = RunContext(logical_date=datetime(2026, 1, 1))
-    assert context.logical_date == datetime(2026, 1, 1, tzinfo=timezone.utc)
+    assert context.logical_date == datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def test_logical_date_is_required():

@@ -3,7 +3,6 @@ from enum import Enum
 from airflow.sdk import TaskGroup, chain
 
 from debussy.backends.airflow.run_dates import DebussyDAG
-
 from debussy.backends.airflow.tasks import build_task, resolve_task_results
 from debussy.core.service.workflow.protocol import PWorkflowService
 from debussy.core.tasks import validate_tasks

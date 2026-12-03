@@ -18,8 +18,9 @@ task rerun alone still finds the files the first run wrote (issue #35).
 """
 
 import copy
+from collections.abc import Mapping, MutableMapping
 from datetime import datetime
-from typing import Any, Mapping, MutableMapping, Optional, Tuple
+from typing import Any
 
 import jinja2
 import jinja2.runtime
@@ -32,7 +33,7 @@ def _coerce(value):
     return timezone.coerce_datetime(value)
 
 
-def _data_interval(dag, logical_date) -> Tuple[Any, Any]:
+def _data_interval(dag, logical_date) -> tuple[Any, Any]:
     try:
         from airflow.serialization.encoders import coerce_to_core_timetable
 
@@ -65,7 +66,7 @@ def missing_run_dates(context: Mapping[str, Any]) -> dict:
     """The run dates ``context`` lacks because its run has no logical date."""
     if context.get("logical_date") is not None:
         return {}
-    run_after: Optional[Any] = getattr(context.get("dag_run"), "run_after", None)
+    run_after: Any | None = getattr(context.get("dag_run"), "run_after", None)
     if run_after is None:
         return {}
     return {
@@ -84,7 +85,7 @@ def fill_run_dates(context: MutableMapping[str, Any]) -> None:
 BEGIN_TASK_SUFFIX = "begin_dag"
 
 
-def begin_task_id(task) -> Optional[str]:
+def begin_task_id(task) -> str | None:
     """The id of the ``begin_dag`` task upstream of ``task`` that shares the
     longest task id prefix with it (its own movement's), or None."""
     candidates = [
@@ -97,7 +98,9 @@ def begin_task_id(task) -> Optional[str]:
 
     def shared_prefix(task_id: str) -> int:
         count = 0
-        for mine, theirs in zip(task.task_id.split("."), task_id.split(".")):
+        for mine, theirs in zip(
+            task.task_id.split("."), task_id.split("."), strict=False
+        ):
             if mine != theirs:
                 break
             count += 1
