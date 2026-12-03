@@ -133,3 +133,6 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local runs of the debussy command (run summaries, no-cloud data)
+.debussy/
