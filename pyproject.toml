@@ -1,6 +1,75 @@
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "debussy"
+description = "Opinionated data architecture and engineering framework for building data pipelines"
+authors = [{ name = "Lawrence Fernandes", email = "github@lawrencestfs.com" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["Debussy Framework", "debussy"]
+classifiers = [
+    "Operating System :: OS Independent",
+    "Topic :: Utilities",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Framework :: Apache Airflow",
+]
+requires-python = ">=3.11"
+# The version is debussy.__version__, the dependencies are requirements.txt and
+# the PyPI description is the README followed by the CHANGELOG.
+dynamic = ["version", "dependencies", "readme"]
+
+[project.urls]
+Homepage = "https://github.com/debussy-labs/debussy"
+Changelog = "https://github.com/debussy-labs/debussy/blob/main/CHANGELOG.md"
+
+[project.scripts]
+debussy = "debussy.cli:entry_point"
+
+[project.optional-dependencies]
+# Airflow backend (debussy.backends.airflow).
+airflow = [
+    "apache-airflow>=3.4,<4",
+    "apache-airflow-providers-common-sql",
+    "apache-airflow-providers-standard",
+]
+# Google Cloud: BigQuery, Dataproc and Cloud Storage motifs.
+gcp = [
+    "debussy[airflow]",
+    "apache-airflow-providers-google",
+]
+# dbt transformation pipelines.
+dbt = ["dbt-bigquery"]
+# Reverse ETL to MySQL.
+mysql = [
+    "mysqlclient",
+    "pandas",
+]
+# Reverse ETL to SFTP.
+sftp = ["paramiko"]
+
+[tool.setuptools.dynamic]
+version = { attr = "debussy.__version__" }
+dependencies = { file = ["requirements.txt"] }
+readme = { file = ["README.md", "CHANGELOG.md"], content-type = "text/markdown" }
+
+[tool.setuptools.packages.find]
+include = ["debussy*"]
+namespaces = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore::FutureWarning",
+    "ignore::DeprecationWarning",
+]
+norecursedirs = ["tests/resource"]
 
 # Lint and format settings for ruff (https://docs.astral.sh/ruff/).
 [tool.ruff]
