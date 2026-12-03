@@ -15,6 +15,9 @@ DEMO = str(REPO_ROOT / "tests/resource/local_pipeline.py") + ":pipeline"
 BIGQUERY_INCR = str(
     REPO_ROOT / "examples/data_ingestion/bigquery_ingestion_incr/composition.yaml"
 )
+DBT_EXAMPLE = str(
+    REPO_ROOT / "examples/data_transformation/sakila_transformation/composition.yaml"
+)
 
 
 def run_cli(*argv):
@@ -107,19 +110,30 @@ def test_run_failure(tmp_path):
     assert json.loads(summary.read_text())["state"] == "failed"
 
 
-def test_yaml_pipeline_with_actions_missing_locally():
+def test_yaml_pipelines():
     code, out = run_cli("validate", BIGQUERY_INCR, "--root", str(REPO_ROOT))
-    assert code == 1
-    assert "bigquery_ingestion_incr: 4 problem(s)" in out
+    assert code == 0
+    assert out == "bigquery_ingestion_incr: valid, 7 tasks can run locally\n"
 
     code, out = run_cli("plan", BIGQUERY_INCR, "--root", str(REPO_ROOT))
     assert code == 0
     assert "Pipeline bigquery_ingestion_incr: 7 tasks" in out
-    assert "Cannot run locally (4 problem(s))" in out
+    assert "[bigquery.insert_job]" in out
 
-    code, out = run_cli("run", BIGQUERY_INCR, "--root", str(REPO_ROOT), "-q")
+
+def test_yaml_pipeline_with_actions_missing_locally():
+    code, out = run_cli("validate", DBT_EXAMPLE, "--root", str(REPO_ROOT))
     assert code == 1
-    assert "cannot run 'bigquery_ingestion_incr'" in out
+    assert "sakila_transformation: 1 problem(s)" in out
+    assert "no local implementation of action 'dbt.run'" in out
+
+    code, out = run_cli("plan", DBT_EXAMPLE, "--root", str(REPO_ROOT))
+    assert code == 0
+    assert "Cannot run locally (1 problem(s))" in out
+
+    code, out = run_cli("run", DBT_EXAMPLE, "--root", str(REPO_ROOT), "-q")
+    assert code == 1
+    assert "cannot run 'sakila_transformation'" in out
 
 
 def test_load_errors_exit_with_2(capsys, tmp_path):

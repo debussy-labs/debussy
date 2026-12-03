@@ -206,11 +206,11 @@ def test_a_plan_the_backend_cannot_run_is_refused_before_anything_runs(build):
     plan = build(
         [
             ("A", [TaskSpec(name="ok", action=lambda: ran.append(1))]),
-            ("B", [TaskSpec(name="q", action="bigquery.insert_job")]),
+            ("B", [TaskSpec(name="q", action="dbt.run")]),
         ]
     )
 
-    with pytest.raises(PlanNotRunnable, match="bigquery.insert_job") as error:
+    with pytest.raises(PlanNotRunnable, match="dbt.run") as error:
         run_plan(plan, context())
     assert ran == []
     assert error.value.problems[0].task_id == "M.P.B.q"
@@ -261,7 +261,7 @@ def test_a_partial_run_skips_the_tasks_it_does_not_select(build):
     plan = build(
         [
             ("A", [TaskSpec(name="t", action=lambda: ran.append("A"))]),
-            ("B", [TaskSpec(name="q", action="bigquery.insert_job")]),
+            ("B", [TaskSpec(name="q", action="dbt.run")]),
             ("C", [TaskSpec(name="t", action=lambda: ran.append("C"))]),
         ]
     )

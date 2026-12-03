@@ -129,7 +129,7 @@ def test_validate_reports_every_problem(service, phrase):
     service.build_tasks(
         "Motif",
         [
-            TaskSpec(name="query", action="bigquery.insert_job"),
+            TaskSpec(name="query", action="dbt.run"),
             spec("native", requires={Capability.NATIVE_OPERATOR}),
         ],
         plan,
@@ -139,7 +139,7 @@ def test_validate_reports_every_problem(service, phrase):
     assert validate_plan(plan) == [
         Problem(
             "M.P.Motif.query",
-            "no local implementation of action 'bigquery.insert_job'",
+            "no local implementation of action 'dbt.run'",
         ),
         Problem(
             "M.P.Motif.native",
