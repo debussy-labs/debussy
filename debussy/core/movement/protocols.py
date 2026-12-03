@@ -1,6 +1,7 @@
 from typing import Protocol
-from debussy.core.phrase.phrase_base import PPhrase
+
 from debussy.core.config.movement_parameters.base import MovementParametersType
+from debussy.core.phrase.phrase_base import PPhrase
 
 #
 # Phrase Protocols

@@ -1,5 +1,4 @@
 from debussy.pipeline.reverse_etl.movement.reverse_etl import ReverseEtlMovement
-
 from tests.resource.core_for_testing import DummyDag, DummyMotif, create_empty_phrase
 
 
@@ -70,8 +69,5 @@ def csv_reverse_etl_movement():
     movement.setup(movement_parameters=retl_mov_param)
     dag_params = movement.config.dag_parameters
     dag = DummyDag(**dag_params)
-    data_warehouse_reverse_etl_to_storage_phrase.datawarehouse_reverse_etl_to_temp_table_motif.__dict__
-    # print(data_warehouse_reverse_etl_to_storage_phrase.__dict__)
-    # print(data_warehouse_reverse_etl_to_storage_phrase.datawarehouse_reverse_etl_to_temp_table_motif.__dict__)
     movement.build(dag)
     return movement

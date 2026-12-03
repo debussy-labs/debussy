@@ -1,9 +1,11 @@
 from abc import ABC
-from typing import Callable, Protocol, TypeVar
+from collections.abc import Callable
+from typing import Protocol, TypeVar
+
 import inject
 
-from debussy.core.entities.protocols import PWorkflowDag, PMotifGroup
 from debussy.core.config.config_composition import ConfigComposition
+from debussy.core.entities.protocols import PMotifGroup, PWorkflowDag
 from debussy.core.service.workflow.protocol import PWorkflowService
 
 ConfigCompositionType = TypeVar("ConfigCompositionType", bound=ConfigComposition)

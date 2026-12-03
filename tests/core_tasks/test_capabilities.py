@@ -38,6 +38,5 @@ def test_check_reports_every_missing_capability():
     assert error.value.subject == "BigQueryQueryJobMotif"
     assert error.value.missing == {Capability.XCOM, Capability.SCHEDULING}
     assert str(error.value) == (
-        "BigQueryQueryJobMotif needs capabilities the backend lacks:"
-        " scheduling, xcom"
+        "BigQueryQueryJobMotif needs capabilities the backend lacks: scheduling, xcom"
     )

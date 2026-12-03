@@ -1,7 +1,7 @@
 """Check that the local backend can run a plan."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, List, Optional
 
 from debussy.backends.local.actions import LOCAL_CAPABILITIES, actions
 from debussy.backends.local.plan import Plan
@@ -21,10 +21,10 @@ class Problem:
 
 def validate_plan(
     plan: Plan,
-    registry: Optional[ActionRegistry] = None,
+    registry: ActionRegistry | None = None,
     capabilities: Iterable = LOCAL_CAPABILITIES,
-    task_ids: Optional[Iterable[str]] = None,
-) -> List[Problem]:
+    task_ids: Iterable[str] | None = None,
+) -> list[Problem]:
     """Every reason the plan cannot run locally, in task order. Empty when it
     can: each named action has a local implementation, and the backend has
     every capability the tasks need. ``task_ids`` limits the check to the

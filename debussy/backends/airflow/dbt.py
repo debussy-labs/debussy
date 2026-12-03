@@ -157,7 +157,7 @@ class DebussyDbtRunOperator(DbtRunOperator):
                     target["keyfile_json"] = json.loads(keyfile_extra)
 
     def read_profiles_file(self, path: Path):
-        with open(path, "r") as handle:
+        with open(path) as handle:
             content = yaml_load(handle)
         return content
 

@@ -1,5 +1,4 @@
 from abc import ABC
-from typing import List
 from dataclasses import dataclass
 
 from debussy.core.config.config_composition import ConfigComposition
@@ -12,7 +11,7 @@ from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned
 class ConfigDataIngestionBase(ConfigComposition, ABC):
     # ingestion are time partitioned on bigquery based on ingestion logical date,
     # even if it is only one partition
-    movements_parameters: List[TimePartitionedDataIngestionMovementParameters]
+    movements_parameters: list[TimePartitionedDataIngestionMovementParameters]
     # source name like dataset name users, customers, sales etc
     source_name: str
     # source tech type like mysql, mssql, bigquery, api, gcs

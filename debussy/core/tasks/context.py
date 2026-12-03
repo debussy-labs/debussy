@@ -1,10 +1,11 @@
 """Run-time values and template rendering, without Airflow."""
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import MappingProxyType, SimpleNamespace
-from typing import Any, Mapping, Optional
+from typing import Any
 
 import jinja2
 
@@ -12,7 +13,7 @@ import jinja2
 _TASK_INSTANCE_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "debussy:task-instance")
 
 
-def _aware(value: Optional[datetime]) -> Optional[datetime]:
+def _aware(value: datetime | None) -> datetime | None:
     """``value`` with a timezone. A naive datetime is taken as UTC, like
     Airflow does.
 
@@ -24,7 +25,7 @@ def _aware(value: Optional[datetime]) -> Optional[datetime]:
     if not isinstance(value, datetime):
         raise TypeError(f"Expected a datetime, got {type(value).__name__}")
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
+        return value.replace(tzinfo=UTC)
     return value
 
 
@@ -59,7 +60,7 @@ _ENVIRONMENT = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=F
 class _TaskInstance:
     """The part of Airflow's ``ti`` that Debussy templates use."""
 
-    def __init__(self, context: "RunContext", task_name: Optional[str]) -> None:
+    def __init__(self, context: "RunContext", task_name: str | None) -> None:
         self._context = context
         self.task_id = task_name
         self.run_id = context.run_id
@@ -109,13 +110,13 @@ class RunContext:
     #: The date the run is for. Naive datetimes are taken as UTC.
     logical_date: datetime
     #: Start of the data interval. Defaults to ``logical_date``.
-    data_interval_start: Optional[datetime] = None
+    data_interval_start: datetime | None = None
     #: End of the data interval. Defaults to ``logical_date``.
-    data_interval_end: Optional[datetime] = None
+    data_interval_end: datetime | None = None
     #: When the run started, available as ``run_start`` (and
     #: ``dag_run.start_date``) in templates. A resumed run keeps it, so paths
     #: built from it name the first run's files. Defaults to now.
-    run_start: Optional[datetime] = None
+    run_start: datetime | None = None
     #: Identifies the run.
     run_id: str = ""
     #: The pipeline's id (the DAG id on Airflow).
@@ -144,7 +145,7 @@ class RunContext:
         set_(
             self,
             "run_start",
-            _aware(self.run_start or datetime.now(timezone.utc)),
+            _aware(self.run_start or datetime.now(UTC)),
         )
         set_(self, "params", MappingProxyType(dict(self.params)))
         set_(self, "results", MappingProxyType(dict(self.results)))
@@ -153,7 +154,7 @@ class RunContext:
         """A copy of this context that also holds ``task_id``'s result."""
         return replace(self, results={**self.results, task_id: value})
 
-    def template_variables(self, task_name: Optional[str] = None) -> dict:
+    def template_variables(self, task_name: str | None = None) -> dict:
         """The names templates can use. ``task_name`` sets ``ti.task_id`` and
         ``ti.id``."""
         logical_date = self.logical_date
@@ -185,7 +186,7 @@ class RunContext:
             "macros": MACROS,
         }
 
-    def render(self, template: str, *, task_name: Optional[str] = None) -> str:
+    def render(self, template: str, *, task_name: str | None = None) -> str:
         """Render ``template`` with Jinja2 and ``template_variables``."""
         return _ENVIRONMENT.from_string(template).render(
             self.template_variables(task_name)

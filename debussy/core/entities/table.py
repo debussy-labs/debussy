@@ -1,6 +1,5 @@
-from dataclasses import dataclass, asdict, field as dataclass_field
-from typing import List, Optional
-
+from dataclasses import asdict, dataclass
+from dataclasses import field as dataclass_field
 
 from yaml_env_var_parser import load as yaml_load
 
@@ -10,9 +9,9 @@ class TableField:
         self,
         name: str,
         data_type: str,
-        constraint: Optional[str] = None,
-        description: Optional[str] = None,
-        column_tags: Optional[List] = None,
+        constraint: str | None = None,
+        description: str | None = None,
+        column_tags: list | None = None,
         **extra_options,
     ) -> None:
         self.name = name
@@ -28,7 +27,7 @@ class TableField:
 
 @dataclass
 class BigQueryPolicyTags:
-    names: List[str]
+    names: list[str]
 
 
 @dataclass
@@ -61,8 +60,8 @@ class BigQueryTableField:
     description: str
     type: str
     mode: str = "NULLABLE"
-    fields: Optional[List["BigQueryTableField"]] = None
-    policy_tags: Optional[BigQueryPolicyTags] = dataclass_field(
+    fields: list["BigQueryTableField"] | None = None
+    policy_tags: BigQueryPolicyTags | None = dataclass_field(
         default_factory=lambda: BigQueryPolicyTags([])
     )
 
@@ -122,8 +121,8 @@ class BigQueryTimePartitioning:
     """
 
     type: str
-    expiration_ms: Optional[str] = None
-    field: Optional[str] = None
+    expiration_ms: str | None = None
+    field: str | None = None
 
     def __post_init__(self):
         type_ = self.type.upper()
@@ -147,7 +146,7 @@ class BigQueryTimePartitioning:
 
 @dataclass
 class TableSchema:
-    fields: List[TableField]
+    fields: list[TableField]
 
     @classmethod
     def load_from_dict(cls, table_dict):

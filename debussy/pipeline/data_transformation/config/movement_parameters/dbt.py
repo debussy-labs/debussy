@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Optional
+
 from debussy.core.config.movement_parameters.base import MovementParametersBase
 
 
@@ -35,18 +35,18 @@ class DbtParameters:
     """
 
     dir: str
-    profiles_dir: Optional[str] = None
-    target: Optional[str] = None
-    vars: Optional[dict] = None
-    models: Optional[str] = None
-    exclude: Optional[str] = None
-    select: Optional[str] = None
-    dbt_bin: Optional[str] = "dbt"
-    verbose: Optional[bool] = True
-    warn_error: Optional[bool] = False
-    full_refresh: Optional[bool] = False
-    data: Optional[bool] = False
-    schema: Optional[bool] = False
+    profiles_dir: str | None = None
+    target: str | None = None
+    vars: dict | None = None
+    models: str | None = None
+    exclude: str | None = None
+    select: str | None = None
+    dbt_bin: str | None = "dbt"
+    verbose: bool | None = True
+    warn_error: bool | None = False
+    full_refresh: bool | None = False
+    data: bool | None = False
+    schema: bool | None = False
 
 
 @dataclass(frozen=True)

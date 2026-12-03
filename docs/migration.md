@@ -42,7 +42,9 @@ Update the YAML files too: environment variables are read from them, for example
 ```python
 from debussy.backends.airflow import load_dags
 
-load_dags(globals(), pipelines_dir="pipelines", environment_file="pipelines/environment.yaml")
+load_dags(
+    globals(), pipelines_dir="pipelines", environment_file="pipelines/environment.yaml"
+)
 ```
 
 Every YAML file under `pipelines_dir` with a top-level `composition_type` key becomes a DAG. The arguments of `airflow_easy_setup` move into the YAML file:

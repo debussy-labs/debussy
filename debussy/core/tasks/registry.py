@@ -1,6 +1,7 @@
 """Backend implementations of named actions."""
 
-from typing import Callable, Dict, Generic, Optional, TypeVar
+from collections.abc import Callable
+from typing import Generic, TypeVar
 
 from debussy.core.tasks.spec import TaskSpec
 
@@ -26,12 +27,12 @@ class ActionRegistry(Generic[Implementation]):
 
     def __init__(self, backend: str) -> None:
         self.backend = backend
-        self._actions: Dict[str, Implementation] = {}
+        self._actions: dict[str, Implementation] = {}
 
     def register(
         self,
         name: str,
-        implementation: Optional[Implementation] = None,
+        implementation: Implementation | None = None,
         *,
         replace: bool = False,
     ):

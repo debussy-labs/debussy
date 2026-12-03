@@ -1,5 +1,3 @@
-from typing import List, Optional, Union
-
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryJobMixin
 from debussy.core.tasks import TaskSpec
@@ -10,9 +8,9 @@ class BigQueryExtractJobMotif(MotifBase, BigQueryJobMixin):
 
     def __init__(
         self,
-        field_delimiter: Optional[str] = ",",
-        destination_format: Optional[str] = "CSV",
-        print_header: Optional[bool] = True,
+        field_delimiter: str | None = ",",
+        destination_format: str | None = "CSV",
+        print_header: bool | None = True,
         gcp_conn_id="google_cloud_default",
         name=None,
     ):
@@ -22,7 +20,7 @@ class BigQueryExtractJobMotif(MotifBase, BigQueryJobMixin):
         self.print_header = print_header
         self.gcp_conn_id = gcp_conn_id
 
-    def setup(self, source_table_uri: str, destination_uris: Union[List[str], str]):
+    def setup(self, source_table_uri: str, destination_uris: list[str] | str):
         self.source_table_uri = source_table_uri
         self.destination_uris = destination_uris
         return self

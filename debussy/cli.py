@@ -20,10 +20,10 @@ import os
 import re
 import runpy
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
 
 from debussy import __version__
 from debussy.backends.local import (
@@ -57,7 +57,7 @@ class CliError(Exception):
 # ---------------------------------------------------------------------------
 # Loading
 # ---------------------------------------------------------------------------
-def find_environment_file(pipeline_file: Path) -> Optional[Path]:
+def find_environment_file(pipeline_file: Path) -> Path | None:
     """The nearest ``environment.yaml`` in the pipeline's folder or a parent,
     stopping at the current directory when the pipeline is under it."""
     cwd = Path.cwd().resolve()
@@ -93,7 +93,7 @@ def load_python_target(target: str):
     return import_object(target)
 
 
-def build_plan(target: str, environment_file: Optional[str]) -> Plan:
+def build_plan(target: str, environment_file: str | None) -> Plan:
     """Load a pipeline and build its local plan."""
     if _is_yaml(target):
         path = Path(target)
@@ -127,10 +127,10 @@ def parse_datetime(value: str) -> datetime:
         raise argparse.ArgumentTypeError(
             f"not an ISO date or datetime: {value!r}"
         ) from None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def parse_param(value: str) -> Tuple[str, object]:
+def parse_param(value: str) -> tuple[str, object]:
     """``key=value``. An integer, a decimal number, ``true`` or ``false``
     becomes that type; anything else stays a string."""
     key, sep, raw = value.partition("=")
@@ -321,7 +321,7 @@ def _summary_path(args, dag_id: str, run_id: str) -> Path:
     return DEFAULT_RUNS_DIR / dag_id / f"{safe_run_id}.json"
 
 
-def _selection(args, plan: Plan, previous) -> Optional[set]:
+def _selection(args, plan: Plan, previous) -> set | None:
     """The task ids a partial run selects, or None for every task."""
     if not (args.only or args.from_tasks):
         if previous is None:
@@ -339,7 +339,7 @@ def _selection(args, plan: Plan, previous) -> Optional[set]:
 def _run_context(args, plan: Plan, previous) -> RunContext:
     if previous is None:
         return RunContext(
-            logical_date=args.logical_date or datetime.now(timezone.utc),
+            logical_date=args.logical_date or datetime.now(UTC),
             data_interval_start=args.data_interval_start,
             data_interval_end=args.data_interval_end,
             run_id=args.run_id or "",
@@ -404,7 +404,7 @@ def cmd_run(args, out) -> int:
 COMMANDS = {"validate": cmd_validate, "plan": cmd_plan, "run": cmd_run}
 
 
-def main(argv: Optional[Sequence[str]] = None, out=None) -> int:
+def main(argv: Sequence[str] | None = None, out=None) -> int:
     out = out or sys.stdout
     args = make_parser().parse_args(argv)
     root = args.root or os.environ.get("DEBUSSY__DAGS_FOLDER") or os.getcwd()
@@ -420,4 +420,4 @@ def entry_point() -> None:  # pragma: no cover - console script
     sys.exit(main())
 
 
-__all__: List[str] = ["main", "make_parser", "build_plan", "render_plan"]
+__all__: list[str] = ["main", "make_parser", "build_plan", "render_plan"]

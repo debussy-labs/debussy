@@ -31,7 +31,7 @@ class ExportBigQueryQueryToGcsMotif(BigQueryQueryJobMotif):
 
     def setup(self, destination_storage_uri):
         self.destination_storage_uri = destination_storage_uri
-        uri = f"{destination_storage_uri}/" f"{self.gcs_partition}/" f"*.parquet"
+        uri = f"{destination_storage_uri}/{self.gcs_partition}/*.parquet"
         self.sql_query = self.extraction_query_template.format(
             uri=uri, extraction_query=self.extraction_query
         )

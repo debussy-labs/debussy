@@ -1,8 +1,9 @@
 """The graph the local backend builds: groups, tasks and their edges."""
 
 import fnmatch
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Union
+from typing import Any, Optional
 
 from debussy.core.tasks import TaskSpec
 
@@ -18,16 +19,16 @@ class Group:
     parent: Optional["Group"] = None
 
     @property
-    def tasks(self) -> List["PlannedTask"]:
+    def tasks(self) -> list["PlannedTask"]:
         """The tasks in this group and its subgroups, in build order."""
         return [task for task in self.plan.tasks.values() if task.belongs_to(self)]
 
-    def roots(self) -> List["PlannedTask"]:
+    def roots(self) -> list["PlannedTask"]:
         """Tasks with no upstream task inside the group."""
         members = {task.id for task in self.tasks}
         return [task for task in self.tasks if not task.upstream & members]
 
-    def leaves(self) -> List["PlannedTask"]:
+    def leaves(self) -> list["PlannedTask"]:
         """Tasks with no downstream task inside the group."""
         tasks = self.tasks
         members = {task.id for task in tasks}
@@ -41,10 +42,10 @@ class PlannedTask:
 
     id: str
     spec: TaskSpec
-    group: Optional[Group]
+    group: Group | None
     #: The motif's tasks by spec name -> task id, so ``task_result('name')``
     #: and ``result_of`` resolve within the motif.
-    motif_tasks: Dict[str, str] = field(default_factory=dict)
+    motif_tasks: dict[str, str] = field(default_factory=dict)
     upstream: set = field(default_factory=set)
 
     def belongs_to(self, group: Group) -> bool:
@@ -55,14 +56,14 @@ class PlannedTask:
             parent = parent.parent
         return False
 
-    def roots(self) -> List["PlannedTask"]:
+    def roots(self) -> list["PlannedTask"]:
         return [self]
 
-    def leaves(self) -> List["PlannedTask"]:
+    def leaves(self) -> list["PlannedTask"]:
         return [self]
 
 
-Node = Union[Group, PlannedTask]
+Node = Group | PlannedTask
 
 
 @dataclass(eq=False)
@@ -71,12 +72,12 @@ class Plan:
 
     dag_id: str
     #: The DAG arguments from the YAML (schedule, start_date, ...).
-    dag_kwargs: Dict[str, Any] = field(default_factory=dict)
-    groups: Dict[str, Group] = field(default_factory=dict)
+    dag_kwargs: dict[str, Any] = field(default_factory=dict)
+    groups: dict[str, Group] = field(default_factory=dict)
     #: Tasks by id, in build order.
-    tasks: Dict[str, PlannedTask] = field(default_factory=dict)
+    tasks: dict[str, PlannedTask] = field(default_factory=dict)
 
-    def add_group(self, group_id: str, kind: str, parent: Optional[Group]) -> Group:
+    def add_group(self, group_id: str, kind: str, parent: Group | None) -> Group:
         full_id = f"{parent.id}.{group_id}" if parent else group_id
         if full_id in self.groups:
             raise ValueError(f"Duplicate group id {full_id!r} in {self.dag_id!r}")
@@ -84,7 +85,7 @@ class Plan:
         self.groups[full_id] = group
         return group
 
-    def add_task(self, spec: TaskSpec, group: Optional[Group]) -> PlannedTask:
+    def add_task(self, spec: TaskSpec, group: Group | None) -> PlannedTask:
         task_id = f"{group.id}.{spec.name}" if group else spec.name
         if task_id in self.tasks:
             raise ValueError(f"Duplicate task id {task_id!r} in {self.dag_id!r}")
@@ -102,13 +103,13 @@ class Plan:
                     raise ValueError(f"Task {leaf.id!r} cannot depend on itself")
                 root.upstream.add(leaf.id)
 
-    def edges(self) -> List[tuple]:
+    def edges(self) -> list[tuple]:
         """Sorted (upstream id, downstream id) pairs."""
         return sorted(
             (up, task.id) for task in self.tasks.values() for up in task.upstream
         )
 
-    def topological_order(self) -> List[PlannedTask]:
+    def topological_order(self) -> list[PlannedTask]:
         """The tasks in an order that respects every edge. Among the tasks
         that are ready, build order wins, so the order is stable."""
         remaining = {
@@ -117,7 +118,7 @@ class Plan:
         unknown = {up for ups in remaining.values() for up in ups} - remaining.keys()
         if unknown:
             raise ValueError(f"Edges to unknown tasks: {sorted(unknown)}")
-        order: List[PlannedTask] = []
+        order: list[PlannedTask] = []
         done: set = set()
         while remaining:
             ready = [task_id for task_id, ups in remaining.items() if ups <= done]
@@ -129,11 +130,11 @@ class Plan:
                 del remaining[task_id]
         return order
 
-    def select(self, patterns: Iterable[str]) -> Set[str]:
+    def select(self, patterns: Iterable[str]) -> set[str]:
         """The ids of the tasks matching any of ``patterns``: a task id, or a
         shell-style pattern such as ``*.LoadMotif.*``. A pattern that matches
         nothing raises ``ValueError``."""
-        selected: Set[str] = set()
+        selected: set[str] = set()
         for pattern in patterns:
             matches = {
                 task_id
@@ -145,7 +146,7 @@ class Plan:
             selected |= matches
         return selected
 
-    def downstream_of(self, task_ids: Iterable[str]) -> Set[str]:
+    def downstream_of(self, task_ids: Iterable[str]) -> set[str]:
         """``task_ids`` and every task that runs after one of them."""
         result = set(task_ids)
         for task in self.topological_order():

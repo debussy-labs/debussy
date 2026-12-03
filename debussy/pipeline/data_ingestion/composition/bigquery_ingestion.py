@@ -1,18 +1,18 @@
+from debussy.pipeline.data_ingestion.composition.base import DataIngestionBase
 from debussy.pipeline.data_ingestion.config.bigquery_data_ingestion import (
     ConfigBigQueryDataIngestion,
 )
 from debussy.pipeline.data_ingestion.config.movement_parameters.bigquery import (
     BigQueryDataIngestionMovementParameters,
 )
+from debussy.pipeline.data_ingestion.motif.export_table import (
+    ExportBigQueryQueryToGcsMotif,
+)
 from debussy.pipeline.data_ingestion.movement.data_ingestion import (
     DataIngestionMovement,
 )
-from debussy.pipeline.data_ingestion.composition.base import DataIngestionBase
 from debussy.pipeline.data_ingestion.phrase.ingestion_to_raw_vault import (
     IngestionSourceToRawVaultStoragePhrase,
-)
-from debussy.pipeline.data_ingestion.motif.export_table import (
-    ExportBigQueryQueryToGcsMotif,
 )
 
 

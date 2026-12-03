@@ -1,10 +1,12 @@
-from typing import Callable, List, Protocol, Sequence
+from collections.abc import Callable, Sequence
+from typing import Protocol
+
 import inject
 
-from debussy.core.entities.protocols import PWorkflowDag
-from debussy.core.movement.movement_base import PMovement
 from debussy.core.config.config_composition import ConfigComposition
 from debussy.core.config.movement_parameters.base import MovementParametersType
+from debussy.core.entities.protocols import PWorkflowDag
+from debussy.core.movement.movement_base import PMovement
 from debussy.core.service.workflow.protocol import PWorkflowService
 
 
@@ -45,7 +47,7 @@ class CompositionBase(PComposition):
 
     def build_multi_dag(
         self, movement_builder: Callable[[MovementParametersType], PMovement]
-    ) -> List[PWorkflowDag]:
+    ) -> list[PWorkflowDag]:
         dags = list()
         for movement_parameter in self.config.movements_parameters:
             name = self.config.dag_parameters.dag_id + "." + movement_parameter.name

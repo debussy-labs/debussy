@@ -1,9 +1,10 @@
 """The engine-neutral description of one unit of work."""
 
 import re
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, Union
+from typing import TYPE_CHECKING, Any
 
 from debussy.core.tasks.capabilities import Capability
 
@@ -12,7 +13,7 @@ if TYPE_CHECKING:
 
 #: A Python callable, or the name of an action each backend implements (for
 #: example ``"bigquery.query"``), resolved through an ``ActionRegistry``.
-Action = Union[Callable[..., Any], str]
+Action = Callable[..., Any] | str
 
 # Characters a task name may use: the ones every backend accepts as a task id.
 _NAME_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
@@ -41,7 +42,7 @@ class TaskSpec:
     requires: frozenset = frozenset()
     #: How many times to run the task again after a failure. ``None`` leaves
     #: it to the backend's default.
-    retries: Optional[int] = None
+    retries: int | None = None
     #: Run the task even when an earlier task of the motif failed, for example
     #: to delete a cluster an earlier task created.
     always_run: bool = False

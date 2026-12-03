@@ -5,7 +5,7 @@ Airflow 3.
 """
 
 import os
-from typing import Callable, Optional
+from collections.abc import Callable
 from uuid import uuid4
 
 from airflow.sdk import BaseOperator
@@ -26,8 +26,8 @@ class StorageToStorageOperator(BaseOperator):
         destination_file_uri,
         temp_folder="/tmp",
         is_dir=False,
-        file_filter_fn: Optional[Callable[[dict, str], bool]] = None,
-        file_transformer_fn: Optional[Callable[[str], str]] = None,
+        file_filter_fn: Callable[[dict, str], bool] | None = None,
+        file_transformer_fn: Callable[[str], str] | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)

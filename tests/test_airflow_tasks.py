@@ -23,8 +23,8 @@ from debussy.core.tasks import (  # noqa: E402
     Capability,
     TaskSpec,
     UnknownActionError,
-    result_of,
     UnsupportedCapabilityError,
+    result_of,
 )
 
 LOGICAL_DATE = pendulum.datetime(2026, 3, 4, 5, 6, 7, tz="UTC")

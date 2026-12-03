@@ -1,10 +1,9 @@
-from typing import List
 from yaml_env_var_parser import load as yaml_load
 
-from debussy.core.config.config_environment import ConfigEnvironment
-from debussy.core.config.loader_keys import drop_loader_keys
 from debussy.core.config.config_composition import ConfigComposition
 from debussy.core.config.config_dag_parameters import ConfigDagParameters
+from debussy.core.config.config_environment import ConfigEnvironment
+from debussy.core.config.loader_keys import drop_loader_keys
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     ReverseEtlMovementParameters,
 )
@@ -16,7 +15,7 @@ class ConfigReverseEtl(ConfigComposition):
         name,
         description,
         dag_parameters,
-        extraction_movements: List[ReverseEtlMovementParameters],
+        extraction_movements: list[ReverseEtlMovementParameters],
         environment: ConfigEnvironment,
     ):
         super().__init__(

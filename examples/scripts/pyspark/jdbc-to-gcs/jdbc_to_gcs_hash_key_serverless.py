@@ -1,10 +1,10 @@
-import sys
-import json
-import pip
 import importlib
-from warnings import warn
+import json
+import sys
 from dataclasses import dataclass
+from warnings import warn
 
+import pip
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
@@ -69,7 +69,7 @@ def extract_data(driver, jdbc_url, user, password, database_table, query, output
 
 def load_package(package, path):
 
-    warn("Update path order. Watch out for importing errors!")
+    warn("Update path order. Watch out for importing errors!", stacklevel=2)
     if path not in sys.path:
         sys.path.insert(0, path)
 

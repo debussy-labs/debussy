@@ -1,9 +1,12 @@
+from itertools import pairwise
+
 from debussy.core.service.workflow.protocol import PWorkflowService
+
 from .core_for_testing import (
     DummyDag,
+    DummyMotifGroup,
     DummyMovementGroup,
     DummyPhraseGroup,
-    DummyMotifGroup,
 )
 
 
@@ -25,7 +28,7 @@ class WorkflowServiceForTesting(PWorkflowService):
         return DummyDag(dag_id=dag_id, **kwargs)
 
     def chain_tasks(self, *tasks):
-        for upstream, downstream in zip(tasks, tasks[1:]):
+        for upstream, downstream in pairwise(tasks):
             upstream >> downstream
 
     def build_tasks(self, group_id, specs, workflow_dag, phrase_group, grouped=True):

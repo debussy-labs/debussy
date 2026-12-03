@@ -14,6 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # Keep in sync with .pre-commit-config.yaml.
+      RUFF_VERSION: "0.17.6"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          cache-suffix: lint
+
+      - name: Check lint rules
+        run: uvx "ruff@${RUFF_VERSION}" check --output-format=github .
+
+      - name: Check formatting
+        run: uvx "ruff@${RUFF_VERSION}" format --check --diff .
+
   test:
     name: Test (Python ${{ matrix.python-version }}, Airflow 3.4)
     runs-on: ubuntu-24.04
@@ -45,11 +65,6 @@ jobs:
         run: |
           uv pip install -r "ci/requirements-ci-${{ matrix.python-version }}.txt"
           uv pip install --no-deps -e .
-
-      - name: Lint
-        run: |
-          black --check .
-          flake8 .
 
       - name: Test
         env:
@@ -87,10 +102,11 @@ jobs:
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [test, core-without-airflow]
+    needs: [lint, test, core-without-airflow]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
         run: |
+          test "${{ needs.lint.result }}" = "success"
           test "${{ needs.test.result }}" = "success"
           test "${{ needs.core-without-airflow.result }}" = "success"

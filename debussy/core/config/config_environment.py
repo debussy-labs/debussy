@@ -1,6 +1,6 @@
 import os
-from typing import Optional
 from dataclasses import dataclass
+
 from yaml_env_var_parser import load as yaml_load
 
 
@@ -19,7 +19,7 @@ class ConfigEnvironment:
     reverse_etl_dataset: str
     temp_dataset: str
     data_lakehouse_connection_id: str
-    landing_bucket: Optional[str] = None
+    landing_bucket: str | None = None
 
     def __post_init__(self):
         # create env vars from the env config class with the debussy prefix
@@ -35,6 +35,6 @@ class ConfigEnvironment:
 
     @classmethod
     def load_from_file(cls, file_path):
-        with open(file_path, "r") as file:
+        with open(file_path) as file:
             env_config = yaml_load(file)
         return cls(**env_config)

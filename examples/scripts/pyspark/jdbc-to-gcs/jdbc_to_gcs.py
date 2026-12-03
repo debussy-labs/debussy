@@ -1,11 +1,11 @@
-import sys
-import random
 import json
+import random
+import sys
 from datetime import datetime
 
 from pyspark.sql import SparkSession
-from pyspark.sql import types as T
 from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
 # WARNING
 # Deprecated, please use jdbc_to_gcs_hash_key.py
@@ -64,7 +64,7 @@ def extract_data(
     sc.setLogLevel("WARN")
 
     def random_hex():
-        return "%030x" % random.randrange(16**30)
+        return f"{random.randrange(16**30):030x}"
 
     random_hex = F.udf(random_hex, T.StringType())
     ingestion_ts = datetime.strptime(load_timestamp, "%Y%m%dT%H%M%S")

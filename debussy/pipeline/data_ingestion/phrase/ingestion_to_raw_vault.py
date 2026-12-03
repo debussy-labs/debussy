@@ -1,8 +1,8 @@
 from debussy.core.movement.protocols import (
     PIngestionSourceToRawVaultStoragePhrase,
 )
-from debussy.core.phrase.protocols import PExportDataToStorageMotif
 from debussy.core.phrase.phrase_base import PhraseBase
+from debussy.core.phrase.protocols import PExportDataToStorageMotif
 
 
 class IngestionSourceToRawVaultStoragePhrase(

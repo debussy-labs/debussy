@@ -5,11 +5,12 @@ import json
 import logging
 import time
 import traceback
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Union
+from typing import Any
 
 from debussy.backends.local.actions import actions
 from debussy.backends.local.plan import Plan, PlannedTask
@@ -37,7 +38,7 @@ _DONE = (TaskState.SUCCESS, TaskState.SKIPPED)
 class PlanNotRunnable(Exception):
     """The local backend cannot run the plan; ``problems`` says why."""
 
-    def __init__(self, dag_id: str, problems: List[Problem]) -> None:
+    def __init__(self, dag_id: str, problems: list[Problem]) -> None:
         self.problems = problems
         lines = "\n".join(f"  {problem}" for problem in problems)
         super().__init__(f"The local backend cannot run {dag_id!r}:\n{lines}")
@@ -50,14 +51,14 @@ class TaskRun:
     task_id: str
     state: TaskState
     attempts: int = 0
-    started_at: Optional[datetime] = None
-    ended_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
     #: The task's return value, when it succeeded.
     result: Any = None
-    error: Optional[str] = None
+    error: str | None = None
 
     @property
-    def duration(self) -> Optional[float]:
+    def duration(self) -> float | None:
         if self.started_at is None or self.ended_at is None:
             return None
         return (self.ended_at - self.started_at).total_seconds()
@@ -82,9 +83,9 @@ class RunResult:
     dag_id: str
     run_id: str
     context: RunContext
-    tasks: List[TaskRun] = field(default_factory=list)
-    started_at: Optional[datetime] = None
-    ended_at: Optional[datetime] = None
+    tasks: list[TaskRun] = field(default_factory=list)
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
 
     @property
     def succeeded(self) -> bool:
@@ -152,11 +153,11 @@ class RunResult:
         )
 
     @classmethod
-    def read(cls, path: Union[str, Path]) -> "RunResult":
+    def read(cls, path: str | Path) -> "RunResult":
         """Read a run summary written by ``write``."""
         return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
-    def write(self, path: Union[str, Path]) -> Path:
+    def write(self, path: str | Path) -> Path:
         """Write the run summary as JSON to ``path`` and return it."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -171,10 +172,10 @@ def run_plan(
     plan: Plan,
     context: RunContext,
     *,
-    registry: Optional[ActionRegistry] = None,
+    registry: ActionRegistry | None = None,
     retry_delay: float = 0.0,
-    select: Optional[Iterable[str]] = None,
-    previous: Optional[RunResult] = None,
+    select: Iterable[str] | None = None,
+    previous: RunResult | None = None,
 ) -> RunResult:
     """Run every task of ``plan`` in topological order and return what
     happened.
@@ -210,8 +211,8 @@ def run_plan(
     run_id = context.run_id or f"local__{context.run_start.isoformat()}"
     context = replace(context, run_id=run_id)
     run = RunResult(plan.dag_id, run_id, context, started_at=_now())
-    states: Dict[str, TaskState] = {}
-    results: Dict[str, Any] = dict(context.results)
+    states: dict[str, TaskState] = {}
+    results: dict[str, Any] = dict(context.results)
     failed = False
 
     log.info("run started dag_id=%s run_id=%s", plan.dag_id, run_id)
@@ -247,7 +248,7 @@ def run_plan(
 
 
 def _task_context(
-    task: PlannedTask, context: RunContext, results: Dict[str, Any]
+    task: PlannedTask, context: RunContext, results: dict[str, Any]
 ) -> RunContext:
     # Results by task id for ti.xcom_pull, and by name within the motif for
     # task_result(), which wins for the motif's own names.
@@ -261,7 +262,7 @@ def _task_context(
 def _run_task(
     task: PlannedTask,
     context: RunContext,
-    results: Dict[str, Any],
+    results: dict[str, Any],
     registry: ActionRegistry,
     retry_delay: float,
 ) -> TaskRun:
@@ -304,14 +305,14 @@ def _run_task(
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
-def _parse(value: Optional[str]) -> Optional[datetime]:
+def _parse(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
-def _iso(value: Optional[datetime]) -> Optional[str]:
+def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 

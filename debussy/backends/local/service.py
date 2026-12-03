@@ -1,6 +1,7 @@
 """``PWorkflowService`` for the local backend: records a ``Plan``."""
 
-from typing import Sequence
+from collections.abc import Sequence
+from itertools import pairwise
 
 from debussy.backends.local.plan import Group, Plan, PlannedTask
 from debussy.core.service.workflow.protocol import PWorkflowService
@@ -28,7 +29,7 @@ class LocalWorkflowService(PWorkflowService):
         return workflow_dag.add_group(group_id, "motif", phrase_group)
 
     def chain_tasks(self, *nodes):
-        for upstream, downstream in zip(nodes, nodes[1:]):
+        for upstream, downstream in pairwise(nodes):
             _plan_of(upstream).chain(upstream, downstream)
 
     def build_tasks(
@@ -55,7 +56,7 @@ class LocalWorkflowService(PWorkflowService):
         motif_tasks = {task.spec.name: task.id for task in tasks}
         for task in tasks:
             task.motif_tasks = motif_tasks
-        for upstream, downstream in zip(tasks, tasks[1:]):
+        for upstream, downstream in pairwise(tasks):
             workflow_dag.chain(upstream, downstream)
         return parent if grouped else tasks[0]
 
