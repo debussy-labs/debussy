@@ -172,6 +172,20 @@ def test_hash_key_concatenates_non_null_values():
     assert "_hash_key" not in frame
 
 
+def test_hash_key_writes_values_as_spark_does():
+    import pyarrow as pa
+
+    frame = pd.DataFrame(
+        {
+            "id": pd.array([10, None], dtype=pd.ArrowDtype(pa.int64())),
+            "flag": pd.array([True, None], dtype=pd.ArrowDtype(pa.bool_())),
+            "plain": [False, True],
+        }
+    )
+    keys = rdbms.with_hash_key(frame)["_hash_key"].tolist()
+    assert keys == [md5("10truefalse"), md5("true")]
+
+
 def test_rdbms_to_parquet_extracts_a_query(sakila, tmp_path):
     result = rdbms.rdbms_to_parquet(
         source_type="sqlite",
@@ -184,6 +198,8 @@ def test_rdbms_to_parquet_extracts_a_query(sakila, tmp_path):
     assert result == {"rows": 2, "path": str(tmp_path / "out/part-00000.parquet")}
     table = pq.read_table(result["path"]).to_pydict()
     assert table["actor_id"] == [1, 2]
+    assert table["film_id"] == [10, None]  # an integer column with a null
+    assert table["_hash_key"][0] == md5("1102006-02-15 04:05:03")
     assert table["_hash_key"][1] == md5("22006-02-15 10:00:00")
 
 

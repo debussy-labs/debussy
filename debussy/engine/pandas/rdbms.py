@@ -102,26 +102,41 @@ def connection_url(source_type: str, connection: dict, database: str):
 
 
 def read_query(url, query: str):
-    """The result of ``query`` as a DataFrame."""
+    """The result of ``query`` as a DataFrame with Arrow types, so integer
+    columns with nulls stay integers (in the hash key and in Parquet)."""
     import pandas as pd
     from sqlalchemy import create_engine, text
 
     engine = create_engine(url)
     try:
         with engine.connect() as connection:
-            return pd.read_sql_query(text(query), connection)
+            return pd.read_sql_query(text(query), connection, dtype_backend="pyarrow")
     finally:
         engine.dispose()
 
 
+def _as_text(column):
+    """A column as text, written as Spark casts values to strings for the
+    common types: integers without a decimal point, booleans in lower case,
+    dates and timestamps in ISO format."""
+    from pandas.api.types import is_bool_dtype
+
+    if is_bool_dtype(column.dtype):
+        column = column.map({True: "true", False: "false"}, na_action="ignore")
+    return column.astype("string").fillna("")
+
+
 def with_hash_key(frame):
     """``frame`` with ``_hash_key``: the MD5 hex digest of each row's non-null
-    values, as text, concatenated in column order."""
+    values, as text, concatenated in column order, like
+    ``md5(concat_ws('', *columns))`` in the PySpark script. Floats in
+    scientific notation and fractional seconds may be written differently
+    from Spark."""
     columns = [column for column in frame.columns if column != HASH_KEY_COLUMN]
     if columns:
-        text = frame[columns[0]].astype("string").fillna("")
+        text = _as_text(frame[columns[0]])
         for column in columns[1:]:
-            text = text + frame[column].astype("string").fillna("")
+            text = text + _as_text(frame[column])
         keys = [hashlib.md5(value.encode("utf-8")).hexdigest() for value in text]
     else:
         keys = [hashlib.md5(b"").hexdigest()] * len(frame)
