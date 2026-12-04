@@ -220,6 +220,7 @@ def test_pandas_pipeline_plan(monkeypatch):
     )
     assert extract.spec.action == "rdbms.to_storage"
     assert extract.spec.templated == {"query", "output_uri"}
+    assert extract.spec.params["file_format"] == "parquet"
     assert extract.spec.params["output_uri"].startswith(
         "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr"
     )

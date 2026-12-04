@@ -344,10 +344,19 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
         ]
 
 
+#: The format of the raw vault's files: what its loads and external tables read.
+RAW_VAULT_FILE_FORMAT = "parquet"
+
+
 class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
-    """Extract a query to a storage file with pandas (Parquet, the default
-    ``file_format``): the ``rdbms.to_storage`` action (locally ``debussy.engine.pandas.rdbms.rdbms_to_storage``, on
-    Airflow ``RdbmsToStorageOperator``)."""
+    """Extract a query to a storage file with pandas: the ``rdbms.to_storage``
+    action (locally ``debussy.engine.pandas.rdbms.rdbms_to_storage``, on
+    Airflow ``RdbmsToStorageOperator``).
+
+    ``file_format`` is the format of the file, passed to the action. It is
+    ``parquet`` and not set from the YAML yet: the rest of the raw vault (the
+    BigQuery load job, the external tables, the Dataproc script) reads Parquet
+    only, so another format needs those to follow first."""
 
     config: ConfigRdbmsDataIngestion
 
@@ -356,10 +365,12 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
         movement_parameters: RdbmsDataIngestionMovementParameters,
         gcs_partition: str,
         name=None,
+        file_format: str = RAW_VAULT_FILE_FORMAT,
     ) -> None:
         super().__init__(name=name)
         self.movement_parameters = movement_parameters
         self.gcs_partition = gcs_partition
+        self.file_format = file_format
 
     @property
     def config(self) -> ConfigRdbmsDataIngestion:
@@ -392,6 +403,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
                     "gcp_conn_id": self.config.environment.data_lakehouse_connection_id,
                     "column_types": self.column_types,
+                    "file_format": self.file_format,
                 },
                 templated={"query", "output_uri"},
             ),
