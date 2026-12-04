@@ -346,15 +346,15 @@ def airflow_conn_id(connection: str, db_type: str, database: str, gcp_conn_id):
 
 
 class RdbmsToStorageOperator(BaseOperator):
-    """Extract a query to Parquet: the Airflow implementation of the
+    """Extract a query to a storage file: the Airflow implementation of the
     ``rdbms.to_storage`` action (the RDBMS ingestion's ``pandas`` engine).
 
     The source's own Airflow hook (``MySqlHook``, ``PostgresHook``,
     ``MsSqlHook``, ``SqliteHook``: the hook of the connection's type, from its
     provider) runs the query into a DataFrame (``get_df``), and the Google
     provider's ``GCSHook`` replaces the files under ``output_uri`` with one
-    Parquet file. The hash key, the casts to the raw table's types and the
-    Parquet file are the local implementation's
+    file in ``file_format`` (``parquet``). The hash key, the casts to the raw
+    table's types and the file formats are the local implementation's
     (``debussy.engine.pandas.rdbms``).
 
     ``connection`` is the pipeline's ``secret_manager_uri``: a secret URI or
@@ -377,9 +377,14 @@ class RdbmsToStorageOperator(BaseOperator):
         output_uri: str,
         gcp_conn_id: str | None = None,
         column_types: dict[str, str] | None = None,
+        file_format: str = "parquet",
         **kwargs,
     ):
         super().__init__(**kwargs)
+        from debussy.engine.pandas.rdbms import file_writer
+
+        file_writer(file_format)  # fails at parse time on an unknown format
+        self.file_format = file_format
         self.source_type = source_type
         self.connection = connection
         self.database = database
@@ -405,30 +410,30 @@ class RdbmsToStorageOperator(BaseOperator):
             url = rdbms.connection_url(self.source_type, settings, self.database)
             return rdbms.read_query(url, self.query)
 
-    def write(self, data: bytes) -> str:
-        """Replace the files under ``output_uri`` with the Parquet ``data``."""
-        from debussy.engine.pandas.rdbms import PARQUET_FILE_NAME
-
+    def write(self, file_name: str, data: bytes) -> str:
+        """Replace the files under ``output_uri`` with ``data``, as
+        ``file_name``."""
         uri = self.output_uri.strip().rstrip("/")
         if not uri.startswith("gs://"):
             from debussy.provider.storage import replace_directory
 
-            return replace_directory(uri, PARQUET_FILE_NAME, data)
+            return replace_directory(uri, file_name, data)
         from airflow.providers.google.cloud.hooks.gcs import GCSHook
 
         bucket, _, prefix = uri[len("gs://") :].partition("/")
         hook = GCSHook(gcp_conn_id=self.gcp_conn_id)
         for name in hook.list(bucket, prefix=f"{prefix}/" if prefix else None):
             hook.delete(bucket, name)
-        name = f"{prefix}/{PARQUET_FILE_NAME}" if prefix else PARQUET_FILE_NAME
+        name = f"{prefix}/{file_name}" if prefix else file_name
         hook.upload(bucket, name, data=data, mime_type="application/octet-stream")
         return f"gs://{bucket}/{name}"
 
     def execute(self, context):
-        from debussy.engine.pandas.rdbms import prepare_frame, to_parquet
+        from debussy.engine.pandas.rdbms import file_writer, prepare_frame
 
+        file_name, serialize = file_writer(self.file_format)
         frame = prepare_frame(self.read(), self.column_types)
-        path = self.write(to_parquet(frame))
+        path = self.write(file_name, serialize(frame))
         self.log.info("Extracted %d rows to %s", len(frame), path)
         return {"rows": len(frame), "path": path}
 

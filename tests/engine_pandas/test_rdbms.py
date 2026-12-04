@@ -189,8 +189,8 @@ def test_hash_key_writes_values_as_spark_does():
     assert keys == [md5("10truefalse"), md5("true")]
 
 
-def test_rdbms_to_parquet_extracts_a_query(sakila, tmp_path):
-    result = rdbms.rdbms_to_parquet(
+def test_rdbms_to_storage_extracts_a_query(sakila, tmp_path):
+    result = rdbms.rdbms_to_storage(
         source_type="sqlite",
         connection="env:SQLITE_SAKILA_CONNECTION",
         database="sakila",
@@ -297,8 +297,8 @@ def test_cast_columns_gives_text_the_types_of_the_table():
     assert table.column("at")[0].as_py() == datetime(2006, 2, 15, 4, 5, 3, tzinfo=UTC)
 
 
-def test_rdbms_to_parquet_writes_the_types_of_the_table(sakila, tmp_path):
-    result = rdbms.rdbms_to_parquet(
+def test_rdbms_to_storage_writes_the_types_of_the_table(sakila, tmp_path):
+    result = rdbms.rdbms_to_storage(
         source_type="sqlite",
         connection="env:SQLITE_SAKILA_CONNECTION",
         database="sakila",
@@ -348,7 +348,7 @@ def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch
 def test_the_local_orchestrator_runs_rdbms_to_storage():
     from debussy.orchestrator.local.actions import actions
 
-    assert actions.resolve("rdbms.to_storage") is rdbms.rdbms_to_parquet
+    assert actions.resolve("rdbms.to_storage") is rdbms.rdbms_to_storage
 
 
 def test_a_connection_id_reads_its_variable(sakila, tmp_path, monkeypatch):
@@ -357,7 +357,7 @@ def test_a_connection_id_reads_its_variable(sakila, tmp_path, monkeypatch):
     monkeypatch.setenv(
         "DEBUSSY__CONNECTION__SAKILA_DEV", os.environ["SQLITE_SAKILA_CONNECTION"]
     )
-    result = rdbms.rdbms_to_parquet(
+    result = rdbms.rdbms_to_storage(
         source_type="sqlite",
         connection="sakila_dev",
         database="sakila",
@@ -365,3 +365,9 @@ def test_a_connection_id_reads_its_variable(sakila, tmp_path, monkeypatch):
         output_uri=str(tmp_path / "out"),
     )
     assert result["rows"] == 3
+
+
+def test_file_formats_name_the_file_and_the_serializer():
+    assert rdbms.file_writer("PARQUET") == ("part-00000.parquet", rdbms.to_parquet)
+    with pytest.raises(ValueError, match="supported: parquet"):
+        rdbms.file_writer("delta")

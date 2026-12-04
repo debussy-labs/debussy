@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
-from debussy.engine.pandas.rdbms import rdbms_to_parquet
+from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.provider import nocloud
 from debussy.provider.gcp import bigquery, dataproc
@@ -77,7 +77,7 @@ for _name, _action in (
     ("dataproc.submit_job", dataproc.submit_job),
     ("dataproc.delete_cluster", dataproc.delete_cluster),
     ("dataproc.create_batch", dataproc.create_batch),
-    ("rdbms.to_storage", rdbms_to_parquet),
+    ("rdbms.to_storage", rdbms_to_storage),
     ("storage.to_rdbms", storage_to_rdbms),
     ("storage.to_storage", copy_file),
 ):

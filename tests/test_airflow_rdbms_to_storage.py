@@ -52,7 +52,7 @@ def operator(output, connection="sakila"):
 
 
 def local_result(tmp_path):
-    result = rdbms.rdbms_to_parquet(
+    result = rdbms.rdbms_to_storage(
         source_type="sqlite",
         connection="env:SAKILA_SECRET",
         database="sakila",
@@ -181,3 +181,16 @@ def test_secrets_map_to_airflow_connections(source_type, settings, expected):
 def test_unknown_database_types_are_an_error():
     with pytest.raises(ValueError, match="Unsupported database type 'oracle'"):
         airflow_connection("oracle", {}, "x")
+
+
+def test_unknown_file_formats_fail_when_the_dag_is_parsed():
+    with pytest.raises(ValueError, match="Unsupported file format 'avro'"):
+        RdbmsToStorageOperator(
+            task_id="extract",
+            source_type="sqlite",
+            connection="sakila",
+            database="sakila",
+            query=QUERY,
+            output_uri="gs://bucket/prefix",
+            file_format="avro",
+        )
