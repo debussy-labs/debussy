@@ -143,3 +143,33 @@ def test_credentials_of_an_airflow_connection_inside_an_airflow_task(monkeypatch
         "airflow",
         "google_cloud_default",
     )
+
+
+def test_read_a_local_file_and_a_cloud_storage_object(tmp_path, monkeypatch):
+    path = tmp_path / "data.csv"
+    path.write_bytes(b"a,b\n")
+    assert storage.read_file(str(path)) == b"a,b\n"
+    assert storage.read_file(f"file://{path}") == b"a,b\n"
+    with pytest.raises(ValueError, match="Unsupported storage"):
+        storage.read_file("s3://bucket/data.csv")
+
+    class FakeClient:
+        def __init__(self, project, credentials):
+            assert (project, credentials) == ("proj", "creds")
+
+        def bucket(self, name):
+            return SimpleNamespace(
+                blob=lambda blob_name: SimpleNamespace(
+                    download_as_bytes=lambda: f"{name}/{blob_name}".encode()
+                )
+            )
+
+    from google.cloud import storage as cloud_storage
+
+    monkeypatch.setattr(cloud_storage, "Client", FakeClient)
+    monkeypatch.setattr(
+        gcp_storage, "connection_credentials", lambda conn_id: ("creds", "proj")
+    )
+    assert storage.read_file("gs://retl/a/b.csv", conn_id="c") == b"retl/a/b.csv"
+    with pytest.raises(ValueError, match="names a bucket"):
+        storage.read_file("gs://retl")

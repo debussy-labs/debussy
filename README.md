@@ -91,13 +91,16 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc, Secret Manager) | GCP pipelines run locally with `debussy run` |
 | `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider, whose operators the GCP motifs use | GCP pipelines on Airflow |
 | `dbt` | `dbt-bigquery` | dbt transformation pipelines |
-| `mysql` | `mysqlclient` and `PyMySQL` | Reverse ETL to MySQL, and MySQL sources ingested with pandas |
-| `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas |
-| `mssql` | `pymssql` | SQL Server sources ingested with pandas |
+| `mysql` | `PyMySQL` | MySQL sources ingested with pandas, and reverse ETL to MySQL run locally |
+| `airflow-mysql` | `airflow`, `mysql` and the Airflow MySQL provider | Reverse ETL to MySQL on Airflow with the provider's hook (without it, `airflow` and `mysql` are enough: the operator falls back to SQLAlchemy) |
+| `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas, and reverse ETL to PostgreSQL run locally |
+| `airflow-postgresql` | `airflow`, `postgresql` and the Airflow PostgreSQL provider | Reverse ETL to PostgreSQL on Airflow |
+| `mssql` | `pymssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
+| `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
 | `nocloud` | `duckdb` | Running with no cloud: DuckDB stands in for BigQuery |
 | `sftp` | `paramiko` | Reverse ETL to SFTP |
 
-All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `mysql` and `sftp` for the reverse ETL destinations you use.
+All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `airflow-mysql` and `sftp` for the reverse ETL destinations you use.
 
 ### Defining pipelines
 
@@ -134,7 +137,7 @@ ingestion_parameters:
       destination_partition: 1970
 ```
 
-Supported values are `bigquery_ingestion`, `rdbms_ingestion`, `dbt_transformation`, `reverse_etl_bigquery_to_mysql` and `reverse_etl_bigquery_to_storage`. Other YAML files, such as table schemas, are ignored. Add `os_env_prefix: MY_PIPELINE` if the YAML references `${MY_PIPELINE_WINDOW_START}` and `${MY_PIPELINE_WINDOW_END}` (see [`composition_daily.yaml`](examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml)). Relative paths are resolved against Airflow's `dags_folder`.
+Supported values are `bigquery_ingestion`, `rdbms_ingestion`, `dbt_transformation`, `reverse_etl_bigquery_to_rdbms` and `reverse_etl_bigquery_to_storage`. Other YAML files, such as table schemas, are ignored. Add `os_env_prefix: MY_PIPELINE` if the YAML references `${MY_PIPELINE_WINDOW_START}` and `${MY_PIPELINE_WINDOW_END}` (see [`composition_daily.yaml`](examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml)). Relative paths are resolved against Airflow's `dags_folder`.
 
 Add one loader file to the Airflow DAGs folder; it generates one DAG per pipeline. This is the exact [`examples/dags.py`](examples/dags.py) loader:
 
@@ -225,7 +228,8 @@ debussy/
 │                       # orchestrator-neutral task contract and pipeline loading.
 │                       # Imports no orchestrator, engine or cloud SDK
 ├── engine/             # processing engines that run inside a task
-│   └── pandas/         #   the default engine (base install): RDBMS extraction to Parquet
+│   └── pandas/         #   the default engine (base install): RDBMS extraction to Parquet,
+│                       #   and files loaded into databases by the reverse ETL
 ├── orchestrator/       # where the pipelines run
 │   ├── airflow/        #   DAGs: operators, hooks, the load_dags loader (extra: airflow)
 │   └── local/          #   in-process runs, used by the debussy command (base install)
@@ -234,8 +238,9 @@ debussy/
 │   ├── data_transformation/  # dbt
 │   └── reverse_etl/    #   from the lakehouse back to databases and files
 └── provider/           # where the data and the credentials are, one package per cloud
+    ├── connections.py  #   a connection's settings for local runs: a secret or DEBUSSY__CONNECTION__<ID>
     ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
-    ├── storage.py      #   write files to a local folder or cloud storage
+    ├── storage.py      #   read and write files in a local folder or cloud storage
     ├── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
     │                   #   (extra: gcp)
     └── nocloud/        #   a local folder for cloud storage and a DuckDB file for the

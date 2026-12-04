@@ -2,15 +2,12 @@ from debussy.core.composition.composition_base import CompositionBase
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
-from debussy.orchestrator.airflow.hooks import GCSHook, MySqlConnectorHook
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
-    CsvFile,
+    OutputConfig,
     ReverseEtlMovementParameters,
 )
 from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
-from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import (
-    BigQueryExtractJobMotif,
-)
+from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import extract_motif
 from debussy.pipeline.reverse_etl.motif.bigquery_query_job import (
     BigQueryQueryJobMotif,
 )
@@ -28,8 +25,39 @@ from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
 
+#: destination_type -> database type.
+DESTINATION_DATABASES = {
+    "mysql": "mysql",
+    "postgresql": "postgresql",
+    "postgres": "postgresql",
+    "sqlite": "sqlite",
+    "mssql": "mssql",
+    "sqlserver": "mssql",
+}
 
-class BigQueryToMysql(CompositionBase):
+
+def destination_database(destination_type: str) -> str:
+    """The database type of a movement's ``destination_type``."""
+    try:
+        return DESTINATION_DATABASES[destination_type.lower()]
+    except KeyError:
+        if destination_type.lower() == "rdbms":
+            raise ValueError(
+                "destination_type 'rdbms' was MySQL in Debussy 1.x: name the "
+                "database instead, for example 'mysql'"
+            ) from None
+        raise ValueError(
+            f"Unsupported destination_type {destination_type!r}: use "
+            f"{', '.join(sorted(DESTINATION_DATABASES))}"
+        ) from None
+
+
+class BigQueryToRdbms(CompositionBase):
+    """Reverse ETL from BigQuery to a database (composition type
+    ``reverse_etl_bigquery_to_rdbms``). The movement's ``destination_type``
+    names the database: ``mysql``, ``postgresql``, ``sqlite`` or ``mssql`` (or
+    ``sqlserver``)."""
+
     config: ConfigReverseEtl
 
     def auto_play(self):
@@ -47,7 +75,7 @@ class BigQueryToMysql(CompositionBase):
     ) -> ReverseEtlMovement:
         start_phrase = StartPhrase()
         end_phrase = EndPhrase()
-        csv_output_config: CsvFile = movement_parameters.output_config
+        csv_output_config: OutputConfig = movement_parameters.output_config
 
         data_warehouse_raw_to_reverse_etl_phrase = (
             self.data_warehouse_raw_to_reverse_etl_phrase(
@@ -100,7 +128,7 @@ class BigQueryToMysql(CompositionBase):
         return phrase
 
     def data_warehouse_reverse_etl_to_storage_phrase(
-        self, destination_config: CsvFile, gcp_conn_id
+        self, destination_config: OutputConfig, gcp_conn_id
     ):
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_reverse_etl_to_temp_table_motif",
@@ -109,10 +137,9 @@ class BigQueryToMysql(CompositionBase):
             gcp_conn_id=gcp_conn_id,
         )
 
-        export_bigquery = BigQueryExtractJobMotif(
+        export_bigquery = extract_motif(
+            destination_config,
             name="bq_export_table_to_gcs_motif",
-            destination_format=destination_config.format,
-            field_delimiter=destination_config.field_delimiter,
             gcp_conn_id=gcp_conn_id,
         )
 
@@ -126,18 +153,15 @@ class BigQueryToMysql(CompositionBase):
     def data_storage_to_rdbms_phrase(
         self, movement_parameters: ReverseEtlMovementParameters
     ):
-        dest_conn_id = movement_parameters.destination_connection_id
-        data_lakehouse_connection_id = (
-            self.config.environment.data_lakehouse_connection_id
-        )
-
-        dbapi_hook = MySqlConnectorHook(rdbms_conn_id=dest_conn_id)
-        storage_hook = GCSHook(gcp_conn_id=data_lakehouse_connection_id)
+        output_config: OutputConfig = movement_parameters.output_config
         storage_to_rdbms_destination = StorageToRdbmsQueryMotif(
             name="file_storage_to_build_insert_query_to_rdbms_motif",
-            dbapi_hook=dbapi_hook,
-            storage_hook=storage_hook,
+            connection=movement_parameters.destination_connection_id,
             destination_table=movement_parameters.destination_uri,
+            rdbms_type=destination_database(movement_parameters.destination_type),
+            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+            file_format=output_config.format.lower(),
+            field_delimiter=getattr(output_config, "field_delimiter", ","),
         )
 
         phrase = StorageToDestinationPhrase(

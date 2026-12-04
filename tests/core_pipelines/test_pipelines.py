@@ -29,8 +29,8 @@ BIGQUERY_INCR = EXAMPLES_DIR / "data_ingestion/bigquery_ingestion_incr/compositi
 
 
 HAS_AIRFLOW = importlib.util.find_spec("airflow") is not None
-# The reverse ETL compositions build Airflow objects directly.
-NEEDS_AIRFLOW = {"reverse_etl_bigquery_to_mysql", "reverse_etl_bigquery_to_storage"}
+# The reverse ETL to storage composition builds Airflow hooks directly.
+NEEDS_AIRFLOW = {"reverse_etl_bigquery_to_storage"}
 
 
 class RecordingWorkflowService(WorkflowServiceForTesting):
@@ -85,7 +85,7 @@ def test_find_yaml_pipelines_skips_other_yaml_files():
     found = list(find_yaml_pipelines(EXAMPLES_DIR, ENVIRONMENT_FILE))
     sources = [Path(item.source) for item in found]
 
-    assert len(sources) == 13
+    assert len(sources) == 14
     assert sources == sorted(sources)
     assert all(path.name.startswith("composition") for path in sources)
 

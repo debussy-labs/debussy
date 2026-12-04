@@ -45,9 +45,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install system libraries for mysqlclient
-        run: sudo apt-get update && sudo apt-get install -y default-libmysqlclient-dev pkg-config
-
       - uses: astral-sh/setup-uv@v7
         with:
           # Without a suffix every job computes the same cache key, so all but

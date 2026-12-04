@@ -1,4 +1,4 @@
-"""Write files, wherever the storage is.
+"""Read and write files, wherever the storage is.
 
 A storage URI is a local path (or ``file://<path>``), or a cloud URI:
 ``gs://<bucket>/<path>`` (``debussy.provider.gcp.storage``, extra ``gcp``).
@@ -35,3 +35,18 @@ def replace_directory(
     path = directory / file_name
     path.write_bytes(data)
     return str(path)
+
+
+def read_file(uri: str, conn_id: str | None = None) -> bytes:
+    """The bytes of the file at ``uri``. ``conn_id`` selects the provider's
+    credentials, for cloud storage."""
+    uri = local_uri(uri.strip())
+    if uri.startswith("gs://"):
+        from debussy.provider.gcp import storage
+
+        return storage.download(uri, gcp_conn_id=conn_id)
+    if uri.startswith("file://"):
+        uri = uri[len("file://") :]
+    elif "://" in uri:
+        raise ValueError(f"Unsupported storage {uri!r}: use gs:// or a local path")
+    return Path(uri).read_bytes()
