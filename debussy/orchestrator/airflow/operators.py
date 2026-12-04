@@ -1,6 +1,9 @@
 """Debussy's own operators, built on the Airflow providers' hooks, for the
 steps no provider operator covers:
 
+* ``RdbmsToStorageOperator``: the RDBMS ingestion with pandas, from a
+  database to a storage file in the action's ``file_format`` (``parquet``
+  by default).
 * ``StorageToRdbmsOperator``: the reverse ETL's load into a database.
 * ``StorageToStorageOperator``: a copy between any two storages (Cloud
   Storage, S3, Azure Blob Storage, Azure Data Lake Storage Gen2, SFTP, a local
@@ -10,10 +13,13 @@ The other reverse ETL steps use the providers' operators directly
 (``operator_actions``).
 """
 
+import json
 import os
 import shutil
 import tempfile
+from contextlib import contextmanager
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from airflow.sdk import BaseHook, BaseOperator
 
@@ -221,6 +227,218 @@ PROVIDER_PACKAGES = {
 }
 
 
+def _database_hook(conn_id: str, log):
+    """The Airflow hook of the connection ``conn_id``, or None, with a
+    warning naming the package, when the provider of its type is not
+    installed."""
+    from airflow.sdk.exceptions import AirflowException
+
+    conn = BaseHook.get_connection(conn_id)
+    try:
+        return conn.get_hook()
+    except AirflowException as error:
+        if "Unknown hook type" not in str(error):
+            raise
+    provider = PROVIDER_PACKAGES.get(conn.conn_type, "the Airflow provider")
+    log.warning(
+        "No Airflow hook for connection %s (type %s): %s is not installed. "
+        "Using SQLAlchemy instead, as in local runs.",
+        conn_id,
+        conn.conn_type,
+        provider,
+    )
+    return None
+
+
+def _connection_settings(conn_id: str) -> dict:
+    """The Airflow connection ``conn_id`` as the settings the pandas engine
+    takes (``debussy.provider.connections``)."""
+    conn = BaseHook.get_connection(conn_id)
+    settings = {
+        "type": conn.conn_type,
+        "host": conn.host,
+        "port": conn.port,
+        "user": conn.login,
+        "password": conn.password,
+        "database": conn.schema,
+    }
+    if conn.conn_type == "sqlite":
+        # Airflow keeps the SQLite file in the host field.
+        settings["path"] = conn.host
+    return {k: v for k, v in settings.items() if v not in (None, "")}
+
+
+#: Database type (``source_type``, reverse ETL database) -> Airflow
+#: connection type.
+AIRFLOW_CONN_TYPES = {
+    "mysql": "mysql",
+    "mariadb": "mysql",
+    "postgresql": "postgres",
+    "postgres": "postgres",
+    "mssql": "mssql",
+    "sqlserver": "mssql",
+    "sqlite": "sqlite",
+}
+
+
+def airflow_connection(source_type: str, settings: dict, database: str) -> dict:
+    """The connection ``settings`` (a Debussy secret: ``url``, or ``host``,
+    ``port``, ``user``, ``password``, ``database``, ``path``) as an Airflow
+    connection in JSON form. The secret's ``type`` wins over ``source_type``,
+    and ``database`` is the default database."""
+    db_type = settings.get("type") or source_type
+    try:
+        conn_type = AIRFLOW_CONN_TYPES[db_type.lower()]
+    except KeyError:
+        raise ValueError(f"Unsupported database type {db_type!r}") from None
+    if settings.get("url"):
+        from sqlalchemy.engine import make_url
+
+        url = make_url(settings["url"])
+        parts = {
+            "host": url.host,
+            "port": url.port,
+            "login": url.username,
+            "password": url.password,
+            "schema": url.database,
+        }
+        if conn_type == "sqlite":
+            parts = {"host": url.database}
+    elif conn_type == "sqlite":
+        parts = {"host": settings.get("path") or database}
+    else:
+        port = settings.get("port")
+        parts = {
+            "host": settings.get("host"),
+            "port": int(port) if port not in (None, "") else None,
+            "login": settings.get("user"),
+            "password": settings.get("password"),
+            "schema": settings.get("database") or database,
+        }
+    parts = {k: v for k, v in parts.items() if v not in (None, "")}
+    return {"conn_type": conn_type, **parts}
+
+
+@contextmanager
+def airflow_conn_id(connection: str, db_type: str, database: str, gcp_conn_id):
+    """The Airflow connection id of ``connection``, and its settings when they
+    come from a secret.
+
+    ``connection`` is an Airflow connection id (Airflow's secrets backends
+    apply), or a secret URI (a Secret Manager secret, ``env:`` or ``file:``,
+    read with the credentials of ``gcp_conn_id``). A secret becomes an Airflow
+    connection for the duration of the ``with`` block, through an
+    ``AIRFLOW_CONN_<ID>`` variable of the task's own process, so the
+    provider's hook can use it; nothing is stored in Airflow."""
+    from debussy.provider.connections import is_secret_uri
+    from debussy.provider.secrets import read_secret
+
+    if not is_secret_uri(connection):
+        yield connection, None
+        return
+    settings = read_secret(connection, conn_id=gcp_conn_id)
+    conn_id = f"debussy_{uuid4().hex}"
+    variable = f"AIRFLOW_CONN_{conn_id.upper()}"
+    os.environ[variable] = json.dumps(airflow_connection(db_type, settings, database))
+    try:
+        yield conn_id, settings
+    finally:
+        os.environ.pop(variable, None)
+
+
+class RdbmsToStorageOperator(BaseOperator):
+    """Extract a query to a storage file: the Airflow implementation of the
+    ``rdbms.to_storage`` action (the RDBMS ingestion's ``pandas`` engine).
+
+    The source's own Airflow hook (``MySqlHook``, ``PostgresHook``,
+    ``MsSqlHook``, ``SqliteHook``: the hook of the connection's type, from its
+    provider) runs the query into a DataFrame (``get_df``), and the Google
+    provider's ``GCSHook`` replaces the files under ``output_uri`` with one
+    file in ``file_format`` (``parquet``). The hash key, the casts to the raw
+    table's types and the file formats are the local implementation's
+    (``debussy.engine.pandas.rdbms``).
+
+    ``connection`` is the pipeline's ``secret_manager_uri``: a secret URI or
+    an Airflow connection id (see ``airflow_conn_id``).
+
+    Without the provider of the source's type (``debussy[airflow-mysql]`` and
+    so on), the operator logs a warning and reads with SQLAlchemy and the pure
+    Python drivers, as local runs do (``debussy[mysql]``...).
+    """
+
+    template_fields = ("query", "output_uri")
+
+    def __init__(
+        self,
+        *,
+        source_type: str,
+        connection: str,
+        database: str,
+        query: str,
+        output_uri: str,
+        gcp_conn_id: str | None = None,
+        column_types: dict[str, str] | None = None,
+        file_format: str = "parquet",
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        from debussy.engine.pandas.rdbms import file_writer
+
+        file_writer(file_format)  # fails at parse time on an unknown format
+        self.file_format = file_format
+        self.source_type = source_type
+        self.connection = connection
+        self.database = database
+        self.query = query
+        self.output_uri = output_uri
+        self.gcp_conn_id = gcp_conn_id or "google_cloud_default"
+        self.column_types = column_types or {}
+
+    def read(self):
+        """The query result as a DataFrame with Arrow types, as the local
+        implementation reads it."""
+        from debussy.engine.pandas import rdbms
+
+        with airflow_conn_id(
+            self.connection, self.source_type, self.database, self.gcp_conn_id
+        ) as (conn_id, settings):
+            hook = _database_hook(conn_id, self.log)
+            if hook is not None:
+                return hook.get_df(
+                    self.query, df_type="pandas", dtype_backend="pyarrow"
+                )
+            settings = settings or _connection_settings(conn_id)
+            url = rdbms.connection_url(self.source_type, settings, self.database)
+            return rdbms.read_query(url, self.query)
+
+    def write(self, file_name: str, data: bytes) -> str:
+        """Replace the files under ``output_uri`` with ``data``, as
+        ``file_name``."""
+        uri = self.output_uri.strip().rstrip("/")
+        if not uri.startswith("gs://"):
+            from debussy.provider.storage import replace_directory
+
+            return replace_directory(uri, file_name, data)
+        from airflow.providers.google.cloud.hooks.gcs import GCSHook
+
+        bucket, _, prefix = uri[len("gs://") :].partition("/")
+        hook = GCSHook(gcp_conn_id=self.gcp_conn_id)
+        for name in hook.list(bucket, prefix=f"{prefix}/" if prefix else None):
+            hook.delete(bucket, name)
+        name = f"{prefix}/{file_name}" if prefix else file_name
+        hook.upload(bucket, name, data=data, mime_type="application/octet-stream")
+        return f"gs://{bucket}/{name}"
+
+    def execute(self, context):
+        from debussy.engine.pandas.rdbms import file_writer, prepare_frame
+
+        file_name, serialize = file_writer(self.file_format)
+        frame = prepare_frame(self.read(), self.column_types)
+        path = self.write(file_name, serialize(frame))
+        self.log.info("Extracted %d rows to %s", len(frame), path)
+        return {"rows": len(frame), "path": path}
+
+
 class StorageToRdbmsOperator(BaseOperator):
     """Load a CSV or Parquet file from Cloud Storage into a database table: the Airflow
     implementation of the ``storage.to_rdbms`` action.
@@ -242,9 +460,8 @@ class StorageToRdbmsOperator(BaseOperator):
     (``ON DUPLICATE KEY UPDATE``): they differ only for table columns the file
     does not have.
 
-    ``connection`` is an Airflow connection id (Airflow's secrets backends
-    apply, so it may live in Secret Manager). Secret URIs (``env:``...) are for
-    local runs.
+    ``connection`` is an Airflow connection id, or a secret URI as in local
+    runs (see ``airflow_conn_id``).
     """
 
     template_fields = ("storage_file_uri", "table_name")
@@ -280,68 +497,32 @@ class StorageToRdbmsOperator(BaseOperator):
         bucket, object_name = _parse_gcs_url(self.storage_file_uri)
         return GCSHook(gcp_conn_id=self.gcp_conn_id).download(bucket, object_name)
 
-    def get_db_hook(self):
-        """The Airflow hook of the destination connection, or None when the
-        provider of its type is not installed."""
-        from airflow.sdk.exceptions import AirflowException
-
-        from debussy.provider.connections import is_secret_uri
-
-        if is_secret_uri(self.connection):
-            raise ValueError(
-                f"On Airflow the destination is an Airflow connection id, not "
-                f"{self.connection!r}: keep the connection in Airflow, or in a "
-                "secrets backend such as Secret Manager"
-            )
-        conn = BaseHook.get_connection(self.connection)
-        try:
-            return conn.get_hook()
-        except AirflowException as error:
-            if "Unknown hook type" not in str(error):
-                raise
-        provider = PROVIDER_PACKAGES.get(conn.conn_type, "the Airflow provider")
-        self.log.warning(
-            "No Airflow hook for connection %s (type %s): %s is not installed. "
-            "Writing with SQLAlchemy instead, as in local runs.",
-            self.connection,
-            conn.conn_type,
-            provider,
-        )
-        return None
-
-    def connection_settings(self) -> dict:
-        """The Airflow connection as the settings the pandas engine takes."""
-        conn = BaseHook.get_connection(self.connection)
-        settings = {
-            "type": conn.conn_type,
-            "host": conn.host,
-            "port": conn.port,
-            "user": conn.login,
-            "password": conn.password,
-            "database": conn.schema,
-        }
-        if conn.conn_type == "sqlite":
-            # Airflow keeps the SQLite file in the host field.
-            settings["path"] = conn.host
-        return {k: v for k, v in settings.items() if v not in (None, "")}
-
     def execute(self, context):
-        from debussy.engine.pandas.reverse_etl import read_frame, records
+        from debussy.engine.pandas.reverse_etl import read_frame
 
         self.log.info("Reading %s", self.storage_file_uri)
         frame = read_frame(self.read(), self.file_format, self.field_delimiter)
         if frame.empty:
             self.log.info("No rows to load into %s", self.table_name)
             return 0
-        hook = self.get_db_hook()
-        if hook is None:
-            from debussy.engine.pandas.reverse_etl import upsert_frame
+        schema = self.table_name.rpartition(".")[0]
+        with airflow_conn_id(
+            self.connection, self.rdbms_type, schema, self.gcp_conn_id
+        ) as (conn_id, settings):
+            hook = _database_hook(conn_id, self.log)
+            if hook is None:
+                from debussy.engine.pandas.reverse_etl import upsert_frame
 
-            rows = upsert_frame(
-                self.connection_settings(), self.table_name, frame, self.rdbms_type
-            )
-            self.log.info("Loaded %d rows into %s", rows, self.table_name)
-            return rows
+                settings = settings or _connection_settings(conn_id)
+                rows = upsert_frame(settings, self.table_name, frame, self.rdbms_type)
+                self.log.info("Loaded %d rows into %s", rows, self.table_name)
+                return rows
+            return self.write(hook, frame)
+
+    def write(self, hook, frame) -> int:
+        """Write ``frame`` with the provider's ``hook``."""
+        from debussy.engine.pandas.reverse_etl import records
+
         if not self._table_exists(hook):
             self.log.info("Creating table %s", self.table_name)
             schema, _, table = self.table_name.rpartition(".")

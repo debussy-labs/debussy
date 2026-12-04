@@ -106,7 +106,7 @@ def extract_task(plan):
 def test_every_source_type_runs_with_pandas(monkeypatch):
     for source_type in ("MySQL", "mssql", "postgresql", "sqlite", "oracle"):
         plan = plan_with(monkeypatch, source_type=source_type)
-        assert extract_task(plan).spec.action is rdbms.rdbms_to_parquet
+        assert extract_task(plan).spec.action == "rdbms.to_storage"
 
 
 def test_dataproc_uses_the_jdbc_driver_of_the_source(monkeypatch):
@@ -189,10 +189,10 @@ def test_hash_key_writes_values_as_spark_does():
     assert keys == [md5("10truefalse"), md5("true")]
 
 
-def test_rdbms_to_parquet_extracts_a_query(sakila, tmp_path):
-    result = rdbms.rdbms_to_parquet(
+def test_rdbms_to_storage_extracts_a_query(sakila, tmp_path):
+    result = rdbms.rdbms_to_storage(
         source_type="sqlite",
-        secret_uri="env:SQLITE_SAKILA_CONNECTION",
+        connection="env:SQLITE_SAKILA_CONNECTION",
         database="sakila",
         query="SELECT * FROM film_actor WHERE last_update < '2006-02-16'",
         output_uri=str(tmp_path / "out"),
@@ -218,8 +218,9 @@ def test_pandas_pipeline_plan(monkeypatch):
     extract = next(
         t for t in plan.tasks.values() if t.id.endswith("rdbms_to_raw_vault")
     )
-    assert extract.spec.action is rdbms.rdbms_to_parquet
+    assert extract.spec.action == "rdbms.to_storage"
     assert extract.spec.templated == {"query", "output_uri"}
+    assert extract.spec.params["file_format"] == "parquet"
     assert extract.spec.params["output_uri"].startswith(
         "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr"
     )
@@ -297,10 +298,10 @@ def test_cast_columns_gives_text_the_types_of_the_table():
     assert table.column("at")[0].as_py() == datetime(2006, 2, 15, 4, 5, 3, tzinfo=UTC)
 
 
-def test_rdbms_to_parquet_writes_the_types_of_the_table(sakila, tmp_path):
-    result = rdbms.rdbms_to_parquet(
+def test_rdbms_to_storage_writes_the_types_of_the_table(sakila, tmp_path):
+    result = rdbms.rdbms_to_storage(
         source_type="sqlite",
-        secret_uri="env:SQLITE_SAKILA_CONNECTION",
+        connection="env:SQLITE_SAKILA_CONNECTION",
         database="sakila",
         query="SELECT * FROM film_actor WHERE last_update < '2006-02-16'",
         output_uri=str(tmp_path / "out"),
@@ -343,3 +344,31 @@ def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch
         "last_update",
         "_hash_key",
     ]
+
+
+def test_the_local_orchestrator_runs_rdbms_to_storage():
+    from debussy.orchestrator.local.actions import actions
+
+    assert actions.resolve("rdbms.to_storage") is rdbms.rdbms_to_storage
+
+
+def test_a_connection_id_reads_its_variable(sakila, tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__SAKILA_DEV", os.environ["SQLITE_SAKILA_CONNECTION"]
+    )
+    result = rdbms.rdbms_to_storage(
+        source_type="sqlite",
+        connection="sakila_dev",
+        database="sakila",
+        query="SELECT * FROM film_actor",
+        output_uri=str(tmp_path / "out"),
+    )
+    assert result["rows"] == 3
+
+
+def test_file_formats_name_the_file_and_the_serializer():
+    assert rdbms.file_writer("PARQUET") == ("part-00000.parquet", rdbms.to_parquet)
+    with pytest.raises(ValueError, match="supported: parquet"):
+        rdbms.file_writer("delta")
