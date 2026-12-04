@@ -323,3 +323,23 @@ def test_the_pandas_motif_passes_the_types_of_the_raw_table(monkeypatch):
     )
     assert extract.spec.params["column_types"]["last_update"] == "TIMESTAMP"
     assert extract.spec.params["column_types"]["actor_id"] == "INT64"
+
+
+def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch):
+    config, composition_cls = load_pipeline(monkeypatch)
+    plan = build_workflow(config, composition_cls, LocalWorkflowService())
+    inject.clear()
+    load = next(
+        t
+        for t in plan.tasks.values()
+        if t.id.endswith("load_bigquery_from_gcs_hive_partition_motif")
+    )
+    fields = load.spec.params["configuration"]["load"]["schema"]["fields"]
+    # _hash_key is a column of the Parquet file; _load_flag and _ts_* come from
+    # the Hive partition path
+    assert [f["name"] for f in fields] == [
+        "actor_id",
+        "film_id",
+        "last_update",
+        "_hash_key",
+    ]

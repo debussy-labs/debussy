@@ -1,3 +1,4 @@
+import re
 from typing import TYPE_CHECKING, Union
 
 from debussy.core.entities.table import BigQueryTable
@@ -8,6 +9,10 @@ from debussy.core.tasks import TaskSpec
 
 if TYPE_CHECKING:
     from google.cloud.bigquery.external_config import HivePartitioningOptions
+
+
+# The key of each ``key=value`` directory of a Hive partition path.
+HIVE_PARTITION_KEY = re.compile(r"(?:^|/)([^/=]+)=")
 
 
 class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
@@ -46,8 +51,14 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
 
     def tasks(self):
         schema = GoogleCloudLakeHouseService.get_table_schema(self.table_definition)
+        # The columns of the Hive partitions (_load_flag, _ts_window_start, ...) come
+        # from the path, not from the file, so they are left out of the schema of the
+        # load job. Other columns, such as _hash_key, are in the file and stay.
+        partition_columns = set(HIVE_PARTITION_KEY.findall(self.gcs_partition))
         schema = {
-            "fields": [field for field in schema if not field["name"].startswith("_")]
+            "fields": [
+                field for field in schema if field["name"] not in partition_columns
+            ]
         }
         return [
             TaskSpec(
