@@ -261,7 +261,6 @@ def test_the_mysql_example_is_valid_locally():
 @pytest.mark.parametrize(
     ("destination_type", "expected"),
     [
-        ("rdbms", "mysql"),
         ("MySQL", "mysql"),
         ("postgres", "postgresql"),
         ("sqlite", "sqlite"),
@@ -283,6 +282,15 @@ def test_unknown_destination_types_are_an_error():
 
     with pytest.raises(ValueError, match="Unsupported destination_type 'oracle'"):
         destination_database("oracle")
+    with pytest.raises(ValueError, match="'rdbms' was MySQL in Debussy 1.x"):
+        destination_database("rdbms")
+
+
+def test_the_1x_composition_type_names_its_new_name():
+    from debussy.core.pipelines import composition_classes
+
+    with pytest.raises(ValueError, match="renamed to 'reverse_etl_bigquery_to_rdbms'"):
+        composition_classes("reverse_etl_bigquery_to_mysql")
 
 
 def test_the_sqlite_example_loads_into_sqlite_locally():

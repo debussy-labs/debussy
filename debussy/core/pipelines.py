@@ -53,10 +53,6 @@ COMPOSITION_TYPES: dict[str, tuple[str, str]] = {
         "debussy.pipeline.data_transformation.composition.dbt_transformation"
         ":DbtTransformationComposition",
     ),
-    "reverse_etl_bigquery_to_mysql": (
-        "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
-        "debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms:BigQueryToRdbms",
-    ),
     "reverse_etl_bigquery_to_rdbms": (
         "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
         "debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms:BigQueryToRdbms",
@@ -84,11 +80,22 @@ def import_object(path: str):
     return getattr(importlib.import_module(module_name), attribute)
 
 
+#: Composition types of Debussy 1.x renamed in 2.0 -> their new name.
+RENAMED_COMPOSITION_TYPES = {
+    "reverse_etl_bigquery_to_mysql": "reverse_etl_bigquery_to_rdbms",
+}
+
+
 def composition_classes(composition_type: str) -> tuple[type, type]:
     """The (config class, composition class) of a composition type."""
     try:
         config_path, composition_path = COMPOSITION_TYPES[composition_type]
     except KeyError:
+        if composition_type in RENAMED_COMPOSITION_TYPES:
+            raise ValueError(
+                f"{COMPOSITION_TYPE_KEY} {composition_type!r} was renamed to "
+                f"{RENAMED_COMPOSITION_TYPES[composition_type]!r} in Debussy 2.0"
+            ) from None
         raise ValueError(
             f"unknown {COMPOSITION_TYPE_KEY} {composition_type!r}; "
             f"expected one of {sorted(COMPOSITION_TYPES)}"

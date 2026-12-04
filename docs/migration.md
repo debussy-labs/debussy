@@ -83,6 +83,7 @@ A pipeline that fails to build is logged and skipped, so the other DAGs of the f
 - Build raw vault paths with `{{ run_start }}` instead of `{{ dag_run.start_date }}`, for example `_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}`. Airflow resets `dag_run.start_date` when you clear tasks of a finished run, so a cleared load task looked for files under a new path ([#35](https://github.com/debussy-labs/debussy/issues/35)). `run_start` is read from the movement's `begin_dag` task, which keeps its value until it runs again. `dag_run.start_date` still renders.
 - The `${<prefix>_WINDOW_START}` and `${<prefix>_WINDOW_END}` variables from `os_env_prefix` keep their names. They now expand to `logical_date` and `data_interval_end` templates.
 - Manual runs triggered without a logical date (the Airflow 3 default) work: Debussy renders them as if triggered with the trigger time as logical date.
+- Reverse ETL to a database: replace `composition_type: reverse_etl_bigquery_to_mysql` with `reverse_etl_bigquery_to_rdbms`, and `destination_type: rdbms` with the database, `mysql` (also `postgresql`, `sqlite` or `mssql` in 2.0).
 
 ## 6. Custom code that imports Debussy internals
 

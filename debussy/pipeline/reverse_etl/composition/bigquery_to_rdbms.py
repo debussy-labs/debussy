@@ -25,10 +25,8 @@ from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
 
-#: destination_type -> database type. ``rdbms`` is MySQL, the only
-#: database of Debussy 1.x.
+#: destination_type -> database type.
 DESTINATION_DATABASES = {
-    "rdbms": "mysql",
     "mysql": "mysql",
     "postgresql": "postgresql",
     "postgres": "postgresql",
@@ -43,6 +41,11 @@ def destination_database(destination_type: str) -> str:
     try:
         return DESTINATION_DATABASES[destination_type.lower()]
     except KeyError:
+        if destination_type.lower() == "rdbms":
+            raise ValueError(
+                "destination_type 'rdbms' was MySQL in Debussy 1.x: name the "
+                "database instead, for example 'mysql'"
+            ) from None
         raise ValueError(
             f"Unsupported destination_type {destination_type!r}: use "
             f"{', '.join(sorted(DESTINATION_DATABASES))}"
@@ -50,11 +53,10 @@ def destination_database(destination_type: str) -> str:
 
 
 class BigQueryToRdbms(CompositionBase):
-    """Reverse ETL from BigQuery to a database (composition types
-    ``reverse_etl_bigquery_to_rdbms`` and ``reverse_etl_bigquery_to_mysql``).
-    The movement's ``destination_type`` names the database: ``mysql``,
-    ``postgresql``, ``sqlite``, ``mssql`` (or ``sqlserver``), or ``rdbms`` for
-    MySQL."""
+    """Reverse ETL from BigQuery to a database (composition type
+    ``reverse_etl_bigquery_to_rdbms``). The movement's ``destination_type``
+    names the database: ``mysql``, ``postgresql``, ``sqlite`` or ``mssql`` (or
+    ``sqlserver``)."""
 
     config: ConfigReverseEtl
 
