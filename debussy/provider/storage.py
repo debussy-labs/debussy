@@ -98,9 +98,14 @@ def copy_file(
       (``debussy.provider.connections``).
     * ``local``: ``destination_uri`` is a file path.
 
+    ``s3``, ``azure_blob`` and ``adls`` run on Airflow only for now.
     ``gcp_conn_id`` reads the source for ``sftp`` and ``local``.
     """
     destination_type = destination_type.lower()
+    if destination_type in ("s3", "azure_blob", "adls"):
+        raise ValueError(
+            f"destination_type {destination_type!r} runs on Airflow only for now"
+        )
     if destination_type == "gcs":
         if not destination_uri.startswith("gs://"):
             raise ValueError(

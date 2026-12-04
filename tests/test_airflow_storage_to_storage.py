@@ -84,3 +84,144 @@ def test_building_the_operators_needs_no_connection(monkeypatch):
     # Parsing a DAG must not look connections up.
     monkeypatch.delenv("AIRFLOW_CONN_DEST", raising=False)
     operator("gcs", "gs://partner/in/data.parquet")
+
+
+def test_s3_destinations_use_gcs_to_s3():
+    pytest.importorskip("airflow.providers.amazon")
+    task = operator("s3", "s3://partner/in", connection="aws_partner")
+    assert type(task).__name__ == "GCSToS3Operator"
+    assert (task.gcs_bucket, task.prefix) == (
+        "exports",
+        "retl/data_{{ logical_date }}.parquet",
+    )
+    assert task.dest_s3_key == "s3://partner/in/"
+    assert task.flatten_structure is True
+    assert task.replace is True
+    assert (task.gcp_conn_id, task.dest_aws_conn_id) == ("lakehouse", "aws_partner")
+
+
+def test_azure_blob_destinations_use_gcs_to_azure_blob():
+    pytest.importorskip("airflow.providers.microsoft.azure")
+    task = operator(
+        "azure_blob",
+        "wasbs://landing@partner.blob.core.windows.net/in/retl",
+        connection="azure_partner",
+    )
+    assert type(task).__name__ == "GCSToAzureBlobStorageOperator"
+    assert (task.gcs_bucket, task.prefix) == (
+        "exports",
+        "retl/data_{{ logical_date }}.parquet",
+    )
+    assert (task.container_name, task.blob_prefix) == ("landing", "in/retl/")
+    assert task.flatten_structure is True
+    assert (task.gcp_conn_id, task.wasb_conn_id) == ("lakehouse", "azure_partner")
+
+
+def test_adls_destinations_use_the_generic_operator_on_provider_hooks():
+    from debussy.orchestrator.airflow.operators import StorageToStorageOperator
+
+    task = operator(
+        "adls", "abfss://lake@partner.dfs.core.windows.net/in", connection="adls_p"
+    )
+    assert isinstance(task, StorageToStorageOperator)
+    assert task.source_uri == SOURCE
+    assert (task.source_type, task.destination_type) == ("gcs", "adls")
+    assert (task.source_conn_id, task.destination_conn_id) == ("lakehouse", "adls_p")
+    assert task.keep_file_name is True
+
+
+def generic(**kwargs):
+    from debussy.orchestrator.airflow.operators import StorageToStorageOperator
+
+    return StorageToStorageOperator(task_id="copy", **kwargs)
+
+
+def test_the_generic_operator_downloads_then_uploads(monkeypatch):
+    from debussy.orchestrator.airflow import operators
+
+    calls = []
+
+    def download(uri, local_path, conn_id):
+        calls.append(("download", uri, conn_id))
+        with open(local_path, "wb") as file:
+            file.write(b"data")
+
+    def upload(local_path, uri, conn_id):
+        with open(local_path, "rb") as file:
+            calls.append(("upload", uri, conn_id, file.read()))
+
+    monkeypatch.setitem(operators.STORAGES, "gcs", (download, None))
+    monkeypatch.setitem(operators.STORAGES, "adls", (None, upload))
+    task = generic(
+        source_uri="gs://exports/retl/data.parquet",
+        destination_uri="abfss://lake@partner.dfs.core.windows.net/in/",
+        destination_type="adls",
+        source_conn_id="gcp",
+        destination_conn_id="adls",
+        keep_file_name=True,
+    )
+    destination = "abfss://lake@partner.dfs.core.windows.net/in/data.parquet"
+    assert task.execute({}) == destination
+    assert calls == [
+        ("download", "gs://exports/retl/data.parquet", "gcp"),
+        ("upload", destination, "adls", b"data"),
+    ]
+
+
+def test_the_generic_operator_copies_local_files(tmp_path):
+    source = tmp_path / "data.csv"
+    source.write_bytes(b"id\n1\n")
+    target = tmp_path / "out/nested/copy.csv"
+    task = generic(
+        source_uri=str(source),
+        destination_uri=str(target),
+        source_type="local",
+        destination_type="local",
+    )
+    assert task.execute({}) == str(target)
+    assert target.read_bytes() == b"id\n1\n"
+
+
+def test_the_generic_operator_refuses_unknown_storages():
+    with pytest.raises(ValueError, match="Unsupported storage type 'ftp'"):
+        generic(source_uri="a", destination_uri="b", destination_type="ftp")
+
+
+def test_azure_uris_name_a_container_and_a_path():
+    from debussy.orchestrator.airflow.operators import _container_and_path
+
+    assert _container_and_path("abfss://lake@acct.dfs.core.windows.net/a/b.csv") == (
+        "lake",
+        "a/b.csv",
+    )
+    assert _container_and_path("wasbs://box/a.csv") == ("box", "a.csv")
+    with pytest.raises(ValueError, match="wasbs:// or abfss://"):
+        _container_and_path("s3://bucket/key")
+    with pytest.raises(ValueError, match="container and a path"):
+        _container_and_path("wasbs://box")
+
+
+def test_the_generic_operator_uses_the_provider_hooks(monkeypatch, tmp_path):
+    pytest.importorskip("airflow.providers.amazon")
+    from airflow.providers.amazon.aws.hooks.s3 import S3Hook
+
+    loads = []
+    monkeypatch.setattr(S3Hook, "__init__", lambda self, aws_conn_id: None)
+    monkeypatch.setattr(
+        S3Hook, "load_file", lambda self, **kwargs: loads.append(kwargs)
+    )
+    source = tmp_path / "data.csv"
+    source.write_bytes(b"x")
+    generic(
+        source_uri=str(source),
+        destination_uri="s3://partner/in/",
+        source_type="local",
+        destination_type="s3",
+        keep_file_name=True,
+    ).execute({})
+    (load,) = loads
+    assert (load["bucket_name"], load["key"], load["replace"]) == (
+        "partner",
+        "in/data.csv",
+        True,
+    )

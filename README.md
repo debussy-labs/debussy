@@ -99,6 +99,8 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
 | `nocloud` | `duckdb` | Running with no cloud: DuckDB stands in for BigQuery |
 | `sftp` | `paramiko` | Reverse ETL to SFTP run locally |
+| `airflow-aws` | `airflow` and the Airflow Amazon provider | Reverse ETL to S3 on Airflow (with `airflow-gcp`) |
+| `airflow-azure` | `airflow` and the Airflow Microsoft Azure provider | Reverse ETL to Azure Blob Storage or Data Lake Storage Gen2 on Airflow (with `airflow-gcp`) |
 | `airflow-sftp` | `airflow`, `sftp` and the Airflow SFTP provider | Reverse ETL to SFTP on Airflow (with `airflow-gcp`) |
 
 All pipelines that ship with Debussy run on Airflow today, so a typical installation is `pip install "debussy[airflow-gcp,dbt]"`, plus `airflow-mysql` (or `airflow-postgresql`, `airflow-mssql`) and `airflow-sftp` for the reverse ETL destinations you use.

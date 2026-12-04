@@ -8,8 +8,9 @@ cd "$(dirname "$0")"
 AIRFLOW_VERSION=3.4.0
 PYTHON_VERSIONS=(3.11 3.13)
 
-# Lowest patch release to resolve for: gcloud-aio-auth requires 3.11.3+.
-declare -A MIN_PATCH=([3.11]=3.11.3 [3.13]=3.13.0)
+# Lowest patch release to resolve for: the Amazon provider (through soupsieve)
+# requires 3.11.5+.
+declare -A MIN_PATCH=([3.11]=3.11.5 [3.13]=3.13.0)
 
 for python_version in "${PYTHON_VERSIONS[@]}"; do
   uv pip compile requirements-ci.in \

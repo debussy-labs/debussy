@@ -91,10 +91,13 @@ def _split_gcs_uri(uri: str) -> tuple[str, str]:
 
 @actions.register("storage.to_storage")
 def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
-    """Copy the exported file with the Google provider's transfer operators:
-    ``GCSToGCSOperator`` (``gcs``), ``GCSToSFTPOperator`` (``sftp``, needs
-    ``apache-airflow-providers-sftp``) or ``GCSToLocalFilesystemOperator``
-    (``local``). See ``StorageToStorageMotif`` for the params."""
+    """Copy the exported file with the providers' transfer operators:
+    ``GCSToGCSOperator`` (``gcs``), ``GCSToS3Operator`` (``s3``, Amazon
+    provider), ``GCSToAzureBlobStorageOperator`` (``azure_blob``, Microsoft
+    Azure provider), ``GCSToSFTPOperator`` (``sftp``, needs the SFTP provider)
+    or ``GCSToLocalFilesystemOperator`` (``local``). A destination without a
+    transfer operator (``adls``) gets ``StorageToStorageOperator``, built on
+    the providers' hooks. See ``StorageToStorageMotif`` for the params."""
     params = spec.params
     destination_type = params["destination_type"]
     bucket, name = _split_gcs_uri(params["source_uri"])
@@ -142,6 +145,54 @@ def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
             object_name=name,
             filename=params["destination_uri"],
             gcp_conn_id=gcp_conn_id,
+            **common,
+        )
+    if destination_type == "s3":
+        from airflow.providers.amazon.aws.transfers.gcs_to_s3 import GCSToS3Operator
+
+        folder = params["destination_uri"]
+        if not folder.startswith("s3://"):
+            raise ValueError(f"An s3 destination is an s3:// folder, got {folder!r}")
+        return GCSToS3Operator(
+            gcs_bucket=bucket,
+            prefix=name,
+            gcp_conn_id=gcp_conn_id,
+            dest_aws_conn_id=params["destination_connection_id"],
+            dest_s3_key=folder.rstrip("/") + "/",
+            replace=True,
+            flatten_structure=True,
+            **common,
+        )
+    if destination_type == "azure_blob":
+        from airflow.providers.microsoft.azure.transfers.gcs_to_wasb import (
+            GCSToAzureBlobStorageOperator,
+        )
+
+        from debussy.orchestrator.airflow.operators import _container_and_path
+
+        container, folder = _container_and_path(params["destination_uri"])
+        return GCSToAzureBlobStorageOperator(
+            gcs_bucket=bucket,
+            prefix=name,
+            gcp_conn_id=gcp_conn_id,
+            container_name=container,
+            blob_prefix=folder.rstrip("/") + "/",
+            wasb_conn_id=params["destination_connection_id"],
+            replace=True,
+            flatten_structure=True,
+            **common,
+        )
+    if destination_type == "adls":
+        from debussy.orchestrator.airflow.operators import StorageToStorageOperator
+
+        return StorageToStorageOperator(
+            source_uri=params["source_uri"],
+            destination_uri=params["destination_uri"],
+            source_type="gcs",
+            destination_type="adls",
+            source_conn_id=gcp_conn_id,
+            destination_conn_id=params["destination_connection_id"],
+            keep_file_name=True,
             **common,
         )
     raise ValueError(f"Unsupported destination_type {destination_type!r}")

@@ -28,6 +28,8 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 | `airflow-mssql` | reverse ETL to SQL Server on Airflow |
 | `mssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
 | `nocloud` | running with no cloud (DuckDB stands in for BigQuery) |
+| `airflow-aws` | reverse ETL to S3 on Airflow (the Airflow Amazon provider) |
+| `airflow-azure` | reverse ETL to Azure Blob Storage or Data Lake Storage Gen2 on Airflow (the Airflow Microsoft Azure provider) |
 | `airflow-sftp` | reverse ETL to SFTP on Airflow (the Airflow SFTP provider; includes `airflow` and `sftp`) |
 | `sftp` | reverse ETL to SFTP run locally |
 

@@ -1,8 +1,11 @@
 from debussy.core.motif.motif_base import MotifBase
-from debussy.core.tasks import TaskSpec
+from debussy.core.tasks import Capability, TaskSpec
 
 #: Destination types of ``storage.to_storage``.
-DESTINATION_TYPES = ("gcs", "sftp", "local")
+DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
+#: Destination types with no local implementation yet (no
+#: ``debussy.provider.aws`` or ``debussy.provider.azure``): Airflow only.
+AIRFLOW_ONLY = frozenset({"s3", "azure_blob", "adls"})
 
 
 class StorageToStorageMotif(MotifBase):
@@ -12,14 +15,28 @@ class StorageToStorageMotif(MotifBase):
     * ``gcs``: ``destination_uri`` is the object ``gs://<bucket>/<name>``. The
       copy runs with the credentials of ``destination_connection_id``, which
       must also read the exported file.
+    * ``s3``: ``destination_uri`` is the folder ``s3://<bucket>/<folder>``;
+      the file keeps its name.
+    * ``azure_blob``: ``destination_uri`` is the folder
+      ``wasbs://<container>@<account>.blob.core.windows.net/<folder>``; the
+      file keeps its name.
+    * ``adls``: ``destination_uri`` is the folder
+      ``abfss://<file system>@<account>.dfs.core.windows.net/<folder>``; the
+      file keeps its name.
     * ``sftp``: ``destination_uri`` is the remote folder; the file keeps its
-      name. ``destination_connection_id`` is the SFTP connection, and
-      ``gcp_conn_id`` reads the exported file.
+      name.
     * ``local``: ``destination_uri`` is a file path on the machine that runs
-      the task; ``gcp_conn_id`` reads the exported file.
+      the task.
 
-    On Airflow each type is a Google provider operator; locally it is
-    ``debussy.provider.storage.copy_file``.
+    Except for ``gcs``, ``gcp_conn_id`` reads the exported file and
+    ``destination_connection_id`` writes it (an AWS, Azure Blob, Azure Data
+    Lake or SFTP connection; unused for ``local``).
+
+    On Airflow each type is a provider transfer operator, or
+    ``StorageToStorageOperator`` on the providers' hooks where there is none
+    (``adls``). Locally it is ``debussy.provider.storage.copy_file``, for
+    ``gcs``, ``sftp`` and ``local``; ``s3``, ``azure_blob`` and ``adls`` run
+    on Airflow only for now.
     """
 
     group_tasks = False
@@ -62,5 +79,10 @@ class StorageToStorageMotif(MotifBase):
                     "gcp_conn_id": self.gcp_conn_id,
                 },
                 templated={"source_uri", "destination_uri"},
+                requires=(
+                    {Capability.NATIVE_OPERATOR}
+                    if self.destination_type in AIRFLOW_ONLY
+                    else set()
+                ),
             )
         ]
