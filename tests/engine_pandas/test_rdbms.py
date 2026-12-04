@@ -3,11 +3,12 @@
 import hashlib
 import json
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import inject
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -267,3 +268,58 @@ def test_run_the_pandas_pipeline_end_to_end(sakila, monkeypatch):
     )
     jobs = [job for client in clients for job in client.jobs]
     assert [next(iter(job)) for job in jobs] == ["load"]
+
+
+def test_cast_columns_gives_text_the_types_of_the_table():
+    frame = pd.DataFrame(
+        {
+            "id": ["1", "2"],
+            "at": ["2006-02-15 04:05:03", "2006-02-16 00:00:00"],
+            "day": ["2006-02-15", "2006-02-16"],
+            "kept": ["a", "b"],
+        }
+    )
+    cast = rdbms.cast_columns(
+        frame,
+        {
+            "id": "INT64",
+            "at": "TIMESTAMP",
+            "day": "DATE",
+            "missing": "STRING",
+            "nested": "RECORD",
+        },
+    )
+    table = pa.Table.from_pandas(cast, preserve_index=False)
+    assert table.schema.field("id").type == pa.int64()
+    assert table.schema.field("at").type == pa.timestamp("us", tz="UTC")
+    assert table.schema.field("day").type == pa.date32()
+    assert cast["kept"].tolist() == ["a", "b"]  # not in column_types: untouched
+    assert table.column("at")[0].as_py() == datetime(2006, 2, 15, 4, 5, 3, tzinfo=UTC)
+
+
+def test_rdbms_to_parquet_writes_the_types_of_the_table(sakila, tmp_path):
+    result = rdbms.rdbms_to_parquet(
+        source_type="sqlite",
+        secret_uri="env:SQLITE_SAKILA_CONNECTION",
+        database="sakila",
+        query="SELECT * FROM film_actor WHERE last_update < '2006-02-16'",
+        output_uri=str(tmp_path / "out"),
+        column_types={"actor_id": "INT64", "last_update": "TIMESTAMP"},
+    )
+
+    schema = pq.read_schema(result["path"])
+    assert schema.field("last_update").type == pa.timestamp("us", tz="UTC")
+    table = pq.read_table(result["path"]).to_pydict()
+    # the hash key is computed from the values as the source returned them
+    assert table["_hash_key"][0] == md5("1102006-02-15 04:05:03")
+
+
+def test_the_pandas_motif_passes_the_types_of_the_raw_table(monkeypatch):
+    config, composition_cls = load_pipeline(monkeypatch)
+    plan = build_workflow(config, composition_cls, LocalWorkflowService())
+    inject.clear()
+    extract = next(
+        t for t in plan.tasks.values() if t.id.endswith("rdbms_to_raw_vault")
+    )
+    assert extract.spec.params["column_types"]["last_update"] == "TIMESTAMP"
+    assert extract.spec.params["column_types"]["actor_id"] == "INT64"

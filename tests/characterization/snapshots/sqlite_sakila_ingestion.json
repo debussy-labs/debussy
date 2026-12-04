@@ -205,6 +205,21 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
+          "column_types": {
+            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
+              "value": {
+                "_hash_key": "STRING",
+                "_load_flag": "STRING",
+                "_ts_ingestion": "TIMESTAMP",
+                "_ts_logical": "TIMESTAMP",
+                "_ts_window_end": "TIMESTAMP",
+                "_ts_window_start": "TIMESTAMP",
+                "actor_id": "INT64",
+                "film_id": "INT64",
+                "last_update": "TIMESTAMP"
+              }
+            }
+          },
           "database": {
             "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
               "value": "sakila"

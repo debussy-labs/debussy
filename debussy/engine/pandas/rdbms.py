@@ -8,7 +8,9 @@ Dataproc PySpark script does (``examples/scripts/pyspark/jdbc-to-gcs``):
 2. Runs the extraction query with SQLAlchemy and pandas.
 3. Adds ``_hash_key``, the MD5 of the row's non-null values concatenated as
    text (Spark's ``md5(concat_ws('', *columns))``).
-4. Replaces the files under ``output_uri`` with one Parquet file.
+4. Casts the columns named in ``column_types`` to the types of the destination
+   table (see below).
+5. Replaces the files under ``output_uri`` with one Parquet file.
 
 ``secret_uri`` names a JSON object (``debussy.provider.secrets``:
 ``env:<VARIABLE>``, ``file:<path>`` or a Secret Manager secret). The object has either ``url``, a SQLAlchemy URL, or the parts of one:
@@ -30,6 +32,13 @@ For SQLite, ``{"url": "sqlite:///path/to/file.db"}`` or ``{"path": ...}``.
 ``output_uri`` is a ``gs://`` URI or a local directory
 (``debussy.provider.storage``). Writing to Cloud Storage uses the credentials
 of ``gcp_conn_id`` (``debussy.provider.gcp.credentials``).
+
+``column_types`` maps column names to BigQuery types (``TIMESTAMP``, ``INT64``
+and so on, the types of the raw table definition). The Parquet file must carry
+the types the table expects, and some sources return them as text: SQLite
+returns dates and timestamps as strings, for instance. The cast is applied after
+``_hash_key``, which is computed from the values as the source returned them.
+Naive timestamps are taken as UTC.
 
 The query result is read into memory at once.
 """
@@ -62,12 +71,14 @@ def rdbms_to_parquet(
     query: str,
     output_uri: str,
     gcp_conn_id: str | None = None,
+    column_types: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Extract ``query`` to Parquet under ``output_uri``. Returns the number of
     rows and the file written."""
     connection = read_secret(secret_uri, conn_id=gcp_conn_id)
     url = connection_url(source_type, connection, database)
     frame = with_hash_key(read_query(url, query))
+    frame = cast_columns(frame, column_types or {})
     path = replace_directory(
         output_uri, PARQUET_FILE_NAME, to_parquet(frame), conn_id=gcp_conn_id
     )
@@ -141,6 +152,47 @@ def with_hash_key(frame):
     else:
         keys = [hashlib.md5(b"").hexdigest()] * len(frame)
     return frame.assign(**{HASH_KEY_COLUMN: keys})
+
+
+def _arrow_type(bigquery_type: str):
+    """The Arrow type a BigQuery column type is loaded from, or None to leave the
+    column as it is (nested, geographic and other types without a plain
+    Parquet counterpart)."""
+    import pyarrow as pa
+
+    return {
+        "STRING": pa.string(),
+        "INT64": pa.int64(),
+        "INTEGER": pa.int64(),
+        "FLOAT64": pa.float64(),
+        "FLOAT": pa.float64(),
+        "BOOL": pa.bool_(),
+        "BOOLEAN": pa.bool_(),
+        "DATE": pa.date32(),
+        "DATETIME": pa.timestamp("us"),
+        "TIMESTAMP": pa.timestamp("us", tz="UTC"),
+    }.get(bigquery_type.upper())
+
+
+def cast_columns(frame, column_types: dict[str, str]):
+    """``frame`` with the columns of ``column_types`` cast to the Arrow types of
+    their BigQuery types. Columns that are not in ``frame`` are ignored."""
+    import pandas as pd
+    import pyarrow as pa
+
+    casts = {}
+    for name, bigquery_type in column_types.items():
+        arrow_type = _arrow_type(bigquery_type)
+        if arrow_type is None or name not in frame.columns:
+            continue
+        column = frame[name]
+        if pa.types.is_timestamp(arrow_type) or pa.types.is_date(arrow_type):
+            # strings and other types become timestamps first, as UTC when
+            # they carry no time zone
+            is_utc = pa.types.is_timestamp(arrow_type) and arrow_type.tz is not None
+            column = pd.to_datetime(column.astype(object), utc=is_utc)
+        casts[name] = column.astype(pd.ArrowDtype(arrow_type))
+    return frame.assign(**casts) if casts else frame
 
 
 def to_parquet(frame) -> bytes:
