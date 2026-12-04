@@ -27,8 +27,34 @@ from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
 
+#: destination_type -> database type. ``rdbms`` is MySQL, the only
+#: database of Debussy 1.x.
+DESTINATION_DATABASES = {
+    "rdbms": "mysql",
+    "mysql": "mysql",
+    "postgresql": "postgresql",
+    "postgres": "postgresql",
+    "sqlite": "sqlite",
+}
+
+
+def destination_database(destination_type: str) -> str:
+    """The database type of a movement's ``destination_type``."""
+    try:
+        return DESTINATION_DATABASES[destination_type.lower()]
+    except KeyError:
+        raise ValueError(
+            f"Unsupported destination_type {destination_type!r}: use "
+            f"{', '.join(sorted(DESTINATION_DATABASES))}"
+        ) from None
+
 
 class BigQueryToMysql(CompositionBase):
+    """Reverse ETL from BigQuery to a database (composition types
+    ``reverse_etl_bigquery_to_rdbms`` and ``reverse_etl_bigquery_to_mysql``).
+    The movement's ``destination_type`` names the database: ``mysql``,
+    ``postgresql``, ``sqlite``, or ``rdbms`` for MySQL."""
+
     config: ConfigReverseEtl
 
     def auto_play(self):
@@ -130,7 +156,7 @@ class BigQueryToMysql(CompositionBase):
             name="file_storage_to_build_insert_query_to_rdbms_motif",
             connection=movement_parameters.destination_connection_id,
             destination_table=movement_parameters.destination_uri,
-            rdbms_type="mysql",
+            rdbms_type=destination_database(movement_parameters.destination_type),
             gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
             field_delimiter=output_config.field_delimiter,
         )

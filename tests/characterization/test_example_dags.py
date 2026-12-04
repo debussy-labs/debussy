@@ -96,7 +96,7 @@ def test_every_example_yaml_is_loaded():
         for path in EXAMPLES_DIR.rglob("*.yaml")
         if re.search(r"^composition_type\s*:", path.read_text(), re.MULTILINE)
     ]
-    assert len(pipelines) == 13, sorted(pipelines)
+    assert len(pipelines) == 14, sorted(pipelines)
 
 
 @pytest.mark.parametrize("example_file", list(_example_params()))

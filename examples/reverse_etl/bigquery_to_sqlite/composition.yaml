@@ -1,0 +1,41 @@
+composition_type: reverse_etl_bigquery_to_rdbms
+name: reverse_etl_bigquery_to_sqlite
+description: Reverse ETL example of sample data from BigQuery to a SQLite database file
+dag_parameters:
+  dag_id: reverse_etl_bigquery_to_sqlite
+  schedule: null
+  max_active_runs: 1
+  start_date:
+    year: 2022
+    month: 1
+    day: 1
+  description: Reverse ETL example of sample data from BigQuery to a SQLite database file
+  default_args:
+    owner: debussy
+  tags:
+    - framework:debussy
+    - project:example
+    - destiny:sqlite
+    - type:reverse_etl
+    - tier:5
+extraction_movements:
+  - name: synthetic_example
+    reverse_etl_query: >
+      SELECT
+      CURRENT_TIMESTAMP as load_ts,
+      '{{ ts_nodash }}' as date,
+      TIMESTAMP('{{ logical_date }}') as execution_date
+    reverse_etl_dataset_partition_type: DAY
+    reverse_etl_dataset_partition_field: execution_date
+    extraction_query_from_temp: >
+      SELECT *
+      FROM `{reverse_etl_table_uri}`
+      WHERE execution_date=TIMESTAMP('{{{{ logical_date }}}}')
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1
+    output_config:
+      format: CSV
+      file_name: retl_data_{{ logical_date }}.csv
+      field_delimiter: ","
+    destination_type: sqlite
+    destination_uri: synthetic_example
+    destination_connection_id: sqlite_reverse_etl

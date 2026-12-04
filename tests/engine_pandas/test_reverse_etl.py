@@ -226,3 +226,50 @@ def test_the_mysql_example_is_valid_locally():
         assert validate_plan(plan) == []
     finally:
         inject.clear()
+
+
+@pytest.mark.parametrize(
+    ("destination_type", "expected"),
+    [
+        ("rdbms", "mysql"),
+        ("MySQL", "mysql"),
+        ("postgres", "postgresql"),
+        ("sqlite", "sqlite"),
+    ],
+)
+def test_destination_type_names_the_database(destination_type, expected):
+    from debussy.pipeline.reverse_etl.composition.bigquery_to_mysql import (
+        destination_database,
+    )
+
+    assert destination_database(destination_type) == expected
+
+
+def test_unknown_destination_types_are_an_error():
+    from debussy.pipeline.reverse_etl.composition.bigquery_to_mysql import (
+        destination_database,
+    )
+
+    with pytest.raises(ValueError, match="Unsupported destination_type 'oracle'"):
+        destination_database("oracle")
+
+
+def test_the_sqlite_example_loads_into_sqlite_locally():
+    import inject
+
+    from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+    from debussy.orchestrator.local import LocalWorkflowService
+
+    config, composition_cls = load_yaml_pipeline(
+        REPO_ROOT / "examples/reverse_etl/bigquery_to_sqlite/composition.yaml",
+        REPO_ROOT / "examples/environment.yaml",
+    )
+    try:
+        plan = build_workflow(config, composition_cls, LocalWorkflowService())
+    finally:
+        inject.clear()
+    assert validate_plan(plan) == []
+    (task,) = [t for t in plan.tasks.values() if t.spec.action == "storage.to_rdbms"]
+    assert task.spec.params["rdbms_type"] == "sqlite"
+    assert task.spec.params["connection"] == "sqlite_reverse_etl"
+    assert task.spec.params["table_name"] == "synthetic_example"
