@@ -35,6 +35,7 @@ OPERATOR_ACTIONS = {
     ),
     "debussy.noop": "airflow.providers.standard.operators.empty:EmptyOperator",
     "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
+    "rdbms.to_storage": "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
     "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
 }
 

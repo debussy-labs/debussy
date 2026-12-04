@@ -78,15 +78,18 @@ The BigQuery (`bigquery.insert_job`, `create_table`, `update_table`) and Datapro
 
 ## RDBMS ingestion with pandas
 
-An `rdbms_ingestion` pipeline without a `dataproc_config` uses the pandas extraction engine (`debussy.engine.pandas`; `extraction_engine: pandas`, the default then). The extraction query runs in the task's own process with SQLAlchemy, gets the same `_hash_key` column as the Dataproc PySpark script, and is written to the raw vault as one Parquet file. It runs on Airflow as a Python task and locally. Pipelines with a `dataproc_config` keep Dataproc (`extraction_engine: dataproc`).
+An `rdbms_ingestion` pipeline without a `dataproc_config` uses the pandas extraction engine (`debussy.engine.pandas`; `extraction_engine: pandas`, the default then). The extraction query runs in the task's own process, gets the same `_hash_key` column as the Dataproc PySpark script, and is written to the raw vault as one Parquet file (the `rdbms.to_storage` action). Locally it runs with SQLAlchemy (`debussy.engine.pandas.rdbms`). On Airflow it is `RdbmsToStorageOperator`, which reads with the Airflow hook of the source's type (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`, or `apache-airflow-providers-sqlite`) and writes with the Google provider's `GCSHook`; without that provider it logs a warning and reads with SQLAlchemy, as local runs do. Both write the same file. Pipelines with a `dataproc_config` keep Dataproc (`extraction_engine: dataproc`).
 
-`secret_manager_uri` says where the source connection is, as a JSON object (`debussy.provider.secrets`):
+`secret_manager_uri` says where the source connection is, as a JSON object (`debussy.provider.connections`):
 
 | Value | Read from |
 | --- | --- |
 | `projects/<project>/secrets/<name>` | Secret Manager, latest version |
 | `env:<VARIABLE>` | an environment variable |
 | `file:<path>` | a file |
+| a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case); on Airflow, an Airflow connection |
+
+On Airflow, a secret becomes an Airflow connection for the duration of the task (an `AIRFLOW_CONN_<ID>` variable of the task's own process), so the provider's hook can read it; nothing is stored in Airflow.
 
 The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source_name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
 
@@ -94,12 +97,12 @@ The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` a
 
 The last task of a `reverse_etl_bigquery_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
 
-`destination_connection_id` names the destination. On Airflow it is an Airflow connection id. Locally (`debussy.provider.connections`):
+`destination_connection_id` names the destination, as `secret_manager_uri` does (`debussy.provider.connections`):
 
 | Value | Read from |
 | --- | --- |
-| a connection id | `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object |
-| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `secret_manager_uri` (local runs only) |
+| a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object; on Airflow, an Airflow connection |
+| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `secret_manager_uri`; on Airflow it becomes a connection for the duration of the task |
 
 The JSON object has the keys of the source secrets: `url`, or `type` (default: the `destination_type`), `host`, `port`, `user`, `password` and `database`. For example:
 

@@ -64,10 +64,16 @@ def test_a_missing_table_is_created(destination):
     assert rows(path) == [(1, "O'Brien, Pat"), (2, None)]
 
 
-def test_a_secret_uri_is_refused_on_airflow(destination):
-    _, csv = destination
-    with pytest.raises(ValueError, match="Airflow connection id"):
-        operator(csv, connection="env:DEST_SECRET").execute({})
+def test_a_secret_uri_becomes_a_connection_for_the_task(destination, monkeypatch):
+    import os
+
+    path, csv = destination
+    monkeypatch.setenv("DEST_SECRET", json.dumps({"type": "sqlite", "path": str(path)}))
+    before = {k for k in os.environ if k.startswith("AIRFLOW_CONN_")}
+    operator(csv, connection="env:DEST_SECRET").execute({})
+    assert rows(path) == [(1, "O'Brien, Pat"), (2, None)]
+    # The temporary connection is gone after the task.
+    assert {k for k in os.environ if k.startswith("AIRFLOW_CONN_")} == before
 
 
 def test_an_empty_file_loads_nothing(destination):

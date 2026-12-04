@@ -2,7 +2,6 @@ from debussy.core.motif.motif_base import MotifBase, PClusterMotifMixin
 from debussy.core.phrase.protocols import PExportDataToStorageMotif
 from debussy.core.tasks import TaskSpec, result_of
 from debussy.core.tasks.functions import identity
-from debussy.engine.pandas.rdbms import rdbms_to_parquet
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
 )
@@ -346,8 +345,9 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
 
 
 class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
-    """Extract a query to Parquet with pandas, in the task's own process (see
-    ``debussy.engine.pandas.rdbms``)."""
+    """Extract a query to Parquet with pandas: the ``rdbms.to_storage``
+    action (locally ``debussy.engine.pandas.rdbms.rdbms_to_parquet``, on
+    Airflow ``RdbmsToStorageOperator``)."""
 
     config: ConfigRdbmsDataIngestion
 
@@ -383,10 +383,10 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
             begin_task(self.movement_parameters.name),
             TaskSpec(
                 name="rdbms_to_raw_vault",
-                action=rdbms_to_parquet,
+                action="rdbms.to_storage",
                 params={
                     "source_type": self.config.source_type,
-                    "secret_uri": self.config.secret_manager_uri,
+                    "connection": self.config.secret_manager_uri,
                     "database": self.config.source_name,
                     "query": self.movement_parameters.extraction_query,
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",

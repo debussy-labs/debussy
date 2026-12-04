@@ -199,51 +199,11 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault": {
-      "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.engine.pandas.rdbms.rdbms_to_parquet>",
+      "operator": "debussy.orchestrator.airflow.operators.RdbmsToStorageOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
       "templated_fields": {
-        "op_args": [],
-        "op_kwargs": {
-          "column_types": {
-            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
-              "value": {
-                "_hash_key": "STRING",
-                "_load_flag": "STRING",
-                "_ts_ingestion": "TIMESTAMP",
-                "_ts_logical": "TIMESTAMP",
-                "_ts_window_end": "TIMESTAMP",
-                "_ts_window_start": "TIMESTAMP",
-                "actor_id": "INT64",
-                "film_id": "INT64",
-                "last_update": "TIMESTAMP"
-              }
-            }
-          },
-          "database": {
-            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
-              "value": "sakila"
-            }
-          },
-          "gcp_conn_id": {
-            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
-              "value": "google_cloud_debussy"
-            }
-          },
-          "output_uri": "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-          "query": "SELECT actor_id, film_id, last_update FROM film_actor WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
-          "secret_uri": {
-            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
-              "value": "env:SQLITE_SAKILA_CONNECTION"
-            }
-          },
-          "source_type": {
-            "<airflow.sdk.definitions._internal.templater.LiteralValue>": {
-              "value": "sqlite"
-            }
-          }
-        },
-        "templates_dict": null
+        "output_uri": "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+        "query": "SELECT actor_id, film_id, last_update FROM film_actor WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n"
       },
       "trigger_rule": "all_success",
       "upstream": [

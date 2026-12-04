@@ -1,10 +1,12 @@
 """Extract a relational database query to Parquet with pandas.
 
-``rdbms_to_parquet`` is the ``pandas`` extraction engine of the RDBMS
-ingestion: a plain function, so it runs as a task action on any orchestrator. It does what the
-Dataproc PySpark script does (``examples/scripts/pyspark/jdbc-to-gcs``):
+``rdbms_to_parquet`` is the local implementation of the ``rdbms.to_storage``
+action, the ``pandas`` extraction engine of the RDBMS ingestion (on Airflow it
+is ``RdbmsToStorageOperator``, which reads with the source's Airflow hook and
+shares the hash key, casts and Parquet writing of this module). It does what
+the Dataproc PySpark script does (``examples/scripts/pyspark/jdbc-to-gcs``):
 
-1. Reads the source connection from ``secret_uri``.
+1. Reads the source connection ``connection``.
 2. Runs the extraction query with SQLAlchemy and pandas.
 3. Adds ``_hash_key``, the MD5 of the row's non-null values concatenated as
    text (Spark's ``md5(concat_ws('', *columns))``).
@@ -12,8 +14,11 @@ Dataproc PySpark script does (``examples/scripts/pyspark/jdbc-to-gcs``):
    table (see below).
 5. Replaces the files under ``output_uri`` with one Parquet file.
 
-``secret_uri`` names a JSON object (``debussy.provider.secrets``:
-``env:<VARIABLE>``, ``file:<path>`` or a Secret Manager secret). The object has either ``url``, a SQLAlchemy URL, or the parts of one:
+``connection`` is the pipeline's ``secret_manager_uri``: a secret URI
+(``env:<VARIABLE>``, ``file:<path>`` or a Secret Manager secret) or a
+connection id (``DEBUSSY__CONNECTION__<ID>``), see
+``debussy.provider.connections``. It names a JSON object with either ``url``,
+a SQLAlchemy URL, or the parts of one:
 ``host``, ``port``, ``user``, ``password``, and optionally ``database``
 (defaults to the pipeline's ``source_name``) and ``driver``. The default
 drivers are pure Python packages, installed with the database's extra:
@@ -48,7 +53,7 @@ import io
 import logging
 from typing import Any
 
-from debussy.provider.secrets import read_secret
+from debussy.provider.connections import resolve_connection
 from debussy.provider.storage import replace_directory
 
 log = logging.getLogger(__name__)
@@ -66,7 +71,7 @@ DEFAULT_DRIVERS = {
 
 def rdbms_to_parquet(
     source_type: str,
-    secret_uri: str,
+    connection: str,
     database: str,
     query: str,
     output_uri: str,
@@ -75,15 +80,20 @@ def rdbms_to_parquet(
 ) -> dict[str, Any]:
     """Extract ``query`` to Parquet under ``output_uri``. Returns the number of
     rows and the file written."""
-    connection = read_secret(secret_uri, conn_id=gcp_conn_id)
-    url = connection_url(source_type, connection, database)
-    frame = with_hash_key(read_query(url, query))
-    frame = cast_columns(frame, column_types or {})
+    settings = resolve_connection(connection, gcp_conn_id=gcp_conn_id)
+    url = connection_url(source_type, settings, database)
+    frame = prepare_frame(read_query(url, query), column_types)
     path = replace_directory(
         output_uri, PARQUET_FILE_NAME, to_parquet(frame), conn_id=gcp_conn_id
     )
     log.info("extracted rows=%d to=%s", len(frame), path)
     return {"rows": len(frame), "path": path}
+
+
+def prepare_frame(frame, column_types: dict[str, str] | None = None):
+    """The query result ``frame`` as it is written: with ``_hash_key``, then
+    with the columns of ``column_types`` cast."""
+    return cast_columns(with_hash_key(frame), column_types or {})
 
 
 def connection_url(source_type: str, connection: dict, database: str):
