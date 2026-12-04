@@ -36,7 +36,6 @@ OPERATOR_ACTIONS = {
     "debussy.noop": "airflow.providers.standard.operators.empty:EmptyOperator",
     "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
     "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
-    "storage.to_storage": "debussy.orchestrator.airflow.operators:StorageToStorageOperator",
 }
 
 
@@ -77,3 +76,72 @@ def begin(spec, *, dag, task_group, **operator_kwargs):
     if spec.name != f"begin_{phase}":
         raise ValueError(f"Task {spec.name!r}: a debussy.begin task is begin_{phase}")
     return StartOperator(phase=phase, dag=dag, task_group=task_group, **operator_kwargs)
+
+
+def _split_gcs_uri(uri: str) -> tuple[str, str]:
+    """The bucket and object name of ``gs://<bucket>/<name>``. Split before
+    rendering, so a template may be in the name but not in the bucket."""
+    if not uri.startswith("gs://"):
+        raise ValueError(f"Expected a gs:// URI, got {uri!r}")
+    bucket, _, name = uri[len("gs://") :].partition("/")
+    if not bucket or not name:
+        raise ValueError(f"{uri!r} must name a bucket and an object")
+    return bucket, name
+
+
+@actions.register("storage.to_storage")
+def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
+    """Copy the exported file with the Google provider's transfer operators:
+    ``GCSToGCSOperator`` (``gcs``), ``GCSToSFTPOperator`` (``sftp``, needs
+    ``apache-airflow-providers-sftp``) or ``GCSToLocalFilesystemOperator``
+    (``local``). See ``StorageToStorageMotif`` for the params."""
+    params = spec.params
+    destination_type = params["destination_type"]
+    bucket, name = _split_gcs_uri(params["source_uri"])
+    common = {"task_id": spec.name, "dag": dag, "task_group": task_group}
+    common.update(operator_kwargs)
+    if destination_type == "gcs":
+        from airflow.providers.google.cloud.transfers.gcs_to_gcs import (
+            GCSToGCSOperator,
+        )
+
+        destination_bucket, destination_object = _split_gcs_uri(
+            params["destination_uri"]
+        )
+        return GCSToGCSOperator(
+            source_bucket=bucket,
+            source_object=name,
+            destination_bucket=destination_bucket,
+            destination_object=destination_object,
+            exact_match=True,
+            gcp_conn_id=params["destination_connection_id"],
+            **common,
+        )
+    gcp_conn_id = params.get("gcp_conn_id") or "google_cloud_default"
+    if destination_type == "sftp":
+        from airflow.providers.google.cloud.transfers.gcs_to_sftp import (
+            GCSToSFTPOperator,
+        )
+
+        return GCSToSFTPOperator(
+            source_bucket=bucket,
+            source_object=name,
+            destination_path=params["destination_uri"],
+            keep_directory_structure=False,
+            gcp_conn_id=gcp_conn_id,
+            sftp_conn_id=params["destination_connection_id"],
+            **common,
+        )
+    if destination_type == "local":
+        from airflow.providers.google.cloud.transfers.gcs_to_local import (
+            GCSToLocalFilesystemOperator,
+        )
+
+        return GCSToLocalFilesystemOperator(
+            bucket=bucket,
+            object_name=name,
+            filename=params["destination_uri"],
+            gcp_conn_id=gcp_conn_id,
+            **common,
+        )
+    raise ValueError(f"Unsupported destination_type {destination_type!r}")

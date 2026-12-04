@@ -78,8 +78,13 @@ airflow-mssql = [
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse).
 nocloud = ["duckdb>=1.1"]
-# Reverse ETL to SFTP.
+# Reverse ETL to SFTP: sftp (paramiko) for local runs; airflow-sftp adds the
+# Airflow SFTP provider, which the Google provider's GCSToSFTPOperator needs.
 sftp = ["paramiko"]
+airflow-sftp = [
+    "debussy[airflow,sftp]",
+    "apache-airflow-providers-sftp",
+]
 
 [tool.setuptools.dynamic]
 version = { attr = "debussy.__version__" }

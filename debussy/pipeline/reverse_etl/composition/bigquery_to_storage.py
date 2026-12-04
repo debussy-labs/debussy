@@ -2,7 +2,6 @@ from debussy.core.composition.composition_base import CompositionBase
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
-from debussy.orchestrator.airflow.hooks import GCSHook, SFTPHook
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     OutputConfig,
     ReverseEtlMovementParameters,
@@ -28,6 +27,10 @@ from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
 
 
 class ReverseEtlBigQueryToStorageComposition(CompositionBase):
+    """Reverse ETL from BigQuery to a file (composition type
+    ``reverse_etl_bigquery_to_storage``). The movement's ``destination_type``
+    is ``gcs``, ``sftp`` or ``local`` (see ``StorageToStorageMotif``)."""
+
     config: ConfigReverseEtl
 
     def auto_play(self):
@@ -119,23 +122,13 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
     def storage_to_destination_phrase(
         self, movement_parameters: ReverseEtlMovementParameters
     ):
-
-        destination_file_uri = movement_parameters.destination_uri
         destination_type = movement_parameters.destination_type.lower()
-        destination_type_motif_map = {
-            "gcs": GCSHook,
-            "sftp": SFTPHook,
-        }
-        HookCls = destination_type_motif_map[destination_type]
-        origin_gcs_hook = GCSHook(
-            gcp_conn_id=self.config.environment.data_lakehouse_connection_id
-        )
-        destination_hook = HookCls(movement_parameters.destination_connection_id)
         storage_to_storage_motif = StorageToStorageMotif(
             name=f"gcs_to_{destination_type}_motif",
-            origin_storage_hook=origin_gcs_hook,
-            destiny_storage_hook=destination_hook,
-            destiny_file_uri=destination_file_uri,
+            destination_type=destination_type,
+            destination_uri=movement_parameters.destination_uri,
+            destination_connection_id=movement_parameters.destination_connection_id,
+            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
         )
         phrase = StorageToDestinationPhrase(
             storage_to_destination_motif=storage_to_storage_motif

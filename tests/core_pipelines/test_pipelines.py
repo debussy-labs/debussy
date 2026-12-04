@@ -1,6 +1,5 @@
 """``debussy.core.pipelines``: find, load and build pipelines without Airflow."""
 
-import importlib.util
 from itertools import pairwise
 from pathlib import Path
 
@@ -26,11 +25,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES_DIR = REPO_ROOT / "examples"
 ENVIRONMENT_FILE = EXAMPLES_DIR / "environment.yaml"
 BIGQUERY_INCR = EXAMPLES_DIR / "data_ingestion/bigquery_ingestion_incr/composition.yaml"
-
-
-HAS_AIRFLOW = importlib.util.find_spec("airflow") is not None
-# The reverse ETL to storage composition builds Airflow hooks directly.
-NEEDS_AIRFLOW = {"reverse_etl_bigquery_to_storage"}
 
 
 class RecordingWorkflowService(WorkflowServiceForTesting):
@@ -100,8 +94,6 @@ def test_every_registered_type_has_an_example():
 
 @pytest.mark.parametrize("composition_type", sorted(COMPOSITION_TYPES))
 def test_composition_classes_resolve(composition_type):
-    if composition_type in NEEDS_AIRFLOW and not HAS_AIRFLOW:
-        pytest.skip("this composition needs Airflow")
     config_cls, composition_cls = composition_classes(composition_type)
     assert hasattr(config_cls, "load_from_file")
     assert hasattr(composition_cls, "auto_play")

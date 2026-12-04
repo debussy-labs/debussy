@@ -16,13 +16,16 @@ apache-airflow-providers-common-compat==1.23.0
 apache-airflow-providers-common-io==1.11.0
 apache-airflow-providers-common-sql==2.4.0
 apache-airflow-providers-google==22.8.0
+apache-airflow-providers-sftp==7.0.0
 apache-airflow-providers-smtp==3.2.0
 apache-airflow-providers-sqlite==4.3.4
+apache-airflow-providers-ssh==7.0.1
 apache-airflow-providers-standard==1.21.0
 apache-airflow-task-sdk==1.4.0
 argcomplete==3.7.2
 arrow==1.4.0
 asgiref==3.13.0
+asyncssh==2.24.1
 attrs==26.1.0
 babel==2.18.0
 bcrypt==5.0.0

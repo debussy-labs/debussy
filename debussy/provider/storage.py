@@ -5,8 +5,13 @@ A storage URI is a local path (or ``file://<path>``), or a cloud URI:
 A provider adds its scheme to ``replace_directory``. With a storage root
 set (``debussy.provider.nocloud``), ``gs://`` URIs are written under that
 directory instead.
+
+``copy_file`` is the local implementation of the ``storage.to_storage``
+action: it copies a file to Cloud Storage, a local path or an SFTP server
+(``debussy.provider.sftp``).
 """
 
+import os
 import shutil
 from pathlib import Path
 
@@ -50,3 +55,77 @@ def read_file(uri: str, conn_id: str | None = None) -> bytes:
     elif "://" in uri:
         raise ValueError(f"Unsupported storage {uri!r}: use gs:// or a local path")
     return Path(uri).read_bytes()
+
+
+def _local_path(uri: str) -> Path:
+    if uri.startswith("file://"):
+        uri = uri[len("file://") :]
+    elif "://" in uri:
+        raise ValueError(f"Unsupported storage {uri!r}: use gs:// or a local path")
+    return Path(uri)
+
+
+def write_file(uri: str, data: bytes, conn_id: str | None = None) -> str:
+    """Write ``data`` to the file at ``uri``, creating its folders. Returns
+    the file's URI or path."""
+    uri = local_uri(uri.strip())
+    if uri.startswith("gs://"):
+        from debussy.provider.gcp import storage
+
+        return storage.upload(uri, data, gcp_conn_id=conn_id)
+    path = _local_path(uri)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return str(path)
+
+
+def copy_file(
+    source_uri: str,
+    destination_uri: str,
+    destination_type: str = "gcs",
+    destination_connection_id: str | None = None,
+    gcp_conn_id: str | None = None,
+) -> str:
+    """Copy the file at ``source_uri`` to ``destination_uri``. Returns where
+    it went.
+
+    * ``gcs``: ``destination_uri`` is a ``gs://`` object, and the copy runs in
+      Cloud Storage with the credentials of ``destination_connection_id``, as
+      Airflow's ``GCSToGCSOperator`` does. With a storage root set, both
+      URIs are files under it.
+    * ``sftp``: ``destination_uri`` is the remote folder, and the file keeps
+      its name. ``destination_connection_id`` is the SFTP connection
+      (``debussy.provider.connections``).
+    * ``local``: ``destination_uri`` is a file path.
+
+    ``gcp_conn_id`` reads the source for ``sftp`` and ``local``.
+    """
+    destination_type = destination_type.lower()
+    if destination_type == "gcs":
+        if not destination_uri.startswith("gs://"):
+            raise ValueError(
+                f"A gcs destination is a gs:// URI, got {destination_uri!r}"
+            )
+        source, destination = local_uri(source_uri), local_uri(destination_uri)
+        if source.startswith("gs://") and destination.startswith("gs://"):
+            from debussy.provider.gcp import storage
+
+            return storage.copy(
+                source, destination, gcp_conn_id=destination_connection_id
+            )
+        return write_file(destination, read_file(source))
+    data = read_file(source_uri, conn_id=gcp_conn_id)
+    if destination_type == "local":
+        return write_file(destination_uri, data)
+    if destination_type == "sftp":
+        from debussy.provider import sftp
+        from debussy.provider.connections import resolve_connection
+
+        settings = resolve_connection(
+            destination_connection_id, gcp_conn_id=gcp_conn_id
+        )
+        file_name = os.path.basename(source_uri.rstrip("/"))
+        return sftp.upload(settings, destination_uri, file_name, data)
+    raise ValueError(
+        f"Unsupported destination_type {destination_type!r}: use gcs, sftp or local"
+    )

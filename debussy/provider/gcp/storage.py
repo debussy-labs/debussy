@@ -1,4 +1,5 @@
-"""Cloud Storage: read a file, and replace the files under a prefix."""
+"""Cloud Storage: read, write and copy a file, and replace the files under a
+prefix."""
 
 import logging
 
@@ -42,3 +43,29 @@ def replace_prefix(
     name = f"{prefix}/{file_name}" if prefix else file_name
     bucket.blob(name).upload_from_string(data, content_type="application/octet-stream")
     return f"gs://{bucket_name}/{name}"
+
+
+def upload(uri: str, data: bytes, gcp_conn_id: str | None = None) -> str:
+    """Write ``data`` to the object ``gs://<bucket>/<name>``."""
+    bucket_name, name = _split(uri)
+    if not name:
+        raise ValueError(f"{uri} names a bucket, not an object")
+    log.info("Uploading %s", uri)
+    blob = _client(gcp_conn_id).bucket(bucket_name).blob(name)
+    blob.upload_from_string(data, content_type="application/octet-stream")
+    return uri
+
+
+def copy(source_uri: str, destination_uri: str, gcp_conn_id: str | None = None) -> str:
+    """Copy an object within Cloud Storage, without downloading it."""
+    source_bucket, source_name = _split(source_uri)
+    destination_bucket, destination_name = _split(destination_uri)
+    if not source_name or not destination_name:
+        raise ValueError("Both URIs must name an object, not a bucket")
+    log.info("Copying %s to %s", source_uri, destination_uri)
+    client = _client(gcp_conn_id)
+    bucket = client.bucket(source_bucket)
+    bucket.copy_blob(
+        bucket.blob(source_name), client.bucket(destination_bucket), destination_name
+    )
+    return destination_uri

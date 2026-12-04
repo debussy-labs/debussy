@@ -7,6 +7,7 @@ from debussy.core.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.provider import nocloud
 from debussy.provider.gcp import bigquery, dataproc
+from debussy.provider.storage import copy_file
 
 log = logging.getLogger(__name__)
 
@@ -76,5 +77,6 @@ for _name, _action in (
     ("dataproc.delete_cluster", dataproc.delete_cluster),
     ("dataproc.create_batch", dataproc.create_batch),
     ("storage.to_rdbms", storage_to_rdbms),
+    ("storage.to_storage", copy_file),
 ):
     actions.register(_name, _action)
