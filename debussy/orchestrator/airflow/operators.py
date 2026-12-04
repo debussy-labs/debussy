@@ -78,6 +78,7 @@ PROVIDER_PACKAGES = {
     "mysql": "apache-airflow-providers-mysql",
     "postgres": "apache-airflow-providers-postgres",
     "sqlite": "apache-airflow-providers-sqlite",
+    "mssql": "apache-airflow-providers-microsoft-mssql",
 }
 
 

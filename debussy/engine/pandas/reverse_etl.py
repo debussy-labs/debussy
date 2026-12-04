@@ -21,6 +21,7 @@ action, the last step of the reverse ETL to a database (on Airflow it is
    mysql       ``INSERT ... ON DUPLICATE KEY UPDATE``
    postgresql  ``INSERT ... ON CONFLICT (<key>) DO UPDATE``
    sqlite      ``INSERT ... ON CONFLICT (<key>) DO UPDATE``
+   mssql       ``MERGE ... WHEN MATCHED THEN UPDATE ...``
    ==========  ===========================================
 
    A table without a primary key gets plain inserts. A table that does not
@@ -51,6 +52,7 @@ _TYPES = {
     "postgres": "postgresql",
     "sqlite": "sqlite",
     "mssql": "mssql",
+    "sqlserver": "mssql",
 }
 
 
@@ -186,9 +188,13 @@ def upsert(url, schema: str | None, table_name: str, frame) -> int:
         unknown = set(frame.columns) - set(table.columns.keys())
         if unknown:
             raise ValueError(f"Columns {sorted(unknown)} are not in table {table_name}")
-        statement = upsert_statement(engine.dialect.name, table, list(frame.columns))
+        columns = list(frame.columns)
+        statement = upsert_statement(engine.dialect.name, table, columns)
+        rows = records(frame)
+        if engine.dialect.name == "mssql" and table.primary_key.columns:
+            rows = merge_parameters(columns, rows)
         with engine.begin() as connection:
-            connection.execute(statement, records(frame))
+            connection.execute(statement, rows)
     finally:
         engine.dispose()
     return len(frame)
@@ -221,4 +227,42 @@ def upsert_statement(dialect: str, table, columns: list[str]):
         return statement.on_conflict_do_update(
             index_elements=keys, set_={c: statement.excluded[c] for c in updated}
         )
+    if dialect == "mssql":
+        return merge_statement(table, columns, keys)
     raise NotImplementedError(f"Upsert into {dialect} is not supported")
+
+
+def merge_statement(table, columns: list[str], keys: list[str]):
+    """A SQL Server ``MERGE`` into ``table`` by its primary key ``keys``, with
+    one bound parameter per column, ``p0``, ``p1``... in the order of
+    ``columns`` (``merge_parameters`` builds them). SQLAlchemy has no MERGE
+    construct, so the statement is text with quoted identifiers."""
+    from sqlalchemy import text
+    from sqlalchemy.dialects import mssql
+
+    preparer = mssql.dialect().identifier_preparer
+    quoted = [preparer.quote(column) for column in columns]
+    source = ", ".join(quoted)
+    values = ", ".join(f":p{index}" for index in range(len(columns)))
+    match = " AND ".join(
+        f"target.{preparer.quote(key)} = source.{preparer.quote(key)}" for key in keys
+    )
+    sql = (
+        f"MERGE INTO {preparer.format_table(table)} WITH (HOLDLOCK) AS target "
+        f"USING (VALUES ({values})) AS source ({source}) ON {match}"
+    )
+    updated = [preparer.quote(c) for c in columns if c not in keys]
+    if updated:
+        sets = ", ".join(f"target.{c} = source.{c}" for c in updated)
+        sql += f" WHEN MATCHED THEN UPDATE SET {sets}"
+    inserted = ", ".join(f"source.{c}" for c in quoted)
+    sql += f" WHEN NOT MATCHED THEN INSERT ({source}) VALUES ({inserted});"
+    return text(sql)
+
+
+def merge_parameters(columns: list[str], rows: list[dict]) -> list[dict]:
+    """The ``rows`` as the parameters of ``merge_statement``."""
+    return [
+        {f"p{index}": row[column] for index, column in enumerate(columns)}
+        for row in rows
+    ]

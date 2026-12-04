@@ -95,7 +95,8 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `airflow-mysql` | `airflow`, `mysql` and the Airflow MySQL provider | Reverse ETL to MySQL on Airflow with the provider's hook (without it, `airflow` and `mysql` are enough: the operator falls back to SQLAlchemy) |
 | `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas, and reverse ETL to PostgreSQL run locally |
 | `airflow-postgresql` | `airflow`, `postgresql` and the Airflow PostgreSQL provider | Reverse ETL to PostgreSQL on Airflow |
-| `mssql` | `pymssql` | SQL Server sources ingested with pandas |
+| `mssql` | `pymssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
+| `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
 | `nocloud` | `duckdb` | Running with no cloud: DuckDB stands in for BigQuery |
 | `sftp` | `paramiko` | Reverse ETL to SFTP |
 

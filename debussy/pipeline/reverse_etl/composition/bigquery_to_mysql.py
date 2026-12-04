@@ -33,6 +33,8 @@ DESTINATION_DATABASES = {
     "postgresql": "postgresql",
     "postgres": "postgresql",
     "sqlite": "sqlite",
+    "mssql": "mssql",
+    "sqlserver": "mssql",
 }
 
 
@@ -51,7 +53,8 @@ class BigQueryToMysql(CompositionBase):
     """Reverse ETL from BigQuery to a database (composition types
     ``reverse_etl_bigquery_to_rdbms`` and ``reverse_etl_bigquery_to_mysql``).
     The movement's ``destination_type`` names the database: ``mysql``,
-    ``postgresql``, ``sqlite``, or ``rdbms`` for MySQL."""
+    ``postgresql``, ``sqlite``, ``mssql`` (or ``sqlserver``), or ``rdbms`` for
+    MySQL."""
 
     config: ConfigReverseEtl
 

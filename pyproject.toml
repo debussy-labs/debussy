@@ -63,14 +63,17 @@ airflow-mysql = [
     "debussy[airflow,mysql]",
     "apache-airflow-providers-mysql",
 ]
-# PostgreSQL (sources and reverse ETL destinations) and SQL Server (sources)
-# for pandas.
+# PostgreSQL and SQL Server (sources and reverse ETL destinations) for pandas.
 postgresql = ["psycopg[binary]"]
 airflow-postgresql = [
     "debussy[airflow,postgresql]",
     "apache-airflow-providers-postgres",
 ]
 mssql = ["pymssql"]
+airflow-mssql = [
+    "debussy[airflow,mssql]",
+    "apache-airflow-providers-microsoft-mssql",
+]
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse).
 nocloud = ["duckdb>=1.1"]

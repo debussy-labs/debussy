@@ -141,6 +141,8 @@ def test_a_connection_id_reads_its_variable(destination, monkeypatch):
         ({"url": "postgresql+psycopg://u@h/db"}, "postgresql"),
         ({"type": "postgres"}, "postgresql"),
         ({"type": "mariadb"}, "mysql"),
+        ({"type": "sqlserver"}, "mssql"),
+        ({"url": "mssql+pymssql://u@h/db"}, "mssql"),
         ({}, "mysql"),
     ],
 )
@@ -181,9 +183,37 @@ def test_upsert_statements(dialect, expected):
     assert expected in str(statement.compile(dialect=sql_dialect))
 
 
+def test_sql_server_upserts_with_a_merge_by_primary_key():
+    statement = reverse_etl.upsert_statement("mssql", _table(), ["id", "name"])
+    assert str(statement) == (
+        "MERGE INTO shop.scores WITH (HOLDLOCK) AS target "
+        "USING (VALUES (:p0, :p1)) AS source (id, name) "
+        "ON target.id = source.id "
+        "WHEN MATCHED THEN UPDATE SET target.name = source.name "
+        "WHEN NOT MATCHED THEN INSERT (id, name) VALUES (source.id, source.name);"
+    )
+    rows = [{"id": 1, "name": "a"}]
+    assert reverse_etl.merge_parameters(["id", "name"], rows) == [{"p0": 1, "p1": "a"}]
+
+
+def test_sql_server_merges_quote_names_and_keep_key_only_rows():
+    from sqlalchemy import Column, Integer, MetaData, Table
+
+    table = Table("order", MetaData(), Column("my id", Integer, primary_key=True))
+    statement = str(reverse_etl.upsert_statement("mssql", table, ["my id"]))
+    assert statement.startswith("MERGE INTO [order] WITH (HOLDLOCK)")
+    assert "ON target.[my id] = source.[my id]" in statement
+    assert "WHEN MATCHED" not in statement
+
+
+def test_sql_server_tables_without_a_key_get_inserts():
+    statement = reverse_etl.upsert_statement("mssql", _table(False), ["id", "name"])
+    assert statement.is_insert
+
+
 def test_upserts_into_other_databases_are_not_supported():
-    with pytest.raises(NotImplementedError, match="mssql"):
-        reverse_etl.upsert_statement("mssql", _table(), ["id", "name"])
+    with pytest.raises(NotImplementedError, match="oracle"):
+        reverse_etl.upsert_statement("oracle", _table(), ["id", "name"])
 
 
 def test_the_motif_is_a_named_action_with_plain_params():
@@ -235,6 +265,7 @@ def test_the_mysql_example_is_valid_locally():
         ("MySQL", "mysql"),
         ("postgres", "postgresql"),
         ("sqlite", "sqlite"),
+        ("sqlserver", "mssql"),
     ],
 )
 def test_destination_type_names_the_database(destination_type, expected):
