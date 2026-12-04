@@ -135,3 +135,37 @@ def test_parquet_files_load_with_their_types(destination):
         file_format="parquet",
     ).execute({})
     assert rows(path) == [(1, ""), (2, None)]
+
+
+def test_without_the_provider_it_writes_with_sqlalchemy(
+    destination, monkeypatch, capsys
+):
+    from airflow.sdk.definitions.connection import Connection
+    from airflow.sdk.exceptions import AirflowException
+
+    path, csv = destination
+
+    def no_hook(self):
+        raise AirflowException(f'Unknown hook type "{self.conn_type}"')
+
+    monkeypatch.setattr(Connection, "get_hook", no_hook)
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE scores (id INTEGER PRIMARY KEY, name TEXT)")
+        connection.execute("INSERT INTO scores VALUES (1, 'old')")
+    assert operator(csv).execute({}) == 2
+    assert rows(path) == [(1, "O'Brien, Pat"), (2, None)]
+    assert "apache-airflow-providers-sqlite is not installed" in capsys.readouterr().out
+
+
+def test_other_hook_errors_are_raised(destination, monkeypatch):
+    from airflow.sdk.definitions.connection import Connection
+    from airflow.sdk.exceptions import AirflowException
+
+    _, csv = destination
+
+    def broken(self):
+        raise AirflowException("something else")
+
+    monkeypatch.setattr(Connection, "get_hook", broken)
+    with pytest.raises(AirflowException, match="something else"):
+        operator(csv).execute({})

@@ -92,7 +92,7 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider, whose operators the GCP motifs use | GCP pipelines on Airflow |
 | `dbt` | `dbt-bigquery` | dbt transformation pipelines |
 | `mysql` | `PyMySQL` | MySQL sources ingested with pandas, and reverse ETL to MySQL run locally |
-| `airflow-mysql` | `airflow`, `mysql` and the Airflow MySQL provider | Reverse ETL to MySQL on Airflow |
+| `airflow-mysql` | `airflow`, `mysql` and the Airflow MySQL provider | Reverse ETL to MySQL on Airflow with the provider's hook (without it, `airflow` and `mysql` are enough: the operator falls back to SQLAlchemy) |
 | `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas, and reverse ETL to PostgreSQL run locally |
 | `airflow-postgresql` | `airflow`, `postgresql` and the Airflow PostgreSQL provider | Reverse ETL to PostgreSQL on Airflow |
 | `mssql` | `pymssql` | SQL Server sources ingested with pandas |

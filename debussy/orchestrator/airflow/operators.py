@@ -73,6 +73,14 @@ class StorageToStorageOperator(BaseOperator):
             self.file_to_file(self.origin_file_uri, self.destination_file_uri)
 
 
+#: Airflow connection type -> the provider package with its hook.
+PROVIDER_PACKAGES = {
+    "mysql": "apache-airflow-providers-mysql",
+    "postgres": "apache-airflow-providers-postgres",
+    "sqlite": "apache-airflow-providers-sqlite",
+}
+
+
 class StorageToRdbmsOperator(BaseOperator):
     """Load a CSV or Parquet file from Cloud Storage into a database table: the Airflow
     implementation of the ``storage.to_rdbms`` action.
@@ -85,6 +93,14 @@ class StorageToRdbmsOperator(BaseOperator):
     gets plain inserts, and a table that does not exist is created from the
     file's columns. The file is read as the local implementation reads it
     (``debussy.engine.pandas.reverse_etl.read_frame``).
+
+    Without the provider of the connection's type (``debussy[airflow-mysql]``
+    and so on), the operator logs a warning and writes with SQLAlchemy and the
+    pure Python drivers, as local runs do (``debussy[mysql]``...), still with
+    the Airflow connection's credentials. On MySQL the provider's hook
+    replaces rows (``REPLACE``) and SQLAlchemy updates them
+    (``ON DUPLICATE KEY UPDATE``): they differ only for table columns the file
+    does not have.
 
     ``connection`` is an Airflow connection id (Airflow's secrets backends
     apply, so it may live in Secret Manager). Secret URIs (``env:``...) are for
@@ -112,7 +128,7 @@ class StorageToRdbmsOperator(BaseOperator):
         self.gcp_conn_id = gcp_conn_id
         self.field_delimiter = field_delimiter
         self.file_format = file_format
-        # Only local runs need it: here the connection's type decides.
+        # Used only when writing with SQLAlchemy; the connection's type decides.
         self.rdbms_type = rdbms_type
 
     def read(self) -> bytes:
@@ -125,7 +141,10 @@ class StorageToRdbmsOperator(BaseOperator):
         return GCSHook(gcp_conn_id=self.gcp_conn_id).download(bucket, object_name)
 
     def get_db_hook(self):
-        """The Airflow hook of the destination connection."""
+        """The Airflow hook of the destination connection, or None when the
+        provider of its type is not installed."""
+        from airflow.sdk.exceptions import AirflowException
+
         from debussy.provider.connections import is_secret_uri
 
         if is_secret_uri(self.connection):
@@ -134,7 +153,37 @@ class StorageToRdbmsOperator(BaseOperator):
                 f"{self.connection!r}: keep the connection in Airflow, or in a "
                 "secrets backend such as Secret Manager"
             )
-        return BaseHook.get_connection(self.connection).get_hook()
+        conn = BaseHook.get_connection(self.connection)
+        try:
+            return conn.get_hook()
+        except AirflowException as error:
+            if "Unknown hook type" not in str(error):
+                raise
+        provider = PROVIDER_PACKAGES.get(conn.conn_type, "the Airflow provider")
+        self.log.warning(
+            "No Airflow hook for connection %s (type %s): %s is not installed. "
+            "Writing with SQLAlchemy instead, as in local runs.",
+            self.connection,
+            conn.conn_type,
+            provider,
+        )
+        return None
+
+    def connection_settings(self) -> dict:
+        """The Airflow connection as the settings the pandas engine takes."""
+        conn = BaseHook.get_connection(self.connection)
+        settings = {
+            "type": conn.conn_type,
+            "host": conn.host,
+            "port": conn.port,
+            "user": conn.login,
+            "password": conn.password,
+            "database": conn.schema,
+        }
+        if conn.conn_type == "sqlite":
+            # Airflow keeps the SQLite file in the host field.
+            settings["path"] = conn.host
+        return {k: v for k, v in settings.items() if v not in (None, "")}
 
     def execute(self, context):
         from debussy.engine.pandas.reverse_etl import read_frame, records
@@ -145,6 +194,14 @@ class StorageToRdbmsOperator(BaseOperator):
             self.log.info("No rows to load into %s", self.table_name)
             return 0
         hook = self.get_db_hook()
+        if hook is None:
+            from debussy.engine.pandas.reverse_etl import upsert_frame
+
+            rows = upsert_frame(
+                self.connection_settings(), self.table_name, frame, self.rdbms_type
+            )
+            self.log.info("Loaded %d rows into %s", rows, self.table_name)
+            return rows
         if not self._table_exists(hook):
             self.log.info("Creating table %s", self.table_name)
             schema, _, table = self.table_name.rpartition(".")

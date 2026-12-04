@@ -66,14 +66,21 @@ def storage_to_rdbms(
     """Upsert the file at ``storage_file_uri`` into ``table_name``. Returns
     the number of rows and the table."""
     settings = resolve_connection(connection, gcp_conn_id=gcp_conn_id)
-    db_type = database_type(settings, rdbms_type)
     data = read_file(storage_file_uri, conn_id=gcp_conn_id)
     frame = read_frame(data, file_format, field_delimiter)
-    schema, _, table = table_name.rpartition(".")
-    url = connection_url(db_type, settings, settings.get("database") or schema)
-    rows = upsert(url, schema or None, table, frame)
+    rows = upsert_frame(settings, table_name, frame, rdbms_type)
     log.info("loaded rows=%d into %s", rows, table_name)
     return {"rows": rows, "table": table_name}
+
+
+def upsert_frame(settings: dict, table_name: str, frame, rdbms_type: str) -> int:
+    """Upsert ``frame`` into ``table_name`` (``<schema>.<table>`` or
+    ``<table>``) of the database the connection ``settings`` describe.
+    Returns the number of rows written."""
+    db_type = database_type(settings, rdbms_type)
+    schema, _, table = table_name.rpartition(".")
+    url = connection_url(db_type, settings, settings.get("database") or schema)
+    return upsert(url, schema or None, table, frame)
 
 
 def database_type(settings: dict, default: str) -> str:
