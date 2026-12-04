@@ -20,9 +20,12 @@ class AvroFile(OutputConfig):
         raise NotImplementedError("AvroFile is not implemented yet")
 
 
+@dataclass(frozen=True)
 class ParquetFile(OutputConfig):
-    def __init__(self, *args, **kwargs):
-        raise NotImplementedError("ParquetFile is not implemented yet")
+    """A Parquet file: typed columns, NULL kept apart from empty text, and
+    compressed (``SNAPPY`` by default; ``GZIP``, ``ZSTD`` or ``NONE``)."""
+
+    compression: str = "SNAPPY"
 
 
 class JsonFile(OutputConfig):

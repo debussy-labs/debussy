@@ -1,15 +1,17 @@
 """Load a file from storage into a relational database table with pandas.
 
-``storage_to_rdbms`` is the last step of the reverse ETL to a database: a plain
-function, so it runs as a task action on any orchestrator. It:
+``storage_to_rdbms`` is the local implementation of the ``storage.to_rdbms``
+action, the last step of the reverse ETL to a database (on Airflow it is
+``StorageToRdbmsOperator``, which reads files with ``read_frame`` too). It:
 
-1. Reads the CSV file at ``storage_file_uri``: a ``gs://`` URI (with the
-   credentials of ``gcp_conn_id``) or a local path, and ``gs://`` maps to the
-   storage root when one is set (``debussy.provider.storage``). Empty fields
-   are NULL, which is how BigQuery exports NULL to CSV.
+1. Reads the file at ``storage_file_uri``, Parquet or CSV (``file_format``): a
+   ``gs://`` URI (with the credentials of ``gcp_conn_id``) or a local path, and
+   ``gs://`` maps to the storage root when one is set
+   (``debussy.provider.storage``). Parquet keeps the column types and NULLs.
+   In a CSV file empty fields are NULL, which is how BigQuery exports NULL,
+   and BigQuery timestamps (``... UTC``) become datetimes.
 2. Finds the destination from ``connection`` (``debussy.provider.connections``:
-   a secret URI, an Airflow connection id inside Airflow, or
-   ``DEBUSSY__CONNECTION__<ID>`` elsewhere).
+   a secret URI or ``DEBUSSY__CONNECTION__<ID>``).
 3. Upserts the rows into ``table_name`` (``<schema>.<table>`` or ``<table>``)
    by the table's primary key, with bound parameters:
 
@@ -59,12 +61,14 @@ def storage_to_rdbms(
     rdbms_type: str = "mysql",
     gcp_conn_id: str | None = None,
     field_delimiter: str = ",",
+    file_format: str = "csv",
 ) -> dict[str, Any]:
-    """Upsert the CSV file at ``storage_file_uri`` into ``table_name``. Returns
+    """Upsert the file at ``storage_file_uri`` into ``table_name``. Returns
     the number of rows and the table."""
     settings = resolve_connection(connection, gcp_conn_id=gcp_conn_id)
     db_type = database_type(settings, rdbms_type)
-    frame = read_csv(read_file(storage_file_uri, conn_id=gcp_conn_id), field_delimiter)
+    data = read_file(storage_file_uri, conn_id=gcp_conn_id)
+    frame = read_frame(data, file_format, field_delimiter)
     schema, _, table = table_name.rpartition(".")
     url = connection_url(db_type, settings, settings.get("database") or schema)
     rows = upsert(url, schema or None, table, frame)
@@ -88,6 +92,28 @@ def database_type(settings: dict, default: str) -> str:
 
 #: How BigQuery exports a TIMESTAMP to CSV: ``2026-12-04 15:42:37.709085 UTC``.
 BIGQUERY_TIMESTAMP = r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})? UTC$"
+
+
+def read_frame(data: bytes, file_format: str = "csv", field_delimiter: str = ","):
+    """The file ``data``, a ``csv`` or ``parquet`` file, as a DataFrame."""
+    file_format = file_format.lower()
+    if file_format == "csv":
+        return read_csv(data, field_delimiter)
+    if file_format == "parquet":
+        return read_parquet(data)
+    raise ValueError(f"Unsupported file format {file_format!r}: use csv or parquet")
+
+
+def read_parquet(data: bytes):
+    """The Parquet ``data`` as a DataFrame, with time zone aware timestamps in
+    UTC without a time zone, as ``read_csv`` returns them."""
+    import pandas as pd
+
+    frame = pd.read_parquet(io.BytesIO(data))
+    for name in frame.columns:
+        if isinstance(frame[name].dtype, pd.DatetimeTZDtype):
+            frame[name] = frame[name].dt.tz_convert("UTC").dt.tz_localize(None)
+    return frame
 
 
 def read_csv(data: bytes, field_delimiter: str = ","):

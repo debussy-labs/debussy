@@ -10,8 +10,8 @@ The pipeline:
 1. Appends the query result to the `reverse_etl` dataset (partitioned by
    `execution_date`).
 2. Copies the run's rows to a table in the `temp` dataset and exports it to a
-   CSV file in the `reverse_etl_bucket`.
-3. Loads the CSV file into the SQLite table `synthetic_example`, replacing rows
+   Parquet file in the `reverse_etl_bucket`.
+3. Loads the Parquet file into the SQLite table `synthetic_example`, replacing rows
    by primary key (`storage.to_rdbms`). The table is created on the first run.
 
 Run it with the `debussy` command, from the repository root, with an

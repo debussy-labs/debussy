@@ -20,6 +20,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
         destination_table: str,
         rdbms_type: str = "mysql",
         gcp_conn_id: str | None = None,
+        file_format: str = "csv",
         field_delimiter: str = ",",
         name=None,
         **kwargs,
@@ -29,6 +30,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
         self.destination_table = destination_table
         self.rdbms_type = rdbms_type
         self.gcp_conn_id = gcp_conn_id
+        self.file_format = file_format
         self.field_delimiter = field_delimiter
 
     def setup(self, storage_uri_prefix=None):
@@ -46,6 +48,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
                     "connection": self.connection,
                     "rdbms_type": self.rdbms_type,
                     "gcp_conn_id": self.gcp_conn_id,
+                    "file_format": self.file_format,
                     "field_delimiter": self.field_delimiter,
                 },
                 templated={"storage_file_uri", "table_name"},

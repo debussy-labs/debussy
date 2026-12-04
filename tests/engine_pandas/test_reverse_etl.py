@@ -298,3 +298,114 @@ def test_bigquery_timestamps_load_as_datetimes(destination):
         )
     storage_to_rdbms(str(csv), "scores", "env:DEST_DB")
     assert rows(path)[0][1] == "2026-12-04 15:42:37.709085"
+
+
+def _parquet(path):
+    """A Parquet file like a BigQuery export: a UTC timestamp, a NULL and an
+    empty string."""
+    from datetime import UTC, datetime
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    table = pa.table(
+        {
+            "id": pa.array([1, 2], pa.int64()),
+            "name": pa.array(["", None], pa.string()),
+            "loaded_at": pa.array(
+                [datetime(2026, 12, 4, 15, 42, 37, 709085, tzinfo=UTC), None],
+                pa.timestamp("us", tz="UTC"),
+            ),
+        }
+    )
+    pq.write_table(table, path, compression="snappy")
+    return path
+
+
+def test_parquet_keeps_types_and_tells_null_from_empty(destination):
+    from datetime import datetime
+
+    path, csv = destination
+    parquet = _parquet(csv.with_suffix(".parquet"))
+    frame = reverse_etl.read_frame(parquet.read_bytes(), "parquet")
+    assert reverse_etl.records(frame) == [
+        {"id": 1, "name": "", "loaded_at": datetime(2026, 12, 4, 15, 42, 37, 709085)},
+        {"id": 2, "name": None, "loaded_at": None},
+    ]
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "CREATE TABLE scores (id INTEGER PRIMARY KEY, name TEXT, loaded_at TIMESTAMP)"
+        )
+    storage_to_rdbms(str(parquet), "scores", "env:DEST_DB", file_format="parquet")
+    assert rows(path) == [(1, "", "2026-12-04 15:42:37.709085"), (2, None, None)]
+
+
+def test_unknown_file_formats_are_an_error():
+    with pytest.raises(ValueError, match="Unsupported file format 'avro'"):
+        reverse_etl.read_frame(b"", "avro")
+
+
+def test_parquet_output_exports_parquet_and_loads_it():
+    import inject
+
+    from debussy.core.config.config_composition import ConfigComposition
+    from debussy.core.service.workflow.protocol import PWorkflowService
+    from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
+        output_factory,
+    )
+    from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import extract_motif
+    from tests.resource.workflow_for_testing import WorkflowServiceForTesting
+
+    inject.clear_and_configure(
+        lambda binder: binder.bind(PWorkflowService, WorkflowServiceForTesting()).bind(
+            ConfigComposition, object()
+        )
+    )
+    try:
+        output = output_factory({"format": "parquet", "file_name": "x.parquet"})
+        motif = extract_motif(output, name="export", gcp_conn_id="gcp")
+        motif.setup("p.d.t", "gs://b/x.parquet")
+        (spec,) = motif.tasks()
+        csv = extract_motif(
+            output_factory(
+                {"format": "CSV", "file_name": "x.csv", "field_delimiter": ";"}
+            ),
+            name="export",
+            gcp_conn_id="gcp",
+        )
+        csv.setup("p.d.t", "gs://b/x.csv")
+        (csv_spec,) = csv.tasks()
+    finally:
+        inject.clear()
+    assert spec.params["configuration"]["extract"] == {
+        "sourceTable": {"projectId": "p", "datasetId": "d", "tableId": "t"},
+        "destinationUris": ["gs://b/x.parquet"],
+        "destinationFormat": "PARQUET",
+        "compression": "SNAPPY",
+    }
+    extract = csv_spec.params["configuration"]["extract"]
+    assert (extract["destinationFormat"], extract["fieldDelimiter"]) == ("CSV", ";")
+    assert extract["printHeader"] is True
+    assert "compression" not in extract
+
+
+def test_the_examples_load_parquet():
+    import inject
+
+    from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+    from debussy.orchestrator.local import LocalWorkflowService
+
+    for example in ("bigquery_to_sqlite", "bigquery_to_mysql"):
+        config, composition_cls = load_yaml_pipeline(
+            REPO_ROOT / f"examples/reverse_etl/{example}/composition.yaml",
+            REPO_ROOT / "examples/environment.yaml",
+        )
+        try:
+            plan = build_workflow(config, composition_cls, LocalWorkflowService())
+        finally:
+            inject.clear()
+        (task,) = [
+            t for t in plan.tasks.values() if t.spec.action == "storage.to_rdbms"
+        ]
+        assert task.spec.params["file_format"] == "parquet"
+        assert task.spec.params["storage_file_uri"].endswith(".parquet")

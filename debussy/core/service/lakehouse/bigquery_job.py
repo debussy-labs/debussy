@@ -105,11 +105,15 @@ class BigQueryJobMixin:
         self,
         source_table_uri: str,
         destination_uris: list[str] | str,
-        field_delimiter: str = ",",
+        field_delimiter: str | None = ",",
         destination_format: str = "CSV",
-        print_header: bool = True,
+        print_header: bool | None = True,
+        compression: str | None = None,
     ):
         """
+        Only CSV takes ``field_delimiter`` and ``print_header``; ``None``
+        leaves an option out.
+
         https://cloud.google.com/bigquery/docs/reference/rest/v2/Job#jobconfigurationextract
         {
         "destinationUri": string,
@@ -142,15 +146,18 @@ class BigQueryJobMixin:
         source_table_ref = TableReference(source_table_uri).to_dict()
         if isinstance(destination_uris, str):
             destination_uris = [destination_uris]
-        return {
-            "extract": {
-                "sourceTable": source_table_ref,
-                "destinationUris": destination_uris,
-                "printHeader": print_header,
-                "fieldDelimiter": field_delimiter,
-                "destinationFormat": destination_format,
-            }
+        extract = {
+            "sourceTable": source_table_ref,
+            "destinationUris": destination_uris,
+            "printHeader": print_header,
+            "fieldDelimiter": field_delimiter,
+            "destinationFormat": destination_format,
+            "compression": compression,
         }
+        if destination_format != "CSV":
+            extract.pop("printHeader")
+            extract.pop("fieldDelimiter")
+        return {"extract": {k: v for k, v in extract.items() if v is not None}}
 
     def load_configuration(
         self,

@@ -74,7 +74,7 @@ class StorageToStorageOperator(BaseOperator):
 
 
 class StorageToRdbmsOperator(BaseOperator):
-    """Load a CSV file from Cloud Storage into a database table: the Airflow
+    """Load a CSV or Parquet file from Cloud Storage into a database table: the Airflow
     implementation of the ``storage.to_rdbms`` action.
 
     The Google provider's ``GCSHook`` reads the file, and the destination's own
@@ -83,8 +83,8 @@ class StorageToRdbmsOperator(BaseOperator):
     ``insert_rows(replace=True)``: ``REPLACE`` on MySQL and SQLite,
     ``ON CONFLICT`` by primary key on PostgreSQL. A table without a primary key
     gets plain inserts, and a table that does not exist is created from the
-    file's columns. The CSV is parsed as the local implementation parses it
-    (``debussy.engine.pandas.reverse_etl.read_csv``): empty fields are NULL.
+    file's columns. The file is read as the local implementation reads it
+    (``debussy.engine.pandas.reverse_etl.read_frame``).
 
     ``connection`` is an Airflow connection id (Airflow's secrets backends
     apply, so it may live in Secret Manager). Secret URIs (``env:``...) are for
@@ -101,6 +101,7 @@ class StorageToRdbmsOperator(BaseOperator):
         connection: str,
         gcp_conn_id: str = "google_cloud_default",
         field_delimiter: str = ",",
+        file_format: str = "csv",
         rdbms_type: str = "mysql",
         **kwargs,
     ):
@@ -110,6 +111,7 @@ class StorageToRdbmsOperator(BaseOperator):
         self.connection = connection
         self.gcp_conn_id = gcp_conn_id
         self.field_delimiter = field_delimiter
+        self.file_format = file_format
         # Only local runs need it: here the connection's type decides.
         self.rdbms_type = rdbms_type
 
@@ -135,10 +137,10 @@ class StorageToRdbmsOperator(BaseOperator):
         return BaseHook.get_connection(self.connection).get_hook()
 
     def execute(self, context):
-        from debussy.engine.pandas.reverse_etl import read_csv, records
+        from debussy.engine.pandas.reverse_etl import read_frame, records
 
         self.log.info("Reading %s", self.storage_file_uri)
-        frame = read_csv(self.read(), self.field_delimiter)
+        frame = read_frame(self.read(), self.file_format, self.field_delimiter)
         if frame.empty:
             self.log.info("No rows to load into %s", self.table_name)
             return 0

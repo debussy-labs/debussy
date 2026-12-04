@@ -3,13 +3,11 @@ from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
-    CsvFile,
+    OutputConfig,
     ReverseEtlMovementParameters,
 )
 from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
-from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import (
-    BigQueryExtractJobMotif,
-)
+from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import extract_motif
 from debussy.pipeline.reverse_etl.motif.bigquery_query_job import (
     BigQueryQueryJobMotif,
 )
@@ -72,7 +70,7 @@ class BigQueryToMysql(CompositionBase):
     ) -> ReverseEtlMovement:
         start_phrase = StartPhrase()
         end_phrase = EndPhrase()
-        csv_output_config: CsvFile = movement_parameters.output_config
+        csv_output_config: OutputConfig = movement_parameters.output_config
 
         data_warehouse_raw_to_reverse_etl_phrase = (
             self.data_warehouse_raw_to_reverse_etl_phrase(
@@ -125,7 +123,7 @@ class BigQueryToMysql(CompositionBase):
         return phrase
 
     def data_warehouse_reverse_etl_to_storage_phrase(
-        self, destination_config: CsvFile, gcp_conn_id
+        self, destination_config: OutputConfig, gcp_conn_id
     ):
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_reverse_etl_to_temp_table_motif",
@@ -134,10 +132,9 @@ class BigQueryToMysql(CompositionBase):
             gcp_conn_id=gcp_conn_id,
         )
 
-        export_bigquery = BigQueryExtractJobMotif(
+        export_bigquery = extract_motif(
+            destination_config,
             name="bq_export_table_to_gcs_motif",
-            destination_format=destination_config.format,
-            field_delimiter=destination_config.field_delimiter,
             gcp_conn_id=gcp_conn_id,
         )
 
@@ -151,14 +148,15 @@ class BigQueryToMysql(CompositionBase):
     def data_storage_to_rdbms_phrase(
         self, movement_parameters: ReverseEtlMovementParameters
     ):
-        output_config: CsvFile = movement_parameters.output_config
+        output_config: OutputConfig = movement_parameters.output_config
         storage_to_rdbms_destination = StorageToRdbmsQueryMotif(
             name="file_storage_to_build_insert_query_to_rdbms_motif",
             connection=movement_parameters.destination_connection_id,
             destination_table=movement_parameters.destination_uri,
             rdbms_type=destination_database(movement_parameters.destination_type),
             gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
-            field_delimiter=output_config.field_delimiter,
+            file_format=output_config.format.lower(),
+            field_delimiter=getattr(output_config, "field_delimiter", ","),
         )
 
         phrase = StorageToDestinationPhrase(

@@ -116,3 +116,22 @@ def test_bigquery_timestamps_load_as_datetimes(destination):
     operator(csv).execute({})
     # The hook binds a datetime, which SqliteHook writes in ISO format.
     assert rows(path) == [(1, "2026-12-04T15:42:37.709085")]
+
+
+def test_parquet_files_load_with_their_types(destination):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path, csv = destination
+    parquet = csv.with_suffix(".parquet")
+    pq.write_table(pa.table({"id": [1, 2], "name": ["", None]}), parquet)
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE scores (id INTEGER PRIMARY KEY, name TEXT)")
+    StorageToRdbmsOperator(
+        task_id="load",
+        storage_file_uri=str(parquet),
+        table_name="scores",
+        connection="dest_db",
+        file_format="parquet",
+    ).execute({})
+    assert rows(path) == [(1, ""), (2, None)]

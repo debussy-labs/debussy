@@ -33,9 +33,8 @@ extraction_movements:
       WHERE execution_date=TIMESTAMP('{{{{ logical_date }}}}')
       QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1
     output_config:
-      format: CSV
-      file_name: retl_data_{{ logical_date }}.csv
-      field_delimiter: ","
+      format: PARQUET
+      file_name: retl_data_{{ logical_date }}.parquet
     destination_type: rdbms
     destination_uri: test.mysql_synthetic_example
     destination_connection_id: mysql_dev

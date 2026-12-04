@@ -46,12 +46,11 @@
       "templated_fields": {
         "configuration": {
           "extract": {
-            "destinationFormat": "CSV",
+            "compression": "SNAPPY",
+            "destinationFormat": "PARQUET",
             "destinationUris": [
-              "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.csv"
+              "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet"
             ],
-            "fieldDelimiter": ",",
-            "printHeader": true,
             "sourceTable": {
               "datasetId": "temp",
               "projectId": "modular-aileron-191222",
@@ -165,7 +164,7 @@
       "operator": "debussy.orchestrator.airflow.operators.StorageToRdbmsOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.StorageToRdbmsDestinationPhrase",
       "templated_fields": {
-        "storage_file_uri": "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.csv",
+        "storage_file_uri": "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet",
         "table_name": "synthetic_example"
       },
       "trigger_rule": "all_success",

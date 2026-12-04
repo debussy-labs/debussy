@@ -4,14 +4,11 @@ from debussy.core.phrase.utils.start import StartPhrase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
 from debussy.orchestrator.airflow.hooks import GCSHook, SFTPHook
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
-    CsvFile,
     OutputConfig,
     ReverseEtlMovementParameters,
 )
 from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
-from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import (
-    BigQueryExtractJobMotif,
-)
+from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import extract_motif
 from debussy.pipeline.reverse_etl.motif.bigquery_query_job import (
     BigQueryQueryJobMotif,
 )
@@ -100,11 +97,6 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
     def data_warehouse_reverse_etl_to_storage_phrase(
         self, destination_config: OutputConfig, gcp_conn_id
     ):
-        # mapping the format config to the respective motif function
-        export_format = destination_config.format.lower()
-        export_format_fn_map = {"csv": self.extract_csv_motif}
-        export_format_fn = export_format_fn_map[export_format]
-
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_reverse_etl_to_temp_table_motif",
             write_disposition="WRITE_TRUNCATE",
@@ -112,24 +104,17 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
             gcp_conn_id=gcp_conn_id,
         )
 
-        export_bigquery = export_format_fn(destination_config, gcp_conn_id)
+        export_bigquery = extract_motif(
+            destination_config,
+            name="bq_export_temp_table_to_gcs_motif",
+            gcp_conn_id=gcp_conn_id,
+        )
         phrase = DataWarehouseReverseEtlToTempToStoragePhrase(
             name="DataWarehouseReverseEtlToStoragePhrase",
             datawarehouse_reverse_etl_to_temp_table_motif=bigquery_job,
             export_temp_table_to_storage_motif=export_bigquery,
         )
         return phrase
-
-    def extract_csv_motif(self, destination_config: CsvFile, gcp_conn_id):
-        export_bigquery = BigQueryExtractJobMotif(
-            name="bq_export_temp_table_to_gcs_motif",
-            destination_format=destination_config.format,
-            field_delimiter=destination_config.field_delimiter,
-            print_header=destination_config.print_header,
-            gcp_conn_id=gcp_conn_id,
-        )
-
-        return export_bigquery
 
     def storage_to_destination_phrase(
         self, movement_parameters: ReverseEtlMovementParameters
