@@ -126,10 +126,10 @@ def _set_window_variables(env_prefix: str) -> None:
     # logical date; on Airflow a cron schedule gives each run the interval from
     # the previous schedule time (debussy.orchestrator.airflow.service).
     os.environ[f"{env_prefix}_WINDOW_START"] = (
-        "data_interval_start.strftime('%Y-%m-%d 00:00:00')"
+        "data_interval_start.strftime('%Y-%m-%d %H:%M:%S')"
     )
     os.environ[f"{env_prefix}_WINDOW_END"] = (
-        "data_interval_end.strftime('%Y-%m-%d 00:00:00')"
+        "data_interval_end.strftime('%Y-%m-%d %H:%M:%S')"
     )
 
 
