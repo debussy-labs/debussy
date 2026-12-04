@@ -104,3 +104,15 @@ def test_cloud_storage_files_are_read_with_the_google_provider(
     task.execute({})
     assert calls == [("gcp", "retl", "a/data.csv")]
     assert len(rows(path)) == 2
+
+
+def test_bigquery_timestamps_load_as_datetimes(destination):
+    path, csv = destination
+    csv.write_text("id,name\n1,2026-12-04 15:42:37.709085 UTC\n")
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "CREATE TABLE scores (id INTEGER PRIMARY KEY, name TIMESTAMP)"
+        )
+    operator(csv).execute({})
+    # The hook binds a datetime, which SqliteHook writes in ISO format.
+    assert rows(path) == [(1, "2026-12-04T15:42:37.709085")]

@@ -273,3 +273,28 @@ def test_the_sqlite_example_loads_into_sqlite_locally():
     assert task.spec.params["rdbms_type"] == "sqlite"
     assert task.spec.params["connection"] == "sqlite_reverse_etl"
     assert task.spec.params["table_name"] == "synthetic_example"
+
+
+def test_bigquery_timestamps_load_as_datetimes(destination):
+    from datetime import datetime
+
+    path, csv = destination
+    csv.write_text(
+        "id,loaded_at,note\n"
+        "1,2026-12-04 15:42:37.709085 UTC,2026-12-04 15:42:37 UTC\n"
+        "2,,not a timestamp\n"
+    )
+    frame = reverse_etl.read_csv(csv.read_bytes())
+    assert reverse_etl.records(frame)[0]["loaded_at"] == datetime(
+        2026, 12, 4, 15, 42, 37, 709085
+    )
+    assert reverse_etl.records(frame)[1]["loaded_at"] is None
+    # A column with other text stays text.
+    assert reverse_etl.records(frame)[0]["note"] == "2026-12-04 15:42:37 UTC"
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "CREATE TABLE scores (id INTEGER PRIMARY KEY, loaded_at TIMESTAMP, note TEXT)"
+        )
+    storage_to_rdbms(str(csv), "scores", "env:DEST_DB")
+    assert rows(path)[0][1] == "2026-12-04 15:42:37.709085"

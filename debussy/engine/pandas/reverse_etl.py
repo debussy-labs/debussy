@@ -86,11 +86,18 @@ def database_type(settings: dict, default: str) -> str:
         raise ValueError(f"Unsupported database type {name!r}") from None
 
 
-def read_csv(data: bytes, field_delimiter: str = ","):
-    """The CSV ``data`` as a DataFrame. Only empty fields are NULL."""
-    import pandas as pd
+#: How BigQuery exports a TIMESTAMP to CSV: ``2026-12-04 15:42:37.709085 UTC``.
+BIGQUERY_TIMESTAMP = r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})? UTC$"
 
-    return pd.read_csv(
+
+def read_csv(data: bytes, field_delimiter: str = ","):
+    """The CSV ``data`` as a DataFrame. Only empty fields are NULL, and text
+    columns whose values are all BigQuery timestamps become datetimes in UTC
+    without a time zone, which every database accepts."""
+    import pandas as pd
+    from pandas.api.types import is_object_dtype, is_string_dtype
+
+    frame = pd.read_csv(
         io.BytesIO(data),
         encoding="utf-8",
         delimiter=field_delimiter,
@@ -98,11 +105,30 @@ def read_csv(data: bytes, field_delimiter: str = ","):
         keep_default_na=False,
         na_values=[""],
     )
+    for name in frame.columns:
+        column = frame[name]
+        values = column.dropna()
+        if values.empty or not (
+            is_object_dtype(column.dtype) or is_string_dtype(column.dtype)
+        ):
+            continue
+        if values.astype(str).str.fullmatch(BIGQUERY_TIMESTAMP).all():
+            stamps = pd.to_datetime(column.str.removesuffix(" UTC"), utc=True)
+            frame[name] = stamps.dt.tz_localize(None)
+    return frame
 
 
 def records(frame) -> list[dict]:
-    """The rows of ``frame`` as dicts of Python values, with None for NULL."""
-    return frame.astype(object).where(frame.notna(), None).to_dict("records")
+    """The rows of ``frame`` as dicts of Python values (``datetime`` for
+    timestamps), with None for NULL."""
+    rows = frame.astype(object).where(frame.notna(), None).to_dict("records")
+    return [
+        {
+            k: v.to_pydatetime() if hasattr(v, "to_pydatetime") else v
+            for k, v in row.items()
+        }
+        for row in rows
+    ]
 
 
 def upsert(url, schema: str | None, table_name: str, frame) -> int:
