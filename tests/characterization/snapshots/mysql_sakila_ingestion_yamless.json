@@ -366,7 +366,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "mysql_sakila_category${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "mysql_sakila_category${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",

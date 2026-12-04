@@ -68,8 +68,9 @@ def test_fill_run_dates_uses_the_timetable():
     fill_run_dates(context)
     assert context["logical_date"] == RUN_AFTER
     assert context["ds_nodash"] == "20260304"
-    # A cron schedule is a CronTriggerTimetable: the interval is the run time.
-    assert context["data_interval_start"] == context["data_interval_end"] == RUN_AFTER
+    # A cron schedule covers the interval up to the last schedule time.
+    assert context["data_interval_start"] == pendulum.datetime(2026, 3, 3, 3, tz="UTC")
+    assert context["data_interval_end"] == pendulum.datetime(2026, 3, 4, 3, tz="UTC")
 
 
 def test_fill_run_dates_needs_run_after():
@@ -160,3 +161,30 @@ def test_run_start_is_read_only_when_used():
     template = dag.get_template_env().from_string("{{ ds }}")
     assert template.render(**context) == "2026-03-04"
     assert ti.pulled == []
+
+
+@pytest.mark.parametrize("create_cron_data_intervals", ["True", "False"])
+def test_cron_schedules_cover_a_data_interval(monkeypatch, create_cron_data_intervals):
+    # Airflow 3 defaults to CronTriggerTimetable, whose interval is one point
+    # in time: every ingestion window would be empty.
+    monkeypatch.setenv(
+        "AIRFLOW__SCHEDULER__CREATE_CRON_DATA_INTERVALS", create_cron_data_intervals
+    )
+    dag = AirflowService.workflow_dag(
+        "daily",
+        schedule="@daily",
+        start_date=pendulum.datetime(2006, 2, 15, tz="America/Sao_Paulo"),
+    )
+    assert type(dag.timetable).__name__ == "CronDataIntervalTimetable"
+    assert str(dag.timetable.timezone) == "America/Sao_Paulo"
+
+
+@pytest.mark.parametrize("schedule", [None, "@once", "@continuous"])
+def test_other_schedules_are_left_to_airflow(schedule):
+    dag = AirflowService.workflow_dag(
+        "other",
+        schedule=schedule,
+        start_date=pendulum.datetime(2006, 2, 15),
+        max_active_runs=1,
+    )
+    assert type(dag.timetable).__name__ != "CronDataIntervalTimetable"
