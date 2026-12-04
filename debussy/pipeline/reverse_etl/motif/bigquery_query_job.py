@@ -1,10 +1,10 @@
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExecuteQueryMotif
-from debussy.core.service.lakehouse.bigquery_job import (
+from debussy.core.tasks import TaskSpec
+from debussy.provider.gcp.bigquery_job import (
     BigQueryJobMixin,
     BigQueryTimePartitioning,
 )
-from debussy.core.tasks import TaskSpec
 
 
 class BigQueryQueryJobMotif(MotifBase, BigQueryJobMixin, PExecuteQueryMotif):

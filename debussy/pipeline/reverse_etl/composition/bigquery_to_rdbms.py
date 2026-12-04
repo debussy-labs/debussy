@@ -1,7 +1,6 @@
 from debussy.core.composition.composition_base import CompositionBase
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
-from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     OutputConfig,
     ReverseEtlMovementParameters,
@@ -24,6 +23,7 @@ from debussy.pipeline.reverse_etl.phrase.reverse_etl_to_storage import (
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
+from debussy.provider.gcp.bigquery_job import BigQueryTimePartitioning
 
 #: destination_type -> database type.
 DESTINATION_DATABASES = {

@@ -234,7 +234,8 @@ debussy/
 │   └── pandas/         #   the default engine (base install): RDBMS extraction to Parquet,
 │                       #   and files loaded into databases by the reverse ETL
 ├── orchestrator/       # where the pipelines run
-│   ├── airflow/        #   DAGs: operators, hooks, the load_dags loader (extra: airflow)
+│   ├── airflow/        #   DAGs: the load_dags loader, Debussy's own operators and the
+│                       #   fallback operator; no cloud-specific code (extra: airflow)
 │   └── local/          #   in-process runs, used by the debussy command (base install)
 ├── pipeline/           # the pipelines Debussy ships, built on the semantic model:
 │   ├── data_ingestion/ #   BigQuery and RDBMS sources to the lakehouse
@@ -245,7 +246,10 @@ debussy/
     ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
     ├── storage.py      #   read and write files in a local folder or cloud storage
     ├── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
-    │                   #   (extra: gcp)
+    │                   #   (extra: gcp); gcp/airflow.py is its Airflow side: operators,
+    │                   #   action table, GCSHook (extra: airflow-gcp)
+    ├── aws/, azure/    #   only their Airflow side so far: S3, Blob Storage, Data Lake
+    ├── sftp/           #   SFTP with paramiko; sftp/airflow.py uses the SFTP provider
     └── nocloud/        #   a local folder for cloud storage and a DuckDB file for the
                         #   warehouse (extra: nocloud)
 ```
@@ -253,8 +257,9 @@ debussy/
 Where to add things:
 
 - A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `bigquery.insert_job`.
-- A named action is implemented once per orchestrator: as an Airflow operator in `orchestrator/airflow/operator_actions.py`, and as a callable registered in `orchestrator/local/actions.py`, usually from a provider.
-- A cloud goes in `provider/<cloud>/` with its extra; an engine in `engine/<engine>/`.
+- A named action is implemented once per orchestrator: as a callable registered in `orchestrator/local/actions.py`, usually from a provider, and on Airflow as an operator. A cloud action's operator is declared in the Airflow side of its provider (`provider/<cloud>/airflow.py`: `OPERATOR_ACTIONS` and `FACTORIES`), which `orchestrator/airflow/operator_actions.py` collects; cloud-neutral actions are declared there directly.
+- A cloud goes in `provider/<cloud>/` with its extra: the local functions use the cloud's client libraries, and `provider/<cloud>/airflow.py`, the only module of the package that imports Airflow, holds its operators and hooks. An engine goes in `engine/<engine>/`.
+- On Airflow, a cloud action whose provider is not installed (or with `DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`) runs its local function inside the task (`DebussyActionOperator`), with the Airflow connection's credentials and a warning; it needs the cloud's client libraries (`gcp`) and loses deferrable mode, job links, job cancellation and OpenLineage.
 
 ### Running pipelines without Airflow
 

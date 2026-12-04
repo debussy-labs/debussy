@@ -211,7 +211,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
-      "operator": "debussy.orchestrator.airflow.bigquery_job.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {

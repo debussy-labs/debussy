@@ -1,10 +1,10 @@
 from debussy.core.motif.motif_base import MotifBase
-from debussy.core.service.lakehouse.bigquery_job import TableReference
-from debussy.core.service.lakehouse.google_cloud import (
+from debussy.core.tasks import TaskSpec
+from debussy.provider.gcp.bigquery_job import TableReference
+from debussy.provider.gcp.lakehouse import (
     BigQueryTable,
     GoogleCloudLakeHouseService,
 )
-from debussy.core.tasks import TaskSpec
 
 
 class CreateBigQueryTableMotif(MotifBase):
