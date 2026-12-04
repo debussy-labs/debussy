@@ -21,7 +21,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "debussy"
 # still build Airflow objects directly.
 AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "orchestrator" / "airflow"
 AIRFLOW_ONLY_MODULES = {
-    PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_mysql.py",
+    PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_rdbms.py",
     PACKAGE_ROOT / "pipeline/reverse_etl/composition/bigquery_to_storage.py",
 }
 

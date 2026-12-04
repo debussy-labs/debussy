@@ -269,7 +269,7 @@ def test_the_mysql_example_is_valid_locally():
     ],
 )
 def test_destination_type_names_the_database(destination_type, expected):
-    from debussy.pipeline.reverse_etl.composition.bigquery_to_mysql import (
+    from debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms import (
         destination_database,
     )
 
@@ -277,7 +277,7 @@ def test_destination_type_names_the_database(destination_type, expected):
 
 
 def test_unknown_destination_types_are_an_error():
-    from debussy.pipeline.reverse_etl.composition.bigquery_to_mysql import (
+    from debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms import (
         destination_database,
     )
 

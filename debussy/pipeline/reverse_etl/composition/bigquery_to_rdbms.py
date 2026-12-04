@@ -49,7 +49,7 @@ def destination_database(destination_type: str) -> str:
         ) from None
 
 
-class BigQueryToMysql(CompositionBase):
+class BigQueryToRdbms(CompositionBase):
     """Reverse ETL from BigQuery to a database (composition types
     ``reverse_etl_bigquery_to_rdbms`` and ``reverse_etl_bigquery_to_mysql``).
     The movement's ``destination_type`` names the database: ``mysql``,

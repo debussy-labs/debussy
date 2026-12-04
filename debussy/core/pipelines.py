@@ -55,11 +55,11 @@ COMPOSITION_TYPES: dict[str, tuple[str, str]] = {
     ),
     "reverse_etl_bigquery_to_mysql": (
         "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
-        "debussy.pipeline.reverse_etl.composition.bigquery_to_mysql:BigQueryToMysql",
+        "debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms:BigQueryToRdbms",
     ),
     "reverse_etl_bigquery_to_rdbms": (
         "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
-        "debussy.pipeline.reverse_etl.composition.bigquery_to_mysql:BigQueryToMysql",
+        "debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms:BigQueryToRdbms",
     ),
     "reverse_etl_bigquery_to_storage": (
         "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
