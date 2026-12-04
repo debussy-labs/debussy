@@ -369,6 +369,15 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
         self.destination_storage_uri = destination_storage_uri
         return self
 
+    @property
+    def column_types(self) -> dict[str, str]:
+        """The type of each column of the raw table, so the Parquet file carries
+        the types the table expects whatever the source returns."""
+        table = self.movement_parameters.raw_table_definition
+        if table is None or table.schema is None:
+            return {}
+        return {field.name: field.type for field in table.schema.fields}
+
     def tasks(self):
         return [
             begin_task(self.movement_parameters.name),
@@ -382,6 +391,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                     "query": self.movement_parameters.extraction_query,
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
                     "gcp_conn_id": self.config.environment.data_lakehouse_connection_id,
+                    "column_types": self.column_types,
                 },
                 templated={"query", "output_uri"},
             ),

@@ -477,6 +477,16 @@
                     "names": []
                   },
                   "type": "TIMESTAMP"
+                },
+                {
+                  "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                  "fields": null,
+                  "mode": null,
+                  "name": "_hash_key",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
                 }
               ]
             },
@@ -878,6 +888,16 @@
                     "names": []
                   },
                   "type": "TIMESTAMP"
+                },
+                {
+                  "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                  "fields": null,
+                  "mode": null,
+                  "name": "_hash_key",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
                 }
               ]
             },
@@ -1279,6 +1299,16 @@
                     "names": []
                   },
                   "type": "TIMESTAMP"
+                },
+                {
+                  "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                  "fields": null,
+                  "mode": null,
+                  "name": "_hash_key",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
                 }
               ]
             },
