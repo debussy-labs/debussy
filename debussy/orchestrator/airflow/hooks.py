@@ -1,4 +1,4 @@
-"""Storage and database hooks used by the reverse ETL pipelines.
+"""Storage hooks used by the reverse ETL to storage pipeline.
 
 Ported from debussy_airflow 0.0.7, which is discontinued and does not run on
 Airflow 3.
@@ -14,14 +14,12 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from airflow.providers.common.sql.hooks.sql import DbApiHook
 from airflow.providers.google.cloud.hooks.gcs import GCSHook as AirflowGCSHook
 from airflow.providers.google.cloud.hooks.gcs import _parse_gcs_url
 from airflow.sdk import BaseHook
 
 if TYPE_CHECKING:
     import paramiko
-    from pandas import DataFrame
 
 
 def parse_blob_list_to_ls_behavior(full_path_blobs, prefix):
@@ -215,49 +213,3 @@ class SFTPHook(StorageHookInterface):
 
     def exists_file(self, file_path):
         raise NotImplementedError()
-
-
-class DbApiHookInterface(DbApiHook):
-    @abstractmethod
-    def query_run(self, sql: str, autocommit: bool):
-        pass
-
-    @abstractmethod
-    def build_upsert_query(self, table_name: str, dataset_table: "DataFrame"):
-        pass
-
-
-class MySqlConnectorHook(DbApiHookInterface):
-    conn_name_attr = "rdbms_conn_id"
-    default_conn_name = "rdbms_conn_id"
-
-    def _get_conn_config_mysql_client(self, conn) -> dict:
-        return {
-            "user": conn.login,
-            "passwd": conn.password or "",
-            "host": conn.host or "localhost",
-            "db": conn.schema,
-            "port": int(conn.port) if conn.port else 3306,
-        }
-
-    def get_conn(self):
-        import MySQLdb
-
-        if self.rdbms_conn_id is None:
-            raise ValueError("rdbms_conn_id is None")
-        conn = self.get_connection(self.rdbms_conn_id)
-        return MySQLdb.connect(**self._get_conn_config_mysql_client(conn))
-
-    def build_upsert_query(self, table_name: str, dataset_table: "DataFrame"):
-        if dataset_table.empty:
-            return None
-
-        escaped_columns = ",".join(f"`{c}`" for c in dataset_table.columns)
-        records = ",".join(
-            str(record).replace("[", "(").replace("]", ")")
-            for record in dataset_table.values.tolist()
-        )
-        return f"REPLACE INTO {table_name}({escaped_columns}) VALUES {records};"
-
-    def query_run(self, sql: str, autocommit: bool):
-        self.run(sql=sql, autocommit=autocommit)

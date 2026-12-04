@@ -55,13 +55,21 @@ airflow-gcp = [
 ]
 # dbt transformation pipelines.
 dbt = ["dbt-bigquery"]
-# MySQL: PyMySQL for RDBMS ingestion with pandas, mysqlclient for reverse ETL.
-mysql = [
-    "mysqlclient",
-    "PyMySQL",
+# MySQL (PyMySQL): sources ingested with pandas, and reverse ETL destinations
+# run locally. airflow-mysql adds the Airflow MySQL provider, whose hook the
+# reverse ETL operator uses.
+mysql = ["PyMySQL"]
+airflow-mysql = [
+    "debussy[airflow,mysql]",
+    "apache-airflow-providers-mysql",
 ]
-# PostgreSQL and SQL Server sources for RDBMS ingestion with pandas.
+# PostgreSQL (sources and reverse ETL destinations) and SQL Server (sources)
+# for pandas.
 postgresql = ["psycopg[binary]"]
+airflow-postgresql = [
+    "debussy[airflow,postgresql]",
+    "apache-airflow-providers-postgres",
+]
 mssql = ["pymssql"]
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse).

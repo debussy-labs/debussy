@@ -1,0 +1,61 @@
+"""Find a connection's settings, whatever runs the pipeline.
+
+A pipeline names a connection in one of two ways:
+
+* A secret URI (``env:<VARIABLE>``, ``file:<path>`` or
+  ``projects/<project>/secrets/<name>``, see ``debussy.provider.secrets``),
+  which holds the connection as a JSON object.
+* A bare connection id, such as ``mysql_dev``: the JSON object in the
+  environment variable ``DEBUSSY__CONNECTION__<ID>`` (the id in upper case,
+  with ``-`` and ``.`` as ``_``). For example
+  ``DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "db", ...}'``.
+
+This is how plain Python functions find a connection. On Airflow, the
+actions are operators that read Airflow connections with the providers' hooks.
+
+Either way the result is a dict with the keys the secrets use: ``url`` (a
+SQLAlchemy URL), or ``type``, ``host``, ``port``, ``user``, ``password``,
+``database``, plus any other keys.
+"""
+
+import json
+import os
+
+from debussy.provider.secrets import read_secret
+
+SECRET_PREFIXES = ("env:", "file:", "projects/")
+VARIABLE_PREFIX = "DEBUSSY__CONNECTION__"
+
+
+def is_secret_uri(connection: str) -> bool:
+    """Whether ``connection`` is a secret URI rather than a connection id."""
+    return connection.startswith(SECRET_PREFIXES)
+
+
+def variable_name(conn_id: str) -> str:
+    """The environment variable that holds ``conn_id`` outside Airflow."""
+    return VARIABLE_PREFIX + conn_id.upper().replace("-", "_").replace(".", "_")
+
+
+def resolve_connection(connection: str, gcp_conn_id: str | None = None) -> dict:
+    """The settings of ``connection``, a secret URI or a connection id.
+    ``gcp_conn_id`` selects the credentials of secrets kept in Google Cloud."""
+    if not connection:
+        raise ValueError("No connection given")
+    if is_secret_uri(connection):
+        return read_secret(connection, conn_id=gcp_conn_id)
+    variable = variable_name(connection)
+    raw = os.environ.get(variable)
+    if raw is None:
+        raise ValueError(
+            f"Connection {connection!r} is not set: export {variable} as a JSON "
+            "object, or name the connection with env:, file: or a Secret "
+            "Manager secret"
+        )
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ValueError(f"{variable} is not JSON") from None
+    if not isinstance(data, dict):
+        raise ValueError(f"{variable} must be a JSON object")
+    return data

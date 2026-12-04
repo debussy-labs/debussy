@@ -90,6 +90,23 @@ An `rdbms_ingestion` pipeline without a `dataproc_config` uses the pandas extrac
 
 The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source_name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
 
+## Reverse ETL to a database
+
+The last task of a `reverse_etl_bigquery_to_mysql` pipeline (`storage.to_rdbms`) loads the exported CSV file into the destination table. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy: MySQL, PostgreSQL and SQLite. A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. Empty fields are NULL.
+
+`destination_connection_id` names the destination. On Airflow it is an Airflow connection id. Locally (`debussy.provider.connections`):
+
+| Value | Read from |
+| --- | --- |
+| a connection id | `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object |
+| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `secret_manager_uri` (local runs only) |
+
+The JSON object has the keys of the source secrets: `url`, or `type` (`mysql`, `postgresql` or `sqlite`, default `mysql`), `host`, `port`, `user`, `password` and `database`. For example:
+
+```bash
+export DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "localhost", "user": "app", "password": "...", "database": "test"}'
+```
+
 ## With no cloud
 
 With the `nocloud` extra (`debussy.provider.nocloud`), a GCP pipeline can run with no cloud at all, without the `gcp` extra:
@@ -107,6 +124,6 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 
 `debussy validate` names the tasks the local orchestrator cannot run. Today these are:
 
-- `storage.to_storage` and `storage.to_rdbms` (the reverse ETL pipelines), whose params are Airflow hooks.
+- `storage.to_storage` (the reverse ETL to storage pipeline), whose params are Airflow hooks.
 - `dbt.run` (dbt transformation pipelines).
 - On a DuckDB warehouse, BigQuery query, extract and copy jobs, so the BigQuery ingestion examples need BigQuery.

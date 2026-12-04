@@ -3,13 +3,13 @@
 apache-airflow==3.4.0
 apache-airflow-providers-common-sql
 apache-airflow-providers-google
+apache-airflow-providers-sqlite
 apache-airflow-providers-standard
 
 # debussy runtime dependencies. dbt-bigquery is left out on purpose: it is
 # only needed to run dbt, not to build DAGs.
 Inject
 yaml_env_var_parser
-mysqlclient
 pandas
 paramiko
 

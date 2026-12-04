@@ -1,33 +1,35 @@
-from typing import TYPE_CHECKING
-
 from debussy.core.motif.motif_base import MotifBase
-from debussy.core.tasks import Capability, TaskSpec
-
-if TYPE_CHECKING:
-    from debussy.orchestrator.airflow.hooks import (
-        DbApiHookInterface,
-        StorageHookInterface,
-    )
+from debussy.core.tasks import TaskSpec
 
 
 class StorageToRdbmsQueryMotif(MotifBase):
+    """Load the file the reverse ETL exported into a database table: the
+    ``storage.to_rdbms`` action. On Airflow it is ``StorageToRdbmsOperator``
+    (provider hooks); locally ``debussy.engine.pandas.reverse_etl``.
+
+    ``connection`` is a connection id (an Airflow connection on Airflow,
+    ``DEBUSSY__CONNECTION__<ID>`` locally) or a secret URI. ``gcp_conn_id``
+    reads the file from Cloud Storage."""
+
     group_tasks = False
     destination_table = None
 
     def __init__(
         self,
-        dbapi_hook: "DbApiHookInterface",
-        storage_hook: "StorageHookInterface",
+        connection: str,
         destination_table: str,
+        rdbms_type: str = "mysql",
+        gcp_conn_id: str | None = None,
+        field_delimiter: str = ",",
         name=None,
-        **op_kw_args,
+        **kwargs,
     ):
-        super().__init__(name=name)
-
-        self.dbapi_hook = dbapi_hook
-        self.storage_hook = storage_hook
+        super().__init__(name=name, **kwargs)
+        self.connection = connection
         self.destination_table = destination_table
-        self.op_kw_args = op_kw_args
+        self.rdbms_type = rdbms_type
+        self.gcp_conn_id = gcp_conn_id
+        self.field_delimiter = field_delimiter
 
     def setup(self, storage_uri_prefix=None):
         self.storage_file_uri = storage_uri_prefix
@@ -39,14 +41,13 @@ class StorageToRdbmsQueryMotif(MotifBase):
                 name=self.name,
                 action="storage.to_rdbms",
                 params={
-                    "dbapi_hook": self.dbapi_hook,
-                    "storage_hook": self.storage_hook,
                     "storage_file_uri": self.storage_file_uri,
                     "table_name": self.destination_table,
-                    **self.op_kw_args,
+                    "connection": self.connection,
+                    "rdbms_type": self.rdbms_type,
+                    "gcp_conn_id": self.gcp_conn_id,
+                    "field_delimiter": self.field_delimiter,
                 },
                 templated={"storage_file_uri", "table_name"},
-                # The hooks are Airflow hooks until connectors are orchestrator-neutral.
-                requires={Capability.NATIVE_OPERATOR},
             )
         ]

@@ -2,7 +2,6 @@ from debussy.core.composition.composition_base import CompositionBase
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
 from debussy.core.service.lakehouse.bigquery_job import BigQueryTimePartitioning
-from debussy.orchestrator.airflow.hooks import GCSHook, MySqlConnectorHook
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     CsvFile,
     ReverseEtlMovementParameters,
@@ -126,18 +125,14 @@ class BigQueryToMysql(CompositionBase):
     def data_storage_to_rdbms_phrase(
         self, movement_parameters: ReverseEtlMovementParameters
     ):
-        dest_conn_id = movement_parameters.destination_connection_id
-        data_lakehouse_connection_id = (
-            self.config.environment.data_lakehouse_connection_id
-        )
-
-        dbapi_hook = MySqlConnectorHook(rdbms_conn_id=dest_conn_id)
-        storage_hook = GCSHook(gcp_conn_id=data_lakehouse_connection_id)
+        output_config: CsvFile = movement_parameters.output_config
         storage_to_rdbms_destination = StorageToRdbmsQueryMotif(
             name="file_storage_to_build_insert_query_to_rdbms_motif",
-            dbapi_hook=dbapi_hook,
-            storage_hook=storage_hook,
+            connection=movement_parameters.destination_connection_id,
             destination_table=movement_parameters.destination_uri,
+            rdbms_type="mysql",
+            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+            field_delimiter=output_config.field_delimiter,
         )
 
         phrase = StorageToDestinationPhrase(

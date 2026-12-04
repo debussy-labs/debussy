@@ -1,0 +1,106 @@
+"""StorageToRdbmsOperator: storage.to_rdbms on Airflow, with provider hooks."""
+
+import json
+import sqlite3
+
+import pytest
+
+pytest.importorskip("airflow")
+pytest.importorskip("airflow.providers.sqlite")
+
+from debussy.orchestrator.airflow.operators import StorageToRdbmsOperator  # noqa: E402
+
+CSV = 'id,name\n1,"O\'Brien, Pat"\n2,\n'
+
+
+@pytest.fixture
+def destination(tmp_path, monkeypatch):
+    path = tmp_path / "dest.db"
+    monkeypatch.setenv(
+        "AIRFLOW_CONN_DEST_DB", json.dumps({"conn_type": "sqlite", "host": str(path)})
+    )
+    csv = tmp_path / "data.csv"
+    csv.write_text(CSV)
+    return path, csv
+
+
+def operator(csv, connection="dest_db", table="scores"):
+    return StorageToRdbmsOperator(
+        task_id="load",
+        storage_file_uri=str(csv),
+        table_name=table,
+        connection=connection,
+    )
+
+
+def rows(path):
+    with sqlite3.connect(path) as connection:
+        return connection.execute("SELECT * FROM scores ORDER BY 1").fetchall()
+
+
+def test_rows_replace_by_primary_key_with_the_connection_hook(destination):
+    path, csv = destination
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE scores (id INTEGER PRIMARY KEY, name TEXT)")
+        connection.execute("INSERT INTO scores VALUES (1, 'old'), (9, 'kept')")
+    assert operator(csv).execute({}) == 2
+    assert rows(path) == [(1, "O'Brien, Pat"), (2, None), (9, "kept")]
+    operator(csv).execute({})
+    assert len(rows(path)) == 3
+
+
+def test_a_table_without_a_key_gets_inserts(destination):
+    path, csv = destination
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE scores (id INT, name TEXT)")
+    operator(csv).execute({})
+    operator(csv).execute({})
+    assert len(rows(path)) == 4
+
+
+def test_a_missing_table_is_created(destination):
+    path, csv = destination
+    operator(csv).execute({})
+    assert rows(path) == [(1, "O'Brien, Pat"), (2, None)]
+
+
+def test_a_secret_uri_is_refused_on_airflow(destination):
+    _, csv = destination
+    with pytest.raises(ValueError, match="Airflow connection id"):
+        operator(csv, connection="env:DEST_SECRET").execute({})
+
+
+def test_an_empty_file_loads_nothing(destination):
+    path, csv = destination
+    csv.write_text("id,name\n")
+    assert operator(csv).execute({}) == 0
+    assert not path.exists()
+
+
+def test_cloud_storage_files_are_read_with_the_google_provider(
+    destination, monkeypatch
+):
+    gcs = pytest.importorskip("airflow.providers.google.cloud.hooks.gcs")
+    path, csv = destination
+    calls = []
+
+    def download(self, bucket_name, object_name):
+        calls.append((self.gcp_conn_id, bucket_name, object_name))
+        return CSV.encode()
+
+    monkeypatch.setattr(
+        gcs.GCSHook,
+        "__init__",
+        lambda self, gcp_conn_id: setattr(self, "gcp_conn_id", gcp_conn_id),
+    )
+    monkeypatch.setattr(gcs.GCSHook, "download", download)
+    task = StorageToRdbmsOperator(
+        task_id="load",
+        storage_file_uri="gs://retl/a/data.csv",
+        table_name="scores",
+        connection="dest_db",
+        gcp_conn_id="gcp",
+    )
+    task.execute({})
+    assert calls == [("gcp", "retl", "a/data.csv")]
+    assert len(rows(path)) == 2

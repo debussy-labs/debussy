@@ -4,6 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
+from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.provider import nocloud
 from debussy.provider.gcp import bigquery, dataproc
 
@@ -62,7 +63,8 @@ def _bigquery(name: str):
     return action
 
 
-# Google Cloud (debussy.provider.gcp), or no cloud for BigQuery. The client
+# Google Cloud (debussy.provider.gcp), or no cloud for BigQuery, and the pandas
+# engine. The client
 # libraries and DuckDB are imported only when an action runs, so registering
 # them needs no extra.
 for _name, _action in (
@@ -73,5 +75,6 @@ for _name, _action in (
     ("dataproc.submit_job", dataproc.submit_job),
     ("dataproc.delete_cluster", dataproc.delete_cluster),
     ("dataproc.create_batch", dataproc.create_batch),
+    ("storage.to_rdbms", storage_to_rdbms),
 ):
     actions.register(_name, _action)
