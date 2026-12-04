@@ -1,11 +1,34 @@
 from enum import Enum
 
-from airflow.sdk import TaskGroup, chain
+from airflow.sdk import CronDataIntervalTimetable, TaskGroup, chain
 
 from debussy.core.service.workflow.protocol import PWorkflowService
 from debussy.core.tasks import validate_tasks
 from debussy.orchestrator.airflow.run_dates import DebussyDAG
 from debussy.orchestrator.airflow.tasks import build_task, resolve_task_results
+
+#: Schedule strings that are not cron expressions.
+NON_CRON_SCHEDULES = {"@once", "@continuous"}
+
+
+def data_interval_timetable(schedule, timezone):
+    """The timetable of a cron ``schedule`` string: one whose runs cover a
+    data interval, from the previous schedule time to the run's own.
+
+    Debussy's pipelines read their window from the run's data interval
+    (``<PREFIX>_WINDOW_START`` and ``_WINDOW_END``, ``data_interval_start``
+    and ``data_interval_end``). Airflow 3 turns a cron string into a
+    ``CronTriggerTimetable`` by default (``[scheduler]
+    create_cron_data_intervals = False``), whose data interval is a single
+    point in time: every window would be empty and every load would replace
+    a partition with no rows. A ``CronDataIntervalTimetable`` gives each run
+    the interval from the previous schedule time to its own, as Airflow 2 and
+    Debussy 1.x did, whatever that setting says. Other schedules (None,
+    ``@once``, ``@continuous``, timedeltas, timetables) are left to Airflow.
+    """
+    if not isinstance(schedule, str) or schedule in NON_CRON_SCHEDULES:
+        return None
+    return CronDataIntervalTimetable(schedule, timezone)
 
 
 class GroupColor(Enum):
@@ -46,7 +69,11 @@ class AirflowService(PWorkflowService):
 
     @staticmethod
     def workflow_dag(dag_id, **kwargs):
-        return DebussyDAG(dag_id=dag_id, **kwargs)
+        dag = DebussyDAG(dag_id=dag_id, **kwargs)
+        timetable = data_interval_timetable(kwargs.get("schedule"), dag.timezone)
+        if timetable is not None:
+            dag.timetable = timetable
+        return dag
 
     @staticmethod
     def chain_tasks(*tasks):

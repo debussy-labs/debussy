@@ -202,8 +202,8 @@
       "operator": "debussy.orchestrator.airflow.operators.RdbmsToStorageOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
       "templated_fields": {
-        "output_uri": "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-        "query": "SELECT actor_id, film_id, last_update FROM film_actor WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n"
+        "output_uri": "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+        "query": "SELECT actor_id, film_id, last_update FROM film_actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n"
       },
       "trigger_rule": "all_success",
       "upstream": [
@@ -220,7 +220,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "sqlite_sakila_film_actor${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "sqlite_sakila_film_actor${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
@@ -273,7 +273,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

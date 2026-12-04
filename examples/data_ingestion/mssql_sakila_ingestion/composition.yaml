@@ -49,7 +49,7 @@ ingestion_parameters:
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
   - name: city
     extraction_query: >
       SELECT city_id, city, country_id, last_update
@@ -64,7 +64,7 @@ ingestion_parameters:
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
   - name: store
     extraction_query: >
       SELECT store_id, manager_staff_id, address_id, last_update
@@ -79,7 +79,7 @@ ingestion_parameters:
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
   - name: inventory
     extraction_query: >
       SELECT inventory_id, film_id, store_id, last_update
@@ -94,7 +94,7 @@ ingestion_parameters:
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
   - name: staff
     extraction_query: >
       SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update
@@ -109,4 +109,4 @@ ingestion_parameters:
         }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"

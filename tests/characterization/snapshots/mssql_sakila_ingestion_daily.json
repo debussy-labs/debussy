@@ -455,9 +455,9 @@
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
               "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
-              "SELECT city_id, city, country_id, last_update FROM sakila.dbo.city WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
+              "SELECT city_id, city, country_id, last_update FROM sakila.dbo.city WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
             "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
@@ -484,7 +484,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "mssql_sakila_city${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "mssql_sakila_city${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
@@ -547,7 +547,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -876,9 +876,9 @@
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
               "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
-              "SELECT country_id, country, last_update FROM sakila.dbo.country WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
+              "SELECT country_id, country, last_update FROM sakila.dbo.country WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
             "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
@@ -905,7 +905,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "mssql_sakila_country${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "mssql_sakila_country${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
@@ -958,7 +958,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1297,9 +1297,9 @@
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
               "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
-              "SELECT inventory_id, film_id, store_id, last_update FROM sakila.dbo.inventory WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
+              "SELECT inventory_id, film_id, store_id, last_update FROM sakila.dbo.inventory WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
             "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
@@ -1326,7 +1326,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "mssql_sakila_inventory${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "mssql_sakila_inventory${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
@@ -1389,7 +1389,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1798,9 +1798,9 @@
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
               "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
-              "SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update FROM sakila.dbo.staff WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
+              "SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update FROM sakila.dbo.staff WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
             "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
@@ -1827,7 +1827,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "mssql_sakila_staff${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "mssql_sakila_staff${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
@@ -1960,7 +1960,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -2299,9 +2299,9 @@
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
               "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
-              "SELECT store_id, manager_staff_id, address_id, last_update FROM sakila.dbo.store WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}'\n",
+              "SELECT store_id, manager_staff_id, address_id, last_update FROM sakila.dbo.store WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
             "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
@@ -2328,7 +2328,7 @@
             "destinationTable": {
               "datasetId": "raw",
               "projectId": "modular-aileron-191222",
-              "tableId": "mssql_sakila_store${{ logical_date.strftime('%Y%m%d') }}"
+              "tableId": "mssql_sakila_store${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
@@ -2391,7 +2391,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

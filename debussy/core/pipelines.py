@@ -121,12 +121,15 @@ def composition_type_of(path: str | Path) -> str | None:
 
 def _set_window_variables(env_prefix: str) -> None:
     # The YAML may reference these as ${<prefix>_WINDOW_START}. They are
-    # template expressions, rendered by the orchestrator with the run's dates.
+    # template expressions, rendered by the orchestrator with the run's dates:
+    # the run's data interval. Locally data_interval_start defaults to the
+    # logical date; on Airflow a cron schedule gives each run the interval from
+    # the previous schedule time (debussy.orchestrator.airflow.service).
     os.environ[f"{env_prefix}_WINDOW_START"] = (
-        "logical_date.strftime('%Y-%m-%d 00:00:00')"
+        "data_interval_start.strftime('%Y-%m-%d %H:%M:%S')"
     )
     os.environ[f"{env_prefix}_WINDOW_END"] = (
-        "data_interval_end.strftime('%Y-%m-%d 00:00:00')"
+        "data_interval_end.strftime('%Y-%m-%d %H:%M:%S')"
     )
 
 

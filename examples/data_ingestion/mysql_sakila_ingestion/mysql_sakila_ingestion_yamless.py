@@ -77,7 +77,7 @@ config_composition = ConfigRdbmsDataIngestion(
                     "}}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') "
                     "}}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
                 ),
-                destination_partition="{{ logical_date.strftime('%Y%m%d') }}",
+                destination_partition="{{ data_interval_start.strftime('%Y%m%d') }}",
             ),
             raw_table_definition={
                 "fields": [
