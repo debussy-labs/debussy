@@ -107,6 +107,27 @@ The JSON object has the keys of the source secrets: `url`, or `type` (default: t
 export DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "localhost", "user": "app", "password": "...", "database": "test"}'
 ```
 
+## Reverse ETL to storage
+
+The last task of a `reverse_etl_bigquery_to_storage` pipeline (`storage.to_storage`) copies the exported file to its destination. The movement's `destination_type` is:
+
+| `destination_type` | `destination_uri` | Airflow (Google provider) | Credentials |
+| --- | --- | --- | --- |
+| `gcs` | the object, `gs://<bucket>/<name>` | `GCSToGCSOperator` | `destination_connection_id`, which must also read the exported file |
+| `sftp` | the remote folder; the file keeps its name | `GCSToSFTPOperator` (`debussy[airflow-sftp]`) | the lakehouse connection reads, `destination_connection_id` is the SFTP connection |
+| `local` | a file path on the machine that runs the task | `GCSToLocalFilesystemOperator` | the lakehouse connection reads |
+| `s3` | the folder `s3://<bucket>/<folder>`; the file keeps its name | `GCSToS3Operator` (`debussy[airflow-aws]`) | the lakehouse connection reads, `destination_connection_id` is the AWS connection |
+| `azure_blob` | the folder `wasbs://<container>@<account>.blob.core.windows.net/<folder>`; the file keeps its name | `GCSToAzureBlobStorageOperator` (`debussy[airflow-azure]`) | the lakehouse connection reads, `destination_connection_id` is the Azure Blob Storage connection |
+| `adls` | the folder `abfss://<file system>@<account>.dfs.core.windows.net/<folder>`; the file keeps its name | `StorageToStorageOperator` (`debussy[airflow-azure]`) | the lakehouse connection reads, `destination_connection_id` is the Azure Data Lake Storage Gen2 connection |
+
+Where no provider has a transfer operator (`adls`), Debussy's `StorageToStorageOperator` copies the file with the providers' hooks: it downloads it with the source's hook and uploads it with the destination's. It copies between any two of Cloud Storage, S3, Azure Blob Storage, Azure Data Lake Storage Gen2, SFTP and a local path.
+
+`s3`, `azure_blob` and `adls` run on Airflow only for now (`debussy validate` says so). Locally it is `debussy.provider.storage.copy_file`: Cloud Storage copies run in Cloud Storage (or under the storage root with no cloud), and SFTP uploads use paramiko (`debussy[sftp]`). The SFTP connection is a JSON object with the keys of Airflow's SSH connections: `host`, `port`, `user`, `password`, and optionally `private_key`, `private_key_passphrase`, `key_file` and `no_host_key_check` (by default the host must be in the system's known hosts):
+
+```bash
+export DEBUSSY__CONNECTION__PARTNER_SFTP='{"host": "sftp.example.com", "user": "etl", "password": "..."}'
+```
+
 ## With no cloud
 
 With the `nocloud` extra (`debussy.provider.nocloud`), a GCP pipeline can run with no cloud at all, without the `gcp` extra:
@@ -124,6 +145,5 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 
 `debussy validate` names the tasks the local orchestrator cannot run. Today these are:
 
-- `storage.to_storage` (the reverse ETL to storage pipeline), whose params are Airflow hooks.
 - `dbt.run` (dbt transformation pipelines).
 - On a DuckDB warehouse, BigQuery query, extract and copy jobs, so the BigQuery ingestion examples need BigQuery.

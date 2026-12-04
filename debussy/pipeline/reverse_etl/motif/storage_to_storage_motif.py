@@ -1,30 +1,70 @@
-from typing import TYPE_CHECKING
-
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import Capability, TaskSpec
 
-if TYPE_CHECKING:
-    from debussy.orchestrator.airflow.hooks import StorageHookInterface
+#: Destination types of ``storage.to_storage``.
+DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
+#: Destination types with no local implementation yet (no
+#: ``debussy.provider.aws`` or ``debussy.provider.azure``): Airflow only.
+AIRFLOW_ONLY = frozenset({"s3", "azure_blob", "adls"})
 
 
 class StorageToStorageMotif(MotifBase):
+    """Copy the exported file to its destination: the ``storage.to_storage``
+    action, with plain params.
+
+    * ``gcs``: ``destination_uri`` is the object ``gs://<bucket>/<name>``. The
+      copy runs with the credentials of ``destination_connection_id``, which
+      must also read the exported file.
+    * ``s3``: ``destination_uri`` is the folder ``s3://<bucket>/<folder>``;
+      the file keeps its name.
+    * ``azure_blob``: ``destination_uri`` is the folder
+      ``wasbs://<container>@<account>.blob.core.windows.net/<folder>``; the
+      file keeps its name.
+    * ``adls``: ``destination_uri`` is the folder
+      ``abfss://<file system>@<account>.dfs.core.windows.net/<folder>``; the
+      file keeps its name.
+    * ``sftp``: ``destination_uri`` is the remote folder; the file keeps its
+      name.
+    * ``local``: ``destination_uri`` is a file path on the machine that runs
+      the task.
+
+    Except for ``gcs``, ``gcp_conn_id`` reads the exported file and
+    ``destination_connection_id`` writes it (an AWS, Azure Blob, Azure Data
+    Lake or SFTP connection; unused for ``local``).
+
+    On Airflow each type is a provider transfer operator, or
+    ``StorageToStorageOperator`` on the providers' hooks where there is none
+    (``adls``). Locally it is ``debussy.provider.storage.copy_file``, for
+    ``gcs``, ``sftp`` and ``local``; ``s3``, ``azure_blob`` and ``adls`` run
+    on Airflow only for now.
+    """
+
     group_tasks = False
 
     def __init__(
         self,
         *,
-        origin_storage_hook: "StorageHookInterface",
-        destiny_storage_hook: "StorageHookInterface",
-        destiny_file_uri,
+        destination_type: str,
+        destination_uri: str,
+        destination_connection_id: str | None = None,
+        gcp_conn_id: str | None = None,
         name=None,
+        **kwargs,
     ) -> None:
-        super().__init__(name=name)
-        self.origin_storage_hook = origin_storage_hook
-        self.destiny_storage_hook = destiny_storage_hook
-        self.destiny_file_uri = destiny_file_uri
+        super().__init__(name=name, **kwargs)
+        destination_type = destination_type.lower()
+        if destination_type not in DESTINATION_TYPES:
+            raise ValueError(
+                f"Unsupported destination_type {destination_type!r}: use "
+                f"{', '.join(DESTINATION_TYPES)}"
+            )
+        self.destination_type = destination_type
+        self.destination_uri = destination_uri
+        self.destination_connection_id = destination_connection_id
+        self.gcp_conn_id = gcp_conn_id
 
     def setup(self, storage_uri_prefix):
-        self.origin_file_uri = storage_uri_prefix
+        self.source_uri = storage_uri_prefix
 
     def tasks(self):
         return [
@@ -32,13 +72,17 @@ class StorageToStorageMotif(MotifBase):
                 name=self.name,
                 action="storage.to_storage",
                 params={
-                    "origin_storage_hook": self.origin_storage_hook,
-                    "origin_file_uri": self.origin_file_uri,
-                    "destination_storage_hook": self.destiny_storage_hook,
-                    "destination_file_uri": self.destiny_file_uri,
+                    "source_uri": self.source_uri,
+                    "destination_uri": self.destination_uri,
+                    "destination_type": self.destination_type,
+                    "destination_connection_id": self.destination_connection_id,
+                    "gcp_conn_id": self.gcp_conn_id,
                 },
-                templated={"origin_file_uri", "destination_file_uri"},
-                # The hooks are Airflow hooks until connectors are orchestrator-neutral.
-                requires={Capability.NATIVE_OPERATOR},
+                templated={"source_uri", "destination_uri"},
+                requires=(
+                    {Capability.NATIVE_OPERATOR}
+                    if self.destination_type in AIRFLOW_ONLY
+                    else set()
+                ),
             )
         ]
