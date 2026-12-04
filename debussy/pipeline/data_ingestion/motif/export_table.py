@@ -345,8 +345,8 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
 
 
 class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
-    """Extract a query to Parquet with pandas: the ``rdbms.to_storage``
-    action (locally ``debussy.engine.pandas.rdbms.rdbms_to_storage``, on
+    """Extract a query to a storage file with pandas (Parquet, the default
+    ``file_format``): the ``rdbms.to_storage`` action (locally ``debussy.engine.pandas.rdbms.rdbms_to_storage``, on
     Airflow ``RdbmsToStorageOperator``)."""
 
     config: ConfigRdbmsDataIngestion

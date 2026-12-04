@@ -2,7 +2,8 @@
 steps no provider operator covers:
 
 * ``RdbmsToStorageOperator``: the RDBMS ingestion with pandas, from a
-  database to Parquet.
+  database to a storage file in the action's ``file_format`` (``parquet``
+  by default).
 * ``StorageToRdbmsOperator``: the reverse ETL's load into a database.
 * ``StorageToStorageOperator``: a copy between any two storages (Cloud
   Storage, S3, Azure Blob Storage, Azure Data Lake Storage Gen2, SFTP, a local

@@ -3,7 +3,7 @@
 ``rdbms_to_storage`` is the local implementation of the ``rdbms.to_storage``
 action, the ``pandas`` extraction engine of the RDBMS ingestion (on Airflow it
 is ``RdbmsToStorageOperator``, which reads with the source's Airflow hook and
-shares the hash key, casts and Parquet writing of this module). It does what
+shares the hash key, casts and file formats of this module). It does what
 the Dataproc PySpark script does (``examples/scripts/pyspark/jdbc-to-gcs``):
 
 1. Reads the source connection ``connection``.
