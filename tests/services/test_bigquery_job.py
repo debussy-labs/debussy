@@ -2,7 +2,7 @@
 
 import pytest
 
-from debussy.core.service.lakehouse.bigquery_job import BigQueryJobMixin
+from debussy.provider.gcp.bigquery_job import BigQueryJobMixin
 
 HIVE = {"mode": "AUTO", "sourceUriPrefix": "gs://raw/t/"}
 

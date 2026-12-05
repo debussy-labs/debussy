@@ -62,10 +62,19 @@ TASK_MOTIFS = [
 ]
 
 
-@pytest.mark.parametrize("name", sorted(OPERATOR_ACTIONS))
+def _all_operator_actions():
+    from debussy.provider.gcp.airflow import OPERATOR_ACTIONS as GCP_ACTIONS
+
+    return {**OPERATOR_ACTIONS, **GCP_ACTIONS}
+
+
+ALL_OPERATOR_ACTIONS = _all_operator_actions()
+
+
+@pytest.mark.parametrize("name", sorted(ALL_OPERATOR_ACTIONS))
 def test_every_action_is_registered_and_importable(name):
     assert name in actions
-    assert isinstance(_import(OPERATOR_ACTIONS[name]), type)
+    assert isinstance(_import(ALL_OPERATOR_ACTIONS[name]), type)
 
 
 @pytest.fixture
@@ -114,7 +123,7 @@ def test_factory_builds_the_operator_with_the_params():
     )
     operator = build_task(spec, dag=dag, task_group=group)
     assert type(operator).__qualname__ == "BigQueryInsertJobOperator"
-    assert type(operator).__module__ == "debussy.orchestrator.airflow.bigquery_job"
+    assert type(operator).__module__ == "debussy.provider.gcp.airflow"
     assert operator.task_id == "Motif.query"
     assert operator.configuration == {"query": {"query": "select 1"}}
     assert operator.gcp_conn_id == "c"

@@ -1,43 +1,41 @@
 """Operator factories for the named actions motifs use.
 
-Each action builds the same operator the motif built before it described its
-work as ``TaskSpec`` objects. Operator classes are imported when an action is
-built, so the provider packages (for example Google Cloud) are only needed by
-pipelines that use them.
+The cloud-neutral actions are registered here: Debussy's own operators
+(``debussy.noop``, ``debussy.begin``, ``dbt.run``, ``rdbms.to_storage``,
+``storage.to_rdbms``). The cloud actions come from the Airflow side of each
+provider (``CLOUD_ACTION_MODULES``): each module declares
+``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
+(action -> a function that builds the operator), and they are registered
+next to the neutral ones. Grouping by cloud keeps everything about Google
+Cloud in ``debussy.provider.gcp``; this package holds no cloud-specific code.
+
+Operator classes are imported when an action is built, so a provider package
+is only needed by pipelines that use it. When a cloud action's provider
+operator cannot be imported, or ``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS``
+is ``false``, the action gets ``DebussyActionOperator``, which runs its local
+implementation (``debussy.orchestrator.airflow.fallback``).
 """
 
 from importlib import import_module
 
+from debussy.orchestrator.airflow.fallback import (
+    USE_PROVIDER_OPERATORS_VARIABLE,
+    fallback_operator,
+    use_provider_operators,
+)
 from debussy.orchestrator.airflow.tasks import actions
 
-#: Action name -> "module:OperatorClass". The spec's params are passed to the
-#: operator as keyword arguments.
+#: Cloud-neutral actions -> "module:OperatorClass". The spec's params are
+#: passed to the operator as keyword arguments.
 OPERATOR_ACTIONS = {
-    "bigquery.insert_job": "debussy.orchestrator.airflow.bigquery_job:BigQueryInsertJobOperator",
-    "bigquery.create_table": (
-        "airflow.providers.google.cloud.operators.bigquery:BigQueryCreateTableOperator"
-    ),
-    "bigquery.update_table": (
-        "airflow.providers.google.cloud.operators.bigquery:BigQueryUpdateTableOperator"
-    ),
-    "dataproc.create_cluster": (
-        "airflow.providers.google.cloud.operators.dataproc"
-        ":DataprocCreateClusterOperator"
-    ),
-    "dataproc.submit_job": (
-        "airflow.providers.google.cloud.operators.dataproc:DataprocSubmitJobOperator"
-    ),
-    "dataproc.delete_cluster": (
-        "debussy.orchestrator.airflow.dataproc:DebussyDataprocDeleteClusterOperator"
-    ),
-    "dataproc.create_batch": (
-        "debussy.orchestrator.airflow.dataproc:DataprocServerlessSubmitJobOperator"
-    ),
     "debussy.noop": "airflow.providers.standard.operators.empty:EmptyOperator",
     "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
     "rdbms.to_storage": "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
     "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
 }
+
+#: The modules with the actions of each cloud on Airflow.
+CLOUD_ACTION_MODULES = ("debussy.provider.gcp.airflow",)
 
 
 def _import(path: str):
@@ -63,8 +61,57 @@ def operator_factory(path: str):
     return build
 
 
+def _missing_provider(error: ImportError) -> bool:
+    name = getattr(error, "name", None) or ""
+    return name == "airflow.providers" or name.startswith("airflow.providers.")
+
+
+def provider_package(module_name: str, default: str) -> str:
+    """The package of the provider module ``module_name``
+    (``airflow.providers.amazon.aws...`` -> ``apache-airflow-providers-amazon``)."""
+    parts = module_name.split(".")[2:]
+    if not parts:
+        return default
+    name = (
+        "-".join(parts[:2]) if parts[0] == "microsoft" and len(parts) > 1 else parts[0]
+    )
+    return f"apache-airflow-providers-{name}"
+
+
+def with_fallback(factory, default_package: str):
+    """``factory``, falling back to ``DebussyActionOperator`` when its
+    provider operator cannot be imported or the setting forces it."""
+
+    def build(spec, *, dag, task_group, **operator_kwargs):
+        if not use_provider_operators():
+            reason = f"{USE_PROVIDER_OPERATORS_VARIABLE} is false"
+        else:
+            try:
+                return factory(spec, dag=dag, task_group=task_group, **operator_kwargs)
+            except ImportError as error:
+                if not _missing_provider(error):
+                    raise
+                package = provider_package(error.name, default_package)
+                reason = f"{package} is not installed ({error.name} is missing)"
+        return fallback_operator(
+            spec, dag=dag, task_group=task_group, reason=reason, **operator_kwargs
+        )
+
+    build.operator_path = getattr(factory, "operator_path", None)
+    return build
+
+
 for _name, _path in OPERATOR_ACTIONS.items():
     actions.register(_name, operator_factory(_path))
+
+for _module_name in CLOUD_ACTION_MODULES:
+    _module = import_module(_module_name)
+    for _name, _path in _module.OPERATOR_ACTIONS.items():
+        actions.register(
+            _name, with_fallback(operator_factory(_path), _module.PROVIDER_PACKAGE)
+        )
+    for _name, _factory in _module.FACTORIES.items():
+        actions.register(_name, with_fallback(_factory, _module.PROVIDER_PACKAGE))
 
 
 @actions.register("debussy.begin")
@@ -77,123 +124,3 @@ def begin(spec, *, dag, task_group, **operator_kwargs):
     if spec.name != f"begin_{phase}":
         raise ValueError(f"Task {spec.name!r}: a debussy.begin task is begin_{phase}")
     return StartOperator(phase=phase, dag=dag, task_group=task_group, **operator_kwargs)
-
-
-def _split_gcs_uri(uri: str) -> tuple[str, str]:
-    """The bucket and object name of ``gs://<bucket>/<name>``. Split before
-    rendering, so a template may be in the name but not in the bucket."""
-    if not uri.startswith("gs://"):
-        raise ValueError(f"Expected a gs:// URI, got {uri!r}")
-    bucket, _, name = uri[len("gs://") :].partition("/")
-    if not bucket or not name:
-        raise ValueError(f"{uri!r} must name a bucket and an object")
-    return bucket, name
-
-
-@actions.register("storage.to_storage")
-def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
-    """Copy the exported file with the providers' transfer operators:
-    ``GCSToGCSOperator`` (``gcs``), ``GCSToS3Operator`` (``s3``, Amazon
-    provider), ``GCSToAzureBlobStorageOperator`` (``azure_blob``, Microsoft
-    Azure provider), ``GCSToSFTPOperator`` (``sftp``, needs the SFTP provider)
-    or ``GCSToLocalFilesystemOperator`` (``local``). A destination without a
-    transfer operator (``adls``) gets ``StorageToStorageOperator``, built on
-    the providers' hooks. See ``StorageToStorageMotif`` for the params."""
-    params = spec.params
-    destination_type = params["destination_type"]
-    bucket, name = _split_gcs_uri(params["source_uri"])
-    common = {"task_id": spec.name, "dag": dag, "task_group": task_group}
-    common.update(operator_kwargs)
-    if destination_type == "gcs":
-        from airflow.providers.google.cloud.transfers.gcs_to_gcs import (
-            GCSToGCSOperator,
-        )
-
-        destination_bucket, destination_object = _split_gcs_uri(
-            params["destination_uri"]
-        )
-        return GCSToGCSOperator(
-            source_bucket=bucket,
-            source_object=name,
-            destination_bucket=destination_bucket,
-            destination_object=destination_object,
-            exact_match=True,
-            gcp_conn_id=params["destination_connection_id"],
-            **common,
-        )
-    gcp_conn_id = params.get("gcp_conn_id") or "google_cloud_default"
-    if destination_type == "sftp":
-        from airflow.providers.google.cloud.transfers.gcs_to_sftp import (
-            GCSToSFTPOperator,
-        )
-
-        return GCSToSFTPOperator(
-            source_bucket=bucket,
-            source_object=name,
-            destination_path=params["destination_uri"],
-            keep_directory_structure=False,
-            gcp_conn_id=gcp_conn_id,
-            sftp_conn_id=params["destination_connection_id"],
-            **common,
-        )
-    if destination_type == "local":
-        from airflow.providers.google.cloud.transfers.gcs_to_local import (
-            GCSToLocalFilesystemOperator,
-        )
-
-        return GCSToLocalFilesystemOperator(
-            bucket=bucket,
-            object_name=name,
-            filename=params["destination_uri"],
-            gcp_conn_id=gcp_conn_id,
-            **common,
-        )
-    if destination_type == "s3":
-        from airflow.providers.amazon.aws.transfers.gcs_to_s3 import GCSToS3Operator
-
-        folder = params["destination_uri"]
-        if not folder.startswith("s3://"):
-            raise ValueError(f"An s3 destination is an s3:// folder, got {folder!r}")
-        return GCSToS3Operator(
-            gcs_bucket=bucket,
-            prefix=name,
-            gcp_conn_id=gcp_conn_id,
-            dest_aws_conn_id=params["destination_connection_id"],
-            dest_s3_key=folder.rstrip("/") + "/",
-            replace=True,
-            flatten_structure=True,
-            **common,
-        )
-    if destination_type == "azure_blob":
-        from airflow.providers.microsoft.azure.transfers.gcs_to_wasb import (
-            GCSToAzureBlobStorageOperator,
-        )
-
-        from debussy.orchestrator.airflow.operators import _container_and_path
-
-        container, folder = _container_and_path(params["destination_uri"])
-        return GCSToAzureBlobStorageOperator(
-            gcs_bucket=bucket,
-            prefix=name,
-            gcp_conn_id=gcp_conn_id,
-            container_name=container,
-            blob_prefix=folder.rstrip("/") + "/",
-            wasb_conn_id=params["destination_connection_id"],
-            replace=True,
-            flatten_structure=True,
-            **common,
-        )
-    if destination_type == "adls":
-        from debussy.orchestrator.airflow.operators import StorageToStorageOperator
-
-        return StorageToStorageOperator(
-            source_uri=params["source_uri"],
-            destination_uri=params["destination_uri"],
-            source_type="gcs",
-            destination_type="adls",
-            source_conn_id=gcp_conn_id,
-            destination_conn_id=params["destination_connection_id"],
-            keep_file_name=True,
-            **common,
-        )
-    raise ValueError(f"Unsupported destination_type {destination_type!r}")

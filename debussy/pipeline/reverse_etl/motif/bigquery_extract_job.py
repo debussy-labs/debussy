@@ -1,6 +1,6 @@
 from debussy.core.motif.motif_base import MotifBase
-from debussy.core.service.lakehouse.bigquery_job import BigQueryJobMixin
 from debussy.core.tasks import TaskSpec
+from debussy.provider.gcp.bigquery_job import BigQueryJobMixin
 
 
 class BigQueryExtractJobMotif(MotifBase, BigQueryJobMixin):

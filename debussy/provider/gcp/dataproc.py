@@ -3,11 +3,7 @@ data (names and ids) for later tasks."""
 
 import logging
 
-from debussy.provider.gcp.credentials import (
-    DEFAULT_CONN_ID,
-    credentials,
-    gcp_settings,
-)
+from debussy.provider.gcp.credentials import DEFAULT_CONN_ID, connection_credentials
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +18,7 @@ def dataproc_client(kind: str, region: str, gcp_conn_id=None):
         "job": dataproc_v1.JobControllerClient,
         "batch": dataproc_v1.BatchControllerClient,
     }
-    creds, _ = credentials(gcp_settings(gcp_conn_id))
+    creds, _ = connection_credentials(gcp_conn_id)
     return classes[kind](
         credentials=creds,
         client_options={"api_endpoint": f"{region}-dataproc.googleapis.com:443"},
