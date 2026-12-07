@@ -13,6 +13,7 @@ from debussy.core.tasks import (
     TaskSpec,
     check_capabilities,
 )
+from debussy.core.tasks.doc import task_doc
 from debussy.core.tasks.spec import TASK_RESULT_PATTERN
 
 #: Airflow supports every capability of the task contract.
@@ -52,7 +53,8 @@ def build_task(
         AIRFLOW_CAPABILITIES,
         subject=f"Task {spec.name!r}",
     )
-    operator_kwargs = {}
+    # What the task does and where it runs, in the task's Docs tab.
+    operator_kwargs = {"doc_md": task_doc(spec)}
     if spec.retries is not None:
         operator_kwargs["retries"] = spec.retries
     if spec.always_run:

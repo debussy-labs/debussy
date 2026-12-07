@@ -3,7 +3,7 @@ from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
 
 
-class BigQueryExtractJobMotif(MotifBase):
+class WarehouseExtractMotif(MotifBase):
     group_tasks = False
 
     def __init__(
@@ -12,7 +12,7 @@ class BigQueryExtractJobMotif(MotifBase):
         destination_format: str | None = "CSV",
         print_header: bool | None = True,
         compression: str | None = None,
-        gcp_conn_id="google_cloud_default",
+        connection_id=None,
         name=None,
     ):
         super().__init__(name=name)
@@ -20,7 +20,7 @@ class BigQueryExtractJobMotif(MotifBase):
         self.destination_format = destination_format
         self.print_header = print_header
         self.compression = compression
-        self.gcp_conn_id = gcp_conn_id
+        self.connection_id = connection_id
 
     def setup(self, source_table_uri: str, destination_uris: list[str] | str):
         self.source_table_uri = source_table_uri
@@ -43,32 +43,32 @@ class BigQueryExtractJobMotif(MotifBase):
                     "field_delimiter": self.field_delimiter,
                     "print_header": self.print_header,
                     "compression": self.compression,
-                    "connection_id": self.gcp_conn_id,
+                    "connection_id": self.connection_id,
                 },
                 templated={"table", "destination_uris"},
             )
         ]
 
 
-def extract_motif(output_config, name: str, gcp_conn_id) -> BigQueryExtractJobMotif:
+def extract_motif(output_config, name: str, connection_id) -> WarehouseExtractMotif:
     """The extract job that writes a movement's ``output_config`` (a
     ``CsvFile`` or a ``ParquetFile``)."""
     file_format = output_config.format.upper()
     if file_format == "CSV":
-        return BigQueryExtractJobMotif(
+        return WarehouseExtractMotif(
             name=name,
             destination_format="CSV",
             field_delimiter=output_config.field_delimiter,
             print_header=output_config.print_header,
-            gcp_conn_id=gcp_conn_id,
+            connection_id=connection_id,
         )
     if file_format == "PARQUET":
-        return BigQueryExtractJobMotif(
+        return WarehouseExtractMotif(
             name=name,
             destination_format="PARQUET",
             field_delimiter=None,
             print_header=None,
             compression=output_config.compression.upper(),
-            gcp_conn_id=gcp_conn_id,
+            connection_id=connection_id,
         )
     raise ValueError(f"Format {output_config.format!r} cannot be exported")

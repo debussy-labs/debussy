@@ -40,7 +40,7 @@
     }
   },
   "tasks": {
-    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.bq_export_temp_table_to_gcs_motif": {
+    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.export_temp_table_to_storage": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase",
       "templated_fields": {
@@ -66,10 +66,10 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.bq_reverse_etl_to_temp_table_motif"
+        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.reverse_etl_table_to_temp_table"
       ]
     },
-    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.bq_reverse_etl_to_temp_table_motif": {
+    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.reverse_etl_table_to_temp_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase",
       "templated_fields": {
@@ -94,10 +94,10 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase.bq_to_reverse_etl_motif"
+        "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table"
       ]
     },
-    "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase.bq_to_reverse_etl_motif": {
+    "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase",
       "templated_fields": {
@@ -135,7 +135,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "ReverseEtlMovement_synthetic_example.StorageToDestinationPhrase.gcs_to_gcs_motif"
+        "ReverseEtlMovement_synthetic_example.StorageToDestinationPhrase.storage_to_gcs"
       ]
     },
     "ReverseEtlMovement_synthetic_example.StartPhrase.StartMotif.begin_dag": {
@@ -161,7 +161,7 @@
         "ReverseEtlMovement_synthetic_example.StartPhrase.StartMotif.begin_dag"
       ]
     },
-    "ReverseEtlMovement_synthetic_example.StorageToDestinationPhrase.gcs_to_gcs_motif": {
+    "ReverseEtlMovement_synthetic_example.StorageToDestinationPhrase.storage_to_gcs": {
       "operator": "airflow.providers.google.cloud.transfers.gcs_to_gcs.GCSToGCSOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.StorageToDestinationPhrase",
       "templated_fields": {
@@ -177,7 +177,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.bq_export_temp_table_to_gcs_motif"
+        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.export_temp_table_to_storage"
       ]
     }
   }

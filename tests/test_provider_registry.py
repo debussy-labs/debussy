@@ -1,21 +1,25 @@
-"""The orchestrators read what each provider declares and name no provider."""
+"""The orchestrators read what each provider declares, and neither they nor the
+shipped pipelines import a provider package."""
 
 import re
 from pathlib import Path
 
+import pytest
+
 from debussy import provider
 
-ORCHESTRATOR = Path(__file__).resolve().parents[1] / "debussy/orchestrator"
+PACKAGE = Path(__file__).resolve().parents[1] / "debussy"
 PROVIDER_IMPORT = re.compile(
     r"^\s*(from|import)\s+debussy\.provider\.(gcp|aws|azure|sftp|nocloud)\b",
     re.MULTILINE,
 )
 
 
-def test_the_orchestrators_import_no_provider_package():
+@pytest.mark.parametrize("folder", ["orchestrator", "pipeline"])
+def test_no_provider_package_is_imported(folder):
     offenders = [
-        str(path.relative_to(ORCHESTRATOR))
-        for path in ORCHESTRATOR.rglob("*.py")
+        str(path.relative_to(PACKAGE))
+        for path in (PACKAGE / folder).rglob("*.py")
         if PROVIDER_IMPORT.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []

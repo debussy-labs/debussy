@@ -25,7 +25,7 @@
     "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_film"
     },
-    "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_film.EndPhrase": {
@@ -52,7 +52,7 @@
     "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_film_actor"
     },
-    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_film_actor.EndPhrase": {
@@ -79,7 +79,7 @@
     "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_film_category"
     },
-    "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_film_category.EndPhrase": {
@@ -102,9 +102,9 @@
     }
   },
   "tasks": {
-    "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -320,9 +320,9 @@
         "DataIngestionMovement_film.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -332,7 +332,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_film.EndPhrase.EndMotif": {
@@ -341,7 +341,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.batch_job_id": {
@@ -366,7 +366,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
     "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.create_dataproc_serverless": {
@@ -407,7 +407,7 @@
         "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.batch_job_id"
       ]
     },
-    "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
@@ -609,9 +609,9 @@
         "DataIngestionMovement_film.StartPhrase.StartMotif.begin_dag"
       ]
     },
-    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -727,9 +727,9 @@
         "DataIngestionMovement_film_actor.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -739,7 +739,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_film_actor.EndPhrase.EndMotif": {
@@ -748,7 +748,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.batch_job_id": {
@@ -773,7 +773,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.create_dataproc_serverless": {
@@ -814,7 +814,7 @@
         "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.batch_job_id"
       ]
     },
-    "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
@@ -916,9 +916,9 @@
         "DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag"
       ]
     },
-    "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -1034,9 +1034,9 @@
         "DataIngestionMovement_film_category.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -1046,7 +1046,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_film_category.EndPhrase.EndMotif": {
@@ -1055,7 +1055,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.batch_job_id": {
@@ -1080,7 +1080,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
     "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.create_dataproc_serverless": {
@@ -1121,7 +1121,7 @@
         "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocServerlessExportRdbmsTableToGcsMotif.batch_job_id"
       ]
     },
-    "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {

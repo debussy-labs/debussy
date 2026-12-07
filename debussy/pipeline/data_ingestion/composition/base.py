@@ -6,10 +6,10 @@ from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned
     TimePartitionedDataIngestionMovementParameters,
 )
 from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (
-    CreateBigQueryTableMotif,
+    CreateTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.load_table import (
-    LoadGcsToBigQueryHivePartitionMotif,
+    LoadStorageToTableMotif,
 )
 from debussy.pipeline.data_ingestion.movement.data_ingestion import (
     DataIngestionMovement,
@@ -35,10 +35,8 @@ class DataIngestionBase(CompositionBase):
             table_definition=movement_parameters.raw_table_definition
         )
         gcs_partition = movement_parameters.data_partitioning.gcs_partition_schema
-        gcs_raw_vault_to_bigquery_raw_phrase = (
-            self.gcs_raw_vault_to_bigquery_raw_phrase(
-                movement_parameters, gcs_partition
-            )
+        raw_vault_to_raw_table_phrase = self.raw_vault_to_raw_table_phrase(
+            movement_parameters, gcs_partition
         )
         end_phrase = EndPhrase()
 
@@ -48,13 +46,13 @@ class DataIngestionBase(CompositionBase):
             start_phrase=start_phrase,
             create_or_update_table_phrase=create_or_update_table_phrase,
             ingestion_source_to_raw_vault_storage_phrase=ingestion_to_raw_vault_phrase,
-            raw_vault_storage_to_data_warehouse_raw_phrase=gcs_raw_vault_to_bigquery_raw_phrase,
+            raw_vault_storage_to_data_warehouse_raw_phrase=raw_vault_to_raw_table_phrase,
             end_phrase=end_phrase,
         )
         movement.setup(movement_parameters)
         return movement
 
-    def gcs_raw_vault_to_bigquery_raw_phrase(
+    def raw_vault_to_raw_table_phrase(
         self,
         movement_parameters: TimePartitionedDataIngestionMovementParameters,
         gcs_partition,
@@ -63,32 +61,30 @@ class DataIngestionBase(CompositionBase):
             f"gs://{self.config.environment.raw_vault_bucket}/"
             f"{self.config.source_type}/{self.config.source_name}/{movement_parameters.name}"
         )
-        load_bigquery_from_gcs = self.load_bigquery_from_gcs_hive_partition_motif(
-            gcp_conn_id=self.config.environment.warehouse_connection_id,
+        load_motif = self.load_raw_vault_to_raw_table_motif(
+            connection_id=self.config.environment.warehouse_connection_id,
             source_uri_prefix=source_uri_prefix,
-            gcs_partition=gcs_partition,
+            storage_partition=gcs_partition,
             destination_partition=movement_parameters.data_partitioning.destination_partition,
             table_definition=movement_parameters.raw_table_definition,
         )
-        gcs_raw_vault_to_bigquery_raw_phrase = (
-            RawVaultStorageLoadToDataWarehouseRawPhrase(
-                load_table_from_storage_motif=load_bigquery_from_gcs
-            )
+        raw_vault_to_raw_table_phrase = RawVaultStorageLoadToDataWarehouseRawPhrase(
+            load_table_from_storage_motif=load_motif
         )
-        return gcs_raw_vault_to_bigquery_raw_phrase
+        return raw_vault_to_raw_table_phrase
 
-    def load_bigquery_from_gcs_hive_partition_motif(
+    def load_raw_vault_to_raw_table_motif(
         self,
-        gcp_conn_id,
+        connection_id,
         source_uri_prefix,
-        gcs_partition,
+        storage_partition,
         destination_partition,
         table_definition,
     ):
         hive_options = {"mode": "AUTO", "sourceUriPrefix": source_uri_prefix}
-        motif = LoadGcsToBigQueryHivePartitionMotif(
-            name="load_bigquery_from_gcs_hive_partition_motif",
-            gcs_partition=gcs_partition,
+        motif = LoadStorageToTableMotif(
+            name="load_raw_vault_to_raw_table",
+            storage_partition=storage_partition,
             destination_partition=destination_partition,
             source_format="PARQUET",
             write_mode="truncate",
@@ -96,14 +92,14 @@ class DataIngestionBase(CompositionBase):
             hive_partitioning_options=hive_options,
             table_definition=table_definition,
             schema_update_options=None,
-            gcp_conn_id=gcp_conn_id,
+            connection_id=connection_id,
         )
         return motif
 
     def create_or_update_table_phrase(self, table_definition):
-        create_table_motif = CreateBigQueryTableMotif(
+        create_table_motif = CreateTableMotif(
             table=table_definition,
-            gcp_conn_id=self.config.environment.warehouse_connection_id,
+            connection_id=self.config.environment.warehouse_connection_id,
         )
         create_or_update_table_phrase = CreateOrUpdateRawTablePhrase(
             create_table_motif=create_table_motif

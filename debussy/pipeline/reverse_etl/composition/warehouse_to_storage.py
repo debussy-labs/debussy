@@ -1,4 +1,5 @@
 from debussy.core.composition.composition_base import CompositionBase
+from debussy.core.entities.table import TimePartitioning
 from debussy.core.phrase.utils.end import EndPhrase
 from debussy.core.phrase.utils.start import StartPhrase
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
@@ -6,12 +7,12 @@ from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import 
     ReverseEtlMovementParameters,
 )
 from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
-from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import extract_motif
-from debussy.pipeline.reverse_etl.motif.bigquery_query_job import (
-    BigQueryQueryJobMotif,
-)
 from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (
     StorageToStorageMotif,
+)
+from debussy.pipeline.reverse_etl.motif.warehouse_extract import extract_motif
+from debussy.pipeline.reverse_etl.motif.warehouse_query import (
+    WarehouseQueryMotif,
 )
 from debussy.pipeline.reverse_etl.movement.reverse_etl import ReverseEtlMovement
 from debussy.pipeline.reverse_etl.phrase.dw_to_reverse_etl import (
@@ -23,20 +24,19 @@ from debussy.pipeline.reverse_etl.phrase.reverse_etl_to_storage import (
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
-from debussy.provider.gcp.bigquery.jobs import BigQueryTimePartitioning
 
 
-class ReverseEtlBigQueryToStorageComposition(CompositionBase):
-    """Reverse ETL from BigQuery to a file (composition type
-    ``reverse_etl_bigquery_to_storage``). The movement's ``destination_type``
+class ReverseEtlWarehouseToStorageComposition(CompositionBase):
+    """Reverse ETL from the warehouse to a file (composition type
+    ``reverse_etl_warehouse_to_storage``). The movement's ``destination_type``
     is ``gcs``, ``sftp`` or ``local`` (see ``StorageToStorageMotif``)."""
 
     config: ConfigReverseEtl
 
     def auto_play(self):
-        return self.play(self.bigquery_to_storage_reverse_etl_movement_builder)
+        return self.play(self.warehouse_to_storage_movement_builder)
 
-    def bigquery_to_storage_reverse_etl_movement_builder(
+    def warehouse_to_storage_movement_builder(
         self, movement_parameters: ReverseEtlMovementParameters
     ):
         storage_to_destination_phrase = self.storage_to_destination_phrase(
@@ -59,13 +59,13 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
             self.data_warehouse_raw_to_reverse_etl_phrase(
                 partition_type=movement_parameters.reverse_etl_dataset_partition_type,
                 partition_field=movement_parameters.reverse_etl_dataset_partition_field,
-                gcp_conn_id=self.config.environment.warehouse_connection_id,
+                connection_id=self.config.environment.warehouse_connection_id,
             )
         )
         data_warehouse_reverse_etl_to_storage_phrase = (
             self.data_warehouse_reverse_etl_to_storage_phrase(
                 destination_config=output_config,
-                gcp_conn_id=self.config.environment.warehouse_connection_id,
+                connection_id=self.config.environment.warehouse_connection_id,
             )
         )
 
@@ -82,40 +82,38 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
         return movement
 
     def data_warehouse_raw_to_reverse_etl_phrase(
-        self, partition_type, partition_field, gcp_conn_id
+        self, partition_type, partition_field, connection_id
     ):
-        time_partitioning = BigQueryTimePartitioning(
-            type=partition_type, field=partition_field
-        )
-        bigquery_job = BigQueryQueryJobMotif(
-            name="bq_to_reverse_etl_motif",
+        time_partitioning = TimePartitioning(type=partition_type, field=partition_field)
+        query_motif = WarehouseQueryMotif(
+            name="query_to_reverse_etl_table",
             write_mode="append",
             create_mode="if_needed",
             time_partitioning=time_partitioning,
-            gcp_conn_id=gcp_conn_id,
+            connection_id=connection_id,
         )
-        phrase = DataWarehouseToReverseEtlPhrase(dw_to_reverse_etl_motif=bigquery_job)
+        phrase = DataWarehouseToReverseEtlPhrase(dw_to_reverse_etl_motif=query_motif)
         return phrase
 
     def data_warehouse_reverse_etl_to_storage_phrase(
-        self, destination_config: OutputConfig, gcp_conn_id
+        self, destination_config: OutputConfig, connection_id
     ):
-        bigquery_job = BigQueryQueryJobMotif(
-            name="bq_reverse_etl_to_temp_table_motif",
+        query_motif = WarehouseQueryMotif(
+            name="reverse_etl_table_to_temp_table",
             write_mode="truncate",
             create_mode="if_needed",
-            gcp_conn_id=gcp_conn_id,
+            connection_id=connection_id,
         )
 
-        export_bigquery = extract_motif(
+        export_motif = extract_motif(
             destination_config,
-            name="bq_export_temp_table_to_gcs_motif",
-            gcp_conn_id=gcp_conn_id,
+            name="export_temp_table_to_storage",
+            connection_id=connection_id,
         )
         phrase = DataWarehouseReverseEtlToTempToStoragePhrase(
             name="DataWarehouseReverseEtlToStoragePhrase",
-            datawarehouse_reverse_etl_to_temp_table_motif=bigquery_job,
-            export_temp_table_to_storage_motif=export_bigquery,
+            datawarehouse_reverse_etl_to_temp_table_motif=query_motif,
+            export_temp_table_to_storage_motif=export_motif,
         )
         return phrase
 
@@ -124,7 +122,7 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
     ):
         destination_type = movement_parameters.destination_type.lower()
         storage_to_storage_motif = StorageToStorageMotif(
-            name=f"gcs_to_{destination_type}_motif",
+            name=f"storage_to_{destination_type}",
             destination_type=destination_type,
             destination_uri=movement_parameters.destination_uri,
             destination_connection_id=movement_parameters.destination_connection_id,

@@ -8,10 +8,10 @@ from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_inges
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
-from debussy.pipeline.reverse_etl.motif.bigquery_query_job import BigQueryQueryJobMotif
+from debussy.pipeline.reverse_etl.motif.warehouse_query import WarehouseQueryMotif
 
 
-class ExportBigQueryQueryToGcsMotif(BigQueryQueryJobMotif):
+class ExportBigQueryQueryToGcsMotif(WarehouseQueryMotif):
     extraction_query_template = """
     EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='{uri}')
     AS {extraction_query}
@@ -22,10 +22,10 @@ class ExportBigQueryQueryToGcsMotif(BigQueryQueryJobMotif):
         extraction_query,
         gcs_partition: str,
         name=None,
-        gcp_conn_id="google_cloud_default",
+        connection_id=None,
         **op_kw_args,
     ):
-        super().__init__(name, gcp_conn_id=gcp_conn_id, **op_kw_args)
+        super().__init__(name, connection_id=connection_id, **op_kw_args)
         self.extraction_query = extraction_query
         self.gcs_partition = gcs_partition
 

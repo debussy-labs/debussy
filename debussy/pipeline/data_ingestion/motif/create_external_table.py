@@ -4,12 +4,12 @@ from debussy.core.phrase.protocols import PCreateExternalTableMotif
 from debussy.core.tasks import TaskSpec
 
 
-class CreateExternalBigQueryTableMotif(MotifBase, PCreateExternalTableMotif):
+class CreateExternalTableMotif(MotifBase, PCreateExternalTableMotif):
     group_tasks = False
 
-    def __init__(self, gcp_conn_id="google_cloud_default", name=None) -> None:
+    def __init__(self, connection_id=None, name=None) -> None:
         super().__init__(name=name)
-        self.gcp_conn_id = gcp_conn_id
+        self.connection_id = connection_id
 
     def setup(
         self, source_bucket_uri_prefix: str, destination_project_dataset_table: str
@@ -30,7 +30,7 @@ class CreateExternalBigQueryTableMotif(MotifBase, PCreateExternalTableMotif):
                         "format": "PARQUET",
                         "hive_partitioning": True,
                     },
-                    "connection_id": self.gcp_conn_id,
+                    "connection_id": self.connection_id,
                     # Hive partitioning finds new partitions by itself, so an
                     # existing external table is kept as it is.
                     "if_exists": "ignore",

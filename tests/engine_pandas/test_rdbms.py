@@ -331,9 +331,7 @@ def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch
     plan = build_workflow(config, composition_cls, LocalWorkflowService())
     inject.clear()
     load = next(
-        t
-        for t in plan.tasks.values()
-        if t.id.endswith("load_bigquery_from_gcs_hive_partition_motif")
+        t for t in plan.tasks.values() if t.id.endswith("load_raw_vault_to_raw_table")
     )
     assert load.spec.action == "warehouse.load"
     fields = load.spec.params["columns"]

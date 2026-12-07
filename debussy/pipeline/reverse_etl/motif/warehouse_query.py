@@ -1,11 +1,11 @@
 from debussy.core import warehouse
+from debussy.core.entities.table import TimePartitioning
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExecuteQueryMotif
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.bigquery.jobs import BigQueryTimePartitioning
 
 
-class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
+class WarehouseQueryMotif(MotifBase, PExecuteQueryMotif):
     group_tasks = False
     destination_table = None
 
@@ -14,8 +14,8 @@ class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
         name=None,
         write_mode=None,
         create_mode=None,
-        time_partitioning: BigQueryTimePartitioning | None = None,
-        gcp_conn_id="google_cloud_default",
+        time_partitioning: TimePartitioning | None = None,
+        connection_id=None,
         **op_kw_args,
     ):
         super().__init__(name=name)
@@ -23,7 +23,7 @@ class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
         self.write_mode = write_mode
         self.time_partitioning = time_partitioning
         self.create_mode = create_mode
-        self.gcp_conn_id = gcp_conn_id
+        self.connection_id = connection_id
         self.op_kw_args = op_kw_args
 
     def setup(self, sql_query, destination_table=None):
@@ -42,7 +42,7 @@ class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
                     "write_mode": warehouse.check_write_mode(self.write_mode),
                     "create_mode": warehouse.check_create_mode(self.create_mode),
                     "partitioning": _partitioning(self.time_partitioning),
-                    "connection_id": self.gcp_conn_id,
+                    "connection_id": self.connection_id,
                     **self.op_kw_args,
                 },
                 templated={"sql", "destination_table"},
@@ -50,8 +50,8 @@ class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
         ]
 
 
-def _partitioning(partitioning: BigQueryTimePartitioning | None) -> dict | None:
-    """The neutral partitioning of a ``BigQueryTimePartitioning``."""
+def _partitioning(partitioning: TimePartitioning | None) -> dict | None:
+    """The partitioning param of the warehouse actions."""
     if partitioning is None:
         return None
     return {

@@ -14,38 +14,40 @@ if TYPE_CHECKING:
 HIVE_PARTITION_KEY = re.compile(r"(?:^|/)([^/=]+)=")
 
 
-class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
+class LoadStorageToTableMotif(MotifBase):
     group_tasks = False
 
     def __init__(
         self,
         *,
         source_format: str,
-        gcs_partition: str,
+        storage_partition: str,
         destination_partition: str,
         write_mode: str | None = None,
         create_mode: str | None = None,
         hive_partitioning_options: Union[dict, "HivePartitioningOptions", None] = None,
         table_definition: Table | None = None,
         schema_update_options=None,
-        gcp_conn_id="google_cloud_default",
+        connection_id=None,
         name=None,
         **op_kw_args,
     ) -> None:
         super().__init__(name=name)
         self.source_format = source_format
-        self.gcs_partition = gcs_partition
+        self.storage_partition = storage_partition
         self.destination_partition = destination_partition
         self.write_mode = write_mode
         self.create_mode = create_mode
         self.table_definition = table_definition
         self.hive_partitioning_options = hive_partitioning_options
         self.schema_update_options = schema_update_options
-        self.gcp_conn_id = gcp_conn_id
+        self.connection_id = connection_id
         self.op_kw_args = op_kw_args
 
     def setup(self, source_storage_uri_prefix: str, destination_table_uri=None):
-        self.source_uri = f"{source_storage_uri_prefix}/{self.gcs_partition}/*.parquet"
+        self.source_uri = (
+            f"{source_storage_uri_prefix}/{self.storage_partition}/*.parquet"
+        )
         self.destination_table = destination_table_uri
 
     def tasks(self):
@@ -53,7 +55,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
         # The columns of the Hive partitions (_load_flag, _ts_window_start, ...) come
         # from the path, not from the file, so they are left out of the schema of the
         # load job. Other columns, such as _hash_key, are in the file and stay.
-        partition_columns = set(HIVE_PARTITION_KEY.findall(self.gcs_partition))
+        partition_columns = set(HIVE_PARTITION_KEY.findall(self.storage_partition))
         columns = [field for field in schema if field["name"] not in partition_columns]
         return [
             TaskSpec(
@@ -71,7 +73,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
                     "write_mode": warehouse.check_write_mode(self.write_mode),
                     "create_mode": warehouse.check_create_mode(self.create_mode),
                     "schema_update_options": self.schema_update_options,
-                    "connection_id": self.gcp_conn_id,
+                    "connection_id": self.connection_id,
                     **self.op_kw_args,
                 },
                 templated={"table", "partition", "source_uris"},

@@ -20,26 +20,20 @@ from debussy.orchestrator.airflow.operator_actions import (  # noqa: E402
 from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
 from debussy.orchestrator.airflow.tasks import actions, build_task  # noqa: E402
 from debussy.pipeline.data_ingestion.motif.create_external_table import (  # noqa: E402
-    CreateExternalBigQueryTableMotif,
+    CreateExternalTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (  # noqa: E402
-    CreateBigQueryTableMotif,
+    CreateTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.export_table import (  # noqa: E402
     DataprocExportRdbmsTableToGcsMotif,
     DataprocServerlessExportRdbmsTableToGcsMotif,
 )
 from debussy.pipeline.data_ingestion.motif.load_table import (  # noqa: E402
-    LoadGcsToBigQueryHivePartitionMotif,
+    LoadStorageToTableMotif,
 )
 from debussy.pipeline.data_transformation.motif.run_transformation import (  # noqa: E402
     DbtRunMotif,
-)
-from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import (  # noqa: E402
-    BigQueryExtractJobMotif,
-)
-from debussy.pipeline.reverse_etl.motif.bigquery_query_job import (  # noqa: E402
-    BigQueryQueryJobMotif,
 )
 from debussy.pipeline.reverse_etl.motif.storage_to_rdbms_motif import (  # noqa: E402
     StorageToRdbmsQueryMotif,
@@ -47,13 +41,19 @@ from debussy.pipeline.reverse_etl.motif.storage_to_rdbms_motif import (  # noqa:
 from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (  # noqa: E402
     StorageToStorageMotif,
 )
+from debussy.pipeline.reverse_etl.motif.warehouse_extract import (  # noqa: E402
+    WarehouseExtractMotif,
+)
+from debussy.pipeline.reverse_etl.motif.warehouse_query import (  # noqa: E402
+    WarehouseQueryMotif,
+)
 
 TASK_MOTIFS = [
-    BigQueryQueryJobMotif,
-    BigQueryExtractJobMotif,
-    LoadGcsToBigQueryHivePartitionMotif,
-    CreateExternalBigQueryTableMotif,
-    CreateBigQueryTableMotif,
+    WarehouseQueryMotif,
+    WarehouseExtractMotif,
+    LoadStorageToTableMotif,
+    CreateExternalTableMotif,
+    CreateTableMotif,
     DbtRunMotif,
     StorageToRdbmsQueryMotif,
     StorageToStorageMotif,
@@ -90,7 +90,7 @@ def injected():
 
 def test_create_external_table_builds_an_external_bigquery_table(injected):
     dag = DAG(dag_id="external", schedule=None, start_date=dt.datetime(2026, 1, 1))
-    motif = CreateExternalBigQueryTableMotif(gcp_conn_id="c", name="external")
+    motif = CreateExternalTableMotif(connection_id="c", name="external")
     motif.setup(
         source_bucket_uri_prefix="gs://raw-vault/sakila/actor",
         destination_project_dataset_table="p.raw_vault.sakila_actor",

@@ -35,10 +35,10 @@ def test_check_reports_every_missing_capability():
         check_capabilities(
             [Capability.XCOM, Capability.SCHEDULING, Capability.RETRIES],
             [Capability.RETRIES],
-            subject="BigQueryQueryJobMotif",
+            subject="WarehouseQueryMotif",
         )
-    assert error.value.subject == "BigQueryQueryJobMotif"
+    assert error.value.subject == "WarehouseQueryMotif"
     assert error.value.missing == {Capability.XCOM, Capability.SCHEDULING}
     assert str(error.value) == (
-        "BigQueryQueryJobMotif needs capabilities the orchestrator lacks: scheduling, xcom"
+        "WarehouseQueryMotif needs capabilities the orchestrator lacks: scheduling, xcom"
     )

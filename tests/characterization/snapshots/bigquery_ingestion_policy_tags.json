@@ -24,7 +24,7 @@
     "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_policy_tags"
     },
-    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_policy_tags.EndPhrase": {
@@ -44,9 +44,9 @@
     }
   },
   "tasks": {
-    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -114,9 +114,9 @@
         "DataIngestionMovement_policy_tags.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
@@ -126,7 +126,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_policy_tags.EndPhrase.EndMotif": {
@@ -135,7 +135,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_policy_tags.IngestionSourceToRawVaultStoragePhrase.ExportBigQueryQueryToGcsMotif": {
@@ -159,10 +159,10 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
-    "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {

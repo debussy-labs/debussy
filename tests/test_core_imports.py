@@ -60,7 +60,7 @@ def test_core_modules_import_without_airflow_or_google_cloud():
     assert "debussy.provider.gcp.airflow" not in modules
     assert "debussy.provider.gcp.bigquery.jobs" in modules
     assert "debussy.pipeline.data_ingestion.composition.rdbms_ingestion" in modules
-    assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
+    assert "debussy.pipeline.reverse_etl.motif.warehouse_query" in modules
     assert "debussy.pipeline.data_ingestion.motif.export_table" in modules
 
     script = (

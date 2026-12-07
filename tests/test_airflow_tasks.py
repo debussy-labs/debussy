@@ -100,7 +100,8 @@ def test_named_action_uses_the_registered_factory(dag):
     operator = build_task(spec, dag=dag, registry=registry)
     assert isinstance(operator, EmptyOperator)
     assert operator.task_id == "nothing"
-    assert calls == [{"retries": 1}]
+    assert calls == [{"doc_md": "**empty**\n", "retries": 1}]
+    assert operator.doc_md == "**empty**\n"
 
 
 def test_unknown_named_action(dag):

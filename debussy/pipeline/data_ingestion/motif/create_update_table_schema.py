@@ -4,18 +4,18 @@ from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
 
 
-class CreateBigQueryTableMotif(MotifBase):
-    def __init__(self, gcp_conn_id, table: Table, name=None):
+class CreateTableMotif(MotifBase):
+    def __init__(self, connection_id, table: Table, name=None):
         super().__init__(name=name)
         self.columns = table.columns()
         self.partitioning = table.partitioning_dict()
-        self.gcp_conn_id = gcp_conn_id
+        self.connection_id = connection_id
 
     def setup(self, table_uri):
         self.table_uri = table_uri
 
     def tasks(self):
-        table = {"table": self.table_uri, "connection_id": self.gcp_conn_id}
+        table = {"table": self.table_uri, "connection_id": self.connection_id}
         return [
             TaskSpec(
                 name="create_empty_table",

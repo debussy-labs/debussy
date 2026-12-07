@@ -89,7 +89,7 @@ A pipeline that fails to build is logged and skipped, so the other DAGs of the f
 - The `${<prefix>_WINDOW_START}` and `${<prefix>_WINDOW_END}` variables from `os_env_prefix` keep their names. They now expand to `data_interval_start` and `data_interval_end` templates, with the time of day (`%Y-%m-%d %H:%M:%S`), so hourly and quarter-hour windows are no longer empty. A cron `schedule` gets a `CronDataIntervalTimetable`, so each run covers the interval from the previous schedule time to its own, as on Airflow 2, whatever `[scheduler] create_cron_data_intervals` says. Use `data_interval_start` rather than `logical_date` for anything that names the window's partition, such as `destination_partition`: they differ in manual runs and in `airflow dags test`, which cover the last complete interval before the date given.
 - Manual runs triggered without a logical date (the Airflow 3 default) work: Debussy renders them as if triggered with the trigger time as logical date.
 - Reverse ETL to SFTP uses the Airflow SFTP provider's connection: in the connection's extra, rename `ignore_hostkey_verification` to `no_host_key_check` and `private_key_pass` to `private_key_passphrase` (`private_key` keeps its name).
-- Reverse ETL to a database: replace `composition_type: reverse_etl_bigquery_to_mysql` with `reverse_etl_bigquery_to_rdbms`, and `destination_type: rdbms` with the database, `mysql` (also `postgresql`, `sqlite` or `mssql` in 2.0).
+- Reverse ETL: `reverse_etl_bigquery_to_storage` is now `reverse_etl_warehouse_to_storage`. To a database: replace `composition_type: reverse_etl_bigquery_to_mysql` with `reverse_etl_warehouse_to_rdbms`, and `destination_type: rdbms` with the database, `mysql` (also `postgresql`, `sqlite` or `mssql` in 2.0).
 
 ## 6. Custom code that imports Debussy internals
 
@@ -100,7 +100,10 @@ Skip this section if your pipelines only use YAML or the config classes.
 | `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.service.AirflowService` |
 | `StartMotif`, `EndMotif` (Airflow default motifs) | `debussy.core.motif.lifecycle` |
 | `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery.jobs` |
-| `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.bigquery_query_job` |
+| `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.warehouse_query.WarehouseQueryMotif` |
+| `BigQueryExtractJobMotif` | `debussy.pipeline.reverse_etl.motif.warehouse_extract.WarehouseExtractMotif` |
+| `LoadGcsToBigQueryHivePartitionMotif` | `debussy.pipeline.data_ingestion.motif.load_table.LoadStorageToTableMotif` |
+| `CreateBigQueryTableMotif`, `CreateExternalBigQueryTableMotif` | `CreateTableMotif`, `CreateExternalTableMotif` (same modules) |
 | Debussy's BigQuery and Dataproc operator subclasses | `debussy.provider.gcp.airflow` |
 | Airflow `DummyMotif` | removed (no replacement) |
 | `BigQueryTable`, `BigQueryTableSchema`, `BigQueryTableField`, `BigQueryPolicyTags`, and `BigQueryTimePartitioning` of `debussy_concert.core.entities.table` | `Table`, `TableSchema`, `Column`, `PolicyTags` and `TimePartitioning` in `debussy.core.entities.table` |

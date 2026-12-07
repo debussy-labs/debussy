@@ -268,7 +268,7 @@ def test_the_mysql_example_is_valid_locally():
     ],
 )
 def test_destination_type_names_the_database(destination_type, expected):
-    from debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms import (
+    from debussy.pipeline.reverse_etl.composition.warehouse_to_rdbms import (
         destination_database,
     )
 
@@ -276,7 +276,7 @@ def test_destination_type_names_the_database(destination_type, expected):
 
 
 def test_unknown_destination_types_are_an_error():
-    from debussy.pipeline.reverse_etl.composition.bigquery_to_rdbms import (
+    from debussy.pipeline.reverse_etl.composition.warehouse_to_rdbms import (
         destination_database,
     )
 
@@ -289,7 +289,7 @@ def test_unknown_destination_types_are_an_error():
 def test_the_1x_composition_type_names_its_new_name():
     from debussy.core.pipelines import composition_classes
 
-    with pytest.raises(ValueError, match="renamed to 'reverse_etl_bigquery_to_rdbms'"):
+    with pytest.raises(ValueError, match="renamed to 'reverse_etl_warehouse_to_rdbms'"):
         composition_classes("reverse_etl_bigquery_to_mysql")
 
 
@@ -392,7 +392,7 @@ def test_parquet_output_exports_parquet_and_loads_it():
     from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
         output_factory,
     )
-    from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import extract_motif
+    from debussy.pipeline.reverse_etl.motif.warehouse_extract import extract_motif
     from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
     inject.clear_and_configure(
@@ -402,7 +402,7 @@ def test_parquet_output_exports_parquet_and_loads_it():
     )
     try:
         output = output_factory({"format": "parquet", "file_name": "x.parquet"})
-        motif = extract_motif(output, name="export", gcp_conn_id="gcp")
+        motif = extract_motif(output, name="export", connection_id="gcp")
         motif.setup("p.d.t", "gs://b/x.parquet")
         (spec,) = motif.tasks()
         csv = extract_motif(
@@ -410,7 +410,7 @@ def test_parquet_output_exports_parquet_and_loads_it():
                 {"format": "CSV", "file_name": "x.csv", "field_delimiter": ";"}
             ),
             name="export",
-            gcp_conn_id="gcp",
+            connection_id="gcp",
         )
         csv.setup("p.d.t", "gs://b/x.csv")
         (csv_spec,) = csv.tasks()
