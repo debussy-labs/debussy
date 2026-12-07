@@ -45,7 +45,7 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 
 Update the YAML files too: environment variables are read from them, for example in `raw_table_definition` paths.
 
-In the environment YAML, rename `data_lakehouse_connection_id` to `warehouse_connection_id` (its variable is now `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The old key fails with a message naming the new one. The optional `warehouse` key picks the warehouse: `bigquery` (the default) or `duckdb`.
+In the environment YAML, rename `data_lakehouse_connection_id` to `warehouse_connection_id` (its variable is now `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The old key fails with a message naming the new one. Add `warehouse: bigquery` too: the `warehouse` key picks the warehouse (`bigquery` or `duckdb`). Without it, a local run uses a local DuckDB file with a warning, and an Airflow DAG fails to build.
 
 ## 4. Replace the DAG files with one loader
 

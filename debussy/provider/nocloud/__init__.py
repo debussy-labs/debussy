@@ -9,9 +9,10 @@ Two settings, both environment variables (``debussy run --storage-root`` and
   ``<root>/<bucket>/<path>`` (``local_uri``).
 * ``DEBUSSY__NOCLOUD__WAREHOUSE``: a DuckDB database file, the warehouse
   (``debussy.provider.nocloud.duckdb.warehouse``). Setting it runs the
-  ``warehouse.*`` actions on DuckDB. With ``warehouse: duckdb`` in the
-  environment YAML and no file set, the file is
-  ``.debussy/local/warehouse.duckdb``.
+  ``warehouse.*`` actions on DuckDB. With ``warehouse: duckdb`` and no file
+  set, or with no warehouse configured on a local run, the file is
+  ``.debussy/local/warehouse.duckdb``; a local run with no warehouse also
+  uses ``.debussy/local/storage`` as the storage root, unless one is set.
 
 This module needs no extra. The warehouse needs DuckDB, which comes with the
 ``nocloud`` extra: ``pip install "debussy[nocloud]"``.
@@ -41,6 +42,9 @@ def warehouse_path() -> Path | None:
 
 #: The DuckDB file of ``warehouse: duckdb`` when no file is set.
 DEFAULT_WAREHOUSE = Path(".debussy/local/warehouse.duckdb")
+#: The storage root of a local run with no warehouse configured
+#: (``debussy.provider.warehouses.use_local_defaults``).
+DEFAULT_STORAGE_ROOT = Path(".debussy/local/storage")
 
 
 def default_warehouse_path() -> Path:

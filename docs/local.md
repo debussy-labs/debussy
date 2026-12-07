@@ -78,14 +78,16 @@ The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `lo
 
 ## The warehouse
 
-Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is configuration, in the environment YAML:
+Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (in the environment YAML, or `ConfigEnvironment(warehouse=...)` in Python):
 
 ```yaml
-warehouse: duckdb   # bigquery (the default) or duckdb
+warehouse: bigquery   # or duckdb
 ```
 
+Without one, a local run uses DuckDB, with the file `.debussy/local/warehouse.duckdb` and, unless `--storage-root` is set, the storage folder `.debussy/local/storage`, and logs a warning: *No warehouse configured: using the local DuckDB file .debussy/local/warehouse.duckdb and the storage folder .debussy/local/storage. Set the environment's warehouse to one of: bigquery, duckdb.* An Airflow DAG without one fails to build (*No warehouse configured: set the environment's warehouse to one of: bigquery, duckdb.*), since a DuckDB file on a worker's disk would lose the data.
+
 - `bigquery` builds the BigQuery requests: on Airflow the Google provider's operators, locally the client libraries.
-- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.duckdb.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB when the YAML does not. On Airflow, DuckDB declares no operators, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
+- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.duckdb.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB over the environment's warehouse. On Airflow, DuckDB declares no operators, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
 
 Each provider declares the warehouses it implements, so adding one (Redshift, Snowflake, Actian...) needs no change to the core or the orchestrators: `debussy.provider.warehouses` explains the steps.
 

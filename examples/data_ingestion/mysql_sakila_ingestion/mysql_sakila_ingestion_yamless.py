@@ -29,6 +29,7 @@ config_environment = ConfigEnvironment(
     trusted_dataset="trusted",
     reverse_etl_dataset="reverse_etl",
     temp_dataset="temp",
+    warehouse="bigquery",
     warehouse_connection_id="google_cloud_debussy",
 )
 

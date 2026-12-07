@@ -132,11 +132,11 @@ AIRFLOW_WAREHOUSES = {
 def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
     """A ``warehouse.*`` action (``debussy.core.warehouse``) on the configured
     warehouse: its provider's operators, or ``DebussyActionOperator`` running
-    its functions in the task when it declares none (DuckDB)."""
-    from debussy.core.warehouse import warehouse_type
+    its functions in the task when it declares none (DuckDB). Without a
+    configured warehouse the DAG fails to build."""
     from debussy.provider import warehouses
 
-    name = warehouse_type()
+    name = warehouses.airflow_warehouse()
     if name in AIRFLOW_WAREHOUSES:
         factory, package = AIRFLOW_WAREHOUSES[name]
         return with_fallback(factory, package)(

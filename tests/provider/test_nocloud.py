@@ -58,10 +58,10 @@ def test_settings(lake, monkeypatch):
 def test_warehouse_type(monkeypatch):
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
     monkeypatch.delenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, raising=False)
-    assert core_warehouse.warehouse_type() == "bigquery"
-    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "DuckDB")
+    assert core_warehouse.configured_warehouse() is None
     assert core_warehouse.warehouse_type() == "duckdb"
-    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "bigquery")
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "BigQuery")
+    assert core_warehouse.configured_warehouse() == "bigquery"
     monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "dw.duckdb")  # --warehouse wins
     assert core_warehouse.warehouse_type() == "duckdb"
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
@@ -71,6 +71,41 @@ def test_warehouse_type(monkeypatch):
         ValueError, match=r"the warehouses are \['bigquery', 'duckdb'\]"
     ):
         actions.resolve("warehouse.query")(sql="SELECT 1")
+
+
+def test_a_local_run_without_a_warehouse_uses_duckdb(tmp_path, monkeypatch, caplog):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
+    monkeypatch.delenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, raising=False)
+    monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, "")  # restored after the test
+    monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
+    monkeypatch.setattr(warehouses, "_warned", False)
+    with caplog.at_level("WARNING", logger="debussy.provider.warehouses"):
+        assert warehouses.local_warehouse() == "duckdb"
+        assert warehouses.local_warehouse() == "duckdb"
+    (record,) = caplog.records  # once per process
+    assert record.getMessage() == (
+        "No warehouse configured: using the local DuckDB file "
+        ".debussy/local/warehouse.duckdb and the storage folder "
+        ".debussy/local/storage. Set the environment's warehouse to one of: "
+        "bigquery, duckdb."
+    )
+    assert nocloud.storage_root() == tmp_path / ".debussy/local/storage"
+    actions.resolve("warehouse.query")(sql="SELECT 1")
+    assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
+
+
+def test_airflow_needs_a_configured_warehouse(monkeypatch):
+    monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
+    monkeypatch.delenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, raising=False)
+    with pytest.raises(ValueError) as error:
+        warehouses.airflow_warehouse()
+    assert str(error.value) == (
+        "No warehouse configured: set the environment's warehouse to one of: "
+        "bigquery, duckdb."
+    )
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "duckdb")
+    assert warehouses.airflow_warehouse() == "duckdb"
 
 
 def test_the_providers_declare_their_warehouses():

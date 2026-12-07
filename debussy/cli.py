@@ -44,7 +44,7 @@ from debussy.orchestrator.local import (
     run_plan,
     validate_plan,
 )
-from debussy.provider import nocloud
+from debussy.provider import nocloud, warehouses
 
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 DEFAULT_RUNS_DIR = Path(".debussy") / "runs"
@@ -385,6 +385,9 @@ def cmd_run(args, out) -> int:
     if args.warehouse:
         os.environ[nocloud.WAREHOUSE_VARIABLE] = str(Path(args.warehouse).resolve())
     plan = build_plan(args.pipeline, args.env)
+    # Before any task writes a file: without a warehouse, the run uses DuckDB
+    # and, unless one is set, the local storage folder.
+    warehouses.use_local_defaults()
     try:
         previous = RunResult.read(args.resume) if args.resume else None
     except (OSError, ValueError, KeyError) as error:

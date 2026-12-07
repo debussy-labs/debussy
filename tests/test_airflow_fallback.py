@@ -130,7 +130,8 @@ def test_the_airflow_core_builds_cloud_actions_without_the_google_provider():
     """The orchestrator package holds no cloud code: with the Google provider
     blocked, it imports and a BigQuery action gets the fallback operator."""
     script = (
-        "import sys, datetime as dt\n"
+        "import os, sys, datetime as dt\n"
+        "os.environ['DEBUSSY__WAREHOUSE'] = 'bigquery'\n"
         "for name in ('cloud', 'common'):\n"
         "    sys.modules['airflow.providers.google.' + name] = None\n"
         "from airflow.sdk import DAG\n"

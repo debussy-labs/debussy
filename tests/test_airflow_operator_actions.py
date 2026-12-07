@@ -157,7 +157,7 @@ def test_begin_task_name_must_match_the_phase():
 
 
 def test_warehouse_actions_build_the_bigquery_operators(monkeypatch):
-    monkeypatch.delenv("DEBUSSY__WAREHOUSE", raising=False)
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "bigquery")
     monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
     dag = DAG(
         dag_id="warehouse_test", schedule=None, start_date=dt.datetime(2026, 1, 1)
@@ -188,3 +188,12 @@ def test_warehouse_actions_on_duckdb_run_in_the_task(monkeypatch):
     assert type(operator).__qualname__ == "DebussyActionOperator"
     assert operator.action == "warehouse.query"
     assert operator.templated_params == {"sql": "select {{ ds }}"}
+
+
+def test_warehouse_actions_need_a_configured_warehouse(monkeypatch):
+    monkeypatch.delenv("DEBUSSY__WAREHOUSE", raising=False)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    dag = DAG(dag_id="no_warehouse", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    spec = TaskSpec(name="query", action="warehouse.query", params={"sql": "select 1"})
+    with pytest.raises(ValueError, match="one of: bigquery, duckdb"):
+        build_task(spec, dag=dag)

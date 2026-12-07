@@ -6,10 +6,11 @@ mean. It names no warehouse. The providers implement it, each warehouse its
 own way (``debussy.provider.warehouses`` lists them and explains how to add
 one): BigQuery (``debussy.provider.gcp.bigquery.warehouse``) builds the BigQuery
 requests, DuckDB (``debussy.provider.nocloud.duckdb.warehouse``) runs DuckDB SQL.
-Which one runs is configuration (``warehouse_type``): ``warehouse: <name>``
-in the environment YAML (``bigquery`` by default), or
+Which one runs is configuration (``configured_warehouse``): the environment's
+``warehouse`` (``warehouse: <name>`` in the YAML), or
 ``debussy run --warehouse <file>``, which sets
-``DEBUSSY__NOCLOUD__WAREHOUSE`` and picks DuckDB.
+``DEBUSSY__NOCLOUD__WAREHOUSE`` and picks DuckDB. Without one, a local run
+uses DuckDB with a warning, and an Airflow DAG fails to build.
 
 Actions and their params:
 
@@ -115,15 +116,24 @@ def check_create_mode(create_mode: str | None) -> str | None:
 WAREHOUSE_TYPE_VARIABLE = "DEBUSSY__WAREHOUSE"
 #: The DuckDB file (``debussy.provider.nocloud``); setting it picks DuckDB.
 DUCKDB_PATH_VARIABLE = "DEBUSSY__NOCLOUD__WAREHOUSE"
-#: The warehouse when none is configured.
-DEFAULT_WAREHOUSE = "bigquery"
+#: The warehouse of a local run when none is configured.
+DEFAULT_WAREHOUSE = "duckdb"
 
 
-def warehouse_type() -> str:
-    """The name of the warehouse the actions run on: ``duckdb`` when a DuckDB
-    file is set (``debussy run --warehouse``), else the environment YAML's
-    ``warehouse``, else ``bigquery``. The providers say which names exist
+def configured_warehouse() -> str | None:
+    """The name of the configured warehouse: ``duckdb`` when a DuckDB file is
+    set (``debussy run --warehouse``), else the environment's ``warehouse``,
+    else ``None``. The providers say which names exist
     (``debussy.provider.warehouses``)."""
     if os.environ.get(DUCKDB_PATH_VARIABLE):
         return "duckdb"
-    return (os.environ.get(WAREHOUSE_TYPE_VARIABLE) or DEFAULT_WAREHOUSE).lower()
+    name = os.environ.get(WAREHOUSE_TYPE_VARIABLE)
+    return name.lower() if name else None
+
+
+def warehouse_type() -> str:
+    """The configured warehouse, else ``duckdb``. The orchestrators decide
+    what a missing configuration means
+    (``debussy.provider.warehouses.local_warehouse`` and
+    ``airflow_warehouse``)."""
+    return configured_warehouse() or DEFAULT_WAREHOUSE

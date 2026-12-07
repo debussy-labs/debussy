@@ -4,7 +4,6 @@ import logging
 from datetime import UTC, datetime
 
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
-from debussy.core.warehouse import warehouse_type
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.provider import warehouses
@@ -55,7 +54,8 @@ def _warehouse(name: str):
     the configured warehouse's provider (``debussy.provider.warehouses``)."""
 
     def action(**params):
-        return getattr(warehouses.implementation(warehouse_type()), name)(**params)
+        implementation = warehouses.implementation(warehouses.local_warehouse())
+        return getattr(implementation, name)(**params)
 
     action.__name__ = name
     action.__doc__ = f"warehouse.{name} on the configured warehouse."
