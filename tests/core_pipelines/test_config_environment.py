@@ -160,7 +160,8 @@ def test_the_spark_engine_is_optional_until_a_pipeline_uses_it():
     spark = environment.spark
     assert (spark.project, spark.region) == ("my-project", "us-central1")
     assert spark.artifact_bucket == "gs://art"
-    assert os.environ["DEBUSSY__STAGING_BUCKET"] == "lake-staging"
+    # Buckets are exported as URIs.
+    assert os.environ["DEBUSSY__STAGING_BUCKET"] == "gs://lake-staging"
 
 
 def test_the_flat_layout_prints_the_new_one(tmp_path):

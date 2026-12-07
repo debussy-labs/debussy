@@ -4,7 +4,7 @@ name: mssql_sakila_ingestion_daily
 source_name: sakila
 source_type: mssql
 description: mssql ingestion
-secret_manager_uri: projects/my-gcp-project/secrets/debussy_mssql_dev  # placeholder: replace with yours
+secret_manager_uri: projects/${DEBUSSY__PROJECT}/secrets/debussy_mssql_dev
 dataproc_config:
   machine_type: n1-standard-2
   num_workers: 0

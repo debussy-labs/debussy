@@ -166,6 +166,14 @@ LAYER_TYPES = {
     "reverse_etl": ReverseEtlLayer,
 }
 SECTIONS = ("providers", "warehouse", "layers", "engines")
+#: The keys whose value is a bucket (exported as a URI).
+BUCKET_KEYS = (
+    "landing_bucket",
+    "raw_vault_bucket",
+    "reverse_etl_bucket",
+    "staging_bucket",
+    "artifact_bucket",
+)
 #: Top-level keys of the flat layout of Debussy 1.x and the 2.0 pre-releases.
 FLAT_KEYS = frozenset(
     {
@@ -220,6 +228,11 @@ class ConfigEnvironment:
         if self.engines.spark is not None:
             values["staging_bucket"] = self.engines.spark.staging_bucket
             values["artifact_bucket"] = self.engines.spark.artifact_bucket
+        # Buckets go out as URIs, so a pipeline can write
+        # ``${DEBUSSY__ARTIFACT_BUCKET}/path`` whatever form the file uses.
+        for key in BUCKET_KEYS:
+            if values.get(key) is not None:
+                values[key] = self.storage_uri(values[key])
         if self.warehouse is not None:
             values["warehouse"] = self.warehouse.type
         values["catalog"] = self.catalog

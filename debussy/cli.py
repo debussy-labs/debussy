@@ -5,6 +5,7 @@
     debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
     debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
     debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
+    debussy init [environment.yaml] [--no-input] [--set project=my-project]
 
 A pipeline is a YAML file with a ``composition_type`` key, or a pipeline
 defined in Python, given as ``path/to/file.py:name`` or ``package.module:name``
@@ -27,6 +28,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from debussy import __version__
+from debussy.core.config import environment_init
+from debussy.core.config.config_environment import ConfigEnvironment
 from debussy.core.pipelines import (
     YAML_SUFFIXES,
     build_workflow,
@@ -132,6 +135,14 @@ def parse_datetime(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def parse_setting(value: str) -> tuple[str, str]:
+    """``key=value``, both strings."""
+    key, sep, raw = value.partition("=")
+    if not sep or not key:
+        raise argparse.ArgumentTypeError(f"expected key=value, got {value!r}")
+    return key, raw
+
+
 def parse_param(value: str) -> tuple[str, object]:
     """``key=value``. An integer, a decimal number, ``true`` or ``false``
     becomes that type; anything else stays a string."""
@@ -170,7 +181,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="debussy",
         description="Validate, plan and run Debussy pipelines locally, without "
-        "Airflow.",
+        "Airflow, and write a new environment file.",
     )
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -264,6 +275,38 @@ def make_parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
+    )
+
+    init = commands.add_parser(
+        "init",
+        help="write a new environment file, asking for its values",
+        description="Write a new environment file. Asks for the provider, the "
+        "warehouse and where each layer lives, with defaults: press Enter to "
+        "accept one.",
+    )
+    init.add_argument(
+        "file",
+        nargs="?",
+        default=ENVIRONMENT_FILE_NAMES[0],
+        help=f"the file to write (default: {ENVIRONMENT_FILE_NAMES[0]})",
+    )
+    init.add_argument(
+        "--set",
+        dest="values",
+        type=parse_setting,
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="answer a question without asking, e.g. project=my-project or "
+        "provider=none (repeatable)",
+    )
+    init.add_argument(
+        "--no-input",
+        action="store_true",
+        help="ask nothing: use the --set values and the defaults",
+    )
+    init.add_argument(
+        "--force", action="store_true", help="overwrite the file if it exists"
     )
     return parser
 
@@ -424,13 +467,60 @@ def cmd_run(args, out) -> int:
     return EXIT_OK if result.succeeded else EXIT_FAILED
 
 
-COMMANDS = {"validate": cmd_validate, "plan": cmd_plan, "run": cmd_run}
+def cmd_init(args, out, ask_input=input) -> int:
+    path = Path(args.file)
+    if path.exists() and not args.force:
+        raise CliError(f"{path} exists: pass --force to overwrite it")
+    given = dict(args.values)
+    unknown = sorted(
+        set(given) - {question.key for question in environment_init.QUESTIONS}
+    )
+    if unknown:
+        raise CliError(
+            f"init has no question {', '.join(unknown)}: the keys are "
+            f"{', '.join(question.key for question in environment_init.QUESTIONS)}"
+        )
+
+    def ask(question, default):
+        if args.no_input:
+            return default
+        choices = f" ({'/'.join(question.choices)})" if question.choices else ""
+        try:
+            return ask_input(f"{question.text}{choices} [{default}]: ").strip()
+        except EOFError:  # input ended: keep the defaults
+            return default
+
+    environment = environment_init.build_environment(
+        environment_init.ask_all(ask, given)
+    )
+    # Write only an environment that loads.
+    ConfigEnvironment.load_from_dict(environment, source=str(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(environment_init.render_environment(environment))
+    ConfigEnvironment.load_from_file(str(path))
+    print(
+        f"Wrote {path}. Check it, then: debussy validate <pipeline> --env {path}",
+        file=out,
+    )
+    return EXIT_OK
+
+
+COMMANDS = {
+    "validate": cmd_validate,
+    "plan": cmd_plan,
+    "run": cmd_run,
+    "init": cmd_init,
+}
 
 
 def main(argv: Sequence[str] | None = None, out=None) -> int:
     out = out or sys.stdout
     args = make_parser().parse_args(argv)
-    root = args.root or os.environ.get("DEBUSSY__DAGS_FOLDER") or os.getcwd()
+    root = (
+        getattr(args, "root", None)
+        or os.environ.get("DEBUSSY__DAGS_FOLDER")
+        or os.getcwd()
+    )
     os.environ["DEBUSSY__DAGS_FOLDER"] = str(Path(root).resolve())
     try:
         return COMMANDS[args.command](args, out)

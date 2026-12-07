@@ -242,6 +242,8 @@ layers:
   reverse_etl: {reverse_etl_dataset: reverse_etl, temp_dataset: temp, reverse_etl_bucket: gs://my-bucket/reverse_etl}
 ```
 
+`debussy init` writes this file for you, asking for each value with a default. Pipelines read the values as `${DEBUSSY__<KEY>}` (`${DEBUSSY__PROJECT}`, `${DEBUSSY__RAW_VAULT_BUCKET}`...), so the examples run on your project with no other change.
+
 Ingestion keeps the full history in the raw vault and loads the raw tables; the clean and enhanced layers are built on top; reverse ETL goes from a query to files delivered to other systems. [Environment and data layers](https://github.com/debussy-labs/debussy/wiki/Environment-and-data-layers) in the wiki describes every key, the Spark engine settings and a local example.
 
 ## Project structure
@@ -250,7 +252,7 @@ Debussy keeps three things apart: the orchestrator that schedules and runs the t
 
 ```
 debussy/
-├── cli.py          # the debussy command: validate, plan and run
+├── cli.py          # the debussy command: init, validate, plan and run
 ├── core/           # semantic model, task contract, warehouse contract; no orchestrator,
 │                   # engine or cloud code
 ├── engine/         # processing inside a task (pandas)

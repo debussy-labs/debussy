@@ -18,11 +18,13 @@ Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion
 ## Commands
 
 ```bash
+debussy init environment.yaml
 debussy validate pipelines/sales.yaml
 debussy plan pipelines/sales.yaml [--json]
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
+- `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `plan` prints the tasks in the order they run, with their actions and dependencies.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.

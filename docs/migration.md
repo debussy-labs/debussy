@@ -71,7 +71,8 @@ engines:
 - The Spark keys (`staging_bucket`, `artifact_bucket`) are needed only by pipelines that use the Spark engine (Dataproc).
 - Buckets may be written as URIs (`gs://bucket/prefix`); a value without a scheme gets the provider's scheme.
 - Table names are `<catalog>.<schema>.<table>`. On BigQuery the catalog is the provider's `project` unless `warehouse.catalog` names another one.
-- Code reads the keys flat, as before (`environment.raw_dataset`, `environment.project`), and the `DEBUSSY__<KEY>` variables keep their names (`DEBUSSY__PROJECT`, `DEBUSSY__RAW_DATASET`, `DEBUSSY__WAREHOUSE_CONNECTION_ID`).
+- Code reads the keys flat, as before (`environment.raw_dataset`, `environment.project`), and the `DEBUSSY__<KEY>` variables keep their names (`DEBUSSY__PROJECT`, `DEBUSSY__RAW_DATASET`, `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The bucket variables are now URIs (`DEBUSSY__ARTIFACT_BUCKET=gs://my-bucket/artifacts`): replace `gs://${DEBUSSY__ARTIFACT_BUCKET}/path` with `${DEBUSSY__ARTIFACT_BUCKET}/path` in your YAML files.
+- To start a new file instead of converting one, run `debussy init`.
 - Without a warehouse, a local run uses a local DuckDB file with a warning, and an Airflow DAG fails to build.
 
 ## 4. Replace the DAG files with one loader
