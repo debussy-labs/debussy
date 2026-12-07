@@ -38,7 +38,7 @@ class ReverseEtlMovement(MovementBase):
     @property
     def reverse_etl_table_uri(self):
         return (
-            f"{self.config.environment.project}."
+            f"{self.config.environment.catalog}."
             f"{self.config.environment.reverse_etl_dataset}."
             f"{self.config.name}_{self.movement_parameters.name}"
         )
@@ -46,7 +46,7 @@ class ReverseEtlMovement(MovementBase):
     @property
     def reverse_etl_bucket_uri_prefix(self):
         return (
-            f"gs://{self.config.environment.reverse_etl_bucket}/"
+            f"{self.config.environment.reverse_etl_bucket}/"
             f"{self.config.name}/{self.movement_parameters.name}/"
             f"{self.movement_parameters.output_config.file_name}"
         )

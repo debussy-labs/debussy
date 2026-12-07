@@ -58,7 +58,7 @@ class DataIngestionBase(CompositionBase):
         gcs_partition,
     ):
         source_uri_prefix = (
-            f"gs://{self.config.environment.raw_vault_bucket}/"
+            f"{self.config.environment.raw_vault_bucket}/"
             f"{self.config.source_type}/{self.config.source_name}/{movement_parameters.name}"
         )
         load_motif = self.load_raw_vault_to_raw_table_motif(

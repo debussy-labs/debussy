@@ -78,7 +78,7 @@ The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `lo
 
 ## The warehouse
 
-Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (in the environment YAML, or `ConfigEnvironment(warehouse=...)` in Python):
+Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (`warehouse: {type: duckdb}` in the environment YAML, or `ConfigEnvironment(warehouse=Warehouse(type=...))` in Python):
 
 ```yaml
 warehouse: bigquery   # or duckdb

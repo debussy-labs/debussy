@@ -1,19 +1,38 @@
-# Example environment. The project and bucket names below are placeholders:
-# replace them with your own GCP project and buckets before running on GCP.
-# Local DuckDB runs (`debussy run --storage-root ... --warehouse ...`) can use
-# this file as it is, because those options win over it.
-project: my-gcp-project  # replace with your GCP project id
-region: us-central1
-zone: us-central1-a
-artifact_bucket: my-artifacts-bucket  # replace every bucket with one of yours
-staging_bucket: my-staging-bucket
-landing_bucket: my-landing-bucket
-raw_vault_bucket: my-raw-vault-bucket
-reverse_etl_bucket: my-reverse-etl-bucket
-raw_vault_dataset: raw_vault
-raw_dataset: raw
-trusted_dataset: trusted
-reverse_etl_dataset: reverse_etl
-temp_dataset: temp
-warehouse: bigquery
-warehouse_connection_id: google_cloud_debussy
+# Where each layer of data lives (the TRACER model: Transient, Raw, Clean,
+# Enhanced, Reverse ETL), on which warehouse, with which provider.
+#
+# The project and bucket names are placeholders: replace them with your own
+# before running on GCP, or write a new file with `debussy init`. Local DuckDB
+# runs (`--storage-root`, `--warehouse`) can use this file as it is.
+providers:
+  main:
+    type: gcp
+    connection_id: google_cloud_debussy
+    project: my-gcp-project  # replace with your GCP project id
+    region: us-central1
+    zone: us-central1-a
+
+warehouse:
+  type: bigquery
+  provider: main
+
+layers:
+  transient:
+    landing_bucket: gs://my-landing-bucket  # replace every bucket with one of yours
+  raw:
+    raw_vault_bucket: gs://my-raw-vault-bucket
+    raw_dataset: raw
+  clean:
+    trusted_dataset: trusted
+  enhanced:
+    refined_dataset: refined
+  reverse_etl:
+    reverse_etl_dataset: reverse_etl
+    temp_dataset: temp
+    reverse_etl_bucket: gs://my-reverse-etl-bucket
+
+engines:
+  spark:
+    provider: main
+    staging_bucket: gs://my-staging-bucket
+    artifact_bucket: gs://my-artifacts-bucket

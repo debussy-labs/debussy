@@ -10,18 +10,6 @@ class PExportDataToStorageMotif(PMotif, Protocol):
         pass
 
 
-class PMergeTableMotif(PMotif, Protocol):
-    main_table_uri: str
-    delta_table_uri: str
-
-    def setup(
-        self,
-        main_table_uri: str,
-        delta_table_uri: str,
-    ):
-        pass
-
-
 class PExecuteQueryMotif(PMotif, Protocol):
     sql_query: str
 

@@ -25,7 +25,7 @@ class DataWarehouseReverseEtlToTempToStoragePhrase(PhraseBase):
     @property
     def temp_table_uri(self):
         return (
-            f"{self.config.environment.project}."
+            f"{self.config.environment.catalog}."
             f"{self.config.environment.temp_dataset}."
             f"{self.config.name}_{self.movement_parameters.name}"
         )
@@ -68,7 +68,7 @@ class DataWarehouseReverseEtlToStoragePhrase(PhraseBase):
     @property
     def reverse_etl_table_uri(self):
         return (
-            f"{self.config.environment.project}."
+            f"{self.config.environment.catalog}."
             f"{self.config.environment.reverse_etl_dataset}."
             f"{self.config.name}_{self.movement_parameters.name}"
         )
