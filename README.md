@@ -47,14 +47,55 @@ Debussy borrows its vocabulary from music so that pipeline structure is easy to 
 | **Composition** | A complete piece | A pipeline configuration: DAG parameters plus the movements to play. It builds one or more DAGs. |
 | **Movement** | A self-contained section of a piece | One extraction or transformation unit (for example, one source table), rendered as a task group. |
 | **Phrase** | A melodic line within a movement | A sequence of related steps, chained in execution order. |
-| **Motif** | A short, recurring musical idea | The smallest reusable building block: an orchestrator-specific task such as a BigQuery load or a dbt run. |
+| **Motif** | A short, recurring musical idea | The smallest reusable building block, such as a BigQuery load or a dbt run. It describes its tasks as named actions with plain params, without knowing which orchestrator runs them. |
+
+The same pipeline runs on Airflow or locally. Each orchestrator turns the motifs' named actions into its own tasks, the engine processes the data inside a task, and the provider is where the data and the credentials are:
 
 ```mermaid
-flowchart LR
-    A[YAML / Python Config] --> B[Debussy Engine]
-    B --> C[Airflow DAG]
-    C --> D[Spark / dbt / BigQuery]
+flowchart TB
+    config["Pipeline config<br/>YAML or Python"]
+
+    subgraph core["Core"]
+        model["Semantic model<br/>composition → movement → phrase → motif<br/>no orchestrator, engine or cloud code"]
+        actions["Named actions with plain params<br/>bigquery.insert_job, rdbms.to_storage,<br/>storage.to_rdbms, storage.to_storage..."]
+        model --> actions
+    end
+
+    subgraph airflow["Orchestrator: Airflow"]
+        provider_op["Provider operators<br/>BigQuery, Dataproc, GCS transfers,<br/>declared per cloud in provider/*/airflow.py"]
+        own_op["Debussy operators on provider hooks<br/>RdbmsToStorage, StorageToRdbms, StorageToStorage"]
+        fallback["DebussyActionOperator<br/>fallback when a provider is missing:<br/>runs the local function in the task"]
+    end
+
+    subgraph local["Orchestrator: local"]
+        local_fn["debussy run<br/>calls plain Python functions<br/>from the providers and engines"]
+    end
+
+    subgraph runtime["Inside each task"]
+    direction LR
+    subgraph engines["Engine"]
+        pandas["pandas<br/>RDBMS extraction (default)<br/>and reverse ETL loads"]
+        spark["Spark on Dataproc<br/>RDBMS extraction<br/>with dataproc_config"]
+        dbt["dbt<br/>transformations"]
+    end
+
+    subgraph providers["Provider"]
+        gcp["Google Cloud<br/>BigQuery, Cloud Storage,<br/>Dataproc, Secret Manager"]
+        nocloud["No cloud<br/>a local folder and a DuckDB file"]
+        files["S3, Azure Storage, SFTP<br/>reverse ETL destinations"]
+        dbs["Databases<br/>MySQL, PostgreSQL,<br/>SQL Server, SQLite"]
+    end
+    end
+
+    config --> model
+    actions --> airflow
+    actions --> local
+    fallback -.-> local_fn
+    airflow --> runtime
+    local --> runtime
 ```
+
+Not every combination exists yet: dbt runs on Airflow only, S3 and Azure Storage are Airflow-only destinations, and the no-cloud provider is for local runs (see the [local runs guide](docs/local.md)).
 
 ## Key Features
 
