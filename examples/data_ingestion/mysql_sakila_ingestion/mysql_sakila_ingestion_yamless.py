@@ -40,11 +40,13 @@ config_environment = ConfigEnvironment(
     warehouse=Warehouse(type="bigquery", provider="main"),
     layers=Layers(
         transient=TransientLayer(landing_bucket="gs://my-landing-bucket"),
-        raw=RawLayer(raw_vault_bucket="gs://my-raw-vault-bucket", raw_dataset="raw"),
-        clean=CleanLayer(trusted_dataset="trusted"),
+        raw=RawLayer(
+            raw_vault_bucket="gs://my-raw-vault-bucket", raw_dataset="debussy_raw"
+        ),
+        clean=CleanLayer(trusted_dataset="debussy_trusted"),
         reverse_etl=ReverseEtlLayer(
-            reverse_etl_dataset="reverse_etl",
-            temp_dataset="temp",
+            reverse_etl_dataset="debussy_reverse_etl",
+            temp_dataset="debussy_temp",
             reverse_etl_bucket="gs://my-reverse-etl-bucket",
         ),
     ),

@@ -236,10 +236,10 @@ providers:
 warehouse: {type: bigquery, provider: main}   # or duckdb
 layers:
   transient:   {landing_bucket: gs://my-bucket/landing}
-  raw:         {raw_vault_bucket: gs://my-bucket/raw_vault, raw_dataset: raw}
-  clean:       {trusted_dataset: trusted}
-  enhanced:    {refined_dataset: refined}
-  reverse_etl: {reverse_etl_dataset: reverse_etl, temp_dataset: temp, reverse_etl_bucket: gs://my-bucket/reverse_etl}
+  raw:         {raw_vault_bucket: gs://my-bucket/raw_vault, raw_dataset: debussy_raw}
+  clean:       {trusted_dataset: debussy_trusted}
+  enhanced:    {refined_dataset: debussy_refined}
+  reverse_etl: {reverse_etl_dataset: debussy_reverse_etl, temp_dataset: debussy_temp, reverse_etl_bucket: gs://my-bucket/reverse_etl}
 ```
 
 `debussy init` writes this file for you, asking for each value with a default. Pipelines read the values as `${DEBUSSY__<KEY>}` (`${DEBUSSY__PROJECT}`, `${DEBUSSY__RAW_VAULT_BUCKET}`...), so the examples run on your project with no other change.

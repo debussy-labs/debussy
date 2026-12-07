@@ -133,7 +133,7 @@ jobs:
             --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
             --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
             --summary "$SLICE/run.json"
-          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
+          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM debussy_raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
 
   # Keep this job's name stable: the main branch ruleset requires it as a status
   # check. It passes only when every job above passed.

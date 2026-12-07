@@ -21,14 +21,14 @@ layers:
     landing_bucket: gs://my-landing-bucket  # replace every bucket with one of yours
   raw:
     raw_vault_bucket: gs://my-raw-vault-bucket
-    raw_dataset: raw
+    raw_dataset: debussy_raw
   clean:
-    trusted_dataset: trusted
+    trusted_dataset: debussy_trusted
   enhanced:
-    refined_dataset: refined
+    refined_dataset: debussy_refined
   reverse_etl:
-    reverse_etl_dataset: reverse_etl
-    temp_dataset: temp
+    reverse_etl_dataset: debussy_reverse_etl
+    temp_dataset: debussy_temp
     reverse_etl_bucket: gs://my-reverse-etl-bucket
 
 engines:

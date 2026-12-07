@@ -21,7 +21,7 @@ debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
 
 The run:
 
-1. Creates the table `raw.sqlite_sakila_film_actor` in `.debussy/warehouse.duckdb`.
+1. Creates the table `debussy_raw.sqlite_sakila_film_actor` in `.debussy/warehouse.duckdb`.
 2. Extracts the rows of the run's window from SQLite to a Parquet file under
    `.debussy/lake/<raw vault bucket>/sqlite/sakila/film_actor/<partition>/`.
 3. Loads that file into the table's `2006-02-15` partition, replacing it.
@@ -29,7 +29,7 @@ The run:
 Query the result with DuckDB:
 
 ```bash
-python -c "import duckdb; print(duckdb.connect('.debussy/warehouse.duckdb').sql('FROM raw.sqlite_sakila_film_actor'))"
+python -c "import duckdb; print(duckdb.connect('.debussy/warehouse.duckdb').sql('FROM debussy_raw.sqlite_sakila_film_actor'))"
 ```
 
 Without `--storage-root` and `--warehouse`, the same command writes to Cloud

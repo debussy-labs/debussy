@@ -82,19 +82,27 @@ QUESTIONS = (
     Question(
         "raw_vault_bucket", "Raw layer: raw vault bucket", _under_base("raw_vault")
     ),
-    Question("raw_dataset", "Raw layer: raw dataset", lambda answers: "raw"),
+    Question("raw_dataset", "Raw layer: raw dataset", lambda answers: "debussy_raw"),
     Question(
-        "trusted_dataset", "Clean layer: trusted dataset", lambda answers: "trusted"
+        "trusted_dataset",
+        "Clean layer: trusted dataset",
+        lambda answers: "debussy_trusted",
     ),
     Question(
-        "refined_dataset", "Enhanced layer: refined dataset", lambda answers: "refined"
+        "refined_dataset",
+        "Enhanced layer: refined dataset",
+        lambda answers: "debussy_refined",
     ),
     Question(
         "reverse_etl_dataset",
         "Reverse ETL layer: reverse ETL dataset",
-        lambda answers: "reverse_etl",
+        lambda answers: "debussy_reverse_etl",
     ),
-    Question("temp_dataset", "Reverse ETL layer: temp dataset", lambda answers: "temp"),
+    Question(
+        "temp_dataset",
+        "Reverse ETL layer: temp dataset",
+        lambda answers: "debussy_temp",
+    ),
     Question(
         "reverse_etl_bucket",
         "Reverse ETL layer: reverse ETL bucket",

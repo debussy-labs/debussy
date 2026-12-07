@@ -51,7 +51,7 @@
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
       "task_group": "DataIngestionMovement_category.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
-        "dataset_id": "raw",
+        "dataset_id": "debussy_raw",
         "gcp_conn_id": "google_cloud_debussy",
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
@@ -169,7 +169,7 @@
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
       "task_group": "DataIngestionMovement_category.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
-        "dataset_id": "raw",
+        "dataset_id": "debussy_raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "project_id": "my-gcp-project",
@@ -364,7 +364,7 @@
           "load": {
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
-              "datasetId": "raw",
+              "datasetId": "debussy_raw",
               "projectId": "my-gcp-project",
               "tableId": "mysql_sakila_category${{ data_interval_start.strftime('%Y%m%d') }}"
             },

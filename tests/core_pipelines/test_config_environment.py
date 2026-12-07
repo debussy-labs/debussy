@@ -60,10 +60,10 @@ def test_the_example_environment_loads():
     assert environment.warehouse_connection_id == "google_cloud_debussy"
     assert environment.project == "my-gcp-project"
     assert environment.raw_vault_bucket == "gs://my-raw-vault-bucket"
-    assert environment.refined_dataset == "refined"
+    assert environment.refined_dataset == "debussy_refined"
     assert os.environ["DEBUSSY__WAREHOUSE_CONNECTION_ID"] == "google_cloud_debussy"
     assert os.environ["DEBUSSY__PROJECT"] == "my-gcp-project"
-    assert os.environ["DEBUSSY__RAW_DATASET"] == "raw"
+    assert os.environ["DEBUSSY__RAW_DATASET"] == "debussy_raw"
     assert os.environ["DEBUSSY__WAREHOUSE"] == "bigquery"
 
 

@@ -2,7 +2,7 @@ version: 2
 
 sources:
   - name: sakila
-    schema: raw
+    schema: "{{ env_var('DEBUSSY__RAW_DATASET') }}"
     tables:
       - name: mssql_sakila_city
       - name: mssql_sakila_country

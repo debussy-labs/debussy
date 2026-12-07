@@ -350,7 +350,7 @@ def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):
     connection.execute("SET TimeZone = 'UTC'")
     rows = connection.execute(
         "SELECT actor_id, film_id, strftime(_ts_window_start, '%Y-%m-%d'), "
-        "_load_flag, length(_hash_key) FROM raw.sqlite_sakila_film_actor "
+        "_load_flag, length(_hash_key) FROM debussy_raw.sqlite_sakila_film_actor "
         "ORDER BY actor_id, film_id"
     ).fetchall()
     assert rows == [

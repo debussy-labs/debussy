@@ -22,14 +22,14 @@ own pipelines share the same places::
         landing_bucket: gs://my-bucket/landing
       raw:
         raw_vault_bucket: gs://my-bucket/raw_vault
-        raw_dataset: raw
+        raw_dataset: debussy_raw
       clean:
-        trusted_dataset: trusted
+        trusted_dataset: debussy_trusted
       enhanced:
-        refined_dataset: refined
+        refined_dataset: debussy_refined
       reverse_etl:
-        reverse_etl_dataset: reverse_etl
-        temp_dataset: temp
+        reverse_etl_dataset: debussy_reverse_etl
+        temp_dataset: debussy_temp
         reverse_etl_bucket: gs://my-bucket/reverse_etl
     engines:                       # only for pipelines that use the engine
       spark:

@@ -25,7 +25,7 @@ def test_the_defaults_give_a_gcp_environment_that_loads(tmp_path):
     assert environment.project == "acme-dev"
     assert environment.warehouse.type == "bigquery"
     assert environment.raw_vault_bucket == "gs://acme-dev-debussy/raw_vault"
-    assert environment.reverse_etl_dataset == "reverse_etl"
+    assert environment.reverse_etl_dataset == "debussy_reverse_etl"
     assert environment.engines.spark is None
 
 
