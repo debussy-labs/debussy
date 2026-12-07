@@ -24,7 +24,7 @@
     "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_policy_tags"
     },
-    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_policy_tags.EndPhrase": {
@@ -44,16 +44,16 @@
     }
   },
   "tasks": {
-    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "bigquery_example_policy_tags",
         "table_resource": {
           "schema": {
@@ -75,7 +75,7 @@
                 "name": "tagged_data",
                 "policy_tags": {
                   "names": [
-                    "projects/modular-aileron-191222/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
+                    "projects/my-gcp-project/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
                   ]
                 },
                 "type": "STRING"
@@ -114,19 +114,19 @@
         "DataIngestionMovement_policy_tags.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "bigquery_example_policy_tags"
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_policy_tags.EndPhrase.EndMotif": {
@@ -135,7 +135,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_policy_tags.IngestionSourceToRawVaultStoragePhrase.ExportBigQueryQueryToGcsMotif": {
@@ -146,7 +146,7 @@
           "query": {
             "createDisposition": null,
             "destinationTable": null,
-            "query": "\n    EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet')\n    AS SELECT 'visible_data' as visible_data, 'tagged_data' as tagged_data\n    ",
+            "query": "\n    EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='gs://my-raw-vault-bucket/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet')\n    AS SELECT 'visible_data' as visible_data, 'tagged_data' as tagged_data\n    ",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": null
@@ -159,10 +159,10 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
-    "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_policy_tags.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
@@ -171,12 +171,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "bigquery_example_policy_tags$1970"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/policy_tags"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/bigquery/example/policy_tags"
             },
             "schema": {
               "fields": [
@@ -197,7 +197,7 @@
                   "name": "tagged_data",
                   "policy_tags": {
                     "names": [
-                      "projects/modular-aileron-191222/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
+                      "projects/my-gcp-project/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
                     ]
                   },
                   "type": "STRING"
@@ -207,7 +207,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet"
+              "gs://my-raw-vault-bucket/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

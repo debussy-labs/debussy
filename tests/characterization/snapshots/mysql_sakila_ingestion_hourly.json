@@ -24,7 +24,7 @@
     "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_address"
     },
-    "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_address.EndPhrase": {
@@ -47,16 +47,16 @@
     }
   },
   "tasks": {
-    "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_address",
         "table_resource": {
           "schema": {
@@ -225,19 +225,19 @@
         "DataIngestionMovement_address.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_address"
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_address.EndPhrase.EndMotif": {
@@ -246,7 +246,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_address": {
@@ -255,7 +255,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_address.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
     "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id": {
@@ -280,7 +280,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -343,7 +343,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -357,7 +357,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -373,7 +373,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_hourly', task_ids='DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -395,19 +395,19 @@
             "args": [
               "com.mysql.cj.jdbc.Driver",
               "jdbc:mysql://{host}:{port}/sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mysql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
               "sakila",
               "SELECT address_id, address, address2, district, city_id, postal_code, phone, location, last_update FROM sakila.address WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/address/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mysql/sakila/address/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -416,7 +416,7 @@
         "DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster"
       ]
     },
-    "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_address.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
@@ -425,12 +425,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mysql_sakila_address${{ logical_date.strftime('%Y%m%d%H') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/address"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mysql/sakila/address"
             },
             "schema": {
               "fields": [
@@ -539,7 +539,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/address/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mysql/sakila/address/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

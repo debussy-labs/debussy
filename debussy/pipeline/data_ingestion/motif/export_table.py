@@ -8,10 +8,10 @@ from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_inges
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
-from debussy.pipeline.reverse_etl.motif.bigquery_query_job import BigQueryQueryJobMotif
+from debussy.pipeline.reverse_etl.motif.warehouse_query import WarehouseQueryMotif
 
 
-class ExportBigQueryQueryToGcsMotif(BigQueryQueryJobMotif):
+class ExportBigQueryQueryToGcsMotif(WarehouseQueryMotif):
     extraction_query_template = """
     EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='{uri}')
     AS {extraction_query}
@@ -22,10 +22,10 @@ class ExportBigQueryQueryToGcsMotif(BigQueryQueryJobMotif):
         extraction_query,
         gcs_partition: str,
         name=None,
-        gcp_conn_id="google_cloud_default",
+        connection_id=None,
         **op_kw_args,
     ):
-        super().__init__(name, gcp_conn_id=gcp_conn_id, **op_kw_args)
+        super().__init__(name, connection_id=connection_id, **op_kw_args)
         self.extraction_query = extraction_query
         self.gcs_partition = gcs_partition
 
@@ -202,7 +202,7 @@ class DataprocExportRdbmsTableToGcsMotif(
     def tasks(self):
         environment = self.config.environment
         secret_uri = f"{self.config.secret_manager_uri}/versions/latest"
-        gcp_conn_id = environment.data_lakehouse_connection_id
+        gcp_conn_id = environment.warehouse_connection_id
         cluster = {
             "project_id": environment.project,
             "region": environment.region,
@@ -337,7 +337,7 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
                     "batch": self.batch_config,
                     "region": environment.region,
                     "batch_id": self.batch_id,
-                    "gcp_conn_id": environment.data_lakehouse_connection_id,
+                    "gcp_conn_id": environment.warehouse_connection_id,
                 },
                 templated={"batch", "batch_id"},
             ),
@@ -401,7 +401,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                     "database": self.config.source_name,
                     "query": self.movement_parameters.extraction_query,
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
-                    "gcp_conn_id": self.config.environment.data_lakehouse_connection_id,
+                    "gcp_conn_id": self.config.environment.warehouse_connection_id,
                     "column_types": self.column_types,
                     "file_format": self.file_format,
                 },

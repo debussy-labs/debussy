@@ -20,26 +20,20 @@ from debussy.orchestrator.airflow.operator_actions import (  # noqa: E402
 from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
 from debussy.orchestrator.airflow.tasks import actions, build_task  # noqa: E402
 from debussy.pipeline.data_ingestion.motif.create_external_table import (  # noqa: E402
-    CreateExternalBigQueryTableMotif,
+    CreateExternalTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (  # noqa: E402
-    CreateBigQueryTableMotif,
+    CreateTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.export_table import (  # noqa: E402
     DataprocExportRdbmsTableToGcsMotif,
     DataprocServerlessExportRdbmsTableToGcsMotif,
 )
 from debussy.pipeline.data_ingestion.motif.load_table import (  # noqa: E402
-    LoadGcsToBigQueryHivePartitionMotif,
+    LoadStorageToTableMotif,
 )
 from debussy.pipeline.data_transformation.motif.run_transformation import (  # noqa: E402
     DbtRunMotif,
-)
-from debussy.pipeline.reverse_etl.motif.bigquery_extract_job import (  # noqa: E402
-    BigQueryExtractJobMotif,
-)
-from debussy.pipeline.reverse_etl.motif.bigquery_query_job import (  # noqa: E402
-    BigQueryQueryJobMotif,
 )
 from debussy.pipeline.reverse_etl.motif.storage_to_rdbms_motif import (  # noqa: E402
     StorageToRdbmsQueryMotif,
@@ -47,13 +41,19 @@ from debussy.pipeline.reverse_etl.motif.storage_to_rdbms_motif import (  # noqa:
 from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (  # noqa: E402
     StorageToStorageMotif,
 )
+from debussy.pipeline.reverse_etl.motif.warehouse_extract import (  # noqa: E402
+    WarehouseExtractMotif,
+)
+from debussy.pipeline.reverse_etl.motif.warehouse_query import (  # noqa: E402
+    WarehouseQueryMotif,
+)
 
 TASK_MOTIFS = [
-    BigQueryQueryJobMotif,
-    BigQueryExtractJobMotif,
-    LoadGcsToBigQueryHivePartitionMotif,
-    CreateExternalBigQueryTableMotif,
-    CreateBigQueryTableMotif,
+    WarehouseQueryMotif,
+    WarehouseExtractMotif,
+    LoadStorageToTableMotif,
+    CreateExternalTableMotif,
+    CreateTableMotif,
     DbtRunMotif,
     StorageToRdbmsQueryMotif,
     StorageToStorageMotif,
@@ -90,7 +90,7 @@ def injected():
 
 def test_create_external_table_builds_an_external_bigquery_table(injected):
     dag = DAG(dag_id="external", schedule=None, start_date=dt.datetime(2026, 1, 1))
-    motif = CreateExternalBigQueryTableMotif(gcp_conn_id="c", name="external")
+    motif = CreateExternalTableMotif(connection_id="c", name="external")
     motif.setup(
         source_bucket_uri_prefix="gs://raw-vault/sakila/actor",
         destination_project_dataset_table="p.raw_vault.sakila_actor",
@@ -154,3 +154,46 @@ def test_begin_task_name_must_match_the_phase():
     spec = TaskSpec(name="start", action="debussy.begin", params={"phase": "film"})
     with pytest.raises(ValueError, match="begin_film"):
         build_task(spec, dag=_dag())
+
+
+def test_warehouse_actions_build_the_bigquery_operators(monkeypatch):
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "bigquery")
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    dag = DAG(
+        dag_id="warehouse_test", schedule=None, start_date=dt.datetime(2026, 1, 1)
+    )
+    spec = TaskSpec(
+        name="query",
+        action="warehouse.query",
+        params={"sql": "select {{ ds }}", "connection_id": "c"},
+        templated={"sql"},
+    )
+    operator = build_task(spec, dag=dag)
+    assert type(operator).__qualname__ == "BigQueryInsertJobOperator"
+    assert operator.configuration["query"]["query"] == "select {{ ds }}"
+    assert operator.gcp_conn_id == "c"
+
+
+def test_warehouse_actions_on_duckdb_run_in_the_task(monkeypatch):
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "duckdb")
+    dag = DAG(dag_id="duckdb_test", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    spec = TaskSpec(
+        name="query",
+        action="warehouse.query",
+        params={"sql": "select {{ ds }}"},
+        templated={"sql"},
+    )
+    operator = build_task(spec, dag=dag)
+    assert type(operator).__qualname__ == "DebussyActionOperator"
+    assert operator.action == "warehouse.query"
+    assert operator.templated_params == {"sql": "select {{ ds }}"}
+
+
+def test_warehouse_actions_need_a_configured_warehouse(monkeypatch):
+    monkeypatch.delenv("DEBUSSY__WAREHOUSE", raising=False)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    dag = DAG(dag_id="no_warehouse", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    spec = TaskSpec(name="query", action="warehouse.query", params={"sql": "select 1"})
+    with pytest.raises(ValueError, match="one of: bigquery, duckdb"):
+        build_task(spec, dag=dag)

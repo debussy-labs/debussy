@@ -19,8 +19,8 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
-from debussy.provider.gcp import bigquery as gcp_bigquery
 from debussy.provider.gcp import storage as gcp_storage
+from debussy.provider.gcp.bigquery import client as gcp_bigquery
 from tests.orchestrator_local.test_gcp import FakeBigQuery
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -222,7 +222,7 @@ def test_pandas_pipeline_plan(monkeypatch):
     assert extract.spec.templated == {"query", "output_uri"}
     assert extract.spec.params["file_format"] == "parquet"
     assert extract.spec.params["output_uri"].startswith(
-        "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr"
+        "gs://my-raw-vault-bucket/sqlite/sakila/film_actor/_load_flag=incr"
     )
     assert not any(
         "dataproc" in task.spec.action
@@ -262,7 +262,7 @@ def test_run_the_pandas_pipeline_end_to_end(sakila, monkeypatch):
     assert extract.result["rows"] == 2  # only the rows of 2006-02-15
     [(data, uri)] = uploads
     assert uri.startswith(
-        "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/"
+        "gs://my-raw-vault-bucket/sqlite/sakila/film_actor/"
         "_load_flag=incr/_ts_window_start=2006-02-15 00:00:00/"
         "_ts_window_end=2006-02-16 00:00:00/_ts_logical=2006-02-15 00:00:00+0000/"
         "_ts_ingestion="
@@ -331,11 +331,10 @@ def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch
     plan = build_workflow(config, composition_cls, LocalWorkflowService())
     inject.clear()
     load = next(
-        t
-        for t in plan.tasks.values()
-        if t.id.endswith("load_bigquery_from_gcs_hive_partition_motif")
+        t for t in plan.tasks.values() if t.id.endswith("load_raw_vault_to_raw_table")
     )
-    fields = load.spec.params["configuration"]["load"]["schema"]["fields"]
+    assert load.spec.action == "warehouse.load"
+    fields = load.spec.params["columns"]
     # _hash_key is a column of the Parquet file; _load_flag and _ts_* come from
     # the Hive partition path
     assert [f["name"] for f in fields] == [

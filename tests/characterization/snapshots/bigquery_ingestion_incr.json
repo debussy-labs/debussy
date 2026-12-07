@@ -24,7 +24,7 @@
     "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase": {
       "parent_group": "DataIngestionMovement_sintetico_incr"
     },
-    "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif": {
+    "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
       "parent_group": "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase"
     },
     "DataIngestionMovement_sintetico_incr.EndPhrase": {
@@ -44,16 +44,16 @@
     }
   },
   "tasks": {
-    "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table": {
+    "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
-      "task_group": "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "bigquery_example_sintetico_incr",
         "table_resource": {
           "schema": {
@@ -152,19 +152,19 @@
         "DataIngestionMovement_sintetico_incr.StartPhrase.StartMotif.log_input"
       ]
     },
-    "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources": {
+    "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
-      "task_group": "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif",
+      "task_group": "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "bigquery_example_sintetico_incr"
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table"
+        "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
       ]
     },
     "DataIngestionMovement_sintetico_incr.EndPhrase.EndMotif": {
@@ -173,7 +173,7 @@
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif"
+        "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
     "DataIngestionMovement_sintetico_incr.IngestionSourceToRawVaultStoragePhrase.ExportBigQueryQueryToGcsMotif": {
@@ -184,7 +184,7 @@
           "query": {
             "createDisposition": null,
             "destinationTable": null,
-            "query": "\n    EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/sintetico_incr/_load_flag=incr/_logical_ts={{ logical_date }}/_ingestion_ts={{ run_start }}/*.parquet')\n    AS SELECT 'dado' as data, TIMESTAMP '{{ logical_date }}' as airflow_logical_date, '/snapshot/pwd' as pwd_env_var, 'modular-aileron-191222' as debussy_env_project, 'default_value' as env_default_value_example\n\n    ",
+            "query": "\n    EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='gs://my-raw-vault-bucket/bigquery/example/sintetico_incr/_load_flag=incr/_logical_ts={{ logical_date }}/_ingestion_ts={{ run_start }}/*.parquet')\n    AS SELECT 'dado' as data, TIMESTAMP '{{ logical_date }}' as airflow_logical_date, '/snapshot/pwd' as pwd_env_var, 'my-gcp-project' as debussy_env_project, 'default_value' as env_default_value_example\n\n    ",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": null
@@ -197,10 +197,10 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.update_table_resources"
+        "DataIngestionMovement_sintetico_incr.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
-    "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif": {
+    "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
       "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_sintetico_incr.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
@@ -209,12 +209,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "bigquery_example_sintetico_incr${{ logical_date.strftime('%Y%m%d%H') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/sintetico_incr"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/bigquery/example/sintetico_incr"
             },
             "schema": {
               "fields": [
@@ -273,7 +273,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/sintetico_incr/_load_flag=incr/_logical_ts={{ logical_date }}/_ingestion_ts={{ run_start }}/*.parquet"
+              "gs://my-raw-vault-bucket/bigquery/example/sintetico_incr/_load_flag=incr/_logical_ts={{ logical_date }}/_ingestion_ts={{ run_start }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

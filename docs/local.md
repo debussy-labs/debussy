@@ -66,7 +66,7 @@ debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
 
 ## Google Cloud
 
-The BigQuery (`bigquery.insert_job`, `create_table`, `update_table`) and Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection. Locally it selects the credentials:
+The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `load`, `query`, `extract`, see [The warehouse](#the-warehouse)) and the Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection. Locally it selects the credentials:
 
 - `DEBUSSY__GCP__<CONN_ID>`, the connection id in upper case, holding a JSON object with any of `project`, `key_path` (a service account key file) and `location`:
 
@@ -75,6 +75,23 @@ The BigQuery (`bigquery.insert_job`, `create_table`, `update_table`) and Datapro
   ```
 
 - Otherwise Application Default Credentials (`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`), with the project from `GOOGLE_CLOUD_PROJECT` or the credentials.
+
+## The warehouse
+
+Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (in the environment YAML, or `ConfigEnvironment(warehouse=...)` in Python):
+
+```yaml
+warehouse: bigquery   # or duckdb
+```
+
+Without one, a local run uses DuckDB, with the file `.debussy/local/warehouse.duckdb` and, unless `--storage-root` is set, the storage folder `.debussy/local/storage`, and logs a warning: *No warehouse configured: using the local DuckDB file .debussy/local/warehouse.duckdb and the storage folder .debussy/local/storage. Set the environment's warehouse to one of: bigquery, duckdb.* An Airflow DAG without one fails to build (*No warehouse configured: set the environment's warehouse to one of: bigquery, duckdb.*), since a DuckDB file on a worker's disk would lose the data.
+
+- `bigquery` builds the BigQuery requests: on Airflow the Google provider's operators, locally the client libraries.
+- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.duckdb.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB over the environment's warehouse. On Airflow, DuckDB declares no operators, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
+
+Each provider declares the warehouses it implements, so adding one (Redshift, Snowflake, Actian...) needs no change to the core or the orchestrators: `debussy.provider.warehouses` explains the steps.
+
+The SQL of a pipeline is written in its warehouse's dialect: a reverse ETL `extract_query` for DuckDB is DuckDB SQL and names tables `<dataset>.<table>`.
 
 ## RDBMS ingestion with pandas
 
@@ -95,7 +112,7 @@ The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` a
 
 ## Reverse ETL to a database
 
-The last task of a `reverse_etl_bigquery_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
+The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
 
 `destination_connection_id` names the destination, as `secret_manager_uri` does (`debussy.provider.connections`):
 
@@ -112,16 +129,16 @@ export DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "localhost", "u
 
 ## Reverse ETL to storage
 
-The last task of a `reverse_etl_bigquery_to_storage` pipeline (`storage.to_storage`) copies the exported file to its destination. The movement's `destination_type` is:
+The last task of a `reverse_etl_warehouse_to_storage` pipeline (`storage.to_storage`) copies the exported file to its destination. The movement's `destination_type` is:
 
 | `destination_type` | `destination_uri` | Airflow (Google provider) | Credentials |
 | --- | --- | --- | --- |
 | `gcs` | the object, `gs://<bucket>/<name>` | `GCSToGCSOperator` | `destination_connection_id`, which must also read the exported file |
-| `sftp` | the remote folder; the file keeps its name | `GCSToSFTPOperator` (`debussy[airflow-sftp]`) | the lakehouse connection reads, `destination_connection_id` is the SFTP connection |
-| `local` | a file path on the machine that runs the task | `GCSToLocalFilesystemOperator` | the lakehouse connection reads |
-| `s3` | the folder `s3://<bucket>/<folder>`; the file keeps its name | `GCSToS3Operator` (`debussy[airflow-aws]`) | the lakehouse connection reads, `destination_connection_id` is the AWS connection |
-| `azure_blob` | the folder `wasbs://<container>@<account>.blob.core.windows.net/<folder>`; the file keeps its name | `GCSToAzureBlobStorageOperator` (`debussy[airflow-azure]`) | the lakehouse connection reads, `destination_connection_id` is the Azure Blob Storage connection |
-| `adls` | the folder `abfss://<file system>@<account>.dfs.core.windows.net/<folder>`; the file keeps its name | `StorageToStorageOperator` (`debussy[airflow-azure]`) | the lakehouse connection reads, `destination_connection_id` is the Azure Data Lake Storage Gen2 connection |
+| `sftp` | the remote folder; the file keeps its name | `GCSToSFTPOperator` (`debussy[airflow-sftp]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the SFTP connection |
+| `local` | a file path on the machine that runs the task | `GCSToLocalFilesystemOperator` | the warehouse connection (`warehouse_connection_id`) reads |
+| `s3` | the folder `s3://<bucket>/<folder>`; the file keeps its name | `GCSToS3Operator` (`debussy[airflow-aws]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the AWS connection |
+| `azure_blob` | the folder `wasbs://<container>@<account>.blob.core.windows.net/<folder>`; the file keeps its name | `GCSToAzureBlobStorageOperator` (`debussy[airflow-azure]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the Azure Blob Storage connection |
+| `adls` | the folder `abfss://<file system>@<account>.dfs.core.windows.net/<folder>`; the file keeps its name | `StorageToStorageOperator` (`debussy[airflow-azure]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the Azure Data Lake Storage Gen2 connection |
 
 Where no provider has a transfer operator (`adls`), Debussy's `StorageToStorageOperator` copies the file with the providers' hooks: it downloads it with the source's hook and uploads it with the destination's. It copies between any two of Cloud Storage, S3, Azure Blob Storage, Azure Data Lake Storage Gen2, SFTP and a local path.
 
@@ -140,7 +157,7 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 ```
 
 - `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`.
-- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the BigQuery actions on a DuckDB file. A BigQuery table `<project>.<dataset>.<table>` is the DuckDB table `<dataset>.<table>`. Tables keep their columns and time partitioning, and Parquet load jobs support Hive partitions, write dispositions and partition decorators. Query, extract and copy jobs are BigQuery SQL and are not supported.
+- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<catalog>.<schema>.<table>` (on BigQuery, `<project>.<dataset>.<table>`) is the DuckDB table `<schema>.<table>`. The file is attached as the catalog `warehouse`, so queries name tables `<schema>.<table>`, or `warehouse.<schema>.<table>` for a schema whose name DuckDB also uses for a catalog, such as `temp`. Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
 
 [`examples/data_ingestion/sqlite_sakila_ingestion`](../examples/data_ingestion/sqlite_sakila_ingestion) walks through it: SQLite, Parquet files in a folder, DuckDB. CI runs it on every change.
 
@@ -149,4 +166,4 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 `debussy validate` names the tasks the local orchestrator cannot run. Today these are:
 
 - `dbt.run` (dbt transformation pipelines).
-- On a DuckDB warehouse, BigQuery query, extract and copy jobs, so the BigQuery ingestion examples need BigQuery.
+- The BigQuery ingestion examples, whose source is a BigQuery query, need BigQuery.

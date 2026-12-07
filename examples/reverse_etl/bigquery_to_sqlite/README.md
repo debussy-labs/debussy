@@ -1,6 +1,6 @@
 # Reverse ETL from BigQuery to SQLite
 
-The `reverse_etl_bigquery_to_rdbms` composition with `destination_type: sqlite`:
+The `reverse_etl_warehouse_to_rdbms` composition with `destination_type: sqlite`:
 a query result in BigQuery goes back to a SQLite database file. It is the
 quickest way to try the reverse ETL to a database, since the destination needs
 no server.

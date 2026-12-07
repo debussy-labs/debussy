@@ -1,7 +1,4 @@
-from debussy.core.entities.table import BigQueryTable
-from debussy.provider.gcp.lakehouse import (
-    GoogleCloudLakeHouseService,
-)
+from debussy.core.entities.table import Table
 
 
 def get_example_table():
@@ -31,10 +28,10 @@ def get_example_table():
             },
         ]
     }
-    return BigQueryTable.load_from_dict(table_dict)
+    return Table.load_from_dict(table_dict)
 
 
-def test_get_table_schema():
+def test_table_columns():
     table = get_example_table()
     expected_schema = [
         {
@@ -79,6 +76,6 @@ def test_get_table_schema():
             ],
         },
     ]
-    schema = GoogleCloudLakeHouseService.get_table_schema(table)
+    schema = table.columns()
     # print(schema)
     assert schema == expected_schema

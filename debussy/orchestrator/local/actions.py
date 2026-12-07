@@ -3,11 +3,11 @@
 import logging
 from datetime import UTC, datetime
 
+from debussy.core.pipelines import import_object
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
-from debussy.provider import nocloud
-from debussy.provider.gcp import bigquery, dataproc
+from debussy.provider import declared, warehouses
 from debussy.provider.storage import copy_file
 
 log = logging.getLogger(__name__)
@@ -49,36 +49,33 @@ def noop(**_) -> None:
     """Does nothing; marks a point in the pipeline."""
 
 
-def _bigquery(name: str):
-    """The ``bigquery.<name>`` action: on the DuckDB warehouse of
-    ``debussy.provider.nocloud`` when one is set, else on BigQuery."""
+def _warehouse(name: str):
+    """The ``warehouse.<name>`` action (``debussy.core.warehouse``), run by
+    the configured warehouse's provider (``debussy.provider.warehouses``)."""
 
     def action(**params):
-        if nocloud.warehouse_path():
-            from debussy.provider.nocloud import warehouse
-
-            return getattr(warehouse, name)(**params)
-        return getattr(bigquery, name)(**params)
+        implementation = warehouses.implementation(warehouses.local_warehouse())
+        return getattr(implementation, name)(**params)
 
     action.__name__ = name
-    action.__doc__ = getattr(bigquery, name).__doc__
+    action.__doc__ = f"warehouse.{name} on the configured warehouse."
     return action
 
 
-# Google Cloud (debussy.provider.gcp), or no cloud for BigQuery, and the pandas
-# engine. The client
-# libraries and DuckDB are imported only when an action runs, so registering
-# them needs no extra.
+# The warehouse actions and the pandas engine. The client libraries and DuckDB
+# are imported only when an action runs, so registering them needs no extra.
 for _name, _action in (
-    ("bigquery.insert_job", _bigquery("insert_job")),
-    ("bigquery.create_table", _bigquery("create_table")),
-    ("bigquery.update_table", _bigquery("update_table")),
-    ("dataproc.create_cluster", dataproc.create_cluster),
-    ("dataproc.submit_job", dataproc.submit_job),
-    ("dataproc.delete_cluster", dataproc.delete_cluster),
-    ("dataproc.create_batch", dataproc.create_batch),
+    ("warehouse.create_table", _warehouse("create_table")),
+    ("warehouse.update_table", _warehouse("update_table")),
+    ("warehouse.load", _warehouse("load")),
+    ("warehouse.query", _warehouse("query")),
+    ("warehouse.extract", _warehouse("extract")),
     ("rdbms.to_storage", rdbms_to_storage),
     ("storage.to_rdbms", storage_to_rdbms),
     ("storage.to_storage", copy_file),
 ):
     actions.register(_name, _action)
+
+# The actions each provider declares (``debussy.provider``).
+for _name, _path in declared("LOCAL_ACTIONS").items():
+    actions.register(_name, import_object(_path))

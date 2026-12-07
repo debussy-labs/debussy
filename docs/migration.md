@@ -27,7 +27,7 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 | `postgresql` | PostgreSQL sources ingested with pandas, and reverse ETL to PostgreSQL run locally |
 | `airflow-mssql` | reverse ETL to SQL Server on Airflow |
 | `mssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
-| `nocloud` | running with no cloud (DuckDB stands in for BigQuery) |
+| `nocloud` | running with no cloud (DuckDB as the warehouse) |
 | `airflow-aws` | reverse ETL to S3 on Airflow (the Airflow Amazon provider) |
 | `airflow-azure` | reverse ETL to Azure Blob Storage or Data Lake Storage Gen2 on Airflow (the Airflow Microsoft Azure provider) |
 | `airflow-sftp` | reverse ETL to SFTP on Airflow (the Airflow SFTP provider; includes `airflow` and `sftp`) |
@@ -44,6 +44,8 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 | `${DEBUSSY_CONCERT__<NAME>}` | `${DEBUSSY__<NAME>}` |
 
 Update the YAML files too: environment variables are read from them, for example in `raw_table_definition` paths.
+
+In the environment YAML, rename `data_lakehouse_connection_id` to `warehouse_connection_id` (its variable is now `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The old key fails with a message naming the new one. Add `warehouse: bigquery` too: the `warehouse` key picks the warehouse (`bigquery` or `duckdb`). Without it, a local run uses a local DuckDB file with a warning, and an Airflow DAG fails to build.
 
 ## 4. Replace the DAG files with one loader
 
@@ -87,7 +89,7 @@ A pipeline that fails to build is logged and skipped, so the other DAGs of the f
 - The `${<prefix>_WINDOW_START}` and `${<prefix>_WINDOW_END}` variables from `os_env_prefix` keep their names. They now expand to `data_interval_start` and `data_interval_end` templates, with the time of day (`%Y-%m-%d %H:%M:%S`), so hourly and quarter-hour windows are no longer empty. A cron `schedule` gets a `CronDataIntervalTimetable`, so each run covers the interval from the previous schedule time to its own, as on Airflow 2, whatever `[scheduler] create_cron_data_intervals` says. Use `data_interval_start` rather than `logical_date` for anything that names the window's partition, such as `destination_partition`: they differ in manual runs and in `airflow dags test`, which cover the last complete interval before the date given.
 - Manual runs triggered without a logical date (the Airflow 3 default) work: Debussy renders them as if triggered with the trigger time as logical date.
 - Reverse ETL to SFTP uses the Airflow SFTP provider's connection: in the connection's extra, rename `ignore_hostkey_verification` to `no_host_key_check` and `private_key_pass` to `private_key_passphrase` (`private_key` keeps its name).
-- Reverse ETL to a database: replace `composition_type: reverse_etl_bigquery_to_mysql` with `reverse_etl_bigquery_to_rdbms`, and `destination_type: rdbms` with the database, `mysql` (also `postgresql`, `sqlite` or `mssql` in 2.0).
+- Reverse ETL: `reverse_etl_bigquery_to_storage` is now `reverse_etl_warehouse_to_storage`. To a database: replace `composition_type: reverse_etl_bigquery_to_mysql` with `reverse_etl_warehouse_to_rdbms`, and `destination_type: rdbms` with the database, `mysql` (also `postgresql`, `sqlite` or `mssql` in 2.0).
 
 ## 6. Custom code that imports Debussy internals
 
@@ -97,9 +99,16 @@ Skip this section if your pipelines only use YAML or the config classes.
 | --- | --- |
 | `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.service.AirflowService` |
 | `StartMotif`, `EndMotif` (Airflow default motifs) | `debussy.core.motif.lifecycle` |
-| `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery_job` |
-| `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.bigquery_query_job` |
+| `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery.jobs` |
+| `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.warehouse_query.WarehouseQueryMotif` |
+| `BigQueryExtractJobMotif` | `debussy.pipeline.reverse_etl.motif.warehouse_extract.WarehouseExtractMotif` |
+| `LoadGcsToBigQueryHivePartitionMotif` | `debussy.pipeline.data_ingestion.motif.load_table.LoadStorageToTableMotif` |
+| `CreateBigQueryTableMotif`, `CreateExternalBigQueryTableMotif` | `CreateTableMotif`, `CreateExternalTableMotif` (same modules) |
 | Debussy's BigQuery and Dataproc operator subclasses | `debussy.provider.gcp.airflow` |
 | Airflow `DummyMotif` | removed (no replacement) |
+| `BigQueryTable`, `BigQueryTableSchema`, `BigQueryTableField`, `BigQueryPolicyTags`, and `BigQueryTimePartitioning` of `debussy_concert.core.entities.table` | `Table`, `TableSchema`, `Column`, `PolicyTags` and `TimePartitioning` in `debussy.core.entities.table` |
+| `GoogleCloudLakeHouseService` | removed: `Table.columns()` and `Table.partitioning_dict()` |
+| `DataLakehouseTransformationPhrase` | `debussy.pipeline.data_transformation.phrase.warehouse_transformation.WarehouseTransformationPhrase` |
+| `TablesService` | removed (it had no users) |
 
 Custom motifs that override `build()` and create Airflow operators keep working. New motifs can define `tasks()` instead and return orchestrator-neutral `TaskSpec` objects (see `debussy.core.tasks`). The Airflow orchestrator builds those as operators.

@@ -1,4 +1,4 @@
-composition_type: reverse_etl_bigquery_to_storage
+composition_type: reverse_etl_warehouse_to_storage
 name: reverse_etl_bigquery_to_storage
 description: Reverse ETL example of sample data from BigQuery to a GCS bucket
 dag_parameters:
@@ -37,5 +37,5 @@ extraction_movements:
       file_name: retl_data_{{ logical_date }}.csv
       field_delimiter: ","
     destination_type: gcs
-    destination_uri: gs://autodelete_dev_bucket/retl_example_path/example_{{ logical_date }}.csv
+    destination_uri: gs://my-reverse-etl-bucket/retl_example_path/example_{{ logical_date }}.csv  # placeholder: replace with yours
     destination_connection_id: google_cloud_debussy

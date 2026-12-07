@@ -40,7 +40,8 @@ ENVIRONMENT = {
     "trusted_dataset": "trusted",
     "reverse_etl_dataset": "reverse_etl",
     "temp_dataset": "temp",
-    "data_lakehouse_connection_id": "google_cloud_debussy",
+    "warehouse": "bigquery",
+    "warehouse_connection_id": "google_cloud_debussy",
 }
 TABLE = {
     "fields": [

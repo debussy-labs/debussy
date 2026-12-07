@@ -1,68 +1,33 @@
+"""A table definition: its columns and time partitioning, as pipelines
+describe them in YAML. The warehouse actions take it as plain params
+(``Table.columns()``, ``Table.partitioning_dict()``); each warehouse maps the
+column types and keeps what it supports (policy tags on BigQuery)."""
+
 from dataclasses import asdict, dataclass
 from dataclasses import field as dataclass_field
 
 from yaml_env_var_parser import load as yaml_load
 
 
-class TableField:
-    def __init__(
-        self,
-        name: str,
-        data_type: str,
-        constraint: str | None = None,
-        description: str | None = None,
-        column_tags: list | None = None,
-        **extra_options,
-    ) -> None:
-        self.name = name
-        self.data_type = data_type
-        self.constraint = constraint
-        self.description = description
-        self.column_tags = column_tags
-        self.extra_options = extra_options or {}
-
-    def get_field_schema(self):
-        raise NotImplementedError
-
-
 @dataclass
-class BigQueryPolicyTags:
+class PolicyTags:
     names: list[str]
 
 
 @dataclass
-class BigQueryTableField:
-    """
-    ref: https://cloud.google.com/bigquery/docs/reference/rest/v2/tables?hl=pt-br#TableFieldSchema
-    {
-    "name": string,
-    "description": string,
-    "type": string,
-    "mode": string,
-    "fields": [
-        {
-        object (TableFieldSchema)
-        }
-    ],
-    "policyTags": {
-        "names": [
-        string
-        ]
-    },
-    "maxLength": string,
-    "precision": string,
-    "scale": string,
-    "collation": string
-    }
-    """
+class Column:
+    """One column: ``name``, standard SQL ``type`` (``STRING``, ``INT64``,
+    ``RECORD``...), ``mode`` (``NULLABLE``, ``REQUIRED``, ``REPEATED``),
+    ``description``, the ``fields`` of a ``RECORD``, and ``policy_tags``
+    (used by BigQuery)."""
 
     name: str
     description: str
     type: str
     mode: str = "NULLABLE"
-    fields: list["BigQueryTableField"] | None = None
-    policy_tags: BigQueryPolicyTags | None = dataclass_field(
-        default_factory=lambda: BigQueryPolicyTags([])
+    fields: list["Column"] | None = None
+    policy_tags: PolicyTags | None = dataclass_field(
+        default_factory=lambda: PolicyTags([])
     )
 
     def __post_init__(self):
@@ -74,26 +39,25 @@ class BigQueryTableField:
     @classmethod
     def load_from_internal_table_field_interface_dict(cls, field_dict):
         """
-        Load data into BigQueryTableField class using TableField interface
+        Load a column from its YAML definition (``name``, ``data_type``,
+        ``constraint``, ``description``, ``tags``, ``fields``)
         """
         fields_key = field_dict.get("fields")
         fields = None
         if fields_key:
             fields = []
             for inner_fields in fields_key:
-                bq_field = cls.load_from_internal_table_field_interface_dict(
-                    inner_fields
-                )
-                fields.append(bq_field)
+                column = cls.load_from_internal_table_field_interface_dict(inner_fields)
+                fields.append(column)
         policy_tags = field_dict.get("tags", [])
-        bq_policy_tags = BigQueryPolicyTags(names=policy_tags)
+        policy_tags_ = PolicyTags(names=policy_tags)
         field_schema = cls(
             name=field_dict["name"],
             description=field_dict.get("description"),
             type=field_dict["data_type"],
             mode=field_dict.get("constraint"),
             fields=fields,
-            policy_tags=bq_policy_tags,
+            policy_tags=policy_tags_,
         )
         return field_schema
 
@@ -102,23 +66,10 @@ class BigQueryTableField:
         return schema
 
 
-class Partitioning:
-    granularity: str
-    field: str
-
-
 @dataclass
-class BigQueryTimePartitioning:
-    """
-    NOTE: might exist an implementation for this in the google.cloud.bigquery sdk, i could not find it
-    https://cloud.google.com/bigquery/docs/reference/rest/v2/tables#timepartitioning
-    {
-       "type": string,
-       "expirationMs": string,
-       "field": string,
-       "requirePartitionFilter": boolean # deprecated
-    }
-    """
+class TimePartitioning:
+    """A time partitioning: ``type`` (``HOUR``, ``DAY``, ``MONTH`` or
+    ``YEAR``), the partitioning ``field`` and ``expiration_ms``."""
 
     type: str
     expiration_ms: str | None = None
@@ -144,51 +95,41 @@ class BigQueryTimePartitioning:
         return cls(type=data_dict["granularity"], field=data_dict["field"])
 
 
-@dataclass
-class TableSchema:
-    fields: list[TableField]
-
-    @classmethod
-    def load_from_dict(cls, table_dict):
-        fields = []
-        for field_dict in table_dict["fields"]:
-            field = TableField(**field_dict)
-            fields.append(field)
-        return cls(fields=fields)
-
-    def as_dict(self):
-        return asdict(self)
-
-
 def data_partitioning_factory(data_partitioning):
     partitioning_type = data_partitioning["type"].lower()
-    mapping = {"time": BigQueryTimePartitioning}
+    mapping = {"time": TimePartitioning}
     output_cls = mapping.get(partitioning_type)
     if output_cls is None:
         raise TypeError(f"Format `{partitioning_type}` is not supported")
     return output_cls.load_from_internal_partitioning_interface_dict(data_partitioning)
 
 
-class BigQueryTableSchema(TableSchema):
+@dataclass
+class TableSchema:
+    """The columns of a table."""
+
+    fields: list["Column"]
+
+    def as_dict(self):
+        return asdict(self)
+
     @classmethod
     def load_from_dict(cls, table_dict):
         fields = []
         for field_dict in table_dict["fields"]:
-            field = BigQueryTableField.load_from_internal_table_field_interface_dict(
-                field_dict
-            )
+            field = Column.load_from_internal_table_field_interface_dict(field_dict)
             fields.append(field)
         return cls(fields=fields)
 
 
 @dataclass
-class BigQueryTable:
-    schema: BigQueryTableSchema
-    partitioning: BigQueryTimePartitioning
+class Table:
+    schema: TableSchema
+    partitioning: TimePartitioning
 
     @classmethod
     def load_from_dict(cls, table_dict):
-        schema = BigQueryTableSchema.load_from_dict(table_dict)
+        schema = TableSchema.load_from_dict(table_dict)
         partitioning = None
         if partitioning_dict := table_dict.get("partitioning"):
             partitioning = data_partitioning_factory(partitioning_dict)
@@ -202,3 +143,13 @@ class BigQueryTable:
 
     def as_dict(self):
         return asdict(self)
+
+    def columns(self) -> list[dict]:
+        """The columns, as the ``columns`` param of the warehouse actions
+        (``debussy.core.warehouse``)."""
+        return [field.get_field_schema() for field in self.schema.fields]
+
+    def partitioning_dict(self) -> dict | None:
+        """The time partitioning (``type``, ``expiration_ms``, ``field``), as
+        the ``partitioning`` param of the warehouse actions, or ``None``."""
+        return asdict(self.partitioning) if self.partitioning else None

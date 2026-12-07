@@ -36,7 +36,7 @@ class BigQueryIngestionComposition(DataIngestionBase):
         export_motif = ExportBigQueryQueryToGcsMotif(
             gcs_partition=gcs_partition,
             extraction_query=movement_parameters.extraction_query,
-            gcp_conn_id=movement_parameters.extract_connection_id,
+            connection_id=movement_parameters.extract_connection_id,
         )
         ingestion_to_raw_vault_phrase = IngestionSourceToRawVaultStoragePhrase(
             export_data_to_storage_motif=export_motif

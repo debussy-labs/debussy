@@ -79,7 +79,7 @@ The [architecture section of the wiki](https://github.com/debussy-labs/debussy/w
 
 ## Quick Start
 
-Debussy's core requires Python 3.11+. The Airflow orchestrator requires Apache Airflow 3.4+ (`>=3.4,<4`). Since the target lakehouse integrations are currently GCP-based, we recommend deploying to [Cloud Composer](https://cloud.google.com/composer).
+Debussy's core requires Python 3.11+. The Airflow orchestrator requires Apache Airflow 3.4+ (`>=3.4,<4`). Since the Airflow integrations are currently GCP-based, we recommend deploying to [Cloud Composer](https://cloud.google.com/composer).
 
 To get started:
 
@@ -105,7 +105,7 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `airflow-postgresql` | `airflow`, `postgresql` and the Airflow PostgreSQL provider | Reverse ETL to PostgreSQL on Airflow |
 | `mssql` | `pymssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
 | `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
-| `nocloud` | `duckdb` | Running with no cloud: DuckDB stands in for BigQuery |
+| `nocloud` | `duckdb` | Running with no cloud: DuckDB as the warehouse |
 | `sftp` | `paramiko` | Reverse ETL to SFTP run locally |
 | `airflow-aws` | `airflow` and the Airflow Amazon provider | Reverse ETL to S3 on Airflow (with `airflow-gcp`) |
 | `airflow-azure` | `airflow` and the Airflow Microsoft Azure provider | Reverse ETL to Azure Blob Storage or Data Lake Storage Gen2 on Airflow (with `airflow-gcp`) |
@@ -148,7 +148,7 @@ ingestion_parameters:
       destination_partition: 1970
 ```
 
-Supported values are `bigquery_ingestion`, `rdbms_ingestion`, `dbt_transformation`, `reverse_etl_bigquery_to_rdbms` and `reverse_etl_bigquery_to_storage`. Other YAML files, such as table schemas, are ignored. Add `os_env_prefix: MY_PIPELINE` if the YAML references `${MY_PIPELINE_WINDOW_START}` and `${MY_PIPELINE_WINDOW_END}` (see [`composition_daily.yaml`](examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml)). Relative paths are resolved against Airflow's `dags_folder`.
+Supported values are `bigquery_ingestion`, `rdbms_ingestion`, `dbt_transformation`, `reverse_etl_warehouse_to_rdbms` and `reverse_etl_warehouse_to_storage`. Other YAML files, such as table schemas, are ignored. Add `os_env_prefix: MY_PIPELINE` if the YAML references `${MY_PIPELINE_WINDOW_START}` and `${MY_PIPELINE_WINDOW_END}` (see [`composition_daily.yaml`](examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml)). Relative paths are resolved against Airflow's `dags_folder`.
 
 Add one loader file to the Airflow DAGs folder; it generates one DAG per pipeline. This is the exact [`examples/dags.py`](examples/dags.py) loader:
 
@@ -232,42 +232,16 @@ Debussy keeps three things apart: the orchestrator that schedules and runs the t
 
 ```
 debussy/
-├── __init__.py
-├── __main__.py         # python -m debussy
-├── cli.py              # the debussy command: validate, plan and run a pipeline
-├── core/               # the semantic model (composition, movement, phrase, motif), the
-│                       # orchestrator-neutral task contract and pipeline loading.
-│                       # Imports no orchestrator, engine or cloud SDK
-├── engine/             # processing engines that run inside a task
-│   └── pandas/         #   the default engine (base install): RDBMS extraction to Parquet,
-│                       #   and files loaded into databases by the reverse ETL
-├── orchestrator/       # where the pipelines run
-│   ├── airflow/        #   DAGs: the load_dags loader, Debussy's own operators and the
-│                       #   fallback operator; no cloud-specific code (extra: airflow)
-│   └── local/          #   in-process runs, used by the debussy command (base install)
-├── pipeline/           # the pipelines Debussy ships, built on the semantic model:
-│   ├── data_ingestion/ #   BigQuery and RDBMS sources to the lakehouse
-│   ├── data_transformation/  # dbt
-│   └── reverse_etl/    #   from the lakehouse back to databases and files
-└── provider/           # where the data and the credentials are, one package per cloud
-    ├── connections.py  #   a connection's settings for local runs: a secret or DEBUSSY__CONNECTION__<ID>
-    ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
-    ├── storage.py      #   read and write files in a local folder or cloud storage
-    ├── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
-    │                   #   (extra: gcp); gcp/airflow.py is its Airflow side: operators,
-    │                   #   action table, GCSHook (extra: airflow-gcp)
-    ├── aws/, azure/    #   only their Airflow side so far: S3, Blob Storage, Data Lake
-    ├── sftp/           #   SFTP with paramiko; sftp/airflow.py uses the SFTP provider
-    └── nocloud/        #   a local folder for cloud storage and a DuckDB file for the
-                        #   warehouse (extra: nocloud)
+├── cli.py          # the debussy command: validate, plan and run
+├── core/           # semantic model, task contract, warehouse contract; no orchestrator,
+│                   # engine or cloud code
+├── engine/         # processing inside a task (pandas)
+├── orchestrator/   # airflow (DAGs) and local (in-process runs)
+├── pipeline/       # the shipped pipelines: data_ingestion, data_transformation, reverse_etl
+└── provider/       # where the data and credentials are: gcp, aws, azure, sftp, nocloud
 ```
 
-Where to add things:
-
-- A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `bigquery.insert_job`.
-- A named action is implemented once per orchestrator: as a callable registered in `orchestrator/local/actions.py`, usually from a provider, and on Airflow as an operator. A cloud action's operator is declared in the Airflow side of its provider (`provider/<cloud>/airflow.py`: `OPERATOR_ACTIONS` and `FACTORIES`), which `orchestrator/airflow/operator_actions.py` collects; cloud-neutral actions are declared there directly.
-- A cloud goes in `provider/<cloud>/` with its extra: the local functions use the cloud's client libraries, and `provider/<cloud>/airflow.py`, the only module of the package that imports Airflow, holds its operators and hooks. An engine goes in `engine/<engine>/`.
-- On Airflow, a cloud action whose provider is not installed (or with `DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`) runs its local function inside the task (`DebussyActionOperator`), with the Airflow connection's credentials and a warning; it needs the cloud's client libraries (`gcp`) and loses deferrable mode, job links, job cancellation and OpenLineage.
+The [Architecture section of the wiki](https://github.com/debussy-labs/debussy/wiki#architecture) has the detailed tree and where to add a pipeline, an action, a cloud, an engine or a warehouse.
 
 ### Running pipelines without Airflow
 
@@ -279,7 +253,7 @@ debussy plan pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
-With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` keeps the BigQuery tables and load jobs in a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
+With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` (or `warehouse: duckdb` in the environment YAML) runs the warehouse actions, tables, loads, queries and extracts, on a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
 
 ## Integrations
 
@@ -291,7 +265,7 @@ Debussy works with the tools and systems you already use with your data. Badges 
 | Processing & Transformation | ![Spark](https://img.shields.io/badge/Spark-supported-E25F12?style=flat-square) | Open-source distributed processing engine, used for ingestion pipelines ([spark.apache.org](https://spark.apache.org/)) |
 | Processing & Transformation | ![dbt](https://img.shields.io/badge/dbt-supported-FF694A?style=flat-square) | Open-source transformation tool, used for transformation pipelines |
 | Storage & Data Warehouse | ![Google Cloud Storage](https://img.shields.io/badge/Google%20Cloud%20Storage-supported-4285F4?style=flat-square) | Cloud blob storage, supported as a data source or destination |
-| Storage & Data Warehouse | ![BigQuery](https://img.shields.io/badge/BigQuery-supported-4285F4?style=flat-square) | Serverless, massive-scale SQL analytics platform; the analytical environment (aka data lakehouse) |
+| Storage & Data Warehouse | ![BigQuery](https://img.shields.io/badge/BigQuery-supported-4285F4?style=flat-square) | Serverless, massive-scale SQL analytics platform; the default warehouse |
 | Storage & Data Warehouse | ![AWS S3](https://img.shields.io/badge/AWS%20S3-supported-232F3E?style=flat-square) | Cloud blob storage, supported as a data source or destination |
 | Relational Databases | ![MySQL](https://img.shields.io/badge/MySQL-supported-00758F?style=flat-square) | Leading open-source database, supported as a data source or destination |
 | Relational Databases | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-supported-336791?style=flat-square) | Leading open-source database, supported as a data source or destination |

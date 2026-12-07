@@ -1,4 +1,4 @@
-composition_type: reverse_etl_bigquery_to_rdbms
+composition_type: reverse_etl_warehouse_to_rdbms
 name: reverse_etl_bigquery_to_sqlite
 description: Reverse ETL example of sample data from BigQuery to a SQLite database file
 dag_parameters:

@@ -118,7 +118,7 @@ def test_yaml_pipelines():
     code, out = run_cli("plan", BIGQUERY_INCR, "--root", str(REPO_ROOT))
     assert code == 0
     assert "Pipeline bigquery_ingestion_incr: 7 tasks" in out
-    assert "[bigquery.insert_job]" in out
+    assert "[warehouse.load]" in out
 
 
 def test_yaml_pipeline_with_actions_missing_locally():

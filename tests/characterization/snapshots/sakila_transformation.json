@@ -21,9 +21,6 @@
     "TransformationMovement": {
       "parent_group": null
     },
-    "TransformationMovement.DataLakehouseTransformationPhrase": {
-      "parent_group": "TransformationMovement"
-    },
     "TransformationMovement.EndPhrase": {
       "parent_group": "TransformationMovement"
     },
@@ -32,27 +29,19 @@
     },
     "TransformationMovement.StartPhrase.StartMotif": {
       "parent_group": "TransformationMovement.StartPhrase"
+    },
+    "TransformationMovement.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement"
     }
   },
   "tasks": {
-    "TransformationMovement.DataLakehouseTransformationPhrase.dbt_run": {
-      "operator": "debussy.orchestrator.airflow.dbt.DebussyDbtRunOperator",
-      "task_group": "TransformationMovement.DataLakehouseTransformationPhrase",
-      "templated_fields": {
-        "vars": null
-      },
-      "trigger_rule": "all_success",
-      "upstream": [
-        "TransformationMovement.StartPhrase.StartMotif.log_input"
-      ]
-    },
     "TransformationMovement.EndPhrase.EndMotif": {
       "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
       "task_group": "TransformationMovement.EndPhrase",
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
-        "TransformationMovement.DataLakehouseTransformationPhrase.dbt_run"
+        "TransformationMovement.WarehouseTransformationPhrase.dbt_run"
       ]
     },
     "TransformationMovement.StartPhrase.StartMotif.begin_dag": {
@@ -76,6 +65,17 @@
       "trigger_rule": "all_success",
       "upstream": [
         "TransformationMovement.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement.WarehouseTransformationPhrase.dbt_run": {
+      "operator": "debussy.orchestrator.airflow.dbt.DebussyDbtRunOperator",
+      "task_group": "TransformationMovement.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "vars": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement.StartPhrase.StartMotif.log_input"
       ]
     }
   }

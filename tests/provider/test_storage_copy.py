@@ -35,7 +35,7 @@ def test_gcs_copies_in_cloud_storage_with_the_destination_connection(monkeypatch
     monkeypatch.setattr(
         gcs, "copy", lambda s, d, gcp_conn_id: calls.append((s, d, gcp_conn_id)) or d
     )
-    storage.copy_file("gs://a/x.csv", "gs://b/y.csv", "gcs", "dest", "lakehouse")
+    storage.copy_file("gs://a/x.csv", "gs://b/y.csv", "gcs", "dest", "warehouse")
     assert calls == [("gs://a/x.csv", "gs://b/y.csv", "dest")]
 
 
@@ -179,7 +179,7 @@ def test_the_motif_is_a_named_action_with_plain_params():
         destination_type="SFTP",
         destination_uri="/upload",
         destination_connection_id="partner_sftp",
-        gcp_conn_id="lakehouse",
+        gcp_conn_id="warehouse",
     )
     motif.setup(storage_uri_prefix="gs://exports/{{ ds }}/data.csv")
     (spec,) = motif.tasks()

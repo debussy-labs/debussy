@@ -23,7 +23,7 @@ class DbtRunMotif(MotifBase):
                 action="dbt.run",
                 params={
                     "project_name": self.movement_name,
-                    "connection_id": self.config.environment.data_lakehouse_connection_id,
+                    "connection_id": self.config.environment.warehouse_connection_id,
                     "dir": parameters.dir,
                     "profiles_dir": parameters.profiles_dir,
                     "target": parameters.target,
