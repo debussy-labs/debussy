@@ -85,7 +85,9 @@ warehouse: duckdb   # bigquery (the default) or duckdb
 ```
 
 - `bigquery` builds the BigQuery requests: on Airflow the Google provider's operators, locally the client libraries.
-- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB when the YAML does not. On Airflow, DuckDB has no provider, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
+- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB when the YAML does not. On Airflow, DuckDB declares no operators, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
+
+Each provider declares the warehouses it implements, so adding one (Redshift, Snowflake, Actian...) needs no change to the core or the orchestrators: `debussy.provider.warehouses` explains the steps.
 
 The SQL of a pipeline is written in its warehouse's dialect: a reverse ETL `extract_query` for DuckDB is DuckDB SQL and names tables `<dataset>.<table>`.
 
