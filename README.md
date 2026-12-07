@@ -53,12 +53,14 @@ The same pipeline runs on Airflow or locally. Each orchestrator turns the motifs
 
 ```mermaid
 flowchart LR
-    config["Pipeline config<br/>YAML or Python"] --> core["Core<br/>named actions"]
-    core --> airflow["Airflow<br/>provider operators"]
-    core --> local["Local<br/>debussy run"]
-    airflow --> task["Engine and provider<br/>pandas, Spark, dbt<br/>Google Cloud, no cloud, databases"]
+    config["Pipeline config<br/>YAML or Python"] --> core["<b>Debussy Core</b><br/>named actions"]
+    core --> airflow["<b>orchestrator/airflow</b><br/>provider operators"]
+    core --> local["<b>orchestrator/local</b><br/>debussy run"]
+    airflow --> task["<b>Engine and provider</b><br/>pandas, Spark, dbt<br/>Google Cloud, no cloud, databases"]
     local --> task
 ```
+airflow --> task["Engine and Provider<br/>pandas, Spark, dbt<br/>Google Cloud, no cloud, databases"]
+local --> task
 
 The [architecture section of the wiki](https://github.com/debussy-labs/debussy/wiki#architecture) has the detailed diagram.
 
