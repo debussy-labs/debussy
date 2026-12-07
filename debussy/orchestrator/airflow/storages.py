@@ -24,15 +24,13 @@ import shutil
 from importlib import import_module
 from urllib.parse import urlsplit
 
+from debussy.provider import airflow_modules
+
 log = logging.getLogger(__name__)
 
-#: The modules that declare the storages of each provider on Airflow.
-CLOUD_STORAGE_MODULES = (
-    "debussy.provider.gcp.airflow",
-    "debussy.provider.aws.airflow",
-    "debussy.provider.azure.airflow",
-    "debussy.provider.sftp.airflow",
-)
+#: The modules with each provider's Airflow side, which declare its storages
+#: (``debussy.provider``).
+CLOUD_STORAGE_MODULES = airflow_modules()
 
 
 def _path(uri: str) -> str:

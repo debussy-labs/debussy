@@ -85,3 +85,7 @@ def upload(settings: dict, directory: str, file_name: str, data: bytes) -> str:
     finally:
         client.close()
     return remote_path
+
+
+#: The provider's Airflow side (``debussy.orchestrator.airflow``).
+AIRFLOW = "debussy.provider.sftp.airflow"

@@ -28,6 +28,7 @@ from debussy.orchestrator.airflow.fallback import (
     use_provider_operators,
 )
 from debussy.orchestrator.airflow.tasks import actions
+from debussy.provider import airflow_modules
 
 log = logging.getLogger(__name__)
 
@@ -40,8 +41,8 @@ OPERATOR_ACTIONS = {
     "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
 }
 
-#: The modules with the actions of each cloud on Airflow.
-CLOUD_ACTION_MODULES = ("debussy.provider.gcp.airflow",)
+#: The modules with each provider's Airflow side (``debussy.provider``).
+CLOUD_ACTION_MODULES = airflow_modules()
 
 
 def _import(path: str):
@@ -112,11 +113,11 @@ for _name, _path in OPERATOR_ACTIONS.items():
 
 for _module_name in CLOUD_ACTION_MODULES:
     _module = import_module(_module_name)
-    for _name, _path in _module.OPERATOR_ACTIONS.items():
+    for _name, _path in getattr(_module, "OPERATOR_ACTIONS", {}).items():
         actions.register(
             _name, with_fallback(operator_factory(_path), _module.PROVIDER_PACKAGE)
         )
-    for _name, _factory in _module.FACTORIES.items():
+    for _name, _factory in getattr(_module, "FACTORIES", {}).items():
         actions.register(_name, with_fallback(_factory, _module.PROVIDER_PACKAGE))
 
 

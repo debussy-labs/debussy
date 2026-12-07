@@ -11,3 +11,17 @@
 
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
 WAREHOUSES = {"bigquery": "debussy.provider.gcp.bigquery.warehouse"}
+
+#: The actions the local orchestrator runs with this provider.
+LOCAL_ACTIONS = {
+    "bigquery.insert_job": "debussy.provider.gcp.bigquery:insert_job",
+    "bigquery.create_table": "debussy.provider.gcp.bigquery:create_table",
+    "bigquery.update_table": "debussy.provider.gcp.bigquery:update_table",
+    "dataproc.create_cluster": "debussy.provider.gcp.dataproc:create_cluster",
+    "dataproc.submit_job": "debussy.provider.gcp.dataproc:submit_job",
+    "dataproc.delete_cluster": "debussy.provider.gcp.dataproc:delete_cluster",
+    "dataproc.create_batch": "debussy.provider.gcp.dataproc:create_batch",
+}
+
+#: The provider's Airflow side (``debussy.orchestrator.airflow``).
+AIRFLOW = "debussy.provider.gcp.airflow"
