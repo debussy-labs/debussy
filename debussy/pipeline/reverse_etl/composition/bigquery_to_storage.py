@@ -59,13 +59,13 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
             self.data_warehouse_raw_to_reverse_etl_phrase(
                 partition_type=movement_parameters.reverse_etl_dataset_partition_type,
                 partition_field=movement_parameters.reverse_etl_dataset_partition_field,
-                gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+                gcp_conn_id=self.config.environment.warehouse_connection_id,
             )
         )
         data_warehouse_reverse_etl_to_storage_phrase = (
             self.data_warehouse_reverse_etl_to_storage_phrase(
                 destination_config=output_config,
-                gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+                gcp_conn_id=self.config.environment.warehouse_connection_id,
             )
         )
 
@@ -128,7 +128,7 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
             destination_type=destination_type,
             destination_uri=movement_parameters.destination_uri,
             destination_connection_id=movement_parameters.destination_connection_id,
-            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+            gcp_conn_id=self.config.environment.warehouse_connection_id,
         )
         phrase = StorageToDestinationPhrase(
             storage_to_destination_motif=storage_to_storage_motif

@@ -2,7 +2,7 @@ import re
 from typing import TYPE_CHECKING, Union
 
 from debussy.core import warehouse
-from debussy.core.entities.table import BigQueryTable
+from debussy.core.entities.table import Table
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
 
@@ -26,7 +26,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
         write_disposition: str | None = None,
         create_disposition: str | None = None,
         hive_partitioning_options: Union[dict, "HivePartitioningOptions", None] = None,
-        table_definition: BigQueryTable | None = None,
+        table_definition: Table | None = None,
         schema_update_options=None,
         gcp_conn_id="google_cloud_default",
         name=None,

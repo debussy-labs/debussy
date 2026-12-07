@@ -150,7 +150,7 @@ def test_example_paths_exist():
     assert not missing, missing
 
 
-def test_dataproc_tasks_use_the_lakehouse_connection(example_environment):
+def test_dataproc_tasks_use_the_warehouse_connection(example_environment):
     """Not every templated field is in the snapshots (the serverless operator
     does not template gcp_conn_id), so check the operators directly."""
     dataproc_tasks = [

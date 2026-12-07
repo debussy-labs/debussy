@@ -26,7 +26,7 @@ def operator(destination_type, destination_uri, connection="dest"):
         destination_type=destination_type,
         destination_uri=destination_uri,
         destination_connection_id=connection,
-        gcp_conn_id="lakehouse",
+        gcp_conn_id="warehouse",
     )
     motif.setup(storage_uri_prefix=SOURCE)
     (spec,) = motif.tasks()
@@ -59,7 +59,7 @@ def test_sftp_destinations_use_gcs_to_sftp():
     )
     assert task.destination_path == "/upload/retl"
     assert task.keep_directory_structure is False
-    assert (task.gcp_conn_id, task.sftp_conn_id) == ("lakehouse", "partner_sftp")
+    assert (task.gcp_conn_id, task.sftp_conn_id) == ("warehouse", "partner_sftp")
 
 
 def test_local_destinations_use_gcs_to_local():
@@ -70,7 +70,7 @@ def test_local_destinations_use_gcs_to_local():
         "retl/data_{{ logical_date }}.parquet",
     )
     assert task.filename == "/data/retl.parquet"
-    assert task.gcp_conn_id == "lakehouse"
+    assert task.gcp_conn_id == "warehouse"
 
 
 def test_a_gcs_destination_must_be_a_gcs_object():
@@ -97,7 +97,7 @@ def test_s3_destinations_use_gcs_to_s3():
     assert task.dest_s3_key == "s3://partner/in/"
     assert task.flatten_structure is True
     assert task.replace is True
-    assert (task.gcp_conn_id, task.dest_aws_conn_id) == ("lakehouse", "aws_partner")
+    assert (task.gcp_conn_id, task.dest_aws_conn_id) == ("warehouse", "aws_partner")
 
 
 def test_azure_blob_destinations_use_gcs_to_azure_blob():
@@ -114,7 +114,7 @@ def test_azure_blob_destinations_use_gcs_to_azure_blob():
     )
     assert (task.container_name, task.blob_prefix) == ("landing", "in/retl/")
     assert task.flatten_structure is True
-    assert (task.gcp_conn_id, task.wasb_conn_id) == ("lakehouse", "azure_partner")
+    assert (task.gcp_conn_id, task.wasb_conn_id) == ("warehouse", "azure_partner")
 
 
 def test_adls_destinations_use_the_generic_operator_on_provider_hooks():
@@ -126,7 +126,7 @@ def test_adls_destinations_use_the_generic_operator_on_provider_hooks():
     assert isinstance(task, StorageToStorageOperator)
     assert task.source_uri == SOURCE
     assert (task.source_type, task.destination_type) == ("gcs", "adls")
-    assert (task.source_conn_id, task.destination_conn_id) == ("lakehouse", "adls_p")
+    assert (task.source_conn_id, task.destination_conn_id) == ("warehouse", "adls_p")
     assert task.keep_file_name is True
 
 

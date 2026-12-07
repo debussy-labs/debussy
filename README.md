@@ -79,7 +79,7 @@ The [architecture section of the wiki](https://github.com/debussy-labs/debussy/w
 
 ## Quick Start
 
-Debussy's core requires Python 3.11+. The Airflow orchestrator requires Apache Airflow 3.4+ (`>=3.4,<4`). Since the target lakehouse integrations are currently GCP-based, we recommend deploying to [Cloud Composer](https://cloud.google.com/composer).
+Debussy's core requires Python 3.11+. The Airflow orchestrator requires Apache Airflow 3.4+ (`>=3.4,<4`). Since the Airflow integrations are currently GCP-based, we recommend deploying to [Cloud Composer](https://cloud.google.com/composer).
 
 To get started:
 
@@ -246,9 +246,9 @@ debussy/
 │                       #   fallback operator; no cloud-specific code (extra: airflow)
 │   └── local/          #   in-process runs, used by the debussy command (base install)
 ├── pipeline/           # the pipelines Debussy ships, built on the semantic model:
-│   ├── data_ingestion/ #   BigQuery and RDBMS sources to the lakehouse
+│   ├── data_ingestion/ #   BigQuery and RDBMS sources to the warehouse
 │   ├── data_transformation/  # dbt
-│   └── reverse_etl/    #   from the lakehouse back to databases and files
+│   └── reverse_etl/    #   from the warehouse back to databases and files
 └── provider/           # where the data and the credentials are, one package per cloud
     ├── connections.py  #   a connection's settings for local runs: a secret or DEBUSSY__CONNECTION__<ID>
     ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
@@ -292,7 +292,7 @@ Debussy works with the tools and systems you already use with your data. Badges 
 | Processing & Transformation | ![Spark](https://img.shields.io/badge/Spark-supported-E25F12?style=flat-square) | Open-source distributed processing engine, used for ingestion pipelines ([spark.apache.org](https://spark.apache.org/)) |
 | Processing & Transformation | ![dbt](https://img.shields.io/badge/dbt-supported-FF694A?style=flat-square) | Open-source transformation tool, used for transformation pipelines |
 | Storage & Data Warehouse | ![Google Cloud Storage](https://img.shields.io/badge/Google%20Cloud%20Storage-supported-4285F4?style=flat-square) | Cloud blob storage, supported as a data source or destination |
-| Storage & Data Warehouse | ![BigQuery](https://img.shields.io/badge/BigQuery-supported-4285F4?style=flat-square) | Serverless, massive-scale SQL analytics platform; the analytical environment (aka data lakehouse) |
+| Storage & Data Warehouse | ![BigQuery](https://img.shields.io/badge/BigQuery-supported-4285F4?style=flat-square) | Serverless, massive-scale SQL analytics platform; the default warehouse |
 | Storage & Data Warehouse | ![AWS S3](https://img.shields.io/badge/AWS%20S3-supported-232F3E?style=flat-square) | Cloud blob storage, supported as a data source or destination |
 | Relational Databases | ![MySQL](https://img.shields.io/badge/MySQL-supported-00758F?style=flat-square) | Leading open-source database, supported as a data source or destination |
 | Relational Databases | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-supported-336791?style=flat-square) | Leading open-source database, supported as a data source or destination |

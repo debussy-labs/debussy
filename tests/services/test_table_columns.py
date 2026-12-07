@@ -1,4 +1,4 @@
-from debussy.core.entities.table import BigQueryTable
+from debussy.core.entities.table import Table
 
 
 def get_example_table():
@@ -28,7 +28,7 @@ def get_example_table():
             },
         ]
     }
-    return BigQueryTable.load_from_dict(table_dict)
+    return Table.load_from_dict(table_dict)
 
 
 def test_table_columns():

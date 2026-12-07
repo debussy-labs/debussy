@@ -2,7 +2,7 @@ resource "google_data_catalog_taxonomy" "data_access_control" {
   provider = google-beta
   region = "us"
   display_name =  "Data Access Control"
-  description = "A collection of policy tags for Data Lakehouse Access Control"
+  description = "A collection of policy tags for Data Warehouse Access Control"
 }
 
 resource "google_data_catalog_policy_tag" "high" {

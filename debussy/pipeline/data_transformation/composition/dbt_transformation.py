@@ -11,8 +11,8 @@ from debussy.pipeline.data_transformation.motif.run_transformation import (
 from debussy.pipeline.data_transformation.movement.transform import (
     TransformationMovement,
 )
-from debussy.pipeline.data_transformation.phrase.data_lakehouse_transformation import (
-    DataLakehouseTransformationPhrase,
+from debussy.pipeline.data_transformation.phrase.warehouse_transformation import (
+    WarehouseTransformationPhrase,
 )
 
 
@@ -44,7 +44,7 @@ class DbtTransformationComposition(CompositionBase):
             dbt_run_parameters=dbt_run_parameters, movement_name=movement_name
         )
 
-        transform_phrase = DataLakehouseTransformationPhrase(
+        transform_phrase = WarehouseTransformationPhrase(
             run_transformation_motif=dbt_run_motif
         )
         return transform_phrase

@@ -1,11 +1,11 @@
 from debussy.core import warehouse
-from debussy.core.entities.table import BigQueryTable
+from debussy.core.entities.table import Table
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
 
 
 class CreateBigQueryTableMotif(MotifBase):
-    def __init__(self, gcp_conn_id, table: BigQueryTable, name=None):
+    def __init__(self, gcp_conn_id, table: Table, name=None):
         super().__init__(name=name)
         self.columns = table.columns()
         self.partitioning = table.partitioning_dict()

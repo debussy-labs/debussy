@@ -132,11 +132,11 @@ The last task of a `reverse_etl_bigquery_to_storage` pipeline (`storage.to_stora
 | `destination_type` | `destination_uri` | Airflow (Google provider) | Credentials |
 | --- | --- | --- | --- |
 | `gcs` | the object, `gs://<bucket>/<name>` | `GCSToGCSOperator` | `destination_connection_id`, which must also read the exported file |
-| `sftp` | the remote folder; the file keeps its name | `GCSToSFTPOperator` (`debussy[airflow-sftp]`) | the lakehouse connection reads, `destination_connection_id` is the SFTP connection |
-| `local` | a file path on the machine that runs the task | `GCSToLocalFilesystemOperator` | the lakehouse connection reads |
-| `s3` | the folder `s3://<bucket>/<folder>`; the file keeps its name | `GCSToS3Operator` (`debussy[airflow-aws]`) | the lakehouse connection reads, `destination_connection_id` is the AWS connection |
-| `azure_blob` | the folder `wasbs://<container>@<account>.blob.core.windows.net/<folder>`; the file keeps its name | `GCSToAzureBlobStorageOperator` (`debussy[airflow-azure]`) | the lakehouse connection reads, `destination_connection_id` is the Azure Blob Storage connection |
-| `adls` | the folder `abfss://<file system>@<account>.dfs.core.windows.net/<folder>`; the file keeps its name | `StorageToStorageOperator` (`debussy[airflow-azure]`) | the lakehouse connection reads, `destination_connection_id` is the Azure Data Lake Storage Gen2 connection |
+| `sftp` | the remote folder; the file keeps its name | `GCSToSFTPOperator` (`debussy[airflow-sftp]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the SFTP connection |
+| `local` | a file path on the machine that runs the task | `GCSToLocalFilesystemOperator` | the warehouse connection (`warehouse_connection_id`) reads |
+| `s3` | the folder `s3://<bucket>/<folder>`; the file keeps its name | `GCSToS3Operator` (`debussy[airflow-aws]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the AWS connection |
+| `azure_blob` | the folder `wasbs://<container>@<account>.blob.core.windows.net/<folder>`; the file keeps its name | `GCSToAzureBlobStorageOperator` (`debussy[airflow-azure]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the Azure Blob Storage connection |
+| `adls` | the folder `abfss://<file system>@<account>.dfs.core.windows.net/<folder>`; the file keeps its name | `StorageToStorageOperator` (`debussy[airflow-azure]`) | the warehouse connection (`warehouse_connection_id`) reads, `destination_connection_id` is the Azure Data Lake Storage Gen2 connection |
 
 Where no provider has a transfer operator (`adls`), Debussy's `StorageToStorageOperator` copies the file with the providers' hooks: it downloads it with the source's hook and uploads it with the destination's. It copies between any two of Cloud Storage, S3, Azure Blob Storage, Azure Data Lake Storage Gen2, SFTP and a local path.
 

@@ -64,7 +64,7 @@ class DataIngestionBase(CompositionBase):
             f"{self.config.source_type}/{self.config.source_name}/{movement_parameters.name}"
         )
         load_bigquery_from_gcs = self.load_bigquery_from_gcs_hive_partition_motif(
-            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+            gcp_conn_id=self.config.environment.warehouse_connection_id,
             source_uri_prefix=source_uri_prefix,
             gcs_partition=gcs_partition,
             destination_partition=movement_parameters.data_partitioning.destination_partition,
@@ -103,7 +103,7 @@ class DataIngestionBase(CompositionBase):
     def create_or_update_table_phrase(self, table_definition):
         create_table_motif = CreateBigQueryTableMotif(
             table=table_definition,
-            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+            gcp_conn_id=self.config.environment.warehouse_connection_id,
         )
         create_or_update_table_phrase = CreateOrUpdateRawTablePhrase(
             create_table_motif=create_table_motif

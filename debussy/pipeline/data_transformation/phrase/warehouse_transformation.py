@@ -1,7 +1,7 @@
 from debussy.core.phrase.phrase_base import PhraseBase
 
 
-class DataLakehouseTransformationPhrase(PhraseBase):
+class WarehouseTransformationPhrase(PhraseBase):
     def __init__(self, run_transformation_motif, name=None) -> None:
         self.run_transformation_motif = run_transformation_motif
         motifs = [self.run_transformation_motif]

@@ -3,6 +3,9 @@ from dataclasses import dataclass
 
 from yaml_env_var_parser import load as yaml_load
 
+#: Keys of Debussy 1.x and the 2.0 pre-releases -> their new names.
+RENAMED_KEYS = {"data_lakehouse_connection_id": "warehouse_connection_id"}
+
 
 @dataclass(frozen=True)
 class ConfigEnvironment:
@@ -18,7 +21,9 @@ class ConfigEnvironment:
     trusted_dataset: str
     reverse_etl_dataset: str
     temp_dataset: str
-    data_lakehouse_connection_id: str
+    #: The connection of the warehouse and, on Google Cloud, of Cloud Storage
+    #: and Dataproc (an Airflow connection, or ``DEBUSSY__GCP__<ID>`` locally).
+    warehouse_connection_id: str
     landing_bucket: str | None = None
     #: The warehouse the ``warehouse.*`` actions run on, such as ``bigquery``
     #: (the default) or ``duckdb`` (``debussy.provider.warehouses``).
@@ -40,4 +45,12 @@ class ConfigEnvironment:
     def load_from_file(cls, file_path):
         with open(file_path) as file:
             env_config = yaml_load(file)
+        return cls.load_from_dict(env_config, source=file_path)
+
+    @classmethod
+    def load_from_dict(cls, env_config: dict, source: str = "the environment"):
+        renamed = {key: new for key, new in RENAMED_KEYS.items() if key in env_config}
+        if renamed:
+            changes = ", ".join(f"{key} is now {new}" for key, new in renamed.items())
+            raise ValueError(f"{source}: rename the keys ({changes})")
         return cls(**env_config)

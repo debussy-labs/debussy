@@ -2,7 +2,7 @@ name: "sakila_dbt"
 version: "1.0.0"
 config-version: 2
 
-profile: "bigquery_lakehouse"
+profile: "bigquery_warehouse"
 
 model-paths: ["models"]
 analysis-paths: ["analyses"]

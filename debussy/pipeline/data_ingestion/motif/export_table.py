@@ -202,7 +202,7 @@ class DataprocExportRdbmsTableToGcsMotif(
     def tasks(self):
         environment = self.config.environment
         secret_uri = f"{self.config.secret_manager_uri}/versions/latest"
-        gcp_conn_id = environment.data_lakehouse_connection_id
+        gcp_conn_id = environment.warehouse_connection_id
         cluster = {
             "project_id": environment.project,
             "region": environment.region,
@@ -337,7 +337,7 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
                     "batch": self.batch_config,
                     "region": environment.region,
                     "batch_id": self.batch_id,
-                    "gcp_conn_id": environment.data_lakehouse_connection_id,
+                    "gcp_conn_id": environment.warehouse_connection_id,
                 },
                 templated={"batch", "batch_id"},
             ),
@@ -401,7 +401,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                     "database": self.config.source_name,
                     "query": self.movement_parameters.extraction_query,
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
-                    "gcp_conn_id": self.config.environment.data_lakehouse_connection_id,
+                    "gcp_conn_id": self.config.environment.warehouse_connection_id,
                     "column_types": self.column_types,
                     "file_format": self.file_format,
                 },

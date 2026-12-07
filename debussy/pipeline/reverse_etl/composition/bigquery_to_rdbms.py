@@ -81,14 +81,14 @@ class BigQueryToRdbms(CompositionBase):
             self.data_warehouse_raw_to_reverse_etl_phrase(
                 partition_type=movement_parameters.reverse_etl_dataset_partition_type,
                 partition_field=movement_parameters.reverse_etl_dataset_partition_field,
-                gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+                gcp_conn_id=self.config.environment.warehouse_connection_id,
             )
         )
 
         data_warehouse_reverse_etl_to_storage_phrase = (
             self.data_warehouse_reverse_etl_to_storage_phrase(
                 destination_config=csv_output_config,
-                gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+                gcp_conn_id=self.config.environment.warehouse_connection_id,
             )
         )
 
@@ -159,7 +159,7 @@ class BigQueryToRdbms(CompositionBase):
             connection=movement_parameters.destination_connection_id,
             destination_table=movement_parameters.destination_uri,
             rdbms_type=destination_database(movement_parameters.destination_type),
-            gcp_conn_id=self.config.environment.data_lakehouse_connection_id,
+            gcp_conn_id=self.config.environment.warehouse_connection_id,
             file_format=output_config.format.lower(),
             field_delimiter=getattr(output_config, "field_delimiter", ","),
         )

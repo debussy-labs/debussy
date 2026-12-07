@@ -2,7 +2,7 @@ config:
   use_colors: false
   warn_error: true
 
-bigquery_lakehouse:
+bigquery_warehouse:
   outputs:
     dev:
       dataset: temp_poc_dbt

@@ -45,6 +45,8 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 
 Update the YAML files too: environment variables are read from them, for example in `raw_table_definition` paths.
 
+In the environment YAML, rename `data_lakehouse_connection_id` to `warehouse_connection_id` (its variable is now `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The old key fails with a message naming the new one. The optional `warehouse` key picks the warehouse: `bigquery` (the default) or `duckdb`.
+
 ## 4. Replace the DAG files with one loader
 
 `airflow_easy_setup` and the one-file-per-pipeline setup are gone. Delete the per-pipeline DAG files and add one file to your DAGs folder:
@@ -101,5 +103,9 @@ Skip this section if your pipelines only use YAML or the config classes.
 | `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.bigquery_query_job` |
 | Debussy's BigQuery and Dataproc operator subclasses | `debussy.provider.gcp.airflow` |
 | Airflow `DummyMotif` | removed (no replacement) |
+| `BigQueryTable`, `BigQueryTableSchema`, `BigQueryTableField`, `BigQueryPolicyTags`, and `BigQueryTimePartitioning` of `debussy_concert.core.entities.table` | `Table`, `TableSchema`, `Column`, `PolicyTags` and `TimePartitioning` in `debussy.core.entities.table` |
+| `GoogleCloudLakeHouseService` | removed: `Table.columns()` and `Table.partitioning_dict()` |
+| `DataLakehouseTransformationPhrase` | `debussy.pipeline.data_transformation.phrase.warehouse_transformation.WarehouseTransformationPhrase` |
+| `TablesService` | removed (it had no users) |
 
 Custom motifs that override `build()` and create Airflow operators keep working. New motifs can define `tasks()` instead and return orchestrator-neutral `TaskSpec` objects (see `debussy.core.tasks`). The Airflow orchestrator builds those as operators.
