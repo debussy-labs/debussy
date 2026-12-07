@@ -34,10 +34,14 @@ Actions and their params:
 
 The common params:
 
-* ``table``: ``<catalog>.<schema>.<table>``, the three levels most
-  warehouses have under their own names (BigQuery: project, dataset;
-  Snowflake, Redshift: database, schema; Databricks: catalog, schema). Each
-  warehouse maps them to its own; DuckDB ignores the catalog.
+* ``table``: ``<catalog>.<schema>.<table>``. The core adopts the ANSI SQL
+  standard names for the three levels of a table name (catalog, schema,
+  table; ISO/IEC 9075), so the contract does not take any one warehouse's
+  vocabulary. Most warehouses have the same three levels under their own
+  names: BigQuery calls them project, dataset and table; Snowflake, Redshift,
+  Synapse and Actian database, schema and table; Databricks (Unity Catalog)
+  catalog, schema and table. Each warehouse maps the ANSI names to its own in
+  its provider module; DuckDB ignores the catalog.
 * ``columns``: a list of column dicts with ``name``, ``type`` (a standard SQL
   type such as ``STRING``, ``INT64``, ``TIMESTAMP``), ``mode``
   (``NULLABLE``, ``REQUIRED`` or ``REPEATED``), ``description`` and, for a
@@ -74,7 +78,8 @@ PARTITION_TYPES = ("HOUR", "DAY", "MONTH", "YEAR")
 
 
 def split_table(table: str) -> tuple[str, str, str]:
-    """The catalog, schema and table of ``<catalog>.<schema>.<table>``."""
+    """The catalog, schema and table of ``<catalog>.<schema>.<table>`` (the
+    ANSI SQL names, see the module docstring)."""
     catalog, _, rest = table.partition(".")
     schema, _, name = rest.partition(".")
     if not catalog or not schema or not name:
