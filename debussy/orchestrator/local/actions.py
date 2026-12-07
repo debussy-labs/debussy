@@ -7,8 +7,8 @@ from debussy.core.tasks import ActionRegistry, Capability, RunContext
 from debussy.core.warehouse import warehouse_type
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
+from debussy.provider import warehouses
 from debussy.provider.gcp import bigquery, dataproc
-from debussy.provider.gcp import warehouse as gcp_warehouse
 from debussy.provider.storage import copy_file
 
 log = logging.getLogger(__name__)
@@ -51,19 +51,14 @@ def noop(**_) -> None:
 
 
 def _warehouse(name: str):
-    """The ``warehouse.<name>`` action (``debussy.core.warehouse``): on the
-    DuckDB warehouse of ``debussy.provider.nocloud`` with ``warehouse:
-    duckdb`` (or ``debussy run --warehouse``), else on BigQuery."""
+    """The ``warehouse.<name>`` action (``debussy.core.warehouse``), run by
+    the configured warehouse's provider (``debussy.provider.warehouses``)."""
 
     def action(**params):
-        if warehouse_type() == "duckdb":
-            from debussy.provider.nocloud import warehouse as duckdb_warehouse
-
-            return getattr(duckdb_warehouse, name)(**params)
-        return getattr(gcp_warehouse, name)(**params)
+        return getattr(warehouses.implementation(warehouse_type()), name)(**params)
 
     action.__name__ = name
-    action.__doc__ = getattr(gcp_warehouse, name).__doc__
+    action.__doc__ = f"warehouse.{name} on the configured warehouse."
     return action
 
 

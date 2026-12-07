@@ -5,7 +5,6 @@ from debussy.core import warehouse
 from debussy.core.entities.table import BigQueryTable
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.lakehouse import GoogleCloudLakeHouseService
 
 if TYPE_CHECKING:
     from google.cloud.bigquery.external_config import HivePartitioningOptions
@@ -50,7 +49,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
         self.destination_table = destination_table_uri
 
     def tasks(self):
-        schema = GoogleCloudLakeHouseService.get_table_schema(self.table_definition)
+        schema = self.table_definition.columns()
         # The columns of the Hive partitions (_load_flag, _ts_window_start, ...) come
         # from the path, not from the file, so they are left out of the schema of the
         # load job. Other columns, such as _hash_key, are in the file and stay.

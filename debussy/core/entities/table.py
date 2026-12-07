@@ -202,3 +202,13 @@ class BigQueryTable:
 
     def as_dict(self):
         return asdict(self)
+
+    def columns(self) -> list[dict]:
+        """The columns, as the ``columns`` param of the warehouse actions
+        (``debussy.core.warehouse``)."""
+        return [field.get_field_schema() for field in self.schema.fields]
+
+    def partitioning_dict(self) -> dict | None:
+        """The time partitioning (``type``, ``expiration_ms``, ``field``), as
+        the ``partitioning`` param of the warehouse actions, or ``None``."""
+        return asdict(self.partitioning) if self.partitioning else None

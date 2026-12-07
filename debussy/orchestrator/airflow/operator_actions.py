@@ -2,7 +2,8 @@
 
 The cloud-neutral actions are registered here: Debussy's own operators
 (``debussy.noop``, ``debussy.begin``, ``dbt.run``, ``rdbms.to_storage``,
-``storage.to_rdbms``). The cloud actions come from the Airflow side of each
+``storage.to_rdbms``), and the ``warehouse.*`` actions, which run on the
+configured warehouse (``warehouse_action``). The cloud actions come from the Airflow side of each
 provider (``CLOUD_ACTION_MODULES``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
 (action -> a function that builds the operator), and they are registered
@@ -16,14 +17,19 @@ is ``false``, the action gets ``DebussyActionOperator``, which runs its local
 implementation (``debussy.orchestrator.airflow.fallback``).
 """
 
+import logging
 from importlib import import_module
 
+from debussy.core import warehouse as warehouse_actions
 from debussy.orchestrator.airflow.fallback import (
     USE_PROVIDER_OPERATORS_VARIABLE,
+    DebussyActionOperator,
     fallback_operator,
     use_provider_operators,
 )
 from debussy.orchestrator.airflow.tasks import actions
+
+log = logging.getLogger(__name__)
 
 #: Cloud-neutral actions -> "module:OperatorClass". The spec's params are
 #: passed to the operator as keyword arguments.
@@ -112,6 +118,45 @@ for _module_name in CLOUD_ACTION_MODULES:
         )
     for _name, _factory in _module.FACTORIES.items():
         actions.register(_name, with_fallback(_factory, _module.PROVIDER_PACKAGE))
+
+
+#: Warehouse -> (operator factory, provider package), from each cloud's
+#: ``AIRFLOW_WAREHOUSES``.
+AIRFLOW_WAREHOUSES = {
+    name: (factory, _module.PROVIDER_PACKAGE)
+    for _module in map(import_module, CLOUD_ACTION_MODULES)
+    for name, factory in getattr(_module, "AIRFLOW_WAREHOUSES", {}).items()
+}
+
+
+def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
+    """A ``warehouse.*`` action (``debussy.core.warehouse``) on the configured
+    warehouse: its provider's operators, or ``DebussyActionOperator`` running
+    its functions in the task when it declares none (DuckDB)."""
+    from debussy.core.warehouse import warehouse_type
+    from debussy.provider import warehouses
+
+    name = warehouse_type()
+    if name in AIRFLOW_WAREHOUSES:
+        factory, package = AIRFLOW_WAREHOUSES[name]
+        return with_fallback(factory, package)(
+            spec, dag=dag, task_group=task_group, **operator_kwargs
+        )
+    warehouses.implementation(name)  # an unknown warehouse fails here
+    log.info("Task %s: the %s warehouse runs in the task", spec.name, name)
+    return DebussyActionOperator(
+        task_id=spec.name,
+        action=spec.action,
+        action_params=dict(spec.params),
+        templated=frozenset(spec.templated),
+        dag=dag,
+        task_group=task_group,
+        **operator_kwargs,
+    )
+
+
+for _name in warehouse_actions.ACTIONS:
+    actions.register(_name, warehouse_action)
 
 
 @actions.register("debussy.begin")

@@ -1,10 +1,13 @@
 """The warehouse actions: what motifs ask of a warehouse, without naming one.
 
 Motifs describe tables, loads, queries and extracts as named actions with
-plain params. Each warehouse implements them its own way: BigQuery
-(``debussy.provider.gcp.warehouse``) builds the BigQuery requests, DuckDB
-(``debussy.provider.nocloud.warehouse``) runs DuckDB SQL. Which one runs is configuration (``warehouse_type``): ``warehouse: bigquery``
-(the default) or ``warehouse: duckdb`` in the environment YAML, or
+plain params. This module is the contract: the actions and what their params
+mean. It names no warehouse. The providers implement it, each warehouse its
+own way (``debussy.provider.warehouses`` lists them and explains how to add
+one): BigQuery (``debussy.provider.gcp.warehouse``) builds the BigQuery
+requests, DuckDB (``debussy.provider.nocloud.warehouse``) runs DuckDB SQL.
+Which one runs is configuration (``warehouse_type``): ``warehouse: <name>``
+in the environment YAML (``bigquery`` by default), or
 ``debussy run --warehouse <file>``, which sets
 ``DEBUSSY__NOCLOUD__WAREHOUSE`` and picks DuckDB.
 
@@ -112,19 +115,15 @@ def check_create_mode(create_mode: str | None) -> str | None:
 WAREHOUSE_TYPE_VARIABLE = "DEBUSSY__WAREHOUSE"
 #: The DuckDB file (``debussy.provider.nocloud``); setting it picks DuckDB.
 DUCKDB_PATH_VARIABLE = "DEBUSSY__NOCLOUD__WAREHOUSE"
-WAREHOUSE_TYPES = ("bigquery", "duckdb")
+#: The warehouse when none is configured.
+DEFAULT_WAREHOUSE = "bigquery"
 
 
 def warehouse_type() -> str:
-    """The warehouse the actions run on: ``duckdb`` when a DuckDB file is set
-    (``debussy run --warehouse``), else the environment YAML's ``warehouse``,
-    else ``bigquery``."""
+    """The name of the warehouse the actions run on: ``duckdb`` when a DuckDB
+    file is set (``debussy run --warehouse``), else the environment YAML's
+    ``warehouse``, else ``bigquery``. The providers say which names exist
+    (``debussy.provider.warehouses``)."""
     if os.environ.get(DUCKDB_PATH_VARIABLE):
         return "duckdb"
-    kind = (os.environ.get(WAREHOUSE_TYPE_VARIABLE) or "bigquery").lower()
-    if kind not in WAREHOUSE_TYPES:
-        raise ValueError(
-            f"{WAREHOUSE_TYPE_VARIABLE}={kind!r}: the warehouse is one of "
-            f"{WAREHOUSE_TYPES}"
-        )
-    return kind
+    return (os.environ.get(WAREHOUSE_TYPE_VARIABLE) or DEFAULT_WAREHOUSE).lower()

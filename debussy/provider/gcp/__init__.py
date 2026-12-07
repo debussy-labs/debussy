@@ -8,3 +8,6 @@
 * ``warehouse``: the ``warehouse.*`` actions (``debussy.core.warehouse``) on
   BigQuery, built on ``bigquery``.
 """
+
+#: The warehouses this provider implements (``debussy.provider.warehouses``).
+WAREHOUSES = {"bigquery": "debussy.provider.gcp.warehouse"}

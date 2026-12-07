@@ -20,6 +20,9 @@ This module needs no extra. The warehouse needs DuckDB, which comes with the
 import os
 from pathlib import Path
 
+#: The warehouses this provider implements (``debussy.provider.warehouses``).
+WAREHOUSES = {"duckdb": "debussy.provider.nocloud.warehouse"}
+
 STORAGE_ROOT_VARIABLE = "DEBUSSY__NOCLOUD__STORAGE_ROOT"
 WAREHOUSE_VARIABLE = "DEBUSSY__NOCLOUD__WAREHOUSE"
 

@@ -10,7 +10,7 @@ import pytest
 from debussy.cli import main
 from debussy.core import warehouse as core_warehouse
 from debussy.orchestrator.local import actions
-from debussy.provider import nocloud
+from debussy.provider import nocloud, warehouses
 from debussy.provider.gcp import bigquery
 from debussy.provider.nocloud import warehouse
 
@@ -66,8 +66,22 @@ def test_warehouse_type(monkeypatch):
     assert core_warehouse.warehouse_type() == "duckdb"
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "snowflake")
-    with pytest.raises(ValueError, match="one of"):
-        core_warehouse.warehouse_type()
+    assert core_warehouse.warehouse_type() == "snowflake"
+    with pytest.raises(
+        ValueError, match=r"the warehouses are \['bigquery', 'duckdb'\]"
+    ):
+        actions.resolve("warehouse.query")(sql="SELECT 1")
+
+
+def test_the_providers_declare_their_warehouses():
+    assert warehouses.registered() == {
+        "bigquery": "debussy.provider.gcp.warehouse",
+        "duckdb": "debussy.provider.nocloud.warehouse",
+    }
+    for name in warehouses.registered():
+        module = warehouses.implementation(name)
+        for action in core_warehouse.ACTIONS:
+            assert callable(getattr(module, action.partition(".")[2]))
 
 
 def test_column_types():
@@ -245,8 +259,6 @@ def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
     assert core_warehouse.warehouse_type() == "duckdb"
     actions.resolve("warehouse.query")(sql="SELECT 1")
     assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
-    with pytest.raises(ValueError, match="is not one of"):
-        ConfigEnvironment(**{**fields, "warehouse": "snowflake"})
 
 
 def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):

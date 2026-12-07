@@ -1,19 +1,14 @@
 from debussy.core import warehouse
+from debussy.core.entities.table import BigQueryTable
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.lakehouse import (
-    BigQueryTable,
-    GoogleCloudLakeHouseService,
-)
 
 
 class CreateBigQueryTableMotif(MotifBase):
     def __init__(self, gcp_conn_id, table: BigQueryTable, name=None):
         super().__init__(name=name)
-        self.columns = GoogleCloudLakeHouseService.get_table_schema(table)
-        resource = GoogleCloudLakeHouseService.get_table_resource(table)
-        self.update_columns = resource["schema"]["fields"]
-        self.partitioning = resource.get("partitioning")
+        self.columns = table.columns()
+        self.partitioning = table.partitioning_dict()
         self.gcp_conn_id = gcp_conn_id
 
     def setup(self, table_uri):
@@ -37,7 +32,7 @@ class CreateBigQueryTableMotif(MotifBase):
                 action=warehouse.UPDATE_TABLE,
                 params={
                     **table,
-                    "columns": self.update_columns,
+                    "columns": self.columns,
                     "partitioning": self.partitioning,
                 },
             ),

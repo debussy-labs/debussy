@@ -31,9 +31,10 @@ How it works
 * ``FACTORIES`` maps actions that need more than one operator class to a
   function that builds the right one: ``storage.to_storage`` picks the
   providers' transfer operator for the destination (``GCSToGCSOperator``,
-  ``GCSToS3Operator``...), and the ``warehouse.*`` actions
-  (``debussy.core.warehouse``) build the operator of the BigQuery action that
-  runs them (``debussy.provider.gcp.warehouse``).
+  ``GCSToS3Operator``...).
+* ``AIRFLOW_WAREHOUSES`` maps the BigQuery warehouse to the factory that
+  builds the operator of a ``warehouse.*`` action on it
+  (``debussy.provider.gcp.warehouse``).
 * ``STORAGES`` holds the Cloud Storage hooks of Debussy's own operators
   (``debussy.orchestrator.airflow.operators``): they read and write
   ``gs://`` URIs with ``GCSHook``.
@@ -300,30 +301,15 @@ _TEMPLATED = frozenset(
 )
 
 
-def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
-    """A ``warehouse.*`` action (``debussy.core.warehouse``): on BigQuery,
-    the operator of the BigQuery action that runs it
-    (``debussy.provider.gcp.warehouse.bigquery_request``). On DuckDB
-    (``warehouse: duckdb``), which has no Airflow provider,
-    ``DebussyActionOperator`` runs the DuckDB function in the task."""
+def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
+    """A ``warehouse.*`` action (``debussy.core.warehouse``) on BigQuery: the
+    operator of the BigQuery action that runs it
+    (``debussy.provider.gcp.warehouse.bigquery_request``)."""
     import dataclasses
 
-    from debussy.core.warehouse import warehouse_type
     from debussy.orchestrator.airflow.operator_actions import operator_factory
     from debussy.provider.gcp.warehouse import bigquery_request
 
-    if warehouse_type() == "duckdb":
-        from debussy.orchestrator.airflow.fallback import DebussyActionOperator
-
-        return DebussyActionOperator(
-            task_id=spec.name,
-            action=spec.action,
-            action_params=dict(spec.params),
-            templated=frozenset(spec.templated),
-            dag=dag,
-            task_group=task_group,
-            **operator_kwargs,
-        )
     action, params = bigquery_request(spec.action, dict(spec.params))
     templated = frozenset(params) & _TEMPLATED if spec.templated else frozenset()
     bigquery_spec = dataclasses.replace(
@@ -334,19 +320,11 @@ def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
 
 
 #: Action -> operator factory, for actions that pick their operator class.
-FACTORIES = {
-    "storage.to_storage": storage_to_storage,
-    **{
-        action: warehouse_action
-        for action in (
-            "warehouse.create_table",
-            "warehouse.update_table",
-            "warehouse.load",
-            "warehouse.query",
-            "warehouse.extract",
-        )
-    },
-}
+FACTORIES = {"storage.to_storage": storage_to_storage}
+
+#: Warehouse -> the factory that builds the operator of a ``warehouse.*``
+#: action on it (``debussy.provider.warehouses``).
+AIRFLOW_WAREHOUSES = {"bigquery": bigquery_warehouse}
 
 
 # ---------------------------------------------------------------------------

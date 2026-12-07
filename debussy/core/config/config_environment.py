@@ -3,8 +3,6 @@ from dataclasses import dataclass
 
 from yaml_env_var_parser import load as yaml_load
 
-from debussy.core.warehouse import WAREHOUSE_TYPES
-
 
 @dataclass(frozen=True)
 class ConfigEnvironment:
@@ -22,17 +20,11 @@ class ConfigEnvironment:
     temp_dataset: str
     data_lakehouse_connection_id: str
     landing_bucket: str | None = None
-    #: The warehouse the ``warehouse.*`` actions run on: ``bigquery`` (the
-    #: default) or ``duckdb`` (``debussy.core.warehouse``).
+    #: The warehouse the ``warehouse.*`` actions run on, such as ``bigquery``
+    #: (the default) or ``duckdb`` (``debussy.provider.warehouses``).
     warehouse: str | None = None
 
     def __post_init__(self):
-        if self.warehouse is not None and self.warehouse.lower() not in (
-            WAREHOUSE_TYPES
-        ):
-            raise ValueError(
-                f"warehouse: {self.warehouse!r} is not one of {WAREHOUSE_TYPES}"
-            )
         # create env vars from the env config class with the debussy prefix
         # this is to make possible to use those var on compositions and movements
         prefix = "DEBUSSY"
