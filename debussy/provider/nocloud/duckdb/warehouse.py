@@ -460,3 +460,28 @@ def extract(
         )
     log.info("Extracted %s.%s to %s", dataset_id, table_id, path)
     return path
+
+
+# ---------------------------------------------------------------------------
+# Schemas (debussy env check / create)
+# ---------------------------------------------------------------------------
+def schema_exists(catalog: str, schema: str, connection_id=None, location=None) -> bool:
+    """Whether the schema exists in the DuckDB file. ``catalog`` is ignored:
+    the file is the catalog. A missing file has no schemas (and is not
+    created)."""
+    if not (warehouse_path() or default_warehouse_path()).exists():
+        return False
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT 1 FROM information_schema.schemata "
+            "WHERE catalog_name = ? AND schema_name = ?",
+            [CATALOG, schema],
+        ).fetchone()
+    return row is not None
+
+
+def create_schema(catalog: str, schema: str, connection_id=None, location=None) -> str:
+    """Create the schema in the DuckDB file (and the file, if missing)."""
+    with connect() as connection:
+        connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(schema)}")
+    return schema

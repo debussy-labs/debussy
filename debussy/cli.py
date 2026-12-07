@@ -6,6 +6,7 @@
     debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
     debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
     debussy init [environment.yaml] [--no-input] [--set project=my-project]
+    debussy env check | debussy env create [--yes]
 
 A pipeline is a YAML file with a ``composition_type`` key, or a pipeline
 defined in Python, given as ``path/to/file.py:name`` or ``package.module:name``
@@ -50,6 +51,8 @@ from debussy.orchestrator.local import (
 from debussy.provider import nocloud, warehouses
 
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
+#: The environment file to use when ``--env`` is not given.
+ENVIRONMENT_FILE_VARIABLE = "DEBUSSY_ENVIRONMENT_FILE"
 DEFAULT_RUNS_DIR = Path(".debussy") / "runs"
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
@@ -75,6 +78,22 @@ def find_environment_file(pipeline_file: Path) -> Path | None:
         if candidate_dir == cwd:
             break
     return None
+
+
+def nearest_environment_file(folder: Path) -> Path | None:
+    """The nearest ``environment.yaml`` in ``folder`` or a parent."""
+    folder = folder.resolve()
+    for candidate_dir in (folder, *folder.parents):
+        for name in ENVIRONMENT_FILE_NAMES:
+            if (candidate_dir / name).is_file():
+                return candidate_dir / name
+    return None
+
+
+def environment_file_given(explicit: str | None) -> Path | None:
+    """``--env``, else ``$DEBUSSY_ENVIRONMENT_FILE``, else ``None``."""
+    value = explicit or os.environ.get(ENVIRONMENT_FILE_VARIABLE)
+    return Path(value).expanduser() if value else None
 
 
 def _is_yaml(target: str) -> bool:
@@ -104,13 +123,13 @@ def build_plan(target: str, environment_file: str | None) -> Plan:
         path = Path(target)
         if not path.is_file():
             raise CliError(f"No such file: {target}")
-        environment = (
-            Path(environment_file) if environment_file else find_environment_file(path)
+        environment = environment_file_given(environment_file) or find_environment_file(
+            path
         )
         if environment is None:
             raise CliError(
                 f"No environment.yaml found next to {target} or in its parent "
-                "folders; pass --env"
+                f"folders; pass --env or set {ENVIRONMENT_FILE_VARIABLE}"
             )
         config, composition_cls = load_yaml_pipeline(path, environment)
     else:
@@ -166,8 +185,8 @@ def _add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--env",
         metavar="FILE",
-        help="environment YAML (default: the nearest environment.yaml next to "
-        "the pipeline or in a parent folder)",
+        help=f"environment YAML (default: ${ENVIRONMENT_FILE_VARIABLE}, else "
+        "the nearest environment.yaml next to the pipeline or in a parent folder)",
     )
     parser.add_argument(
         "--root",
@@ -308,6 +327,29 @@ def make_parser() -> argparse.ArgumentParser:
     init.add_argument(
         "--force", action="store_true", help="overwrite the file if it exists"
     )
+
+    env = commands.add_parser(
+        "env",
+        help="check the environment's buckets and schemas, and create the missing ones",
+    )
+    env_commands = env.add_subparsers(
+        dest="env_command", required=True, metavar="ACTION"
+    )
+    for name, text in (
+        ("check", "list the environment's buckets and schemas, and which exist"),
+        ("create", "create the missing buckets and schemas, after asking"),
+    ):
+        action = env_commands.add_parser(name, help=text, description=text)
+        action.add_argument(
+            "--env",
+            metavar="FILE",
+            help=f"environment YAML (default: ${ENVIRONMENT_FILE_VARIABLE}, else "
+            "the nearest environment.yaml in this folder or a parent)",
+        )
+        if name == "create":
+            action.add_argument(
+                "--yes", action="store_true", help="create without asking"
+            )
     return parser
 
 
@@ -505,11 +547,72 @@ def cmd_init(args, out, ask_input=input) -> int:
     return EXIT_OK
 
 
+def _environment_for_env_command(args, out) -> ConfigEnvironment:
+    path = environment_file_given(args.env) or nearest_environment_file(Path.cwd())
+    if path is None:
+        raise CliError(
+            "No environment.yaml in this folder or its parents; pass --env or "
+            f"set {ENVIRONMENT_FILE_VARIABLE}"
+        )
+    print(f"Environment: {path.resolve()}", file=out)
+    return ConfigEnvironment.load_from_file(str(path))
+
+
+def _print_resources(found, out) -> None:
+    for resource in found:
+        line = f"  {resource.state:<8} {resource.kind:<7} {resource.name}"
+        line += f"  ({', '.join(resource.keys)})" if resource.keys else ""
+        if resource.error:
+            line += f": {resource.error}"
+        print(line, file=out)
+
+
+def cmd_env(args, out, ask_input=input) -> int:
+    from debussy.provider import resources
+
+    found = resources.environment_resources(_environment_for_env_command(args, out))
+    for resource in found:
+        resource.check()
+    _print_resources(found, out)
+    missing = [r for r in found if r.state == resources.MISSING]
+    unknown = [r for r in found if r.state == resources.UNKNOWN]
+    if args.env_command == "check":
+        if missing:
+            print(f"{len(missing)} missing: debussy env create creates them.", file=out)
+        return EXIT_OK if not (missing or unknown) else EXIT_FAILED
+    if not missing:
+        print("Nothing to create.", file=out)
+        return EXIT_OK if not unknown else EXIT_FAILED
+    names = ", ".join(r.name for r in missing)
+    if not args.yes:
+        try:
+            answer = ask_input(f"Create {names}? [y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("y", "yes"):
+            print("Nothing created.", file=out)
+            return EXIT_FAILED
+    failed = 0
+    for resource in missing:
+        try:
+            resource.create()
+            print(f"  created  {resource.kind:<7} {resource.name}", file=out)
+        except Exception as error:
+            failed += 1
+            print(
+                f"  failed   {resource.kind:<7} {resource.name}: "
+                f"{type(error).__name__}: {error}",
+                file=out,
+            )
+    return EXIT_OK if not (failed or unknown) else EXIT_FAILED
+
+
 COMMANDS = {
     "validate": cmd_validate,
     "plan": cmd_plan,
     "run": cmd_run,
     "init": cmd_init,
+    "env": cmd_env,
 }
 
 

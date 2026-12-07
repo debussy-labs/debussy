@@ -12,6 +12,10 @@
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
 WAREHOUSES = {"bigquery": "debussy.provider.gcp.bigquery.warehouse"}
 
+#: Storage URI scheme -> the module with ``bucket_exists`` and
+#: ``create_bucket`` (``debussy.provider.resources``).
+BUCKETS = {"gs": "debussy.provider.gcp.storage"}
+
 #: The actions the local orchestrator runs with this provider.
 LOCAL_ACTIONS = {
     "bigquery.insert_job": "debussy.provider.gcp.bigquery:insert_job",
