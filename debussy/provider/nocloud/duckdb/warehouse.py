@@ -82,6 +82,10 @@ def _local_path(uri: str) -> str:
     return path
 
 
+#: The name the warehouse file is attached under in each connection.
+CATALOG = "warehouse"
+
+
 @contextmanager
 def connect() -> Iterator:
     """A connection to the warehouse file, in UTC."""
@@ -93,8 +97,12 @@ def connect() -> Iterator:
         ) from None
     path = warehouse_path() or default_warehouse_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = duckdb.connect(str(path))
+    # Attached under a fixed name, so table names are qualified with it: a
+    # schema called "temp" would otherwise clash with DuckDB's temp catalog.
+    connection = duckdb.connect(":memory:")
     try:
+        connection.execute(f"ATTACH {_literal(str(path))} AS {CATALOG}")
+        connection.execute(f"USE {CATALOG}")
         connection.execute("SET TimeZone = 'UTC'")
         connection.execute(
             f"CREATE TABLE IF NOT EXISTS {METADATA_TABLE} "
@@ -113,8 +121,12 @@ def _quote(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def _literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
 def _table_name(dataset_id: str, table_id: str) -> str:
-    return f"{_quote(dataset_id)}.{_quote(table_id)}"
+    return f"{CATALOG}.{_quote(dataset_id)}.{_quote(table_id)}"
 
 
 def _split(table: str) -> tuple[str, str]:
@@ -149,8 +161,9 @@ def column_type(field: dict) -> str:
 def _columns(connection, dataset_id: str, table_id: str) -> list[str]:
     rows = connection.execute(
         "SELECT column_name FROM information_schema.columns "
-        "WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position",
-        [dataset_id, table_id],
+        "WHERE table_catalog = ? AND table_schema = ? AND table_name = ? "
+        "ORDER BY ordinal_position",
+        [CATALOG, dataset_id, table_id],
     ).fetchall()
     return [row[0] for row in rows]
 
@@ -174,7 +187,7 @@ def _create(connection, dataset_id, table_id, columns, partitioning) -> bool:
     if not columns:
         raise ValueError(f"Table {dataset_id}.{table_id} needs columns")
     definition = ", ".join(f"{_quote(c['name'])} {column_type(c)}" for c in columns)
-    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(dataset_id)}")
+    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote(dataset_id)}")
     connection.execute(
         f"CREATE TABLE {_table_name(dataset_id, table_id)} ({definition})"
     )
@@ -191,7 +204,7 @@ def _create_external(connection, dataset_id, table_id, external) -> bool:
         raise NotImplementedError("DuckDB external tables read PARQUET files only")
     prefix = _local_path(external["source_uri_prefix"]).rstrip("/")
     hive = str(bool(external.get("hive_partitioning", True))).lower()
-    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(dataset_id)}")
+    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote(dataset_id)}")
     connection.execute(
         f"CREATE VIEW {_table_name(dataset_id, table_id)} AS SELECT * FROM "
         f"read_parquet({_literal(prefix + '/**/*.parquet')}, "
@@ -388,7 +401,9 @@ def query(
         if not _columns(connection, dataset_id, table_id):
             if create_mode == "never":
                 raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
-            connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(dataset_id)}")
+            connection.execute(
+                f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote(dataset_id)}"
+            )
             connection.execute(f"CREATE TABLE {table} AS SELECT * FROM ({sql}) LIMIT 0")
             _save_partitioning(connection, dataset_id, table_id, partitioning)
         _prepare_write(connection, dataset_id, table_id, None, write_mode)

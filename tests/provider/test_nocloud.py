@@ -253,6 +253,13 @@ def test_query_writes_to_a_table(lake):
         warehouse.query(sql, "p.out.none", create_mode="never")
 
 
+def test_a_schema_called_temp_is_the_warehouse_schema(lake):
+    # DuckDB has a catalog called temp; the reverse ETL's temp_dataset is one.
+    assert warehouse.query("SELECT 1 AS a", "p.temp.t", partitioning=None) == "1"
+    assert warehouse.query("SELECT a FROM warehouse.temp.t", "p.out.u") == "1"
+    assert query("SELECT a FROM warehouse.temp.t") == [(1,)]
+
+
 def test_extract_writes_csv_parquet_and_json(lake):
     import pandas as pd
 
