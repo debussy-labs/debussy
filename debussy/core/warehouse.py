@@ -80,24 +80,6 @@ def split_table(table: str) -> tuple[str, str, str]:
     return project, dataset, name
 
 
-# The BigQuery names of the modes, which motifs also accept.
-_BIGQUERY_MODES = {
-    "WRITE_APPEND": "append",
-    "WRITE_TRUNCATE": "truncate",
-    "WRITE_EMPTY": "empty",
-    "CREATE_IF_NEEDED": "if_needed",
-    "CREATE_NEVER": "never",
-}
-
-
-def mode(value: str | None) -> str | None:
-    """A write or create mode, given by its neutral name (``truncate``) or
-    its BigQuery name (``WRITE_TRUNCATE``)."""
-    if value is None:
-        return None
-    return _BIGQUERY_MODES.get(value.upper(), value)
-
-
 def check_write_mode(write_mode: str | None) -> str | None:
     if write_mode is not None and write_mode not in WRITE_MODES:
         raise ValueError(f"write_mode must be one of {WRITE_MODES}, not {write_mode!r}")

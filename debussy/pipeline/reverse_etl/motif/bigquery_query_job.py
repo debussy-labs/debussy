@@ -12,17 +12,17 @@ class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
     def __init__(
         self,
         name=None,
-        write_disposition=None,
-        create_disposition=None,
+        write_mode=None,
+        create_mode=None,
         time_partitioning: BigQueryTimePartitioning | None = None,
         gcp_conn_id="google_cloud_default",
         **op_kw_args,
     ):
         super().__init__(name=name)
 
-        self.write_disposition = write_disposition
+        self.write_mode = write_mode
         self.time_partitioning = time_partitioning
-        self.create_disposition = create_disposition
+        self.create_mode = create_mode
         self.gcp_conn_id = gcp_conn_id
         self.op_kw_args = op_kw_args
 
@@ -39,8 +39,8 @@ class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
                 params={
                     "sql": self.sql_query,
                     "destination_table": self.destination_table,
-                    "write_mode": warehouse.mode(self.write_disposition),
-                    "create_mode": warehouse.mode(self.create_disposition),
+                    "write_mode": warehouse.check_write_mode(self.write_mode),
+                    "create_mode": warehouse.check_create_mode(self.create_mode),
                     "partitioning": _partitioning(self.time_partitioning),
                     "connection_id": self.gcp_conn_id,
                     **self.op_kw_args,

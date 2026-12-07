@@ -23,8 +23,8 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
         source_format: str,
         gcs_partition: str,
         destination_partition: str,
-        write_disposition: str | None = None,
-        create_disposition: str | None = None,
+        write_mode: str | None = None,
+        create_mode: str | None = None,
         hive_partitioning_options: Union[dict, "HivePartitioningOptions", None] = None,
         table_definition: Table | None = None,
         schema_update_options=None,
@@ -36,8 +36,8 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
         self.source_format = source_format
         self.gcs_partition = gcs_partition
         self.destination_partition = destination_partition
-        self.write_disposition = write_disposition
-        self.create_disposition = create_disposition
+        self.write_mode = write_mode
+        self.create_mode = create_mode
         self.table_definition = table_definition
         self.hive_partitioning_options = hive_partitioning_options
         self.schema_update_options = schema_update_options
@@ -68,8 +68,8 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
                         self.hive_partitioning_options
                     ),
                     "columns": columns,
-                    "write_mode": warehouse.mode(self.write_disposition),
-                    "create_mode": warehouse.mode(self.create_disposition),
+                    "write_mode": warehouse.check_write_mode(self.write_mode),
+                    "create_mode": warehouse.check_create_mode(self.create_mode),
                     "schema_update_options": self.schema_update_options,
                     "connection_id": self.gcp_conn_id,
                     **self.op_kw_args,

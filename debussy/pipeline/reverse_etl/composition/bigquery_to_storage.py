@@ -89,8 +89,8 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
         )
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_to_reverse_etl_motif",
-            write_disposition="append",
-            create_disposition="if_needed",
+            write_mode="append",
+            create_mode="if_needed",
             time_partitioning=time_partitioning,
             gcp_conn_id=gcp_conn_id,
         )
@@ -102,8 +102,8 @@ class ReverseEtlBigQueryToStorageComposition(CompositionBase):
     ):
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_reverse_etl_to_temp_table_motif",
-            write_disposition="truncate",
-            create_disposition="if_needed",
+            write_mode="truncate",
+            create_mode="if_needed",
             gcp_conn_id=gcp_conn_id,
         )
 
