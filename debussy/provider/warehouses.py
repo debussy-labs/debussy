@@ -13,9 +13,9 @@ runs the functions in the task.
 
 To add a warehouse, for example Redshift:
 
-1. Write ``debussy/provider/aws/redshift.py`` with the five functions, taking
+1. Write ``debussy/provider/aws/redshift_warehouse.py`` with the five functions, taking
    the params of ``debussy.core.warehouse``.
-2. Declare ``WAREHOUSES = {"redshift": "debussy.provider.aws.redshift"}`` in
+2. Declare ``WAREHOUSES = {"redshift": "debussy.provider.aws.redshift_warehouse"}`` in
    ``debussy/provider/aws/__init__.py``, and add ``"debussy.provider.aws"`` to
    ``PROVIDER_PACKAGES``.
 3. Optionally, on Airflow, declare ``AIRFLOW_WAREHOUSES = {"redshift":

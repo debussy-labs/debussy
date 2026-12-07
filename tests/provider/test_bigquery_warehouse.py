@@ -2,7 +2,7 @@
 
 import pytest
 
-from debussy.provider.gcp.warehouse import bigquery_request
+from debussy.provider.gcp.bigquery_warehouse import bigquery_request
 
 COLUMNS = [{"name": "id", "type": "INT64"}]
 

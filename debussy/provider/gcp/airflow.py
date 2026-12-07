@@ -34,7 +34,7 @@ How it works
   ``GCSToS3Operator``...).
 * ``AIRFLOW_WAREHOUSES`` maps the BigQuery warehouse to the factory that
   builds the operator of a ``warehouse.*`` action on it
-  (``debussy.provider.gcp.warehouse``).
+  (``debussy.provider.gcp.bigquery_warehouse``).
 * ``STORAGES`` holds the Cloud Storage hooks of Debussy's own operators
   (``debussy.orchestrator.airflow.operators``): they read and write
   ``gs://`` URIs with ``GCSHook``.
@@ -304,11 +304,11 @@ _TEMPLATED = frozenset(
 def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
     """A ``warehouse.*`` action (``debussy.core.warehouse``) on BigQuery: the
     operator of the BigQuery action that runs it
-    (``debussy.provider.gcp.warehouse.bigquery_request``)."""
+    (``debussy.provider.gcp.bigquery_warehouse.bigquery_request``)."""
     import dataclasses
 
     from debussy.orchestrator.airflow.operator_actions import operator_factory
-    from debussy.provider.gcp.warehouse import bigquery_request
+    from debussy.provider.gcp.bigquery_warehouse import bigquery_request
 
     action, params = bigquery_request(spec.action, dict(spec.params))
     templated = frozenset(params) & _TEMPLATED if spec.templated else frozenset()

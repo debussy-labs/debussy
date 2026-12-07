@@ -12,7 +12,7 @@ from debussy.core import warehouse as core_warehouse
 from debussy.orchestrator.local import actions
 from debussy.provider import nocloud, warehouses
 from debussy.provider.gcp import bigquery
-from debussy.provider.nocloud import warehouse
+from debussy.provider.nocloud import duckdb_warehouse as warehouse
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -75,8 +75,8 @@ def test_warehouse_type(monkeypatch):
 
 def test_the_providers_declare_their_warehouses():
     assert warehouses.registered() == {
-        "bigquery": "debussy.provider.gcp.warehouse",
-        "duckdb": "debussy.provider.nocloud.warehouse",
+        "bigquery": "debussy.provider.gcp.bigquery_warehouse",
+        "duckdb": "debussy.provider.nocloud.duckdb_warehouse",
     }
     for name in warehouses.registered():
         module = warehouses.implementation(name)
