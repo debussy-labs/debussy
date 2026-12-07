@@ -118,8 +118,8 @@ class BigQueryToRdbms(CompositionBase):
 
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_to_reverse_etl_motif",
-            write_disposition="WRITE_APPEND",
-            create_disposition="CREATE_IF_NEEDED",
+            write_disposition="append",
+            create_disposition="if_needed",
             time_partitioning=time_partitioning,
             gcp_conn_id=gcp_conn_id,
         )
@@ -132,8 +132,8 @@ class BigQueryToRdbms(CompositionBase):
     ):
         bigquery_job = BigQueryQueryJobMotif(
             name="bq_reverse_etl_to_temp_table_motif",
-            write_disposition="WRITE_TRUNCATE",
-            create_disposition="CREATE_IF_NEEDED",
+            write_disposition="truncate",
+            create_disposition="if_needed",
             gcp_conn_id=gcp_conn_id,
         )
 

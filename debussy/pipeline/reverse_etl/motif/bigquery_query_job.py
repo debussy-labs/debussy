@@ -1,13 +1,11 @@
+from debussy.core import warehouse
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExecuteQueryMotif
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.bigquery_job import (
-    BigQueryJobMixin,
-    BigQueryTimePartitioning,
-)
+from debussy.provider.gcp.bigquery_job import BigQueryTimePartitioning
 
 
-class BigQueryQueryJobMotif(MotifBase, BigQueryJobMixin, PExecuteQueryMotif):
+class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):
     group_tasks = False
     destination_table = None
 
@@ -37,18 +35,27 @@ class BigQueryQueryJobMotif(MotifBase, BigQueryJobMixin, PExecuteQueryMotif):
         return [
             TaskSpec(
                 name=self.name,
-                action="bigquery.insert_job",
+                action=warehouse.QUERY,
                 params={
-                    "configuration": self.query_configuration(
-                        sql_query=self.sql_query,
-                        destination_table=self.destination_table,
-                        create_disposition=self.create_disposition,
-                        write_disposition=self.write_disposition,
-                        time_partitioning=self.time_partitioning,
-                    ),
-                    "gcp_conn_id": self.gcp_conn_id,
+                    "sql": self.sql_query,
+                    "destination_table": self.destination_table,
+                    "write_mode": warehouse.mode(self.write_disposition),
+                    "create_mode": warehouse.mode(self.create_disposition),
+                    "partitioning": _partitioning(self.time_partitioning),
+                    "connection_id": self.gcp_conn_id,
                     **self.op_kw_args,
                 },
-                templated={"configuration"},
+                templated={"sql", "destination_table"},
             )
         ]
+
+
+def _partitioning(partitioning: BigQueryTimePartitioning | None) -> dict | None:
+    """The neutral partitioning of a ``BigQueryTimePartitioning``."""
+    if partitioning is None:
+        return None
+    return {
+        "type": partitioning.type,
+        "field": partitioning.field,
+        "expiration_ms": partitioning.expiration_ms,
+    }

@@ -105,7 +105,7 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `airflow-postgresql` | `airflow`, `postgresql` and the Airflow PostgreSQL provider | Reverse ETL to PostgreSQL on Airflow |
 | `mssql` | `pymssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
 | `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
-| `nocloud` | `duckdb` | Running with no cloud: DuckDB stands in for BigQuery |
+| `nocloud` | `duckdb` | Running with no cloud: DuckDB as the warehouse |
 | `sftp` | `paramiko` | Reverse ETL to SFTP run locally |
 | `airflow-aws` | `airflow` and the Airflow Amazon provider | Reverse ETL to S3 on Airflow (with `airflow-gcp`) |
 | `airflow-azure` | `airflow` and the Airflow Microsoft Azure provider | Reverse ETL to Azure Blob Storage or Data Lake Storage Gen2 on Airflow (with `airflow-gcp`) |
@@ -264,7 +264,7 @@ debussy/
 
 Where to add things:
 
-- A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `bigquery.insert_job`.
+- A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `warehouse.load` (the warehouse actions are listed in `debussy.core.warehouse`).
 - A named action is implemented once per orchestrator: as a callable registered in `orchestrator/local/actions.py`, usually from a provider, and on Airflow as an operator. A cloud action's operator is declared in the Airflow side of its provider (`provider/<cloud>/airflow.py`: `OPERATOR_ACTIONS` and `FACTORIES`), which `orchestrator/airflow/operator_actions.py` collects; cloud-neutral actions are declared there directly.
 - A cloud goes in `provider/<cloud>/` with its extra: the local functions use the cloud's client libraries, and `provider/<cloud>/airflow.py`, the only module of the package that imports Airflow, holds its operators and hooks. An engine goes in `engine/<engine>/`.
 - On Airflow, a cloud action whose provider is not installed (or with `DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`) runs its local function inside the task (`DebussyActionOperator`), with the Airflow connection's credentials and a warning; it needs the cloud's client libraries (`gcp`) and loses deferrable mode, job links, job cancellation and OpenLineage.
@@ -279,7 +279,7 @@ debussy plan pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
-With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` keeps the BigQuery tables and load jobs in a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
+With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` (or `warehouse: duckdb` in the environment YAML) runs the warehouse actions, tables, loads, queries and extracts, on a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
 
 ## Integrations
 

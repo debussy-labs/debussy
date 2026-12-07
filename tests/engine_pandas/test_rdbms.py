@@ -335,7 +335,8 @@ def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch
         for t in plan.tasks.values()
         if t.id.endswith("load_bigquery_from_gcs_hive_partition_motif")
     )
-    fields = load.spec.params["configuration"]["load"]["schema"]["fields"]
+    assert load.spec.action == "warehouse.load"
+    fields = load.spec.params["columns"]
     # _hash_key is a column of the Parquet file; _load_flag and _ts_* come from
     # the Hive partition path
     assert [f["name"] for f in fields] == [

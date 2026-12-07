@@ -154,3 +154,37 @@ def test_begin_task_name_must_match_the_phase():
     spec = TaskSpec(name="start", action="debussy.begin", params={"phase": "film"})
     with pytest.raises(ValueError, match="begin_film"):
         build_task(spec, dag=_dag())
+
+
+def test_warehouse_actions_build_the_bigquery_operators(monkeypatch):
+    monkeypatch.delenv("DEBUSSY__WAREHOUSE", raising=False)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    dag = DAG(
+        dag_id="warehouse_test", schedule=None, start_date=dt.datetime(2026, 1, 1)
+    )
+    spec = TaskSpec(
+        name="query",
+        action="warehouse.query",
+        params={"sql": "select {{ ds }}", "connection_id": "c"},
+        templated={"sql"},
+    )
+    operator = build_task(spec, dag=dag)
+    assert type(operator).__qualname__ == "BigQueryInsertJobOperator"
+    assert operator.configuration["query"]["query"] == "select {{ ds }}"
+    assert operator.gcp_conn_id == "c"
+
+
+def test_warehouse_actions_on_duckdb_run_in_the_task(monkeypatch):
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "duckdb")
+    dag = DAG(dag_id="duckdb_test", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    spec = TaskSpec(
+        name="query",
+        action="warehouse.query",
+        params={"sql": "select {{ ds }}"},
+        templated={"sql"},
+    )
+    operator = build_task(spec, dag=dag)
+    assert type(operator).__qualname__ == "DebussyActionOperator"
+    assert operator.action == "warehouse.query"
+    assert operator.templated_params == {"sql": "select {{ ds }}"}

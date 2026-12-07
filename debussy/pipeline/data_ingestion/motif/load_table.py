@@ -1,10 +1,10 @@
 import re
 from typing import TYPE_CHECKING, Union
 
+from debussy.core import warehouse
 from debussy.core.entities.table import BigQueryTable
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.bigquery_job import BigQueryJobMixin
 from debussy.provider.gcp.lakehouse import GoogleCloudLakeHouseService
 
 if TYPE_CHECKING:
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 HIVE_PARTITION_KEY = re.compile(r"(?:^|/)([^/=]+)=")
 
 
-class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
+class LoadGcsToBigQueryHivePartitionMotif(MotifBase):
     group_tasks = False
 
     def __init__(
@@ -47,7 +47,7 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
 
     def setup(self, source_storage_uri_prefix: str, destination_table_uri=None):
         self.source_uri = f"{source_storage_uri_prefix}/{self.gcs_partition}/*.parquet"
-        self.destination_table = f"{destination_table_uri}${self.destination_partition}"
+        self.destination_table = destination_table_uri
 
     def tasks(self):
         schema = GoogleCloudLakeHouseService.get_table_schema(self.table_definition)
@@ -55,29 +55,39 @@ class LoadGcsToBigQueryHivePartitionMotif(MotifBase, BigQueryJobMixin):
         # from the path, not from the file, so they are left out of the schema of the
         # load job. Other columns, such as _hash_key, are in the file and stay.
         partition_columns = set(HIVE_PARTITION_KEY.findall(self.gcs_partition))
-        schema = {
-            "fields": [
-                field for field in schema if field["name"] not in partition_columns
-            ]
-        }
+        columns = [field for field in schema if field["name"] not in partition_columns]
         return [
             TaskSpec(
                 name=self.name,
-                action="bigquery.insert_job",
+                action=warehouse.LOAD,
                 params={
-                    "configuration": self.load_configuration(
-                        destination_table=self.destination_table,
-                        source_uris=self.source_uri,
-                        source_format=self.source_format,
-                        write_disposition=self.write_disposition,
-                        create_disposition=self.create_disposition,
-                        schema=schema,
-                        schema_update_options=self.schema_update_options,
-                        hive_partitioning_options=self.hive_partitioning_options,
+                    "table": self.destination_table,
+                    "partition": self.destination_partition,
+                    "source_uris": [self.source_uri],
+                    "source_format": self.source_format,
+                    "hive_partitioning_prefix": _hive_prefix(
+                        self.hive_partitioning_options
                     ),
-                    "gcp_conn_id": self.gcp_conn_id,
+                    "columns": columns,
+                    "write_mode": warehouse.mode(self.write_disposition),
+                    "create_mode": warehouse.mode(self.create_disposition),
+                    "schema_update_options": self.schema_update_options,
+                    "connection_id": self.gcp_conn_id,
                     **self.op_kw_args,
                 },
-                templated={"configuration"},
+                templated={"table", "partition", "source_uris"},
             )
         ]
+
+
+def _hive_prefix(options) -> str | None:
+    """The source URI prefix of Hive partitioning options (the REST dict or a
+    google-cloud-bigquery ``HivePartitioningOptions``), in ``AUTO`` mode."""
+    if not options:
+        return None
+    if hasattr(options, "to_api_repr"):
+        options = options.to_api_repr()
+    mode = options.get("mode", "AUTO")
+    if mode != "AUTO":
+        raise ValueError(f"Hive partitioning mode {mode!r}: only AUTO is supported")
+    return options["sourceUriPrefix"]

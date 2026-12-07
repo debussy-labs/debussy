@@ -1,29 +1,33 @@
-"""A DuckDB file that stands in for BigQuery.
+"""The warehouse actions on DuckDB: a database file that stands in for a
+cloud warehouse, so pipelines run on a laptop or in CI.
 
-The functions take the parameters of the ``bigquery.*`` actions
-(``debussy.provider.gcp.bigquery``): ``create_table`` and ``update_table``
-keep the table's columns and time partitioning, and ``insert_job`` runs load
-jobs of Parquet files (with Hive partitions, write dispositions and partition
-decorators). Query, extract and copy jobs are not supported, since they are
-BigQuery SQL.
+The functions take the neutral params of the ``warehouse.*`` actions
+(``debussy.core.warehouse``) and run DuckDB SQL: tables keep their columns
+and time partitioning, loads read Parquet files with ``read_parquet`` (Hive
+partitions, write modes, one partition at a time), queries are DuckDB SQL,
+and extracts write files with ``COPY ... TO``.
 
-A BigQuery table ``<project>.<dataset>.<table>`` is the DuckDB table
-``<dataset>.<table>``. The file is ``DEBUSSY__NOCLOUD__WAREHOUSE``; source
-URIs go through the storage root (``debussy.provider.nocloud.local_uri``).
-DuckDB comes with the ``nocloud`` extra: ``pip install "debussy[nocloud]"``.
+A table ``<project>.<dataset>.<table>`` is the DuckDB table
+``<dataset>.<table>``: the project is ignored. The SQL of a query is written
+in DuckDB's dialect, and names tables ``<dataset>.<table>``. The file is
+``DEBUSSY__NOCLOUD__WAREHOUSE``; storage URIs go through the storage root
+(``debussy.provider.nocloud.local_uri``). DuckDB comes with the ``nocloud``
+extra: ``pip install "debussy[nocloud]"``.
 """
 
 import glob
 import json
 import logging
+import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from debussy.core import warehouse as actions
 from debussy.provider.nocloud import (
     STORAGE_ROOT_VARIABLE,
-    WAREHOUSE_VARIABLE,
+    default_warehouse_path,
     local_uri,
     warehouse_path,
 )
@@ -87,9 +91,7 @@ def connect() -> Iterator:
         raise ImportError(
             'The DuckDB warehouse needs duckdb: pip install "debussy[nocloud]"'
         ) from None
-    path = warehouse_path()
-    if path is None:
-        raise ValueError(f"{WAREHOUSE_VARIABLE} is not set")
+    path = warehouse_path() or default_warehouse_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = duckdb.connect(str(path))
     try:
@@ -115,20 +117,30 @@ def _table_name(dataset_id: str, table_id: str) -> str:
     return f"{_quote(dataset_id)}.{_quote(table_id)}"
 
 
+def _split(table: str) -> tuple[str, str]:
+    """The dataset and table of ``<project>.<dataset>.<table>`` (or
+    ``<dataset>.<table>``)."""
+    parts = table.split(".")
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    _, dataset_id, table_id = actions.split_table(table)
+    return dataset_id, table_id
+
+
 def column_type(field: dict) -> str:
-    """The DuckDB type of a BigQuery schema field."""
+    """The DuckDB type of a column (``debussy.core.warehouse``)."""
     kind = field.get("type", "STRING").upper()
     if kind in ("RECORD", "STRUCT"):
         members = ", ".join(
             f"{_quote(member['name'])} {column_type(member)}"
-            for member in field.get("fields", [])
+            for member in field.get("fields") or []
         )
         duck_type = f"STRUCT({members})"
     else:
         try:
             duck_type = _TYPES[kind]
         except KeyError:
-            raise ValueError(f"Unsupported BigQuery type {kind}") from None
+            raise ValueError(f"Unsupported column type {kind}") from None
     if (field.get("mode") or "").upper() == "REPEATED":
         duck_type += "[]"
     return duck_type
@@ -143,48 +155,69 @@ def _columns(connection, dataset_id: str, table_id: str) -> list[str]:
     return [row[0] for row in rows]
 
 
-def _save_partitioning(connection, dataset_id, table_id, resource: dict) -> None:
-    partitioning = resource.get("timePartitioning")
+def _save_partitioning(connection, dataset_id, table_id, partitioning) -> None:
     if not partitioning:
         return
+    kind = partitioning.get("type", "DAY").upper()
+    if kind not in actions.PARTITION_TYPES:
+        raise ValueError(f"Unsupported partitioning type {kind}")
     connection.execute(
         f"INSERT OR REPLACE INTO {METADATA_TABLE} VALUES (?, ?, ?, ?)",
-        [
-            dataset_id,
-            table_id,
-            partitioning.get("type", "DAY").upper(),
-            partitioning.get("field"),
-        ],
+        [dataset_id, table_id, kind, partitioning.get("field")],
     )
 
 
-def _create(connection, dataset_id: str, table_id: str, resource: dict) -> bool:
+def _create(connection, dataset_id, table_id, columns, partitioning) -> bool:
     """Create the table if it does not exist. Returns whether it did."""
     if _columns(connection, dataset_id, table_id):
         return False
-    fields = resource.get("schema", {}).get("fields", [])
-    if not fields:
-        raise ValueError(f"Table {dataset_id}.{table_id} needs a schema")
-    columns = ", ".join(f"{_quote(f['name'])} {column_type(f)}" for f in fields)
+    if not columns:
+        raise ValueError(f"Table {dataset_id}.{table_id} needs columns")
+    definition = ", ".join(f"{_quote(c['name'])} {column_type(c)}" for c in columns)
     connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(dataset_id)}")
-    connection.execute(f"CREATE TABLE {_table_name(dataset_id, table_id)} ({columns})")
-    _save_partitioning(connection, dataset_id, table_id, resource)
+    connection.execute(
+        f"CREATE TABLE {_table_name(dataset_id, table_id)} ({definition})"
+    )
+    _save_partitioning(connection, dataset_id, table_id, partitioning)
+    return True
+
+
+def _create_external(connection, dataset_id, table_id, external) -> bool:
+    """An external table: a view over the Parquet files under its prefix."""
+    if _columns(connection, dataset_id, table_id):
+        return False
+    source_format = external.get("format", "PARQUET").upper()
+    if source_format != "PARQUET":
+        raise NotImplementedError("DuckDB external tables read PARQUET files only")
+    prefix = _local_path(external["source_uri_prefix"]).rstrip("/")
+    hive = str(bool(external.get("hive_partitioning", True))).lower()
+    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(dataset_id)}")
+    connection.execute(
+        f"CREATE VIEW {_table_name(dataset_id, table_id)} AS SELECT * FROM "
+        f"read_parquet({_literal(prefix + '/**/*.parquet')}, "
+        f"hive_partitioning = {hive}, union_by_name = true)"
+    )
     return True
 
 
 def create_table(
-    dataset_id: str,
-    table_id: str,
-    project_id: str | None = None,
-    table_resource: dict | None = None,
+    table: str,
+    columns: list | None = None,
+    partitioning: dict | None = None,
+    external: dict | None = None,
     if_exists: str = "log",
     **_,
 ) -> str:
-    """Create a table. An existing table is kept, or is an error with
-    ``if_exists="fail"``. Returns its id."""
-    resource = _without_none(table_resource or {})
+    """Create a table, or an external table (a view over Parquet files). An
+    existing table is kept, or is an error with ``if_exists="fail"``.
+    Returns ``<dataset>.<table>``."""
+    dataset_id, table_id = _split(table)
+    columns = _without_none(columns or [])
     with connect() as connection:
-        created = _create(connection, dataset_id, table_id, resource)
+        if external:
+            created = _create_external(connection, dataset_id, table_id, external)
+        else:
+            created = _create(connection, dataset_id, table_id, columns, partitioning)
     if created:
         log.info("Created table %s.%s in the DuckDB warehouse", dataset_id, table_id)
     elif if_exists == "fail":
@@ -192,38 +225,31 @@ def create_table(
     return f"{dataset_id}.{table_id}"
 
 
-def update_table(dataset_id: str, table_id: str, table_resource: dict, **_) -> str:
-    """Add the schema's new columns and keep the partitioning. Descriptions
-    and policy tags have no DuckDB equivalent."""
-    table_resource = _without_none(table_resource)
+def update_table(
+    table: str, columns: list | None = None, partitioning: dict | None = None, **_
+) -> str:
+    """Add the new columns and keep the partitioning. Descriptions and policy
+    tags have no DuckDB equivalent. Returns ``<dataset>.<table>``."""
+    dataset_id, table_id = _split(table)
     with connect() as connection:
         existing = set(_columns(connection, dataset_id, table_id))
         if not existing:
             raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
-        for field in table_resource.get("schema", {}).get("fields", []):
-            if field["name"] not in existing:
+        for column in _without_none(columns or []):
+            if column["name"] not in existing:
                 connection.execute(
                     f"ALTER TABLE {_table_name(dataset_id, table_id)} ADD COLUMN "
-                    f"{_quote(field['name'])} {column_type(field)}"
+                    f"{_quote(column['name'])} {column_type(column)}"
                 )
-        _save_partitioning(connection, dataset_id, table_id, table_resource)
+        _save_partitioning(connection, dataset_id, table_id, partitioning)
     return f"{dataset_id}.{table_id}"
 
 
 # ---------------------------------------------------------------------------
-# Jobs
+# Loads
 # ---------------------------------------------------------------------------
-def insert_job(configuration: dict, **_) -> str:
-    """Run a load job. Returns the number of rows loaded."""
-    configuration = _without_none(configuration)
-    kinds = [
-        kind for kind in ("load", "query", "extract", "copy") if kind in configuration
-    ]
-    if kinds != ["load"]:
-        raise NotImplementedError(
-            f"The DuckDB warehouse runs load jobs only, not {kinds or 'this job'}"
-        )
-    return load(configuration["load"])
+def _literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
 
 
 def _sources(source_uris: list[str]) -> list[str]:
@@ -233,35 +259,54 @@ def _sources(source_uris: list[str]) -> list[str]:
     return files
 
 
-def load(config: dict) -> str:
-    """Load Parquet files into a table. Returns the number of rows loaded."""
-    if config.get("sourceFormat", "CSV").upper() != "PARQUET":
-        raise NotImplementedError("The DuckDB warehouse loads PARQUET files only")
-    destination = config["destinationTable"]
-    dataset_id = destination["datasetId"]
-    table_id, _, decorator = destination["tableId"].partition("$")
+def _prepare_write(connection, dataset_id, table_id, partition, write_mode):
+    """Apply ``write_mode`` to the table, or to its ``partition``."""
     table = _table_name(dataset_id, table_id)
-    hive = "hivePartitioningOptions" in config
-    files = _sources(config.get("sourceUris", []))
+    where, parameters = _partition_filter(connection, dataset_id, table_id, partition)
+    if write_mode == "truncate":
+        connection.execute(f"DELETE FROM {table}{where}", parameters)
+    elif write_mode == "empty":
+        count = connection.execute(
+            f"SELECT count(*) FROM {table}{where}", parameters
+        ).fetchone()[0]
+        if count:
+            raise ValueError(f"{dataset_id}.{table_id} is not empty")
+
+
+def _count(connection, dataset_id, table_id) -> int:
+    table = _table_name(dataset_id, table_id)
+    return connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def load(
+    table: str,
+    source_uris: list[str] | str,
+    source_format: str = "PARQUET",
+    partition: str | None = None,
+    hive_partitioning_prefix: str | None = None,
+    columns: list | None = None,
+    write_mode: str | None = "append",
+    create_mode: str | None = "if_needed",
+    **_,
+) -> str:
+    """Load Parquet files into a table, or into one ``partition`` of it.
+    Returns the number of rows loaded."""
+    if source_format.upper() != "PARQUET":
+        raise NotImplementedError("The DuckDB warehouse loads PARQUET files only")
+    write_mode = actions.check_write_mode(write_mode) or "append"
+    create_mode = actions.check_create_mode(create_mode) or "if_needed"
+    dataset_id, table_id = _split(table)
+    if isinstance(source_uris, str):
+        source_uris = [source_uris]
+    hive = hive_partitioning_prefix is not None
+    files = _sources(source_uris)
 
     with connect() as connection:
         if not _columns(connection, dataset_id, table_id):
-            if config.get("createDisposition", "CREATE_IF_NEEDED") == "CREATE_NEVER":
+            if create_mode == "never":
                 raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
-            _create(connection, dataset_id, table_id, config)
-        columns = _columns(connection, dataset_id, table_id)
-        disposition = config.get("writeDisposition", "WRITE_APPEND")
-        where, parameters = _partition_filter(
-            connection, dataset_id, table_id, decorator
-        )
-        if disposition == "WRITE_TRUNCATE":
-            connection.execute(f"DELETE FROM {table}{where}", parameters)
-        elif disposition == "WRITE_EMPTY":
-            count = connection.execute(
-                f"SELECT count(*) FROM {table}{where}", parameters
-            ).fetchone()[0]
-            if count:
-                raise ValueError(f"{dataset_id}.{table_id} is not empty")
+            _create(connection, dataset_id, table_id, _without_none(columns), None)
+        _prepare_write(connection, dataset_id, table_id, partition, write_mode)
         if not files:
             log.info("No files to load into %s.%s", dataset_id, table_id)
             return "0"
@@ -269,15 +314,16 @@ def load(config: dict) -> str:
             f"read_parquet({json.dumps(files)}, hive_partitioning = {str(hive).lower()}, "
             "hive_types_autocast = false, union_by_name = true)"
         )
+        existing = _columns(connection, dataset_id, table_id)
         available = set(connection.sql(f"SELECT * FROM {source} LIMIT 0").columns)
-        selected = [column for column in columns if column in available]
+        selected = [column for column in existing if column in available]
         names = ", ".join(_quote(column) for column in selected)
-        before = connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        before = _count(connection, dataset_id, table_id)
         connection.execute(
-            f"INSERT INTO {table} ({names}) SELECT {names} FROM {source}"
+            f"INSERT INTO {_table_name(dataset_id, table_id)} ({names}) "
+            f"SELECT {names} FROM {source}"
         )
-        after = connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-    rows = after - before
+        rows = _count(connection, dataset_id, table_id) - before
     log.info(
         "Loaded rows=%d into %s.%s from %d files",
         rows,
@@ -288,9 +334,10 @@ def load(config: dict) -> str:
     return str(rows)
 
 
-def _partition_filter(connection, dataset_id, table_id, decorator: str):
-    """The WHERE clause for a ``$<partition>`` decorator."""
-    if not decorator:
+def _partition_filter(connection, dataset_id, table_id, partition: str | None):
+    """The WHERE clause for one partition (``20060215`` for a ``DAY``
+    partitioning)."""
+    if not partition:
         return "", []
     row = connection.execute(
         f"SELECT partition_type, partition_field FROM {METADATA_TABLE} "
@@ -299,15 +346,102 @@ def _partition_filter(connection, dataset_id, table_id, decorator: str):
     ).fetchone()
     if row is None or row[1] is None:
         raise ValueError(
-            f"{dataset_id}.{table_id}${decorator}: the table has no time partitioning"
+            f"{dataset_id}.{table_id}${partition}: the table has no time partitioning"
         )
     partition_type, field = row
     pattern, length = _PARTITION_FORMATS[partition_type]
-    if not re.fullmatch(rf"\d{{{length}}}", decorator):
-        raise ValueError(f"Invalid {partition_type} partition {decorator!r}")
+    if not re.fullmatch(rf"\d{{{length}}}", partition):
+        raise ValueError(f"Invalid {partition_type} partition {partition!r}")
     unit = partition_type.lower()
     return (
         f" WHERE date_trunc('{unit}', {_quote(field)}) = "
         f"date_trunc('{unit}', strptime(?, '{pattern}'))",
-        [decorator],
+        [partition],
     )
+
+
+# ---------------------------------------------------------------------------
+# Queries and extracts
+# ---------------------------------------------------------------------------
+def query(
+    sql: str,
+    destination_table: str | None = None,
+    write_mode: str | None = None,
+    create_mode: str | None = "if_needed",
+    partitioning: dict | None = None,
+    **_,
+) -> str:
+    """Run a DuckDB query. With ``destination_table``, write its rows there
+    (``write_mode`` ``append``, ``truncate`` or ``empty``, the default),
+    creating the table if needed. Returns the number of rows written, or
+    ``0`` without a destination."""
+    write_mode = actions.check_write_mode(write_mode) or "empty"
+    create_mode = actions.check_create_mode(create_mode) or "if_needed"
+    sql = sql.strip().rstrip(";")
+    with connect() as connection:
+        if destination_table is None:
+            connection.execute(sql)
+            log.info("Ran a query in the DuckDB warehouse")
+            return "0"
+        dataset_id, table_id = _split(destination_table)
+        table = _table_name(dataset_id, table_id)
+        if not _columns(connection, dataset_id, table_id):
+            if create_mode == "never":
+                raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
+            connection.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(dataset_id)}")
+            connection.execute(f"CREATE TABLE {table} AS SELECT * FROM ({sql}) LIMIT 0")
+            _save_partitioning(connection, dataset_id, table_id, partitioning)
+        _prepare_write(connection, dataset_id, table_id, None, write_mode)
+        before = _count(connection, dataset_id, table_id)
+        connection.execute(f"INSERT INTO {table} BY NAME SELECT * FROM ({sql})")
+        rows = _count(connection, dataset_id, table_id) - before
+    log.info("Wrote rows=%d into %s.%s", rows, dataset_id, table_id)
+    return str(rows)
+
+
+_COPY_FORMATS = {"CSV": "csv", "PARQUET": "parquet", "NEWLINE_DELIMITED_JSON": "json"}
+
+
+def _destination(uri: str) -> str:
+    """The local file of a destination URI. A ``*`` (BigQuery's file
+    number) becomes ``000000000000``, BigQuery's first file."""
+    path = _local_path(uri).replace("*", "000000000000")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    return path
+
+
+def extract(
+    table: str,
+    destination_uris: list[str] | str,
+    format: str = "CSV",
+    field_delimiter: str | None = ",",
+    print_header: bool | None = True,
+    compression: str | None = None,
+    **_,
+) -> str:
+    """Write a table to a file with ``COPY ... TO``: ``CSV``, ``PARQUET`` or
+    ``NEWLINE_DELIMITED_JSON``. Returns the file's path."""
+    file_format = format.upper()
+    if file_format not in _COPY_FORMATS:
+        raise NotImplementedError(
+            f"The DuckDB warehouse extracts {sorted(_COPY_FORMATS)}, not {format}"
+        )
+    if isinstance(destination_uris, str):
+        destination_uris = [destination_uris]
+    if len(destination_uris) != 1:
+        raise ValueError("The DuckDB warehouse extracts to one destination URI")
+    dataset_id, table_id = _split(table)
+    path = _destination(destination_uris[0])
+    options = [f"FORMAT {_COPY_FORMATS[file_format]}"]
+    if file_format == "CSV":
+        options.append(f"DELIMITER {_literal(field_delimiter or ',')}")
+        options.append(f"HEADER {str(print_header is not False).lower()}")
+    if compression and compression.upper() != "NONE":
+        options.append(f"COMPRESSION {compression.lower()}")
+    with connect() as connection:
+        connection.execute(
+            f"COPY (SELECT * FROM {_table_name(dataset_id, table_id)}) "
+            f"TO {_literal(path)} ({', '.join(options)})"
+        )
+    log.info("Extracted %s.%s to %s", dataset_id, table_id, path)
+    return path

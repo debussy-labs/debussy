@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from debussy.cli import main
+from debussy.core import warehouse as core_warehouse
 from debussy.orchestrator.local import actions
 from debussy.provider import nocloud
 from debussy.provider.gcp import bigquery
@@ -18,14 +19,12 @@ duckdb = pytest.importorskip("duckdb")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"
 
-SCHEMA = {
-    "fields": [
-        {"name": "id", "type": "INT64", "description": "ignored"},
-        {"name": "ts", "type": "TIMESTAMP"},
-        {"name": "tags", "type": "STRING", "mode": "REPEATED"},
-    ]
-}
-PARTITIONED = {"schema": SCHEMA, "timePartitioning": {"type": "DAY", "field": "ts"}}
+COLUMNS = [
+    {"name": "id", "type": "INT64", "description": "ignored"},
+    {"name": "ts", "type": "TIMESTAMP"},
+    {"name": "tags", "type": "STRING", "mode": "REPEATED"},
+]
+DAILY = {"type": "DAY", "field": "ts"}
 
 
 @pytest.fixture
@@ -56,6 +55,21 @@ def test_settings(lake, monkeypatch):
     assert nocloud.warehouse_path() == lake / "dw.duckdb"
 
 
+def test_warehouse_type(monkeypatch):
+    monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
+    monkeypatch.delenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, raising=False)
+    assert core_warehouse.warehouse_type() == "bigquery"
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "DuckDB")
+    assert core_warehouse.warehouse_type() == "duckdb"
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "bigquery")
+    monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "dw.duckdb")  # --warehouse wins
+    assert core_warehouse.warehouse_type() == "duckdb"
+    monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "snowflake")
+    with pytest.raises(ValueError, match="one of"):
+        core_warehouse.warehouse_type()
+
+
 def test_column_types():
     assert warehouse.column_type({"name": "a", "type": "NUMERIC"}) == "DECIMAL(38, 9)"
     assert warehouse.column_type({"type": "INT64", "mode": "REPEATED"}) == "BIGINT[]"
@@ -64,19 +78,19 @@ def test_column_types():
         "fields": [{"name": "x", "type": "STRING"}, {"name": "y", "type": "DATE"}],
     }
     assert warehouse.column_type(record) == 'STRUCT("x" VARCHAR, "y" DATE)'
-    with pytest.raises(ValueError, match="Unsupported BigQuery type RANGE"):
+    with pytest.raises(ValueError, match="Unsupported column type RANGE"):
         warehouse.column_type({"type": "RANGE"})
 
 
 def test_create_and_update_tables(lake):
-    assert warehouse.create_table("raw", "t", "proj", PARTITIONED) == "raw.t"
-    assert warehouse.create_table("raw", "t", "proj", PARTITIONED) == "raw.t"  # kept
+    table = "proj.raw.t"
+    assert warehouse.create_table(table, COLUMNS, DAILY) == "raw.t"
+    assert warehouse.create_table(table, COLUMNS, DAILY) == "raw.t"  # kept
     with pytest.raises(ValueError, match="already exists"):
-        warehouse.create_table("raw", "t", table_resource=PARTITIONED, if_exists="fail")
+        warehouse.create_table(table, COLUMNS, if_exists="fail")
 
-    extra = {"name": "note", "type": "STRING"}
-    resource = {"schema": {"fields": SCHEMA["fields"] + [extra]}}
-    warehouse.update_table("raw", "t", resource)
+    extra = {"name": "note", "type": "STRING", "fields": None}
+    warehouse.update_table(table, COLUMNS + [extra], DAILY)
 
     columns = query(
         "SELECT column_name, data_type FROM information_schema.columns "
@@ -89,96 +103,150 @@ def test_create_and_update_tables(lake):
         ("note", "VARCHAR"),
     ]
     with pytest.raises(ValueError, match="raw.missing does not exist"):
-        warehouse.update_table("raw", "missing", resource)
+        warehouse.update_table("proj.raw.missing", COLUMNS)
 
 
-def test_the_bigquery_actions_use_the_warehouse_when_set(lake, monkeypatch):
-    create_table = actions.resolve("bigquery.create_table")
-    assert create_table(dataset_id="raw", table_id="t", table_resource=PARTITIONED)
+def test_an_external_table_is_a_view_over_the_files(lake):
+    write_parquet(lake, "b/e/_load_flag=full/part.parquet", {"id": [1, 2]})
+    external = {"source_uri_prefix": "gs://b/e", "hive_partitioning": True}
+    warehouse.create_table("p.raw.e", external=external, if_exists="ignore")
+    write_parquet(lake, "b/e/_load_flag=incr/part.parquet", {"id": [3]})
+    assert query("SELECT id, _load_flag FROM raw.e ORDER BY id") == [
+        (1, "full"),
+        (2, "full"),
+        (3, "incr"),
+    ]
+
+
+def test_the_warehouse_actions_run_on_duckdb_or_bigquery(lake, monkeypatch):
+    create_table = actions.resolve("warehouse.create_table")
+    assert create_table(table="p.raw.t", columns=COLUMNS, partitioning=DAILY)
     assert query("SELECT count(*) FROM raw.t") == [(0,)]
 
     calls = []
     monkeypatch.setattr(bigquery, "create_table", lambda **params: calls.append(params))
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
-    create_table(dataset_id="raw", table_id="t")
-    assert calls == [{"dataset_id": "raw", "table_id": "t"}]
-
-
-def load_config(table_id, uri, disposition="WRITE_TRUNCATE", **extra):
-    return {
-        "load": {
-            "destinationTable": {
-                "projectId": "p",
-                "datasetId": "raw",
-                "tableId": table_id,
-            },
-            "sourceUris": [uri],
-            "sourceFormat": "PARQUET",
-            "writeDisposition": disposition,
-            "hivePartitioningOptions": {"mode": "AUTO"},
-            **extra,
+    create_table(table="p.raw.t", columns=COLUMNS[:1])
+    assert calls == [
+        {
+            "project_id": "p",
+            "dataset_id": "raw",
+            "table_id": "t",
+            "table_resource": {"schema": {"fields": COLUMNS[:1]}},
+            "gcp_conn_id": "google_cloud_default",
+            "if_exists": "log",
         }
-    }
+    ]
+
+
+def load(table, uri, write_mode="truncate", **extra):
+    return warehouse.load(
+        table=f"p.raw.{table}",
+        source_uris=[uri],
+        write_mode=write_mode,
+        **{"source_format": "PARQUET", "hive_partitioning_prefix": "gs://b", **extra},
+    )
 
 
 def test_load_replaces_a_partition(lake):
-    warehouse.create_table("raw", "t", table_resource=PARTITIONED)
+    warehouse.create_table("p.raw.t", COLUMNS, DAILY)
     write_parquet(lake, "b/t/ts=2006-02-15 00:00:00/part.parquet", {"id": [1, 2]})
     write_parquet(lake, "b/t/ts=2006-02-16 00:00:00/part.parquet", {"id": [3]})
 
-    assert (
-        warehouse.insert_job(load_config("t$20060215", "gs://b/t/ts=2006-02-15*/*"))
-        == "2"
-    )
-    assert (
-        warehouse.insert_job(load_config("t$20060216", "gs://b/t/ts=2006-02-16*/*"))
-        == "1"
-    )
+    assert load("t", "gs://b/t/ts=2006-02-15*/*", partition="20060215") == "2"
+    assert load("t", "gs://b/t/ts=2006-02-16*/*", partition="20060216") == "1"
     # Loading a partition again replaces it, and leaves the others.
-    assert (
-        warehouse.insert_job(load_config("t$20060215", "gs://b/t/ts=2006-02-15*/*"))
-        == "2"
-    )
+    assert load("t", "gs://b/t/ts=2006-02-15*/*", partition="20060215") == "2"
 
     rows = query("SELECT id, strftime(ts, '%Y-%m-%d') FROM raw.t ORDER BY id")
     assert rows == [(1, "2006-02-15"), (2, "2006-02-15"), (3, "2006-02-16")]
 
     with pytest.raises(ValueError, match="Invalid DAY partition '2006021'"):
-        warehouse.insert_job(load_config("t$2006021", "gs://b/t/*/*"))
+        load("t", "gs://b/t/*/*", partition="2006021")
 
 
-def test_load_dispositions(lake):
+def test_load_write_modes(lake):
     write_parquet(lake, "b/u/part.parquet", {"id": [1], "extra": ["x"]})
     uri = "gs://b/u/*.parquet"
-    no_hive = {"schema": {"fields": [{"name": "id", "type": "INT64"}]}}
+    no_hive = {"columns": [{"name": "id", "type": "INT64"}]}
+    no_hive["hive_partitioning_prefix"] = None
 
-    # CREATE_IF_NEEDED creates the table from the load schema; columns the
-    # table does not have are left out.
-    warehouse.insert_job(load_config("u", uri, "WRITE_APPEND", **no_hive))
-    warehouse.insert_job(load_config("u", uri, "WRITE_APPEND", **no_hive))
+    # create_mode if_needed creates the table from the load's columns; columns
+    # the table does not have are left out.
+    load("u", uri, "append", **no_hive)
+    load("u", uri, "append", **no_hive)
     assert query("SELECT id FROM raw.u") == [(1,), (1,)]
-    warehouse.insert_job(load_config("u", uri, "WRITE_TRUNCATE"))
+    load("u", uri, "truncate")
     assert query("SELECT id FROM raw.u") == [(1,)]
     with pytest.raises(ValueError, match="raw.u is not empty"):
-        warehouse.insert_job(load_config("u", uri, "WRITE_EMPTY"))
+        load("u", uri, "empty")
     with pytest.raises(ValueError, match="has no time partitioning"):
-        warehouse.insert_job(load_config("u$20060215", uri))
+        load("u", uri, partition="20060215")
     with pytest.raises(ValueError, match="raw.v does not exist"):
-        warehouse.insert_job(load_config("v", uri, createDisposition="CREATE_NEVER"))
-    assert warehouse.insert_job(load_config("u", "gs://b/none/*.parquet")) == "0"
-
-
-def test_only_parquet_load_jobs(lake):
-    with pytest.raises(NotImplementedError, match="load jobs only"):
-        warehouse.insert_job({"query": {"query": "SELECT 1"}})
+        load("v", uri, create_mode="never")
+    with pytest.raises(ValueError, match="write_mode must be one of"):
+        load("u", uri, "WRITE_TRUNCATE")
+    assert load("u", "gs://b/none/*.parquet") == "0"
     with pytest.raises(NotImplementedError, match="PARQUET files only"):
-        warehouse.insert_job({"load": {"sourceFormat": "CSV", "destinationTable": {}}})
+        load("u", uri, source_format="CSV")
+
+
+def test_query_writes_to_a_table(lake):
+    warehouse.query("CREATE SCHEMA src; CREATE TABLE src.s AS SELECT 1 AS a, 'x' AS b")
+    sql = "SELECT a, b, a * 10 AS c FROM src.s"
+    assert warehouse.query(sql, "p.out.q", partitioning=None) == "1"
+    with pytest.raises(ValueError, match="out.q is not empty"):
+        warehouse.query(sql, "p.out.q")  # the default write mode is empty
+    assert warehouse.query(sql + ";", "p.out.q", write_mode="append") == "1"
+    assert warehouse.query(sql, "p.out.q", write_mode="truncate") == "1"
+    assert query("SELECT a, b, c FROM out.q") == [(1, "x", 10)]
+    with pytest.raises(ValueError, match="out.none does not exist"):
+        warehouse.query(sql, "p.out.none", create_mode="never")
+
+
+def test_extract_writes_csv_parquet_and_json(lake):
+    import pandas as pd
+
+    warehouse.query("CREATE SCHEMA d; CREATE TABLE d.t AS SELECT 1 AS a, 'x' AS b")
+    path = warehouse.extract("p.d.t", "gs://b/out/t-*.csv", field_delimiter=";")
+    assert path == str(lake / "lake/b/out/t-000000000000.csv")
+    assert Path(path).read_text().splitlines() == ["a;b", "1;x"]
+
+    path = warehouse.extract(
+        "p.d.t", ["gs://b/out/t.parquet"], format="PARQUET", compression="SNAPPY"
+    )
+    assert pd.read_parquet(path).to_dict("records") == [{"a": 1, "b": "x"}]
+    path = warehouse.extract(
+        "p.d.t", "gs://b/out/t.json", format="NEWLINE_DELIMITED_JSON"
+    )
+    assert json.loads(Path(path).read_text()) == {"a": 1, "b": "x"}
+    with pytest.raises(NotImplementedError, match="AVRO"):
+        warehouse.extract("p.d.t", "gs://b/out/t.avro", format="AVRO")
 
 
 def test_gcs_uris_need_a_storage_root(lake, monkeypatch):
     monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
     with pytest.raises(ValueError, match="set DEBUSSY__NOCLOUD__STORAGE_ROOT"):
-        warehouse.insert_job(load_config("t", "gs://b/t/*"))
+        load("t", "gs://b/t/*")
+
+
+def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
+    tmp_path, monkeypatch
+):
+    from debussy.core.config.config_environment import ConfigEnvironment
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "")
+    fields = dict.fromkeys(
+        ConfigEnvironment.__dataclass_fields__.keys() - {"landing_bucket"}, "x"
+    )
+    ConfigEnvironment(**{**fields, "warehouse": "duckdb"})
+    assert core_warehouse.warehouse_type() == "duckdb"
+    actions.resolve("warehouse.query")(sql="SELECT 1")
+    assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
+    with pytest.raises(ValueError, match="is not one of"):
+        ConfigEnvironment(**{**fields, "warehouse": "snowflake"})
 
 
 def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):

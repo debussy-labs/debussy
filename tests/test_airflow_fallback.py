@@ -142,12 +142,20 @@ def test_the_airflow_core_builds_cloud_actions_without_the_google_provider():
         "spec = TaskSpec(name='q', action='bigquery.insert_job',\n"
         "                params={'configuration': {}, 'gcp_conn_id': 'c'})\n"
         "print(type(build_task(spec, dag=dag)).__name__)\n"
+        "spec = TaskSpec(name='w', action='warehouse.query',\n"
+        "                params={'sql': 'select 1'})\n"
+        "operator = build_task(spec, dag=dag)\n"
+        "print(type(operator).__name__, operator.action)\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip().splitlines()[-1] == "DebussyActionOperator"
+    # Warnings go to stdout too: keep the printed lines only.
+    lines = [line for line in result.stdout.splitlines() if line.startswith("Debussy")]
+    assert lines[-2] == "DebussyActionOperator"
+    # A warehouse action falls back to its own local action, not to BigQuery's.
+    assert lines[-1] == "DebussyActionOperator warehouse.query"
     assert "apache-airflow-providers-google is not installed" in (
         result.stdout + result.stderr
     )

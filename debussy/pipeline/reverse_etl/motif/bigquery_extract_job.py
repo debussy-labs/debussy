@@ -1,9 +1,9 @@
+from debussy.core import warehouse
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.bigquery_job import BigQueryJobMixin
 
 
-class BigQueryExtractJobMotif(MotifBase, BigQueryJobMixin):
+class BigQueryExtractJobMotif(MotifBase):
     group_tasks = False
 
     def __init__(
@@ -35,19 +35,17 @@ class BigQueryExtractJobMotif(MotifBase, BigQueryJobMixin):
         return [
             TaskSpec(
                 name=self.name,
-                action="bigquery.insert_job",
+                action=warehouse.EXTRACT,
                 params={
-                    "configuration": self.extract_configuration(
-                        self.source_table_uri,
-                        self.destination_uris,
-                        self.field_delimiter,
-                        self.destination_format,
-                        self.print_header,
-                        self.compression,
-                    ),
-                    "gcp_conn_id": self.gcp_conn_id,
+                    "table": self.source_table_uri,
+                    "destination_uris": self.destination_uris,
+                    "format": self.destination_format,
+                    "field_delimiter": self.field_delimiter,
+                    "print_header": self.print_header,
+                    "compression": self.compression,
+                    "connection_id": self.gcp_conn_id,
                 },
-                templated={"configuration"},
+                templated={"table", "destination_uris"},
             )
         ]
 

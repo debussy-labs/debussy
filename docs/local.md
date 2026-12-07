@@ -66,7 +66,7 @@ debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
 
 ## Google Cloud
 
-The BigQuery (`bigquery.insert_job`, `create_table`, `update_table`) and Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection. Locally it selects the credentials:
+The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `load`, `query`, `extract`, see [The warehouse](#the-warehouse)) and the Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection. Locally it selects the credentials:
 
 - `DEBUSSY__GCP__<CONN_ID>`, the connection id in upper case, holding a JSON object with any of `project`, `key_path` (a service account key file) and `location`:
 
@@ -75,6 +75,19 @@ The BigQuery (`bigquery.insert_job`, `create_table`, `update_table`) and Datapro
   ```
 
 - Otherwise Application Default Credentials (`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`), with the project from `GOOGLE_CLOUD_PROJECT` or the credentials.
+
+## The warehouse
+
+Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is configuration, in the environment YAML:
+
+```yaml
+warehouse: duckdb   # bigquery (the default) or duckdb
+```
+
+- `bigquery` builds the BigQuery requests: on Airflow the Google provider's operators, locally the client libraries.
+- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB when the YAML does not. On Airflow, DuckDB has no provider, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
+
+The SQL of a pipeline is written in its warehouse's dialect: a reverse ETL `extract_query` for DuckDB is DuckDB SQL and names tables `<dataset>.<table>`.
 
 ## RDBMS ingestion with pandas
 
@@ -140,7 +153,7 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 ```
 
 - `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`.
-- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the BigQuery actions on a DuckDB file. A BigQuery table `<project>.<dataset>.<table>` is the DuckDB table `<dataset>.<table>`. Tables keep their columns and time partitioning, and Parquet load jobs support Hive partitions, write dispositions and partition decorators. Query, extract and copy jobs are BigQuery SQL and are not supported.
+- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<project>.<dataset>.<table>` is the DuckDB table `<dataset>.<table>`. Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
 
 [`examples/data_ingestion/sqlite_sakila_ingestion`](../examples/data_ingestion/sqlite_sakila_ingestion) walks through it: SQLite, Parquet files in a folder, DuckDB. CI runs it on every change.
 
@@ -149,4 +162,4 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 `debussy validate` names the tasks the local orchestrator cannot run. Today these are:
 
 - `dbt.run` (dbt transformation pipelines).
-- On a DuckDB warehouse, BigQuery query, extract and copy jobs, so the BigQuery ingestion examples need BigQuery.
+- The BigQuery ingestion examples, whose source is a BigQuery query, need BigQuery.

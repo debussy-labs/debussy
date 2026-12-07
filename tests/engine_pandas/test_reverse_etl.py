@@ -416,13 +416,18 @@ def test_parquet_output_exports_parquet_and_loads_it():
         (csv_spec,) = csv.tasks()
     finally:
         inject.clear()
-    assert spec.params["configuration"]["extract"] == {
+    from debussy.provider.gcp.warehouse import bigquery_request
+
+    assert spec.action == "warehouse.extract"
+    _, request = bigquery_request(spec.action, dict(spec.params))
+    assert request["configuration"]["extract"] == {
         "sourceTable": {"projectId": "p", "datasetId": "d", "tableId": "t"},
         "destinationUris": ["gs://b/x.parquet"],
         "destinationFormat": "PARQUET",
         "compression": "SNAPPY",
     }
-    extract = csv_spec.params["configuration"]["extract"]
+    _, csv_request = bigquery_request(csv_spec.action, dict(csv_spec.params))
+    extract = csv_request["configuration"]["extract"]
     assert (extract["destinationFormat"], extract["fieldDelimiter"]) == ("CSV", ";")
     assert extract["printHeader"] is True
     assert "compression" not in extract

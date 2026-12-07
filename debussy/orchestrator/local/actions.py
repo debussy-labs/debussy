@@ -4,10 +4,11 @@ import logging
 from datetime import UTC, datetime
 
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
+from debussy.core.warehouse import warehouse_type
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
-from debussy.provider import nocloud
 from debussy.provider.gcp import bigquery, dataproc
+from debussy.provider.gcp import warehouse as gcp_warehouse
 from debussy.provider.storage import copy_file
 
 log = logging.getLogger(__name__)
@@ -49,30 +50,35 @@ def noop(**_) -> None:
     """Does nothing; marks a point in the pipeline."""
 
 
-def _bigquery(name: str):
-    """The ``bigquery.<name>`` action: on the DuckDB warehouse of
-    ``debussy.provider.nocloud`` when one is set, else on BigQuery."""
+def _warehouse(name: str):
+    """The ``warehouse.<name>`` action (``debussy.core.warehouse``): on the
+    DuckDB warehouse of ``debussy.provider.nocloud`` with ``warehouse:
+    duckdb`` (or ``debussy run --warehouse``), else on BigQuery."""
 
     def action(**params):
-        if nocloud.warehouse_path():
-            from debussy.provider.nocloud import warehouse
+        if warehouse_type() == "duckdb":
+            from debussy.provider.nocloud import warehouse as duckdb_warehouse
 
-            return getattr(warehouse, name)(**params)
-        return getattr(bigquery, name)(**params)
+            return getattr(duckdb_warehouse, name)(**params)
+        return getattr(gcp_warehouse, name)(**params)
 
     action.__name__ = name
-    action.__doc__ = getattr(bigquery, name).__doc__
+    action.__doc__ = getattr(gcp_warehouse, name).__doc__
     return action
 
 
-# Google Cloud (debussy.provider.gcp), or no cloud for BigQuery, and the pandas
-# engine. The client
-# libraries and DuckDB are imported only when an action runs, so registering
-# them needs no extra.
+# The warehouse actions, Google Cloud (debussy.provider.gcp) and the pandas
+# engine. The client libraries and DuckDB are imported only when an action
+# runs, so registering them needs no extra.
 for _name, _action in (
-    ("bigquery.insert_job", _bigquery("insert_job")),
-    ("bigquery.create_table", _bigquery("create_table")),
-    ("bigquery.update_table", _bigquery("update_table")),
+    ("warehouse.create_table", _warehouse("create_table")),
+    ("warehouse.update_table", _warehouse("update_table")),
+    ("warehouse.load", _warehouse("load")),
+    ("warehouse.query", _warehouse("query")),
+    ("warehouse.extract", _warehouse("extract")),
+    ("bigquery.insert_job", bigquery.insert_job),
+    ("bigquery.create_table", bigquery.create_table),
+    ("bigquery.update_table", bigquery.update_table),
     ("dataproc.create_cluster", dataproc.create_cluster),
     ("dataproc.submit_job", dataproc.submit_job),
     ("dataproc.delete_cluster", dataproc.delete_cluster),
