@@ -1,11 +1,15 @@
-project: modular-aileron-191222
+# Example environment. The project and bucket names below are placeholders:
+# replace them with your own GCP project and buckets before running on GCP.
+# Local DuckDB runs (`debussy run --storage-root ... --warehouse ...`) can use
+# this file as it is, because those options win over it.
+project: my-gcp-project  # replace with your GCP project id
 region: us-central1
 zone: us-central1-a
-artifact_bucket: dotz-datalake-dev-artifacts
-staging_bucket: dotz-datalake-dev-l0-staging
-landing_bucket: dotz-datalake-dev-l1-landing
-raw_vault_bucket: dotz-datalake-dev-l2-raw-vault
-reverse_etl_bucket: autodelete_dev_bucket
+artifact_bucket: my-artifacts-bucket  # replace every bucket with one of yours
+staging_bucket: my-staging-bucket
+landing_bucket: my-landing-bucket
+raw_vault_bucket: my-raw-vault-bucket
+reverse_etl_bucket: my-reverse-etl-bucket
 raw_vault_dataset: raw_vault
 raw_dataset: raw
 trusted_dataset: trusted

@@ -63,6 +63,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - The package metadata, dependencies, extras and the pytest settings moved from `setup.cfg`, `setup.py` and `pytest.ini` to `pyproject.toml` (PEP 621), with the ruff settings. The built package is the same; its metadata now has a `License-Expression` and project URLs.
 - Ruff replaces black and flake8 for linting and formatting (CI job "Lint", pre-commit). The lint rules now cover pyflakes, pycodestyle, import order, pyupgrade for Python 3.11 and bugbear, and the code was updated to pass them. `TaskState` and `Capability` are now `StrEnum`s, so their members print as their value.
 - The examples build their `_ts_ingestion` / `_ingestion_ts` partitions with `run_start` instead of `dag_run.start_date`.
+- The examples use placeholder GCP project and bucket names (`my-gcp-project`, `my-raw-vault-bucket`, ...), marked with comments: replace them with your own before running on GCP.
 - Every pipeline motif (BigQuery, storage, dbt and Dataproc export) and the start and end motifs describe their work with `tasks()` and named actions. They import without Airflow.
 - Only `debussy.orchestrator` and the pipeline compositions import Airflow. The core, configs, phrases and motifs import without it.
 - The `bigquery_ingestion_incr` example builds its partition with `logical_date.strftime('%Y%m%d%H')`.

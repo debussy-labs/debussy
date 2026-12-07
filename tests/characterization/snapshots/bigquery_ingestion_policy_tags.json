@@ -53,7 +53,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "bigquery_example_policy_tags",
         "table_resource": {
           "schema": {
@@ -75,7 +75,7 @@
                 "name": "tagged_data",
                 "policy_tags": {
                   "names": [
-                    "projects/modular-aileron-191222/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
+                    "projects/my-gcp-project/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
                   ]
                 },
                 "type": "STRING"
@@ -121,7 +121,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "bigquery_example_policy_tags"
       },
       "trigger_rule": "all_success",
@@ -146,7 +146,7 @@
           "query": {
             "createDisposition": null,
             "destinationTable": null,
-            "query": "\n    EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet')\n    AS SELECT 'visible_data' as visible_data, 'tagged_data' as tagged_data\n    ",
+            "query": "\n    EXPORT DATA OPTIONS(overwrite=false,format='PARQUET',uri='gs://my-raw-vault-bucket/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet')\n    AS SELECT 'visible_data' as visible_data, 'tagged_data' as tagged_data\n    ",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": null
@@ -171,12 +171,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "bigquery_example_policy_tags$1970"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/policy_tags"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/bigquery/example/policy_tags"
             },
             "schema": {
               "fields": [
@@ -197,7 +197,7 @@
                   "name": "tagged_data",
                   "policy_tags": {
                     "names": [
-                      "projects/modular-aileron-191222/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
+                      "projects/my-gcp-project/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
                     ]
                   },
                   "type": "STRING"
@@ -207,7 +207,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet"
+              "gs://my-raw-vault-bucket/bigquery/example/policy_tags/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

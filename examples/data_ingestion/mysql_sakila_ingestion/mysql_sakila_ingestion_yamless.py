@@ -15,15 +15,16 @@ from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
 
+# Placeholder project and bucket names: replace them with your own.
 config_environment = ConfigEnvironment(
-    project="modular-aileron-191222",
+    project="my-gcp-project",
     region="us-central1",
     zone="us-central1-a",
-    artifact_bucket="dotz-datalake-dev-artifacts",
-    staging_bucket="dotz-datalake-dev-l0-staging",
-    landing_bucket="dotz-datalake-dev-l1-landing",
-    raw_vault_bucket="dotz-datalake-dev-l2-raw-vault",
-    reverse_etl_bucket="autodelete_dev_bucket",
+    artifact_bucket="my-artifacts-bucket",
+    staging_bucket="my-staging-bucket",
+    landing_bucket="my-landing-bucket",
+    raw_vault_bucket="my-raw-vault-bucket",
+    reverse_etl_bucket="my-reverse-etl-bucket",
     raw_vault_dataset="raw_vault",
     raw_dataset="raw",
     trusted_dataset="trusted",

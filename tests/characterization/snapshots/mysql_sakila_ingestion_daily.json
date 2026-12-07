@@ -110,7 +110,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_film",
         "table_resource": {
           "schema": {
@@ -326,7 +326,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_film"
       },
       "trigger_rule": "all_success",
@@ -374,7 +374,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -437,7 +437,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -451,7 +451,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -467,7 +467,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -489,19 +489,19 @@
             "args": [
               "com.mysql.cj.jdbc.Driver",
               "jdbc:mysql://{host}:{port}/sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mysql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
               "sakila",
               "SELECT\n    film_id\n  , title\n  , description\n  , release_year\n  , language_id\n  , original_language_id\n  , rental_duration\n  , rental_rate\n  , `length`\n  , replacement_cost\n  , rating\n  , special_features\n  , last_update\nFROM sakila.film WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mysql/sakila/film/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -519,12 +519,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mysql_sakila_film${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mysql/sakila/film"
             },
             "schema": {
               "fields": [
@@ -673,7 +673,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mysql/sakila/film/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -721,7 +721,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_film_actor",
         "table_resource": {
           "schema": {
@@ -837,7 +837,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_film_actor"
       },
       "trigger_rule": "all_success",
@@ -885,7 +885,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -948,7 +948,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -962,7 +962,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -978,7 +978,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -1000,19 +1000,19 @@
             "args": [
               "com.mysql.cj.jdbc.Driver",
               "jdbc:mysql://{host}:{port}/sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mysql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
               "sakila",
               "SELECT actor_id, film_id, last_update FROM sakila.film_actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mysql/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -1030,12 +1030,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mysql_sakila_film_actor${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film_actor"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mysql/sakila/film_actor"
             },
             "schema": {
               "fields": [
@@ -1084,7 +1084,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mysql/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1132,7 +1132,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_film_category",
         "table_resource": {
           "schema": {
@@ -1248,7 +1248,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mysql_sakila_film_category"
       },
       "trigger_rule": "all_success",
@@ -1296,7 +1296,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -1359,7 +1359,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -1373,7 +1373,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -1389,7 +1389,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -1411,19 +1411,19 @@
             "args": [
               "com.mysql.cj.jdbc.Driver",
               "jdbc:mysql://{host}:{port}/sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mysql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
               "sakila",
               "SELECT film_id, category_id, last_update FROM sakila.film_category WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film_category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mysql/sakila/film_category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -1441,12 +1441,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mysql_sakila_film_category${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film_category"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mysql/sakila/film_category"
             },
             "schema": {
               "fields": [
@@ -1495,7 +1495,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mysql/sakila/film_category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mysql/sakila/film_category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

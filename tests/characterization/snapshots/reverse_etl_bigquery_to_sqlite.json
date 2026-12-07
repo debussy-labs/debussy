@@ -49,11 +49,11 @@
             "compression": "SNAPPY",
             "destinationFormat": "PARQUET",
             "destinationUris": [
-              "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet"
+              "gs://my-reverse-etl-bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet"
             ],
             "sourceTable": {
               "datasetId": "temp",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_sqlite_synthetic_example"
             }
           }
@@ -77,10 +77,10 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "temp",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_sqlite_synthetic_example"
             },
-            "query": "SELECT * FROM `modular-aileron-191222.reverse_etl.reverse_etl_bigquery_to_sqlite_synthetic_example` WHERE execution_date=TIMESTAMP('{{ logical_date }}') QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1\n",
+            "query": "SELECT * FROM `my-gcp-project.reverse_etl.reverse_etl_bigquery_to_sqlite_synthetic_example` WHERE execution_date=TIMESTAMP('{{ logical_date }}') QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1\n",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -105,7 +105,7 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "reverse_etl",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_sqlite_synthetic_example"
             },
             "query": "SELECT CURRENT_TIMESTAMP as load_ts, '{{ ts_nodash }}' as date, TIMESTAMP('{{ logical_date }}') as execution_date\n",
@@ -164,7 +164,7 @@
       "operator": "debussy.orchestrator.airflow.operators.StorageToRdbmsOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.StorageToRdbmsDestinationPhrase",
       "templated_fields": {
-        "storage_file_uri": "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet",
+        "storage_file_uri": "gs://my-reverse-etl-bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet",
         "table_name": "synthetic_example"
       },
       "trigger_rule": "all_success",

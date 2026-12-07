@@ -164,7 +164,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_city",
         "table_resource": {
           "schema": {
@@ -290,7 +290,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_city"
       },
       "trigger_rule": "all_success",
@@ -338,7 +338,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -401,7 +401,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -415,7 +415,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -431,7 +431,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -453,19 +453,19 @@
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
               "SELECT city_id, city, country_id, last_update FROM sakila.dbo.city WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -483,12 +483,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mssql_sakila_city${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/city"
             },
             "schema": {
               "fields": [
@@ -547,7 +547,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -595,7 +595,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_country",
         "table_resource": {
           "schema": {
@@ -711,7 +711,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_country"
       },
       "trigger_rule": "all_success",
@@ -759,7 +759,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -822,7 +822,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -836,7 +836,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -852,7 +852,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -874,19 +874,19 @@
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
               "SELECT country_id, country, last_update FROM sakila.dbo.country WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -904,12 +904,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mssql_sakila_country${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/country"
             },
             "schema": {
               "fields": [
@@ -958,7 +958,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1006,7 +1006,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_inventory",
         "table_resource": {
           "schema": {
@@ -1132,7 +1132,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_inventory"
       },
       "trigger_rule": "all_success",
@@ -1180,7 +1180,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -1243,7 +1243,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -1257,7 +1257,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -1273,7 +1273,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -1295,19 +1295,19 @@
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
               "SELECT inventory_id, film_id, store_id, last_update FROM sakila.dbo.inventory WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -1325,12 +1325,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mssql_sakila_inventory${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/inventory"
             },
             "schema": {
               "fields": [
@@ -1389,7 +1389,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1437,7 +1437,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_staff",
         "table_resource": {
           "schema": {
@@ -1633,7 +1633,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_staff"
       },
       "trigger_rule": "all_success",
@@ -1681,7 +1681,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -1744,7 +1744,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -1758,7 +1758,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -1774,7 +1774,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -1796,19 +1796,19 @@
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
               "SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update FROM sakila.dbo.staff WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -1826,12 +1826,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mssql_sakila_staff${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/staff"
             },
             "schema": {
               "fields": [
@@ -1960,7 +1960,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -2008,7 +2008,7 @@
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_store",
         "table_resource": {
           "schema": {
@@ -2134,7 +2134,7 @@
         "dataset_id": "raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "table_id": "mssql_sakila_store"
       },
       "trigger_rule": "all_success",
@@ -2182,7 +2182,7 @@
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
-            "policy_uri": "projects/modular-aileron-191222/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
+            "policy_uri": "projects/my-gcp-project/regions/us-central1/autoscalingPolicies/ephemeral-clusters"
           },
           "endpoint_config": {
             "enable_http_port_access": true
@@ -2245,7 +2245,7 @@
               "spark:spark.sql.shuffle.partitions": "60"
             }
           },
-          "temp_bucket": "dotz-datalake-dev-l0-staging",
+          "temp_bucket": "my-staging-bucket",
           "worker_config": {
             "disk_config": {
               "boot_disk_size_gb": 1000,
@@ -2259,7 +2259,7 @@
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "virtual_cluster_config": null
       },
@@ -2275,7 +2275,7 @@
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1"
       },
       "trigger_rule": "all_done",
@@ -2297,19 +2297,19 @@
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
               "jdbc:sqlserver://{host}:{port};databaseName=sakila",
-              "projects/modular-aileron-191222/secrets/debussy_mssql_dev/versions/latest",
+              "projects/my-gcp-project/secrets/debussy_mssql_dev/versions/latest",
               "sakila",
               "SELECT store_id, manager_staff_id, address_id, last_update FROM sakila.dbo.store WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
             ],
-            "main_python_file_uri": "gs://dotz-datalake-dev-artifacts/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
           },
           "reference": {
-            "project_id": "modular-aileron-191222"
+            "project_id": "my-gcp-project"
           }
         },
-        "project_id": "modular-aileron-191222",
+        "project_id": "my-gcp-project",
         "region": "us-central1",
         "request_id": null
       },
@@ -2327,12 +2327,12 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "raw",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "mssql_sakila_store${{ data_interval_start.strftime('%Y%m%d') }}"
             },
             "hivePartitioningOptions": {
               "mode": "AUTO",
-              "sourceUriPrefix": "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store"
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/store"
             },
             "schema": {
               "fields": [
@@ -2391,7 +2391,7 @@
             "schemaUpdateOptions": null,
             "sourceFormat": "PARQUET",
             "sourceUris": [
-              "gs://dotz-datalake-dev-l2-raw-vault/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+              "gs://my-raw-vault-bucket/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
             ],
             "timePartitioning": null,
             "writeDisposition": "WRITE_TRUNCATE"

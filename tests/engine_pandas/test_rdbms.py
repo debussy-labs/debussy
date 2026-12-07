@@ -222,7 +222,7 @@ def test_pandas_pipeline_plan(monkeypatch):
     assert extract.spec.templated == {"query", "output_uri"}
     assert extract.spec.params["file_format"] == "parquet"
     assert extract.spec.params["output_uri"].startswith(
-        "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/_load_flag=incr"
+        "gs://my-raw-vault-bucket/sqlite/sakila/film_actor/_load_flag=incr"
     )
     assert not any(
         "dataproc" in task.spec.action
@@ -262,7 +262,7 @@ def test_run_the_pandas_pipeline_end_to_end(sakila, monkeypatch):
     assert extract.result["rows"] == 2  # only the rows of 2006-02-15
     [(data, uri)] = uploads
     assert uri.startswith(
-        "gs://dotz-datalake-dev-l2-raw-vault/sqlite/sakila/film_actor/"
+        "gs://my-raw-vault-bucket/sqlite/sakila/film_actor/"
         "_load_flag=incr/_ts_window_start=2006-02-15 00:00:00/"
         "_ts_window_end=2006-02-16 00:00:00/_ts_logical=2006-02-15 00:00:00+0000/"
         "_ts_ingestion="

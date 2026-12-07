@@ -48,13 +48,13 @@
           "extract": {
             "destinationFormat": "CSV",
             "destinationUris": [
-              "gs://autodelete_dev_bucket/reverse_etl_bigquery_to_storage/synthetic_example/retl_data_{{ logical_date }}.csv"
+              "gs://my-reverse-etl-bucket/reverse_etl_bigquery_to_storage/synthetic_example/retl_data_{{ logical_date }}.csv"
             ],
             "fieldDelimiter": ",",
             "printHeader": true,
             "sourceTable": {
               "datasetId": "temp",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_storage_synthetic_example"
             }
           }
@@ -78,10 +78,10 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "temp",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_storage_synthetic_example"
             },
-            "query": "SELECT * FROM `modular-aileron-191222.reverse_etl.reverse_etl_bigquery_to_storage_synthetic_example` WHERE execution_date=TIMESTAMP('{{ logical_date }}') QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1\n",
+            "query": "SELECT * FROM `my-gcp-project.reverse_etl.reverse_etl_bigquery_to_storage_synthetic_example` WHERE execution_date=TIMESTAMP('{{ logical_date }}') QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1\n",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -106,7 +106,7 @@
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
               "datasetId": "reverse_etl",
-              "projectId": "modular-aileron-191222",
+              "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_storage_synthetic_example"
             },
             "query": "SELECT CURRENT_TIMESTAMP as load_ts, '{{ ts_nodash }}' as date, TIMESTAMP('{{ logical_date }}') as execution_date\n",
@@ -166,12 +166,12 @@
       "task_group": "ReverseEtlMovement_synthetic_example.StorageToDestinationPhrase",
       "templated_fields": {
         "delimiter": null,
-        "destination_bucket": "autodelete_dev_bucket",
+        "destination_bucket": "my-reverse-etl-bucket",
         "destination_object": "retl_example_path/example_{{ logical_date }}.csv",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "match_glob": null,
-        "source_bucket": "autodelete_dev_bucket",
+        "source_bucket": "my-reverse-etl-bucket",
         "source_object": "reverse_etl_bigquery_to_storage/synthetic_example/retl_data_{{ logical_date }}.csv",
         "source_objects": null
       },
