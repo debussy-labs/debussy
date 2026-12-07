@@ -578,7 +578,10 @@ def cmd_env(args, out, ask_input=input) -> int:
     unknown = [r for r in found if r.state == resources.UNKNOWN]
     if args.env_command == "check":
         if missing:
-            print(f"{len(missing)} missing: debussy env create creates them.", file=out)
+            them = "it" if len(missing) == 1 else "them"
+            print(
+                f"{len(missing)} missing: debussy env create creates {them}.", file=out
+            )
         return EXIT_OK if not (missing or unknown) else EXIT_FAILED
     if not missing:
         print("Nothing to create.", file=out)
