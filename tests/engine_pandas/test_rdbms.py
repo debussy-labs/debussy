@@ -19,8 +19,8 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
-from debussy.provider.gcp import bigquery as gcp_bigquery
 from debussy.provider.gcp import storage as gcp_storage
+from debussy.provider.gcp.bigquery import client as gcp_bigquery
 from tests.orchestrator_local.test_gcp import FakeBigQuery
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

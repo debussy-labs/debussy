@@ -99,7 +99,7 @@ Skip this section if your pipelines only use YAML or the config classes.
 | --- | --- |
 | `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.service.AirflowService` |
 | `StartMotif`, `EndMotif` (Airflow default motifs) | `debussy.core.motif.lifecycle` |
-| `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery_job` |
+| `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery.jobs` |
 | `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.bigquery_query_job` |
 | Debussy's BigQuery and Dataproc operator subclasses | `debussy.provider.gcp.airflow` |
 | Airflow `DummyMotif` | removed (no replacement) |

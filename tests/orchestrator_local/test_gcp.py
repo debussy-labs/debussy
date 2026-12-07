@@ -14,9 +14,9 @@ from debussy.core.pipelines import build_workflow, load_yaml_pipeline
 from debussy.core.tasks import RunContext
 from debussy.orchestrator.local import LocalWorkflowService, actions, run_plan
 from debussy.orchestrator.local.actions import begin
-from debussy.provider.gcp import bigquery as gcp_bigquery
 from debussy.provider.gcp import credentials as gcp_credentials
 from debussy.provider.gcp import dataproc as gcp_dataproc
+from debussy.provider.gcp.bigquery import client as gcp_bigquery
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

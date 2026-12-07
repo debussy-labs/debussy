@@ -4,8 +4,8 @@ Motifs describe tables, loads, queries and extracts as named actions with
 plain params. This module is the contract: the actions and what their params
 mean. It names no warehouse. The providers implement it, each warehouse its
 own way (``debussy.provider.warehouses`` lists them and explains how to add
-one): BigQuery (``debussy.provider.gcp.bigquery_warehouse``) builds the BigQuery
-requests, DuckDB (``debussy.provider.nocloud.duckdb_warehouse``) runs DuckDB SQL.
+one): BigQuery (``debussy.provider.gcp.bigquery.warehouse``) builds the BigQuery
+requests, DuckDB (``debussy.provider.nocloud.duckdb.warehouse``) runs DuckDB SQL.
 Which one runs is configuration (``warehouse_type``): ``warehouse: <name>``
 in the environment YAML (``bigquery`` by default), or
 ``debussy run --warehouse <file>``, which sets

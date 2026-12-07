@@ -6,15 +6,16 @@ it: ``bigquery.create_table`` and ``bigquery.update_table`` with a REST table
 resource, or ``bigquery.insert_job`` with a REST job configuration. The
 Airflow side (``debussy.provider.gcp.airflow``) builds the BigQuery operators
 from it; the functions below run it locally with the client libraries
-(``debussy.provider.gcp.bigquery``).
+(``debussy.provider.gcp.bigquery.client``).
 """
 
 from debussy.core import warehouse
 from debussy.provider.gcp import bigquery
-from debussy.provider.gcp.bigquery_job import (
+from debussy.provider.gcp.bigquery.jobs import (
     BigQueryJobMixin,
     BigQueryTimePartitioning,
 )
+from debussy.provider.gcp.credentials import DEFAULT_CONN_ID
 
 _WRITE_DISPOSITIONS = {
     "append": "WRITE_APPEND",
@@ -163,9 +164,7 @@ def bigquery_request(action: str, params: dict) -> tuple[str, dict]:
         raise ValueError(f"Unknown warehouse action {action!r}")
     known = _PARAMS[action] | _COMMON
     extra = {key: value for key, value in params.items() if key not in known}
-    connection = {
-        "gcp_conn_id": params.get("connection_id") or bigquery.DEFAULT_CONN_ID
-    }
+    connection = {"gcp_conn_id": params.get("connection_id") or DEFAULT_CONN_ID}
     if action in (warehouse.CREATE_TABLE, warehouse.UPDATE_TABLE):
         project_id, dataset_id, table_id = warehouse.split_table(params["table"])
         request = {

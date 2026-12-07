@@ -2,7 +2,7 @@ from debussy.core import warehouse
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExecuteQueryMotif
 from debussy.core.tasks import TaskSpec
-from debussy.provider.gcp.bigquery_job import BigQueryTimePartitioning
+from debussy.provider.gcp.bigquery.jobs import BigQueryTimePartitioning
 
 
 class BigQueryQueryJobMotif(MotifBase, PExecuteQueryMotif):

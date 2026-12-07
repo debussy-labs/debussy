@@ -253,13 +253,14 @@ debussy/
     ├── connections.py  #   a connection's settings for local runs: a secret or DEBUSSY__CONNECTION__<ID>
     ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
     ├── storage.py      #   read and write files in a local folder or cloud storage
-    ├── gcp/            #   credentials, BigQuery, Cloud Storage, Dataproc, Secret Manager
-    │                   #   (extra: gcp); gcp/airflow.py is its Airflow side: operators,
+    ├── gcp/            #   credentials, BigQuery (bigquery/: client, jobs, warehouse),
+    │                   #   Cloud Storage, Dataproc, Secret Manager (extra: gcp);
+    │                   #   gcp/airflow.py is its Airflow side: operators,
     │                   #   action table, GCSHook (extra: airflow-gcp)
     ├── aws/, azure/    #   only their Airflow side so far: S3, Blob Storage, Data Lake
     ├── sftp/           #   SFTP with paramiko; sftp/airflow.py uses the SFTP provider
     └── nocloud/        #   a local folder for cloud storage and a DuckDB file for the
-                        #   warehouse (extra: nocloud)
+                        #   warehouse (duckdb/warehouse.py, extra: nocloud)
 ```
 
 Where to add things:
@@ -267,7 +268,7 @@ Where to add things:
 - A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `warehouse.load` (the warehouse actions are listed in `debussy.core.warehouse`).
 - A named action is implemented once per orchestrator: as a callable registered in `orchestrator/local/actions.py`, usually from a provider, and on Airflow as an operator. A cloud action's operator is declared in the Airflow side of its provider (`provider/<cloud>/airflow.py`: `OPERATOR_ACTIONS` and `FACTORIES`), which `orchestrator/airflow/operator_actions.py` collects; cloud-neutral actions are declared there directly.
 - A cloud goes in `provider/<cloud>/` with its extra: the local functions use the cloud's client libraries, and `provider/<cloud>/airflow.py`, the only module of the package that imports Airflow, holds its operators and hooks. An engine goes in `engine/<engine>/`.
-- A warehouse implements the five `warehouse.*` actions of `debussy.core.warehouse` in a provider module, declared in the provider's `WAREHOUSES` (and, for its Airflow operators, `AIRFLOW_WAREHOUSES` in `provider/<x>/airflow.py`). A cloud's warehouse goes in that cloud's provider (Redshift in `provider/aws/`), a cloud-agnostic one in a provider of its own (`provider/snowflake/`). `debussy.provider.warehouses` explains the steps. Without Airflow operators, its actions run in the task with `DebussyActionOperator`.
+- A warehouse implements the five `warehouse.*` actions of `debussy.core.warehouse` in `provider/<x>/<product>/warehouse.py` (BigQuery in `provider/gcp/bigquery/warehouse.py`), declared in the provider's `WAREHOUSES` (and, for its Airflow operators, `AIRFLOW_WAREHOUSES` in `provider/<x>/airflow.py`). A cloud's warehouse goes in that cloud's provider (Redshift in `provider/aws/redshift/`), a cloud-agnostic one in a provider of its own (`provider/snowflake/`). `debussy.provider.warehouses` explains the steps. Without Airflow operators, its actions run in the task with `DebussyActionOperator`.
 - On Airflow, a cloud action whose provider is not installed (or with `DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`) runs its local function inside the task (`DebussyActionOperator`), with the Airflow connection's credentials and a warning; it needs the cloud's client libraries (`gcp`) and loses deferrable mode, job links, job cancellation and OpenLineage.
 
 ### Running pipelines without Airflow

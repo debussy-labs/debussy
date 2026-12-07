@@ -23,7 +23,7 @@ from debussy.pipeline.reverse_etl.phrase.reverse_etl_to_storage import (
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
-from debussy.provider.gcp.bigquery_job import BigQueryTimePartitioning
+from debussy.provider.gcp.bigquery.jobs import BigQueryTimePartitioning
 
 #: destination_type -> database type.
 DESTINATION_DATABASES = {

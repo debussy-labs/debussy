@@ -8,7 +8,7 @@ Two settings, both environment variables (``debussy run --storage-root`` and
   Storage. ``gs://<bucket>/<path>`` is read and written as
   ``<root>/<bucket>/<path>`` (``local_uri``).
 * ``DEBUSSY__NOCLOUD__WAREHOUSE``: a DuckDB database file, the warehouse
-  (``debussy.provider.nocloud.duckdb_warehouse``). Setting it runs the
+  (``debussy.provider.nocloud.duckdb.warehouse``). Setting it runs the
   ``warehouse.*`` actions on DuckDB. With ``warehouse: duckdb`` in the
   environment YAML and no file set, the file is
   ``.debussy/local/warehouse.duckdb``.
@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
-WAREHOUSES = {"duckdb": "debussy.provider.nocloud.duckdb_warehouse"}
+WAREHOUSES = {"duckdb": "debussy.provider.nocloud.duckdb.warehouse"}
 
 STORAGE_ROOT_VARIABLE = "DEBUSSY__NOCLOUD__STORAGE_ROOT"
 WAREHOUSE_VARIABLE = "DEBUSSY__NOCLOUD__WAREHOUSE"
