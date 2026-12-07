@@ -157,7 +157,7 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 ```
 
 - `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`.
-- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<project>.<dataset>.<table>` is the DuckDB table `<dataset>.<table>`. Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
+- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<catalog>.<schema>.<table>` (on BigQuery, `<project>.<dataset>.<table>`) is the DuckDB table `<schema>.<table>`. Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
 
 [`examples/data_ingestion/sqlite_sakila_ingestion`](../examples/data_ingestion/sqlite_sakila_ingestion) walks through it: SQLite, Parquet files in a folder, DuckDB. CI runs it on every change.
 

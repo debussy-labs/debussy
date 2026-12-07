@@ -166,6 +166,7 @@ def bigquery_request(action: str, params: dict) -> tuple[str, dict]:
     extra = {key: value for key, value in params.items() if key not in known}
     connection = {"gcp_conn_id": params.get("connection_id") or DEFAULT_CONN_ID}
     if action in (warehouse.CREATE_TABLE, warehouse.UPDATE_TABLE):
+        # BigQuery calls the catalog a project and the schema a dataset.
         project_id, dataset_id, table_id = warehouse.split_table(params["table"])
         request = {
             "project_id": project_id,

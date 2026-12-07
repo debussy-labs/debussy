@@ -112,5 +112,5 @@ def test_errors():
         bigquery_request(
             "warehouse.query", {"sql": "SELECT 1", "write_mode": "WRITE_APPEND"}
         )
-    with pytest.raises(ValueError, match="<project>.<dataset>.<table>"):
+    with pytest.raises(ValueError, match="<catalog>.<schema>.<table>"):
         bigquery_request("warehouse.update_table", {"table": "d.t"})

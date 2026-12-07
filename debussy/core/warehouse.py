@@ -34,8 +34,10 @@ Actions and their params:
 
 The common params:
 
-* ``table``: ``<project>.<dataset>.<table>``. A warehouse without projects
-  (DuckDB) ignores the project.
+* ``table``: ``<catalog>.<schema>.<table>``, the three levels most
+  warehouses have under their own names (BigQuery: project, dataset;
+  Snowflake, Redshift: database, schema; Databricks: catalog, schema). Each
+  warehouse maps them to its own; DuckDB ignores the catalog.
 * ``columns``: a list of column dicts with ``name``, ``type`` (a standard SQL
   type such as ``STRING``, ``INT64``, ``TIMESTAMP``), ``mode``
   (``NULLABLE``, ``REQUIRED`` or ``REPEATED``), ``description`` and, for a
@@ -72,12 +74,12 @@ PARTITION_TYPES = ("HOUR", "DAY", "MONTH", "YEAR")
 
 
 def split_table(table: str) -> tuple[str, str, str]:
-    """The project, dataset and table of ``<project>.<dataset>.<table>``."""
-    project, _, rest = table.partition(".")
-    dataset, _, name = rest.partition(".")
-    if not project or not dataset or not name:
-        raise ValueError(f"Expected <project>.<dataset>.<table>, got {table!r}")
-    return project, dataset, name
+    """The catalog, schema and table of ``<catalog>.<schema>.<table>``."""
+    catalog, _, rest = table.partition(".")
+    schema, _, name = rest.partition(".")
+    if not catalog or not schema or not name:
+        raise ValueError(f"Expected <catalog>.<schema>.<table>, got {table!r}")
+    return catalog, schema, name
 
 
 def check_write_mode(write_mode: str | None) -> str | None:

@@ -7,9 +7,9 @@ and time partitioning, loads read Parquet files with ``read_parquet`` (Hive
 partitions, write modes, one partition at a time), queries are DuckDB SQL,
 and extracts write files with ``COPY ... TO``.
 
-A table ``<project>.<dataset>.<table>`` is the DuckDB table
-``<dataset>.<table>``: the project is ignored. The SQL of a query is written
-in DuckDB's dialect, and names tables ``<dataset>.<table>``. The file is
+A table ``<catalog>.<schema>.<table>`` is the DuckDB table
+``<schema>.<table>``: the catalog is ignored. The SQL of a query is written
+in DuckDB's dialect, and names tables ``<schema>.<table>``. The file is
 ``DEBUSSY__NOCLOUD__WAREHOUSE``; storage URIs go through the storage root
 (``debussy.provider.nocloud.local_uri``). DuckDB comes with the ``nocloud``
 extra: ``pip install "debussy[nocloud]"``.
@@ -118,13 +118,13 @@ def _table_name(dataset_id: str, table_id: str) -> str:
 
 
 def _split(table: str) -> tuple[str, str]:
-    """The dataset and table of ``<project>.<dataset>.<table>`` (or
-    ``<dataset>.<table>``)."""
+    """The schema and table of ``<catalog>.<schema>.<table>`` (or
+    ``<schema>.<table>``)."""
     parts = table.split(".")
     if len(parts) == 2:
         return parts[0], parts[1]
-    _, dataset_id, table_id = actions.split_table(table)
-    return dataset_id, table_id
+    _, schema, table_id = actions.split_table(table)
+    return schema, table_id
 
 
 def column_type(field: dict) -> str:
