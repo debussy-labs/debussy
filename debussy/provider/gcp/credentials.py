@@ -59,9 +59,16 @@ def credentials(settings: GcpSettings) -> tuple[Any, str | None]:
     if settings.key_path:
         from google.oauth2 import service_account
 
-        creds = service_account.Credentials.from_service_account_file(
-            os.path.expanduser(settings.key_path), scopes=SCOPES
-        )
+        path = os.path.expanduser(settings.key_path)
+        try:
+            creds = service_account.Credentials.from_service_account_file(
+                path, scopes=SCOPES
+            )
+        except (ValueError, KeyError) as error:
+            raise ValueError(
+                f"key_path {path} is not a service account JSON key file "
+                f"({type(error).__name__}: {error})"
+            ) from error
         return creds, settings.project or creds.project_id
     import google.auth
 
