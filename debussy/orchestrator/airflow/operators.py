@@ -10,12 +10,13 @@ steps no provider operator covers:
   path), for the pairs without a provider transfer operator.
 
 The other reverse ETL steps use the providers' operators directly
-(``operator_actions``).
+(``operator_actions``). The storage hooks come from the Airflow side of each
+provider (``debussy.orchestrator.airflow.storages``), so this module holds no
+cloud-specific code.
 """
 
 import json
 import os
-import shutil
 import tempfile
 from contextlib import contextmanager
 from urllib.parse import urlsplit
@@ -23,137 +24,7 @@ from uuid import uuid4
 
 from airflow.sdk import BaseHook, BaseOperator
 
-
-def _bucket_and_key(uri: str, scheme: str) -> tuple[str, str]:
-    """The bucket and key of ``<scheme>://<bucket>/<key>``."""
-    if not uri.startswith(f"{scheme}://"):
-        raise ValueError(f"Expected a {scheme}:// URI, got {uri!r}")
-    bucket, _, key = uri[len(scheme) + 3 :].partition("/")
-    if not bucket or not key:
-        raise ValueError(f"{uri!r} must name a bucket and an object")
-    return bucket, key
-
-
-def _container_and_path(uri: str) -> tuple[str, str]:
-    """The container (or file system) and path of an Azure URI,
-    ``<scheme>://<container>@<account>.<host>/<path>``: ``wasbs://`` for Blob
-    Storage, ``abfss://`` for Data Lake Storage Gen2. The account comes from
-    the Airflow connection."""
-    parts = urlsplit(uri)
-    if parts.scheme not in ("wasb", "wasbs", "abfs", "abfss"):
-        raise ValueError(f"Expected a wasbs:// or abfss:// URI, got {uri!r}")
-    container = parts.netloc.partition("@")[0]
-    path = parts.path.lstrip("/")
-    if not container or not path:
-        raise ValueError(f"{uri!r} must name a container and a path")
-    return container, path
-
-
-def _gcs_download(uri, local_path, conn_id):
-    from airflow.providers.google.cloud.hooks.gcs import GCSHook
-
-    bucket, name = _bucket_and_key(uri, "gs")
-    GCSHook(gcp_conn_id=conn_id).download(bucket, name, filename=local_path)
-
-
-def _gcs_upload(local_path, uri, conn_id):
-    from airflow.providers.google.cloud.hooks.gcs import GCSHook
-
-    bucket, name = _bucket_and_key(uri, "gs")
-    GCSHook(gcp_conn_id=conn_id).upload(bucket, name, filename=local_path)
-
-
-def _s3_download(uri, local_path, conn_id):
-    from airflow.providers.amazon.aws.hooks.s3 import S3Hook
-
-    bucket, key = _bucket_and_key(uri, "s3")
-    S3Hook(aws_conn_id=conn_id).get_conn().download_file(bucket, key, local_path)
-
-
-def _s3_upload(local_path, uri, conn_id):
-    from airflow.providers.amazon.aws.hooks.s3 import S3Hook
-
-    bucket, key = _bucket_and_key(uri, "s3")
-    S3Hook(aws_conn_id=conn_id).load_file(
-        filename=local_path, key=key, bucket_name=bucket, replace=True
-    )
-
-
-def _azure_blob_download(uri, local_path, conn_id):
-    from airflow.providers.microsoft.azure.hooks.wasb import WasbHook
-
-    container, blob = _container_and_path(uri)
-    WasbHook(wasb_conn_id=conn_id).get_file(local_path, container, blob)
-
-
-def _azure_blob_upload(local_path, uri, conn_id):
-    from airflow.providers.microsoft.azure.hooks.wasb import WasbHook
-
-    container, blob = _container_and_path(uri)
-    WasbHook(wasb_conn_id=conn_id).load_file(
-        local_path, container, blob, overwrite=True
-    )
-
-
-def _adls_download(uri, local_path, conn_id):
-    from airflow.providers.microsoft.azure.hooks.data_lake import (
-        AzureDataLakeStorageV2Hook,
-    )
-
-    file_system, path = _container_and_path(uri)
-    hook = AzureDataLakeStorageV2Hook(adls_conn_id=conn_id)
-    data = hook.get_file_system(file_system).get_file_client(path).download_file()
-    with open(local_path, "wb") as file:
-        data.readinto(file)
-
-
-def _adls_upload(local_path, uri, conn_id):
-    from airflow.providers.microsoft.azure.hooks.data_lake import (
-        AzureDataLakeStorageV2Hook,
-    )
-
-    file_system, path = _container_and_path(uri)
-    AzureDataLakeStorageV2Hook(adls_conn_id=conn_id).upload_file(
-        file_system, path, local_path, overwrite=True
-    )
-
-
-def _sftp_download(path, local_path, conn_id):
-    from airflow.providers.sftp.hooks.sftp import SFTPHook
-
-    SFTPHook(ssh_conn_id=conn_id).retrieve_file(path, local_path)
-
-
-def _sftp_upload(local_path, path, conn_id):
-    from airflow.providers.sftp.hooks.sftp import SFTPHook
-
-    hook = SFTPHook(ssh_conn_id=conn_id)
-    directory = os.path.dirname(path)
-    if directory:
-        hook.create_directory(directory)
-    hook.store_file(path, local_path)
-
-
-def _local_download(path, local_path, conn_id):
-    shutil.copyfile(path, local_path)
-
-
-def _local_upload(local_path, path, conn_id):
-    directory = os.path.dirname(path)
-    if directory:
-        os.makedirs(directory, exist_ok=True)
-    shutil.copyfile(local_path, path)
-
-
-#: Storage type -> (download, upload), each with the provider's hook.
-STORAGES = {
-    "gcs": (_gcs_download, _gcs_upload),
-    "s3": (_s3_download, _s3_upload),
-    "azure_blob": (_azure_blob_download, _azure_blob_upload),
-    "adls": (_adls_download, _adls_upload),
-    "sftp": (_sftp_download, _sftp_upload),
-    "local": (_local_download, _local_upload),
-}
+from debussy.orchestrator.airflow import storages
 
 
 class StorageToStorageOperator(BaseOperator):
@@ -167,7 +38,10 @@ class StorageToStorageOperator(BaseOperator):
     ``WasbHook``), ``adls`` (``abfss://<file system>@<account>.dfs.core.windows.net/<path>``,
     ``AzureDataLakeStorageV2Hook``), ``sftp`` (a remote path, ``SFTPHook``) or
     ``local`` (a path on the worker). Each needs its Airflow provider. The
-    connection ids are the hooks' (``gcp_conn_id``, ``aws_conn_id``...).
+    connection ids are the hooks' (``gcp_conn_id``, ``aws_conn_id``...). The
+    hooks come from the Airflow side of each provider
+    (``debussy.provider.<name>.airflow``, collected by
+    ``debussy.orchestrator.airflow.storages``).
 
     With ``keep_file_name``, ``destination_uri`` is a folder and the file
     keeps the source's name. Returns the destination.
@@ -188,12 +62,8 @@ class StorageToStorageOperator(BaseOperator):
         **kwargs,
     ):
         super().__init__(**kwargs)
-        for storage_type in (source_type, destination_type):
-            if storage_type not in STORAGES:
-                raise ValueError(
-                    f"Unsupported storage type {storage_type!r}: use "
-                    f"{', '.join(STORAGES)}"
-                )
+        storages.operation(source_type, "download")
+        storages.operation(destination_type, "upload")
         self.source_uri = source_uri
         self.destination_uri = destination_uri
         self.source_type = source_type
@@ -203,8 +73,8 @@ class StorageToStorageOperator(BaseOperator):
         self.keep_file_name = keep_file_name
 
     def execute(self, context):
-        download = STORAGES[self.source_type][0]
-        upload = STORAGES[self.destination_type][1]
+        download = storages.operation(self.source_type, "download")
+        upload = storages.operation(self.destination_type, "upload")
         file_name = os.path.basename(urlsplit(self.source_uri).path.rstrip("/"))
         destination = self.destination_uri
         if self.keep_file_name:
@@ -353,7 +223,9 @@ class RdbmsToStorageOperator(BaseOperator):
     The source's own Airflow hook (``MySqlHook``, ``PostgresHook``,
     ``MsSqlHook``, ``SqliteHook``: the hook of the connection's type, from its
     provider) runs the query into a DataFrame (``get_df``), and the Google
-    provider's ``GCSHook`` replaces the files under ``output_uri`` with one
+    provider's ``GCSHook`` (the hook of ``output_uri``'s storage, see
+    ``debussy.orchestrator.airflow.storages``) replaces the files under
+    ``output_uri`` with one
     file in ``file_format`` (``parquet``). The hash key, the casts to the raw
     table's types and the file formats are the local implementation's
     (``debussy.engine.pandas.rdbms``).
@@ -414,20 +286,9 @@ class RdbmsToStorageOperator(BaseOperator):
     def write(self, file_name: str, data: bytes) -> str:
         """Replace the files under ``output_uri`` with ``data``, as
         ``file_name``."""
-        uri = self.output_uri.strip().rstrip("/")
-        if not uri.startswith("gs://"):
-            from debussy.provider.storage import replace_directory
-
-            return replace_directory(uri, file_name, data)
-        from airflow.providers.google.cloud.hooks.gcs import GCSHook
-
-        bucket, _, prefix = uri[len("gs://") :].partition("/")
-        hook = GCSHook(gcp_conn_id=self.gcp_conn_id)
-        for name in hook.list(bucket, prefix=f"{prefix}/" if prefix else None):
-            hook.delete(bucket, name)
-        name = f"{prefix}/{file_name}" if prefix else file_name
-        hook.upload(bucket, name, data=data, mime_type="application/octet-stream")
-        return f"gs://{bucket}/{name}"
+        return storages.replace_directory(
+            self.output_uri, file_name, data, self.gcp_conn_id, log_=self.log
+        )
 
     def execute(self, context):
         from debussy.engine.pandas.rdbms import file_writer, prepare_frame
@@ -443,7 +304,9 @@ class StorageToRdbmsOperator(BaseOperator):
     """Load a CSV or Parquet file from Cloud Storage into a database table: the Airflow
     implementation of the ``storage.to_rdbms`` action.
 
-    The Google provider's ``GCSHook`` reads the file, and the destination's own
+    The hook of the file's storage (the Google provider's ``GCSHook`` for
+    ``gs://``, see ``debussy.orchestrator.airflow.storages``) reads the file,
+    and the destination's own
     Airflow hook (``MySqlHook``, ``PostgresHook``, ``SqliteHook``...: the hook
     of the connection's type, from its provider) writes the rows with
     ``insert_rows(replace=True)``: ``REPLACE`` on MySQL and SQLite,
@@ -489,13 +352,9 @@ class StorageToRdbmsOperator(BaseOperator):
         self.rdbms_type = rdbms_type
 
     def read(self) -> bytes:
-        if not self.storage_file_uri.startswith("gs://"):
-            with open(self.storage_file_uri, "rb") as file:
-                return file.read()
-        from airflow.providers.google.cloud.hooks.gcs import GCSHook, _parse_gcs_url
-
-        bucket, object_name = _parse_gcs_url(self.storage_file_uri)
-        return GCSHook(gcp_conn_id=self.gcp_conn_id).download(bucket, object_name)
+        """The file's bytes, with the hook of its storage (``GCSHook`` for
+        ``gs://``)."""
+        return storages.read(self.storage_file_uri, self.gcp_conn_id, log_=self.log)
 
     def execute(self, context):
         from debussy.engine.pandas.reverse_etl import read_frame

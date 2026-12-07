@@ -158,7 +158,7 @@ def test_dataproc_tasks_use_the_lakehouse_connection(example_environment):
         for example_file in EXAMPLE_FILES
         for dag in _build_dags(example_file).values()
         for task in dag.tasks
-        if ".dataproc" in type(task).__module__
+        if "Dataproc" in type(task).__name__
     ]
     assert {type(task).__name__ for task in dataproc_tasks} == {
         "DataprocCreateClusterOperator",

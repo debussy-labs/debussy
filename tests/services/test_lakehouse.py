@@ -1,5 +1,5 @@
 from debussy.core.entities.table import BigQueryTable
-from debussy.core.service.lakehouse.google_cloud import (
+from debussy.provider.gcp.lakehouse import (
     GoogleCloudLakeHouseService,
 )
 

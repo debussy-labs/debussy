@@ -137,7 +137,8 @@ def generic(**kwargs):
 
 
 def test_the_generic_operator_downloads_then_uploads(monkeypatch):
-    from debussy.orchestrator.airflow import operators
+    from debussy.provider.azure import airflow as azure
+    from debussy.provider.gcp import airflow as gcp
 
     calls = []
 
@@ -150,8 +151,8 @@ def test_the_generic_operator_downloads_then_uploads(monkeypatch):
         with open(local_path, "rb") as file:
             calls.append(("upload", uri, conn_id, file.read()))
 
-    monkeypatch.setitem(operators.STORAGES, "gcs", (download, None))
-    monkeypatch.setitem(operators.STORAGES, "adls", (None, upload))
+    monkeypatch.setitem(gcp.STORAGES["gcs"], "download", download)
+    monkeypatch.setitem(azure.STORAGES["adls"], "upload", upload)
     task = generic(
         source_uri="gs://exports/retl/data.parquet",
         destination_uri="abfss://lake@partner.dfs.core.windows.net/in/",
@@ -188,17 +189,17 @@ def test_the_generic_operator_refuses_unknown_storages():
 
 
 def test_azure_uris_name_a_container_and_a_path():
-    from debussy.orchestrator.airflow.operators import _container_and_path
+    from debussy.provider.azure.airflow import container_and_path
 
-    assert _container_and_path("abfss://lake@acct.dfs.core.windows.net/a/b.csv") == (
+    assert container_and_path("abfss://lake@acct.dfs.core.windows.net/a/b.csv") == (
         "lake",
         "a/b.csv",
     )
-    assert _container_and_path("wasbs://box/a.csv") == ("box", "a.csv")
+    assert container_and_path("wasbs://box/a.csv") == ("box", "a.csv")
     with pytest.raises(ValueError, match="wasbs:// or abfss://"):
-        _container_and_path("s3://bucket/key")
+        container_and_path("s3://bucket/key")
     with pytest.raises(ValueError, match="container and a path"):
-        _container_and_path("wasbs://box")
+        container_and_path("wasbs://box")
 
 
 def test_the_generic_operator_uses_the_provider_hooks(monkeypatch, tmp_path):

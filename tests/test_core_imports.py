@@ -1,7 +1,9 @@
 """Everything but the Airflow orchestrator must import without Airflow, a cloud SDK
 or dbt.
 
-Airflow-specific code lives in ``debussy.orchestrator.airflow``; the local orchestrator
+Airflow-specific code lives in ``debussy.orchestrator.airflow`` and in the
+Airflow side of each provider (``debussy.provider.<name>.airflow``); the local
+orchestrator
 (``debussy.orchestrator.local``) and the CLI must import without it. Motifs
 describe their work with the orchestrator-neutral task contract
 (``debussy.core.tasks``), so they import without Airflow; only the reverse ETL
@@ -26,8 +28,16 @@ AIRFLOW_ONLY_MODULES = {
 }
 
 
+# The Airflow side of each provider: debussy/provider/<name>/airflow.py.
+PROVIDER_DIR = PACKAGE_ROOT / "provider"
+
+
 def _is_airflow_only(path: Path) -> bool:
-    return AIRFLOW_ONLY_DIR in path.parents or path in AIRFLOW_ONLY_MODULES
+    return (
+        AIRFLOW_ONLY_DIR in path.parents
+        or path in AIRFLOW_ONLY_MODULES
+        or (PROVIDER_DIR in path.parents and path.name == "airflow.py")
+    )
 
 
 def _module_names():
@@ -47,6 +57,8 @@ def test_core_modules_import_without_airflow_or_google_cloud():
     assert "debussy.cli" in modules
     assert "debussy.orchestrator.local.service" in modules
     assert "debussy.orchestrator.airflow.service" not in modules
+    assert "debussy.provider.gcp.airflow" not in modules
+    assert "debussy.provider.gcp.bigquery_job" in modules
     assert "debussy.pipeline.data_ingestion.composition.rdbms_ingestion" in modules
     assert "debussy.pipeline.reverse_etl.motif.bigquery_query_job" in modules
     assert "debussy.pipeline.data_ingestion.motif.export_table" in modules

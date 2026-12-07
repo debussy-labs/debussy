@@ -5,7 +5,7 @@ import logging
 
 from debussy.provider.gcp.credentials import (
     DEFAULT_CONN_ID,
-    credentials,
+    connection_credentials,
     gcp_settings,
 )
 
@@ -16,7 +16,7 @@ def bigquery_client(gcp_conn_id=None, project=None, location=None):
     from google.cloud import bigquery
 
     settings = gcp_settings(gcp_conn_id)
-    creds, default_project = credentials(settings)
+    creds, default_project = connection_credentials(gcp_conn_id)
     return bigquery.Client(
         project=project or default_project,
         credentials=creds,

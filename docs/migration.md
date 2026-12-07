@@ -18,7 +18,7 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 | Extra | Needed for |
 | --- | --- |
 | `airflow` | the Airflow orchestrator (`debussy.orchestrator.airflow`) |
-| `airflow-gcp` | BigQuery, Dataproc and Cloud Storage motifs on Airflow (the Airflow Google provider; includes `airflow` and `gcp`) |
+| `airflow-gcp` | BigQuery, Dataproc and Cloud Storage motifs on Airflow (the Airflow Google provider; includes `airflow` and `gcp`). With `airflow` and `gcp` alone, they run their local functions inside the task, with a warning (no deferrable mode, job links or OpenLineage) |
 | `gcp` | the Google Cloud client libraries, for GCP pipelines run locally |
 | `dbt` | dbt transformation pipelines |
 | `airflow-mysql` | reverse ETL to MySQL on Airflow (the Airflow MySQL provider; includes `airflow` and `mysql`) |
@@ -97,8 +97,9 @@ Skip this section if your pipelines only use YAML or the config classes.
 | --- | --- |
 | `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.service.AirflowService` |
 | `StartMotif`, `EndMotif` (Airflow default motifs) | `debussy.core.motif.lifecycle` |
-| `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.core.service.lakehouse.bigquery_job` |
+| `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery_job` |
 | `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.bigquery_query_job` |
+| Debussy's BigQuery and Dataproc operator subclasses | `debussy.provider.gcp.airflow` |
 | Airflow `DummyMotif` | removed (no replacement) |
 
 Custom motifs that override `build()` and create Airflow operators keep working. New motifs can define `tasks()` instead and return orchestrator-neutral `TaskSpec` objects (see `debussy.core.tasks`). The Airflow orchestrator builds those as operators.
