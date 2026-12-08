@@ -2,7 +2,7 @@
 
 The cloud-neutral actions are registered here: Debussy's own operators
 (``debussy.noop``, ``debussy.begin``, ``dbt.run``, ``rdbms.to_storage``,
-``storage.to_rdbms``), and the ``warehouse.*`` actions, which run on the
+``storage.to_rdbms``, ``credentials.stage``, ``credentials.delete``), and the ``warehouse.*`` actions, which run on the
 configured warehouse (``warehouse_action``). The cloud actions come from the Airflow side of each
 provider (``CLOUD_ACTION_MODULES``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
@@ -39,6 +39,8 @@ OPERATOR_ACTIONS = {
     "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
     "rdbms.to_storage": "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
     "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
+    "credentials.stage": "debussy.orchestrator.airflow.operators:StageCredentialsOperator",
+    "credentials.delete": "debussy.orchestrator.airflow.operators:DeleteCredentialsOperator",
 }
 
 #: The modules with each provider's Airflow side (``debussy.provider``).

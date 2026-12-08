@@ -45,6 +45,16 @@ def replace_prefix(
     return f"gs://{bucket_name}/{name}"
 
 
+def delete_prefix(uri: str, gcp_conn_id: str | None = None) -> None:
+    """Delete the objects under ``gs://<bucket>/<prefix>/``."""
+    bucket_name, _, prefix = uri[len("gs://") :].strip("/").partition("/")
+    if not prefix:
+        raise ValueError(f"{uri} names a whole bucket: refusing to empty it")
+    client = _client(gcp_conn_id)
+    for blob in client.list_blobs(client.bucket(bucket_name), prefix=f"{prefix}/"):
+        blob.delete()
+
+
 def upload(uri: str, data: bytes, gcp_conn_id: str | None = None) -> str:
     """Write ``data`` to the object ``gs://<bucket>/<name>``."""
     bucket_name, name = _split(uri)

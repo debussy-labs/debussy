@@ -7,7 +7,7 @@ from debussy.core.pipelines import import_object
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
-from debussy.provider import declared, warehouses
+from debussy.provider import declared, staged_credentials, warehouses
 from debussy.provider.storage import copy_file
 
 log = logging.getLogger(__name__)
@@ -73,6 +73,8 @@ for _name, _action in (
     ("rdbms.to_storage", rdbms_to_storage),
     ("storage.to_rdbms", storage_to_rdbms),
     ("storage.to_storage", copy_file),
+    ("credentials.stage", staged_credentials.stage),
+    ("credentials.delete", staged_credentials.delete),
 ):
     actions.register(_name, _action)
 

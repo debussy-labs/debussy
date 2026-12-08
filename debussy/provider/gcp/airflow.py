@@ -368,6 +368,16 @@ def gcs_replace_directory(
     return f"gs://{bucket}/{name}"
 
 
+def gcs_delete_directory(uri: str, conn_id: str | None) -> None:
+    """Delete the objects under ``gs://<bucket>/<prefix>/``."""
+    bucket, _, prefix = uri[len("gs://") :].strip("/").partition("/")
+    if not prefix:
+        raise ValueError(f"{uri} names a whole bucket: refusing to empty it")
+    hook = _gcs_hook(conn_id)
+    for name in hook.list(bucket, prefix=f"{prefix}/"):
+        hook.delete(bucket, name)
+
+
 #: Storage type -> its operations with the provider's hook (see
 #: ``debussy.orchestrator.airflow.storages``).
 STORAGES = {
@@ -377,6 +387,7 @@ STORAGES = {
         "upload": gcs_upload,
         "read": gcs_read,
         "replace_directory": gcs_replace_directory,
+        "delete_directory": gcs_delete_directory,
         "provider": PROVIDER_PACKAGE,
     },
 }

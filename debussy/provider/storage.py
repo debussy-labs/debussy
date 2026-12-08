@@ -42,6 +42,20 @@ def replace_directory(
     return str(path)
 
 
+def delete_directory(uri: str, conn_id: str | None = None) -> None:
+    """Delete the files under the directory ``uri``. A missing directory is
+    not an error."""
+    uri = local_uri(uri.strip().rstrip("/"))
+    if uri.startswith("gs://"):
+        from debussy.provider.gcp import storage
+
+        storage.delete_prefix(uri, gcp_conn_id=conn_id)
+        return
+    directory = _local_path(uri)
+    if directory.exists():
+        shutil.rmtree(directory)
+
+
 def read_file(uri: str, conn_id: str | None = None) -> bytes:
     """The bytes of the file at ``uri``. ``conn_id`` selects the provider's
     credentials, for cloud storage."""

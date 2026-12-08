@@ -9,7 +9,8 @@ provider's hooks:
 * ``download(uri, local_path, conn_id)`` and ``upload(local_path, uri,
   conn_id)``, for ``StorageToStorageOperator``;
 * ``read(uri, conn_id) -> bytes`` and ``replace_directory(uri, file_name,
-  data, conn_id) -> uri``, for the database operators.
+  data, conn_id) -> uri``, for the database operators;
+* ``delete_directory(uri, conn_id)``, for the staged credentials.
 
 The hook of a URI is picked by its scheme (``gs://`` -> Cloud Storage). A
 path without a scheme is ``local``. When a provider is missing, ``read`` and
@@ -60,8 +61,15 @@ def _local_replace_directory(path, file_name, data, conn_id):
     return replace_directory(path, file_name, data)
 
 
+def _local_delete_directory(path, conn_id):
+    from debussy.provider.storage import delete_directory
+
+    delete_directory(path)
+
+
 LOCAL = {
     "schemes": ("file",),
+    "delete_directory": _local_delete_directory,
     "download": _local_download,
     "upload": _local_upload,
     "read": _local_read,
@@ -143,3 +151,12 @@ def replace_directory(
     uri = uri.strip().rstrip("/")
     run = _with_fallback(uri, "replace_directory", storage.replace_directory, log_)
     return run(uri, file_name, data, conn_id)
+
+
+def delete_directory(uri: str, conn_id: str | None = None, log_=log) -> None:
+    """Delete the files under ``uri``, with its provider's hook."""
+    from debussy.provider import storage
+
+    uri = uri.strip().rstrip("/")
+    run = _with_fallback(uri, "delete_directory", storage.delete_directory, log_)
+    run(uri, conn_id)
