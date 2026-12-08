@@ -17,6 +17,9 @@ import posixpath
 
 log = logging.getLogger(__name__)
 
+#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+EXTRAS = {"paramiko": "sftp"}
+
 
 def _true(value) -> bool:
     return str(value).lower() in ("true", "1", "yes")

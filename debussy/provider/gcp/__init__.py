@@ -27,5 +27,9 @@ LOCAL_ACTIONS = {
     "dataproc.create_batch": "debussy.provider.gcp.dataproc:create_batch",
 }
 
+#: Top-level module -> the extra that installs it, for the message when it is
+#: missing (``debussy.provider.missing_extra``).
+EXTRAS = {"google": "gcp"}
+
 #: The provider's Airflow side (``debussy.orchestrator.airflow``).
 AIRFLOW = "debussy.provider.gcp.airflow"

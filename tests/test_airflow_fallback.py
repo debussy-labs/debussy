@@ -93,6 +93,7 @@ def test_a_missing_provider_falls_back_with_a_warning(monkeypatch, caplog):
         operator = _build()
     assert isinstance(operator, DebussyActionOperator)
     assert "apache-airflow-providers-google is not installed" in caplog.text
+    assert 'pip install "debussy[airflow-gcp]"' in caplog.text
 
 
 def test_other_import_errors_are_not_hidden(monkeypatch):
@@ -255,3 +256,18 @@ def test_credentials_without_a_key_use_application_default(monkeypatch):
     )
     monkeypatch.setattr(google.auth, "default", lambda scopes: ("adc", "adc-proj"))
     assert gcp._connection_credentials_without_provider("gcp") == ("adc", "legacy")
+
+
+def test_the_fallback_names_the_extra_of_a_missing_client_library(monkeypatch):
+    """Without the client libraries, the task says which extra to install."""
+    from debussy.orchestrator.airflow import fallback
+
+    def needs_google(**params):
+        raise ModuleNotFoundError("No module named 'google'", name="google")
+
+    operator = fallback.DebussyActionOperator(
+        task_id="t", action="warehouse.query", action_params={}
+    )
+    monkeypatch.setattr(operator, "_implementation", lambda: needs_google)
+    with pytest.raises(ModuleNotFoundError, match=r'pip install "debussy\[gcp\]"'):
+        operator.execute({})

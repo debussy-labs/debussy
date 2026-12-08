@@ -12,6 +12,9 @@ orchestrators read those declarations, so they name no provider:
   ``create_bucket`` (``debussy.provider.resources``, ``debussy env``).
 * ``LOCAL_ACTIONS``: action name -> ``"module:function"`` the local
   orchestrator runs (``debussy.orchestrator.local.actions``).
+* ``EXTRAS``: top-level module of a client library -> the extra that installs
+  it, so a missing one is reported as ``pip install "debussy[<extra>]"``
+  (``missing_extra``).
 * ``AIRFLOW``: the module with the provider's Airflow side, which may declare
   ``OPERATOR_ACTIONS``, ``FACTORIES``, ``AIRFLOW_WAREHOUSES`` and ``STORAGES``
   (``debussy.orchestrator.airflow``). Only the orchestrator imports it.
@@ -47,3 +50,14 @@ def airflow_modules() -> tuple[str, ...]:
         for package in PROVIDER_PACKAGES
         if (module := getattr(import_module(package), "AIRFLOW", None))
     )
+
+
+def missing_extra(error: BaseException) -> str | None:
+    """For a ``ModuleNotFoundError`` of a client library a provider declares in
+    ``EXTRAS``, a message naming the extra to install; else ``None``."""
+    if not isinstance(error, ModuleNotFoundError) or not error.name:
+        return None
+    extra = declared("EXTRAS").get(error.name.split(".")[0])
+    if extra is None:
+        return None
+    return f'No module named {error.name!r}: pip install "debussy[{extra}]"'
