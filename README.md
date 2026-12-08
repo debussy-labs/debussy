@@ -106,6 +106,7 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `mssql` | `pymssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
 | `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
 | `nocloud` | `duckdb` | Running with no cloud: DuckDB as the warehouse |
+| `spark` | `pyspark` (also needs Java) | The Spark engine's `local` runner: Spark jobs on this machine, with no cluster |
 | `sftp` | `paramiko` | Reverse ETL to SFTP run locally |
 | `airflow-aws` | `airflow` and the Airflow Amazon provider | Reverse ETL to S3 on Airflow (with `airflow-gcp`) |
 | `airflow-azure` | `airflow` and the Airflow Microsoft Azure provider | Reverse ETL to Azure Blob Storage or Data Lake Storage Gen2 on Airflow (with `airflow-gcp`) |
@@ -192,8 +193,9 @@ composition = ConfigRdbmsDataIngestion(
     description="MySQL ingestion without YAML",
     source_type="mysql",
     source_name="sakila",
-    secret_manager_uri=f"projects/{environment.project}/secrets/debussy_mysql_dev",
-    dataproc_config={"machine_type": "n1-standard-2", "num_workers": 0},
+    source_connection=f"projects/{environment.project}/secrets/debussy_mysql_dev",
+    extraction_engine="spark",
+    spark_config={"options": {"machine_type": "n1-standard-2", "num_workers": 0}},
     environment=environment,
     dag_parameters=dag_parameters,
     movements_parameters=[
@@ -255,7 +257,7 @@ debussy/
 ├── cli.py          # the debussy command: init, env, validate, plan and run
 ├── core/           # semantic model, task contract, warehouse contract; no orchestrator,
 │                   # engine or cloud code
-├── engine/         # processing inside a task (pandas)
+├── engine/         # processing inside a task (pandas, spark)
 ├── orchestrator/   # airflow (DAGs) and local (in-process runs)
 ├── pipeline/       # the shipped pipelines: data_ingestion, data_transformation, reverse_etl
 └── provider/       # where the data and credentials are: gcp, aws, azure, sftp, nocloud

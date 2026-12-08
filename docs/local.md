@@ -13,7 +13,7 @@ pip install "debussy[nocloud]" # the core, the CLI and DuckDB, to run with no cl
 
 The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra. A task that needs a missing extra fails naming it: `No module named 'google': pip install "debussy[gcp]"`.
 
-Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas.
+Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, and `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)).
 
 ## Commands
 
@@ -27,8 +27,8 @@ debussy run pipelines/sales.yaml --logical-date 2026-11-26
 debussy run pipelines/sales.yaml --local
 ```
 
-- `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
-- `env check` lists the buckets and warehouse schemas the environment names (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
+- `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
+- `env check` lists the buckets and warehouse schemas the environment names, and the Spark engine's job files, credentials folder and its expiry rule (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
 - `plan` prints the tasks in the order they run, with their actions and dependencies.
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
@@ -92,7 +92,7 @@ debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.jso
 
 ## Google Cloud
 
-The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `load`, `query`, `extract`, see [The warehouse](#the-warehouse)) and the Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection; set `"use_legacy_sql": false` in its extra, since the Google provider's BigQuery operators read that setting from the connection and warn while it is missing (Debussy's queries use GoogleSQL either way):
+The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `load`, `query`, `extract`, see [The warehouse](#the-warehouse)) and the Spark actions on Dataproc (the `dataproc` and `dataproc_serverless` runners, see [RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)) run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection; set `"use_legacy_sql": false` in its extra, since the Google provider's BigQuery operators read that setting from the connection and warn while it is missing (Debussy's queries use GoogleSQL either way):
 
 ```bash
 export AIRFLOW_CONN_GOOGLE_CLOUD_DEBUSSY='{"conn_type": "google_cloud_platform", "extra": {"project": "my-project", "key_path": "/keys/debussy.json", "use_legacy_sql": false}}'
@@ -127,9 +127,9 @@ The SQL of a pipeline is written in its warehouse's dialect: a reverse ETL `extr
 
 ## RDBMS ingestion with pandas
 
-An `rdbms_ingestion` pipeline without a `dataproc_config` uses the pandas extraction engine (`debussy.engine.pandas`; `extraction_engine: pandas`, the default then). The extraction query runs in the task's own process, gets the same `_hash_key` column as the Dataproc PySpark script, and is written to the raw vault as one file (the `rdbms.to_storage` action; its `file_format` is `parquet`, the only format the raw vault loads today). Locally it runs with SQLAlchemy (`debussy.engine.pandas.rdbms`). On Airflow it is `RdbmsToStorageOperator`, which reads with the Airflow hook of the source's type (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`, or `apache-airflow-providers-sqlite`) and writes with the Google provider's `GCSHook`; without that provider it logs a warning and reads with SQLAlchemy, as local runs do. Both write the same file. Pipelines with a `dataproc_config` keep Dataproc (`extraction_engine: dataproc`).
+An `rdbms_ingestion` pipeline without Spark settings uses the pandas extraction engine (`debussy.engine.pandas`; `extraction_engine: pandas`, the default then). The extraction query runs in the task's own process, gets the same `_hash_key` column as the Spark job, and is written to the raw vault as one file (the `rdbms.to_storage` action; its `file_format` is `parquet`, the only format the raw vault loads today). Locally it runs with SQLAlchemy (`debussy.engine.pandas.rdbms`). On Airflow it is `RdbmsToStorageOperator`, which reads with the Airflow hook of the source's type (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`, or `apache-airflow-providers-sqlite`) and writes with the Google provider's `GCSHook`; without that provider it logs a warning and reads with SQLAlchemy, as local runs do. Both write the same file. Pipelines with `spark_config` (or the old `dataproc_config`) use [the Spark engine](#rdbms-ingestion-with-spark).
 
-`secret_manager_uri` says where the source connection is, as a JSON object (`debussy.provider.connections`):
+`source_connection` (formerly `secret_manager_uri`, which still works) says where the source connection is, as a JSON object (`debussy.provider.connections`):
 
 | Value | Read from |
 | --- | --- |
@@ -142,16 +142,59 @@ On Airflow, a secret becomes an Airflow connection for the duration of the task 
 
 The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source_name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
 
+## RDBMS ingestion with Spark
+
+With `extraction_engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
+
+```yaml
+# environment.yaml
+engines:
+  spark:
+    runner: dataproc            # dataproc, dataproc_serverless or local; default: the provider's
+    provider: main
+    staging_bucket: gs://my-gcp-project-debussy/staging
+    artifact_bucket: gs://my-gcp-project-debussy/artifacts
+    options: {}                 # the runner's settings shared by every pipeline
+```
+
+```yaml
+# the pipeline
+source_connection: projects/my-gcp-project/secrets/debussy_mysql_dev
+extraction_engine: spark
+spark_config:
+  options:                      # the runner's settings for this pipeline
+    machine_type: n1-standard-2
+    num_workers: 0
+    subnet: subnet-cluster-services
+    parallelism: 60
+```
+
+| Runner | Runs the job | Needs |
+| --- | --- | --- |
+| `dataproc` | on a Dataproc cluster started for the job and deleted after it (`spark.start`, `spark.submit`, `spark.stop`) | the `gcp` provider; options `subnet`, `machine_type`, `num_workers`, `parallelism` (or a whole `cluster_config`) |
+| `dataproc_serverless` | as a Dataproc Serverless batch | the `gcp` provider; option `subnet`, optionally `service_account` and `runtime_version` |
+| `local` | with `spark-submit --master local[*]` on the machine that runs the task | `pip install "debussy[spark]"` and Java 17 or 21; reads the job file of the installed package |
+
+`spark_config` keys: `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
+
+**The job files.** `debussy env create` uploads the job files to `{artifact_bucket}/debussy/<version>/spark/`, and pipelines run the copy of the installed version. The local runner needs no copy (its `artifact_bucket` is optional).
+
+**The source credentials.** The job never calls Secret Manager or any other service: a `stage_credentials` task reads `source_connection` (Secret Manager, `env:`, `file:` or a connection id, as for pandas) and writes the connection to a temporary file, `{staging_bucket}/debussy/credentials/<dag id>/<run id>/<movement>/<token>.json`; the job reads it, and `delete_credentials` deletes it after the job, even when the job failed. `debussy env create` also adds a lifecycle rule to the staging bucket that deletes files under `debussy/credentials/` after one day, in case a deletion did not run, keeping the bucket's other rules; `debussy env check` checks the folder and the rule.
+
+The old keys still work: `extraction_engine: dataproc` is `spark`, and `dataproc_config` (or `dataproc_serverless_config`) is the `dataproc` (or `dataproc_serverless`, with `type: serverless`) runner's options, with `pyspark_script` as `main_file_uri`.
+
+[`examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml`](../examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml) runs with the local runner and no cloud; CI runs it on every change.
+
 ## Reverse ETL to a database
 
 The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. `destination_uri` is `<table>` or `<schema>.<table>`; SQLite has no schemas, so there `<schema>` is the file `<schema>.db` next to the database file, attached under that name and created on first use ([`examples/reverse_etl/duckdb_to_sqlite`](../examples/reverse_etl/duckdb_to_sqlite) writes `reverse_etl.films_per_actor`). A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
 
-`destination_connection_id` names the destination, as `secret_manager_uri` does (`debussy.provider.connections`):
+`destination_connection_id` names the destination, as `source_connection` does (`debussy.provider.connections`):
 
 | Value | Read from |
 | --- | --- |
 | a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object; on Airflow, an Airflow connection |
-| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `secret_manager_uri`; on Airflow it becomes a connection for the duration of the task |
+| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `source_connection`; on Airflow it becomes a connection for the duration of the task |
 
 The JSON object has the keys of the source secrets: `url`, or `type` (default: the `destination_type`), `host`, `port`, `user`, `password` and `database`. For example:
 
