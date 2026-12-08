@@ -45,7 +45,7 @@
   },
   "tasks": {
     "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryCreateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
       "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
@@ -115,7 +115,7 @@
       ]
     },
     "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryUpdateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
       "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",

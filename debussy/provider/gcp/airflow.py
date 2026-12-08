@@ -67,35 +67,15 @@ operators bring, listed above.
 """
 
 import os
-import warnings
 from collections.abc import Sequence
 from typing import Any
 
 #: The package with the Google provider's operators and hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-google"
 
-#: Provider deprecation warnings that do not apply to Debussy's tasks, ignored
-#: while they run (only there: other DAGs still see them):
-#:
-#: * the hook's default ``use_legacy_sql``: Debussy's query jobs set
-#:   ``useLegacySql: false`` in their configuration, and its loads, extracts and
-#:   table operations run no SQL, so the default is never used;
-#: * the ``job_id_path`` XCom of ``BigQueryInsertJobOperator``: Debussy does
-#:   not read it, and the provider pushes it whenever the job has a project.
-IGNORED_DEPRECATIONS = (
-    r"The default value of `use_legacy_sql` is deprecated",
-    r"BigQueryInsertJobOperator's `job_id_path` XCom is deprecated",
-)
-
 try:
     from airflow.providers.google.cloud.operators.bigquery import (
-        BigQueryCreateTableOperator as _BigQueryCreateTableOperator,
-    )
-    from airflow.providers.google.cloud.operators.bigquery import (
         BigQueryInsertJobOperator as _BigQueryInsertJobOperator,
-    )
-    from airflow.providers.google.cloud.operators.bigquery import (
-        BigQueryUpdateTableOperator as _BigQueryUpdateTableOperator,
     )
     from airflow.providers.google.cloud.operators.dataproc import (
         DataprocCreateBatchOperator,
@@ -106,33 +86,11 @@ except ImportError:
 else:
     HAS_GOOGLE_PROVIDER = True
 
-    class _WithoutUnusedDeprecations:
-        """Runs the provider operator without two deprecation warnings that
-        do not apply to Debussy (``IGNORED_DEPRECATIONS``)."""
-
-        def execute(self, context):
-            with warnings.catch_warnings():
-                for message in IGNORED_DEPRECATIONS:
-                    warnings.filterwarnings("ignore", message=message)
-                return super().execute(context)
-
-    class BigQueryInsertJobOperator(
-        _WithoutUnusedDeprecations, _BigQueryInsertJobOperator
-    ):
+    class BigQueryInsertJobOperator(_BigQueryInsertJobOperator):
         """The provider's operator, reading ``.json`` and ``.sql`` files
         named in its templated fields."""
 
         template_ext = (".json", ".sql")
-
-    class BigQueryCreateTableOperator(
-        _WithoutUnusedDeprecations, _BigQueryCreateTableOperator
-    ):
-        """The provider's operator."""
-
-    class BigQueryUpdateTableOperator(
-        _WithoutUnusedDeprecations, _BigQueryUpdateTableOperator
-    ):
-        """The provider's operator."""
 
     class DebussyDataprocDeleteClusterOperator(DataprocDeleteClusterOperator):
         """The provider's operator, for which a cluster that is already gone
@@ -188,8 +146,8 @@ _THIS = __name__
 #: Action -> "module:OperatorClass" of the operator that runs it on Airflow.
 OPERATOR_ACTIONS = {
     "bigquery.insert_job": f"{_THIS}:BigQueryInsertJobOperator",
-    "bigquery.create_table": f"{_THIS}:BigQueryCreateTableOperator",
-    "bigquery.update_table": f"{_THIS}:BigQueryUpdateTableOperator",
+    "bigquery.create_table": f"{_PROVIDER}.bigquery:BigQueryCreateTableOperator",
+    "bigquery.update_table": f"{_PROVIDER}.bigquery:BigQueryUpdateTableOperator",
     "dataproc.create_cluster": f"{_PROVIDER}.dataproc:DataprocCreateClusterOperator",
     "dataproc.submit_job": f"{_PROVIDER}.dataproc:DataprocSubmitJobOperator",
     "dataproc.delete_cluster": f"{_THIS}:DebussyDataprocDeleteClusterOperator",
@@ -201,8 +159,6 @@ def __getattr__(name):
     # The subclasses above, asked for without the Google provider.
     if name in (
         "BigQueryInsertJobOperator",
-        "BigQueryCreateTableOperator",
-        "BigQueryUpdateTableOperator",
         "DebussyDataprocDeleteClusterOperator",
         "DataprocServerlessSubmitJobOperator",
     ):

@@ -91,7 +91,13 @@ debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.jso
 
 ## Google Cloud
 
-The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `load`, `query`, `extract`, see [The warehouse](#the-warehouse)) and the Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection. Locally it selects the credentials:
+The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `load`, `query`, `extract`, see [The warehouse](#the-warehouse)) and the Dataproc (`create_cluster`, `submit_job`, `delete_cluster`, `create_batch`) actions run with the Google Cloud client libraries (`debussy.provider.gcp`), from the `gcp` extra. On Airflow, `gcp_conn_id` names an Airflow connection; set `"use_legacy_sql": false` in its extra, since the Google provider's BigQuery operators read that setting from the connection and warn while it is missing (Debussy's queries use GoogleSQL either way):
+
+```bash
+export AIRFLOW_CONN_GOOGLE_CLOUD_DEBUSSY='{"conn_type": "google_cloud_platform", "extra": {"project": "my-project", "key_path": "/keys/debussy.json", "use_legacy_sql": false}}'
+```
+
+Locally the connection id selects the credentials:
 
 - `DEBUSSY__GCP__<CONN_ID>`, the connection id in upper case, holding a JSON object with any of `project`, `key_path` (a service account key file) and `location`:
 

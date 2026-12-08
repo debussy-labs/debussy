@@ -103,7 +103,7 @@
   },
   "tasks": {
     "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryCreateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
       "task_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
@@ -321,7 +321,7 @@
       ]
     },
     "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryUpdateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
       "task_group": "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
@@ -610,7 +610,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryCreateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
       "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
@@ -728,7 +728,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryUpdateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
       "task_group": "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
@@ -917,7 +917,7 @@
       ]
     },
     "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryCreateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
       "task_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
@@ -1035,7 +1035,7 @@
       ]
     },
     "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryUpdateTableOperator",
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
       "task_group": "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
         "dataset_id": "debussy_raw",
