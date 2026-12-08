@@ -3,11 +3,12 @@
 import logging
 from datetime import UTC, datetime
 
+from debussy.core import spark as spark_actions
 from debussy.core.pipelines import import_object
 from debussy.core.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
-from debussy.provider import declared, staged_credentials, warehouses
+from debussy.provider import declared, spark, staged_credentials, warehouses
 from debussy.provider.storage import copy_file
 
 log = logging.getLogger(__name__)
@@ -77,6 +78,22 @@ for _name, _action in (
     ("credentials.delete", staged_credentials.delete),
 ):
     actions.register(_name, _action)
+
+
+def _spark(name: str):
+    """The ``spark.*`` action ``name`` (``debussy.core.spark``), run by the
+    runner its params name (``debussy.provider.spark``)."""
+
+    def action(runner: str, **params):
+        return spark.run(name, runner, **params)
+
+    action.__name__ = name.rpartition(".")[2]
+    action.__doc__ = f"{name} on the runner the params name."
+    return action
+
+
+for _name in spark_actions.ACTIONS:
+    actions.register(_name, _spark(_name))
 
 # The actions each provider declares (``debussy.provider``).
 for _name, _path in declared("LOCAL_ACTIONS").items():

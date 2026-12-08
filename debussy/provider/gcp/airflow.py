@@ -327,6 +327,51 @@ FACTORIES = {"storage.to_storage": storage_to_storage}
 AIRFLOW_WAREHOUSES = {"bigquery": bigquery_warehouse}
 
 
+def spark_runner(runner_module: str):
+    """The factory of a ``spark.*`` action (``debussy.core.spark``) on a
+    Dataproc runner: the operator of the ``dataproc.*`` action its
+    ``request`` turns it into."""
+
+    def build(spec, *, dag, task_group, **operator_kwargs):
+        import dataclasses
+        from importlib import import_module
+
+        from debussy.orchestrator.airflow.operator_actions import operator_factory
+
+        params = dict(spec.params)
+        params.pop("runner", None)
+        action, request_params, templated = import_module(runner_module).request(
+            spec.action, params
+        )
+        dataproc_spec = dataclasses.replace(
+            spec,
+            action=action,
+            params=request_params,
+            templated=templated if spec.templated else frozenset(),
+        )
+        return operator_factory(OPERATOR_ACTIONS[action])(
+            dataproc_spec, dag=dag, task_group=task_group, **operator_kwargs
+        )
+
+    return build
+
+
+_DATAPROC_RUNNER = spark_runner("debussy.provider.gcp.dataproc_runner")
+
+#: Spark runner -> ``spark.*`` action -> the factory of its operator
+#: (``debussy.provider.spark``).
+AIRFLOW_SPARK_RUNNERS = {
+    "dataproc": {
+        "spark.start": _DATAPROC_RUNNER,
+        "spark.submit": _DATAPROC_RUNNER,
+        "spark.stop": _DATAPROC_RUNNER,
+    },
+    "dataproc_serverless": {
+        "spark.submit": spark_runner("debussy.provider.gcp.serverless_runner"),
+    },
+}
+
+
 # ---------------------------------------------------------------------------
 # Cloud Storage for Debussy's own operators
 # ---------------------------------------------------------------------------
