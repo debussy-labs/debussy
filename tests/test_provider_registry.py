@@ -1,6 +1,8 @@
-"""The orchestrators read what each provider declares, and neither they nor the
-shipped pipelines import a provider package."""
+"""The core and the orchestrators read what each provider declares: none of
+them, nor the shipped pipelines, imports a provider package, and the core
+names no provider, cloud or warehouse."""
 
+import ast
 import re
 from pathlib import Path
 
@@ -15,13 +17,59 @@ PROVIDER_IMPORT = re.compile(
 )
 
 
-@pytest.mark.parametrize("folder", ["orchestrator", "pipeline"])
+@pytest.mark.parametrize("folder", ["core", "orchestrator", "pipeline"])
 def test_no_provider_package_is_imported(folder):
     offenders = [
         str(path.relative_to(PACKAGE))
         for path in (PACKAGE / folder).rglob("*.py")
         if PROVIDER_IMPORT.search(path.read_text(encoding="utf-8"))
     ]
+    assert offenders == []
+
+
+#: Names of providers, clouds and warehouses.
+PROVIDER_NAME = re.compile(
+    r"\bgcp\b|\bgs\b|gs://|google|bigquery|dataproc|duckdb|nocloud|\baws\b|"
+    r"\bs3\b|azure|snowflake|databricks|redshift",
+    re.IGNORECASE,
+)
+#: Pipeline type names, which may name a warehouse or an engine.
+NAMED_PIPELINES = {"core/pipelines.py"}
+
+
+def _code_strings(tree):
+    """The string constants of a module, without its docstrings."""
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(
+            node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+        )
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstrings
+        ):
+            yield node
+
+
+def test_the_core_names_no_provider():
+    offenders = []
+    for path in sorted((PACKAGE / "core").rglob("*.py")):
+        name = str(path.relative_to(PACKAGE))
+        if name in NAMED_PIPELINES:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        offenders += [
+            f"{name}:{node.lineno}: {node.value!r}"
+            for node in _code_strings(tree)
+            if PROVIDER_NAME.search(node.value)
+        ]
     assert offenders == []
 
 

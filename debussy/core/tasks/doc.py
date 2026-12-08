@@ -35,8 +35,8 @@ def task_doc(spec: TaskSpec) -> str:
         name = getattr(spec.action, "__qualname__", repr(spec.action))
         return f"Runs the Python function `{name}`."
     title = f"**{spec.action}**"
-    if spec.action.startswith("warehouse."):
-        title += f" on `{warehouse.warehouse_type()}`"
+    if spec.action.startswith("warehouse.") and warehouse.configured_warehouse():
+        title += f" on `{warehouse.configured_warehouse()}`"
     lines = [title, ""]
     for key, label in _SHOWN:
         value = spec.params.get(key)

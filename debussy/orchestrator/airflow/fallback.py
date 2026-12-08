@@ -22,6 +22,8 @@ import os
 
 from airflow.sdk import BaseOperator
 
+from debussy.provider import missing_extra
+
 log = logging.getLogger(__name__)
 
 #: Set to ``false`` to run every cloud action with ``DebussyActionOperator``,
@@ -73,7 +75,13 @@ class DebussyActionOperator(BaseOperator):
     def execute(self, context):
         params = {**self.fixed_params, **self.templated_params}
         self.log.info("Running %s with its local implementation", self.action)
-        return self._implementation()(**params)
+        try:
+            return self._implementation()(**params)
+        except ModuleNotFoundError as error:
+            message = missing_extra(error)
+            if message is None:
+                raise
+            raise ModuleNotFoundError(message, name=error.name) from error
 
 
 def fallback_operator(spec, *, dag, task_group, reason: str, **operator_kwargs):

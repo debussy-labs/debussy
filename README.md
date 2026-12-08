@@ -115,7 +115,7 @@ All pipelines that ship with Debussy run on Airflow today, so a typical installa
 
 ### Defining pipelines
 
-A pipeline file such as `pipelines/example.yaml` becomes a DAG when it has a top-level `composition_type` key. Here is a real, minimal example from [`examples/data_ingestion/bigquery_ingestion_full/composition.yaml`](examples/data_ingestion/bigquery_ingestion_full/composition.yaml) (the referenced `raw_table_definition` is a separate schema file):
+A pipeline file such as `pipelines/example.yaml` becomes a DAG when it has a top-level `composition_type` key. Here is a real, minimal example from [`examples/data_ingestion/bigquery_ingestion_full/composition.yaml`](examples/data_ingestion/bigquery_ingestion_full/composition.yaml) (the referenced `raw_table_definition` is a separate schema file, next to the YAML: `${DEBUSSY__PIPELINE_FOLDER}` is the folder of the pipeline file itself):
 
 ```yaml
 composition_type: bigquery_ingestion
@@ -140,7 +140,7 @@ dag_parameters:
     owner: debussy
 ingestion_parameters:
   - name: sintetico_full
-    raw_table_definition: ${DEBUSSY__DAGS_FOLDER}/examples/data_ingestion/bigquery_ingestion_full/table_def_sintetico_full.yaml
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_full.yaml
     extraction_query: SELECT 'dado' as data, TIMESTAMP '{{ logical_date }}' as airflow_logical_date
     extract_connection_id: google_cloud_debussy
     data_partitioning:
@@ -273,7 +273,7 @@ debussy plan pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
-With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` (or `warehouse: duckdb` in the environment YAML) runs the warehouse actions, tables, loads, queries and extracts, on a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
+With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--local` keeps everything under `.debussy/local` (storage, a DuckDB warehouse, run summaries), or `--storage-root DIR` reads and writes each bucket URI, `<scheme>://<bucket>/<path>`, as `DIR/<bucket>/<path>`, and `--warehouse FILE` (or `warehouse: duckdb` in the environment YAML) runs the warehouse actions, tables, loads, queries and extracts, on a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
 
 ## Integrations
 

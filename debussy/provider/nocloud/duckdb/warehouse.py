@@ -82,8 +82,21 @@ def _local_path(uri: str) -> str:
     return path
 
 
-#: The name the warehouse file is attached under in each connection.
-CATALOG = "warehouse"
+#: The variable with the environment's catalog, the first level of table names
+#: (``debussy.core.config.config_environment``).
+CATALOG_VARIABLE = "DEBUSSY__CATALOG"
+#: The catalog when the environment gives none.
+DEFAULT_CATALOG = "local"
+#: Catalog names DuckDB keeps for itself.
+RESERVED_CATALOGS = frozenset({"memory", "system", "temp", "main"})
+
+
+def attached_catalog() -> str:
+    """The name the warehouse file is attached under: the environment's
+    catalog, so a query can name a table ``<catalog>.<schema>.<table>`` as the
+    pipeline builds it (``{reverse_etl_table_uri}``)."""
+    name = os.environ.get(CATALOG_VARIABLE) or DEFAULT_CATALOG
+    return DEFAULT_CATALOG if name.lower() in RESERVED_CATALOGS else name
 
 
 @contextmanager
@@ -97,12 +110,15 @@ def connect() -> Iterator:
         ) from None
     path = warehouse_path() or default_warehouse_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Attached under a fixed name, so table names are qualified with it: a
-    # schema called "temp" would otherwise clash with DuckDB's temp catalog.
+    # Attached under the environment's catalog, so table names are qualified
+    # with it: a schema called "temp" would otherwise clash with DuckDB's temp
+    # catalog, and three-part names built by the pipeline resolve.
     connection = duckdb.connect(":memory:")
     try:
-        connection.execute(f"ATTACH {_literal(str(path))} AS {CATALOG}")
-        connection.execute(f"USE {CATALOG}")
+        connection.execute(
+            f"ATTACH {_literal(str(path))} AS {_quote(attached_catalog())}"
+        )
+        connection.execute(f"USE {_quote(attached_catalog())}")
         connection.execute("SET TimeZone = 'UTC'")
         connection.execute(
             f"CREATE TABLE IF NOT EXISTS {METADATA_TABLE} "
@@ -126,7 +142,7 @@ def _literal(value: str) -> str:
 
 
 def _table_name(dataset_id: str, table_id: str) -> str:
-    return f"{CATALOG}.{_quote(dataset_id)}.{_quote(table_id)}"
+    return f"{_quote(attached_catalog())}.{_quote(dataset_id)}.{_quote(table_id)}"
 
 
 def _split(table: str) -> tuple[str, str]:
@@ -163,7 +179,7 @@ def _columns(connection, dataset_id: str, table_id: str) -> list[str]:
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_catalog = ? AND table_schema = ? AND table_name = ? "
         "ORDER BY ordinal_position",
-        [CATALOG, dataset_id, table_id],
+        [attached_catalog(), dataset_id, table_id],
     ).fetchall()
     return [row[0] for row in rows]
 
@@ -187,7 +203,9 @@ def _create(connection, dataset_id, table_id, columns, partitioning) -> bool:
     if not columns:
         raise ValueError(f"Table {dataset_id}.{table_id} needs columns")
     definition = ", ".join(f"{_quote(c['name'])} {column_type(c)}" for c in columns)
-    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote(dataset_id)}")
+    connection.execute(
+        f"CREATE SCHEMA IF NOT EXISTS {_quote(attached_catalog())}.{_quote(dataset_id)}"
+    )
     connection.execute(
         f"CREATE TABLE {_table_name(dataset_id, table_id)} ({definition})"
     )
@@ -204,7 +222,9 @@ def _create_external(connection, dataset_id, table_id, external) -> bool:
         raise NotImplementedError("DuckDB external tables read PARQUET files only")
     prefix = _local_path(external["source_uri_prefix"]).rstrip("/")
     hive = str(bool(external.get("hive_partitioning", True))).lower()
-    connection.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote(dataset_id)}")
+    connection.execute(
+        f"CREATE SCHEMA IF NOT EXISTS {_quote(attached_catalog())}.{_quote(dataset_id)}"
+    )
     connection.execute(
         f"CREATE VIEW {_table_name(dataset_id, table_id)} AS SELECT * FROM "
         f"read_parquet({_literal(prefix + '/**/*.parquet')}, "
@@ -402,7 +422,7 @@ def query(
             if create_mode == "never":
                 raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
             connection.execute(
-                f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{_quote(dataset_id)}"
+                f"CREATE SCHEMA IF NOT EXISTS {_quote(attached_catalog())}.{_quote(dataset_id)}"
             )
             connection.execute(f"CREATE TABLE {table} AS SELECT * FROM ({sql}) LIMIT 0")
             _save_partitioning(connection, dataset_id, table_id, partitioning)
@@ -475,7 +495,7 @@ def schema_exists(catalog: str, schema: str, connection_id=None, location=None) 
         row = connection.execute(
             "SELECT 1 FROM information_schema.schemata "
             "WHERE catalog_name = ? AND schema_name = ?",
-            [CATALOG, schema],
+            [attached_catalog(), schema],
         ).fetchone()
     return row is not None
 

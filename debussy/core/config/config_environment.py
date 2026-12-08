@@ -49,14 +49,28 @@ from dataclasses import MISSING, dataclass, field, fields
 import yaml
 from yaml_env_var_parser import load as yaml_load
 
-#: The storage URI scheme of each provider type that has storage.
-STORAGE_SCHEMES = {"gcp": "gs"}
-#: The scheme of a bucket without one when no provider has storage: the
-#: no-cloud provider maps ``gs://`` URIs under its storage root
-#: (``debussy.provider.nocloud``).
-NO_PROVIDER_SCHEME = "gs"
+#: The provider type that stands for no provider: its ``STORAGE_SCHEMES``
+#: entry is the scheme of a bucket without one when no provider has storage.
+NO_PROVIDER = "none"
 #: The catalog of table names when nothing gives one. DuckDB ignores it.
 NO_CATALOG = "local"
+
+
+def storage_schemes() -> dict[str, str]:
+    """Provider type -> the scheme of its storage URIs, as the providers
+    declare them (``STORAGE_SCHEMES`` in ``debussy.provider.<package>``)."""
+    from debussy.provider import declared
+
+    return declared("STORAGE_SCHEMES")
+
+
+def _flat_layout() -> tuple[str, str]:
+    """The provider type and warehouse of the flat layout of earlier versions
+    (``FLAT_LAYOUT``, declared by the provider they ran on)."""
+    from debussy.provider import declared
+
+    layout = declared("FLAT_LAYOUT")
+    return layout["provider"], layout["warehouse"]
 
 
 class EnvironmentConfigError(ValueError):
@@ -292,13 +306,14 @@ class ConfigEnvironment:
         return f"{self._default_scheme()}://{value}"
 
     def _default_scheme(self) -> str:
+        storage = storage_schemes()
         schemes = {
-            STORAGE_SCHEMES[provider.type]
+            storage[provider.type]
             for provider in self.providers.values()
-            if provider.type in STORAGE_SCHEMES
+            if provider.type in storage
         }
         if not schemes:
-            return NO_PROVIDER_SCHEME
+            return storage[NO_PROVIDER]
         if len(schemes) > 1:
             raise EnvironmentConfigError(
                 "Several providers have storage: write each bucket as a URI "
@@ -315,7 +330,7 @@ class ConfigEnvironment:
         matches = [
             provider
             for provider in self.providers.values()
-            if STORAGE_SCHEMES.get(provider.type) == scheme
+            if storage_schemes().get(provider.type) == scheme
         ]
         if len(matches) > 1:
             raise EnvironmentConfigError(
@@ -496,7 +511,8 @@ def flat_to_layered(flat: dict) -> dict:
             "warehouse_connection_id", flat.pop("data_lakehouse_connection_id")
         )
     layered: dict = {}
-    provider = {"type": "gcp"}
+    provider_type, flat_warehouse = _flat_layout()
+    provider = {"type": provider_type}
     if flat.get("warehouse_connection_id") is not None:
         provider["connection_id"] = flat["warehouse_connection_id"]
     for key in ("project", "region", "zone"):
@@ -505,11 +521,12 @@ def flat_to_layered(flat: dict) -> dict:
     has_provider = len(provider) > 1
     if has_provider:
         layered["providers"] = {"main": provider}
-    warehouse_type = flat.get("warehouse") or ("bigquery" if has_provider else None)
+    warehouse_type = flat.get("warehouse") or (flat_warehouse if has_provider else None)
     if warehouse_type:
+        # The provider's credentials only go to the warehouse it ran then.
         layered["warehouse"] = (
             {"type": warehouse_type, "provider": "main"}
-            if has_provider and warehouse_type != "duckdb"
+            if has_provider and warehouse_type == flat_warehouse
             else {"type": warehouse_type}
         )
     layers: dict = {}

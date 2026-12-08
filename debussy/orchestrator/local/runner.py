@@ -17,6 +17,7 @@ from debussy.core.tasks import ActionRegistry, RunContext
 from debussy.orchestrator.local.actions import actions
 from debussy.orchestrator.local.plan import Plan, PlannedTask
 from debussy.orchestrator.local.validate import Problem, validate_plan
+from debussy.provider import missing_extra
 
 log = logging.getLogger("debussy.run")
 
@@ -281,9 +282,10 @@ def _run_task(
                 params["run_context"] = task_context
             task_run.result = implementation(**params)
         except Exception as error:  # a task may raise anything
-            task_run.error = "".join(
-                traceback.format_exception_only(type(error), error)
-            ).strip()
+            task_run.error = (
+                missing_extra(error)
+                or "".join(traceback.format_exception_only(type(error), error)).strip()
+            )
             log.error(
                 "task failed task_id=%s attempt=%d error=%s",
                 task.id,

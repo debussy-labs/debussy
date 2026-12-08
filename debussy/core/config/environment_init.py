@@ -5,18 +5,24 @@ buckets from one base location, the datasets from the TRACER layer names), so
 pressing Enter all the way gives a file that loads. ``build_environment`` turns
 the answers into the environment's dict, and ``render_environment`` into the
 YAML text, which ``ConfigEnvironment`` loads as any other environment file.
+
+Each provider declares its part in ``INIT`` (provider type -> module), so
+this module names none. The module has:
+
+* ``QUESTIONS``: what to ask about the provider (project, region...), asked
+  only when that provider is chosen.
+* ``WAREHOUSE``: the warehouse proposed with it.
+* ``ENGINES``: the engines it runs, such as ``("spark",)``.
+* ``base(answers)``: the default base location of the buckets.
+* ``provider(answers)``: its entry in ``providers``, or ``None`` for none.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from importlib import import_module
+from types import ModuleType
 
 import yaml
-
-#: Provider types ``debussy init`` knows, and the warehouse each defaults to.
-#: ``none`` writes local paths and DuckDB: a run with no cloud.
-PROVIDER_WAREHOUSES = {"gcp": "bigquery", "none": "duckdb"}
-#: The local base folder of a run with no cloud.
-LOCAL_BASE = ".debussy/local/storage"
 
 Answers = dict[str, str]
 
@@ -33,49 +39,41 @@ class Question:
     when: Callable[[Answers], bool] = lambda answers: True
 
 
-def _is_gcp(answers: Answers) -> bool:
-    return answers["provider"] == "gcp"
+def provider_inits() -> dict[str, ModuleType]:
+    """Provider type -> its init module, in the order of
+    ``debussy.provider.PROVIDER_PACKAGES``: the first is the default."""
+    from debussy.provider import declared
+
+    return {kind: import_module(module) for kind, module in declared("INIT").items()}
+
+
+def _warehouses() -> tuple[str, ...]:
+    from debussy.provider import declared
+
+    return tuple(sorted(declared("WAREHOUSES")))
+
+
+def _chosen(answers: Answers) -> ModuleType:
+    return provider_inits()[answers["provider"]]
+
+
+def _is(kind: str) -> Callable[[Answers], bool]:
+    return lambda answers: answers["provider"] == kind
 
 
 def _under_base(name: str) -> Callable[[Answers], str]:
     return lambda answers: f"{answers['base'].rstrip('/')}/{name}"
 
 
+def _runs_spark(answers: Answers) -> bool:
+    return "spark" in _chosen(answers).ENGINES
+
+
 def _spark(answers: Answers) -> bool:
     return answers.get("spark") == "yes"
 
 
-QUESTIONS = (
-    Question(
-        "provider",
-        "Provider (none: a run with no cloud)",
-        lambda answers: "gcp",
-        tuple(PROVIDER_WAREHOUSES),
-    ),
-    Question(
-        "project", "GCP project id", lambda answers: "my-gcp-project", when=_is_gcp
-    ),
-    Question("region", "Region", lambda answers: "us-central1", when=_is_gcp),
-    Question("zone", "Zone", lambda answers: f"{answers['region']}-a", when=_is_gcp),
-    Question(
-        "connection_id",
-        "Connection id (an Airflow connection, or DEBUSSY__GCP__<ID> locally)",
-        lambda answers: "google_cloud_debussy",
-        when=_is_gcp,
-    ),
-    Question(
-        "warehouse",
-        "Warehouse",
-        lambda answers: PROVIDER_WAREHOUSES[answers["provider"]],
-        ("bigquery", "duckdb"),
-    ),
-    Question(
-        "base",
-        "Base location of the buckets (each layer gets a folder under it)",
-        lambda answers: (
-            f"gs://{answers['project']}-debussy" if _is_gcp(answers) else LOCAL_BASE
-        ),
-    ),
+LAYER_QUESTIONS = (
     Question(
         "landing_bucket", "Transient layer: landing bucket", _under_base("landing")
     ),
@@ -108,12 +106,15 @@ QUESTIONS = (
         "Reverse ETL layer: reverse ETL bucket",
         _under_base("reverse_etl"),
     ),
+)
+
+SPARK_QUESTIONS = (
     Question(
         "spark",
-        "Do pipelines use the Spark engine (Dataproc)?",
+        "Do pipelines use the Spark engine?",
         lambda answers: "no",
         ("yes", "no"),
-        when=_is_gcp,
+        when=_runs_spark,
     ),
     Question(
         "staging_bucket", "Spark: staging bucket", _under_base("staging"), when=_spark
@@ -127,6 +128,40 @@ QUESTIONS = (
 )
 
 
+def questions() -> tuple[Question, ...]:
+    """Every question, in order: the provider and its own questions, the
+    warehouse, the base location, the layers, then the engines."""
+    inits = provider_inits()
+    kinds = tuple(inits)
+    provider_questions = tuple(
+        replace(question, when=_is(kind))
+        for kind, init in inits.items()
+        for question in init.QUESTIONS
+    )
+    return (
+        Question(
+            "provider",
+            "Provider (none: a run with no cloud)",
+            lambda answers: kinds[0],
+            kinds,
+        ),
+        *provider_questions,
+        Question(
+            "warehouse",
+            "Warehouse",
+            lambda answers: _chosen(answers).WAREHOUSE,
+            _warehouses(),
+        ),
+        Question(
+            "base",
+            "Base location of the buckets (each layer gets a folder under it)",
+            lambda answers: _chosen(answers).base(answers),
+        ),
+        *LAYER_QUESTIONS,
+        *SPARK_QUESTIONS,
+    )
+
+
 def ask_all(
     ask: Callable[[Question, str], str], given: Answers | None = None
 ) -> Answers:
@@ -135,7 +170,7 @@ def ask_all(
     the default to accept it)."""
     answers: Answers = {}
     given = given or {}
-    for question in QUESTIONS:
+    for question in questions():
         if not question.when(answers):
             continue
         default = question.default(answers)
@@ -152,16 +187,9 @@ def ask_all(
 def build_environment(answers: Answers) -> dict:
     """The environment's dict, in the layout ``ConfigEnvironment`` loads."""
     environment: dict = {}
-    if _is_gcp(answers):
-        environment["providers"] = {
-            "main": {
-                "type": "gcp",
-                "connection_id": answers["connection_id"],
-                "project": answers["project"],
-                "region": answers["region"],
-                "zone": answers["zone"],
-            }
-        }
+    provider = _chosen(answers).provider(answers)
+    if provider is not None:
+        environment["providers"] = {"main": provider}
         environment["warehouse"] = {"type": answers["warehouse"], "provider": "main"}
     else:
         environment["warehouse"] = {"type": answers["warehouse"]}

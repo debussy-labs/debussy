@@ -31,6 +31,7 @@ DAILY = {"type": "DAY", "field": "ts"}
 def lake(tmp_path, monkeypatch):
     monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, str(tmp_path / "lake"))
     monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, str(tmp_path / "dw.duckdb"))
+    monkeypatch.delenv("DEBUSSY__CATALOG", raising=False)
     return tmp_path
 
 
@@ -50,6 +51,7 @@ def write_parquet(root, relative, rows):
 def test_settings(lake, monkeypatch):
     assert nocloud.local_uri("gs://b/x/y") == str(lake / "lake/b/x/y")
     assert nocloud.local_uri("/data/x") == "/data/x"
+    assert nocloud.local_uri("s3://b/x") == str(lake / "lake/b/x")  # any scheme
     monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
     assert nocloud.local_uri("gs://b/x") == "gs://b/x"
     assert nocloud.warehouse_path() == lake / "dw.duckdb"
@@ -58,15 +60,15 @@ def test_settings(lake, monkeypatch):
 def test_warehouse_type(monkeypatch):
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
     monkeypatch.delenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, raising=False)
-    assert core_warehouse.configured_warehouse() is None
-    assert core_warehouse.warehouse_type() == "duckdb"
+    assert warehouses.configured_warehouse() is None
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "BigQuery")
     assert core_warehouse.configured_warehouse() == "bigquery"
     monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "dw.duckdb")  # --warehouse wins
-    assert core_warehouse.warehouse_type() == "duckdb"
+    assert warehouses.configured_warehouse() == "duckdb"
+    assert core_warehouse.configured_warehouse() == "bigquery"
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "snowflake")
-    assert core_warehouse.warehouse_type() == "snowflake"
+    assert warehouses.configured_warehouse() == "snowflake"
     with pytest.raises(
         ValueError, match=r"the warehouses are \['bigquery', 'duckdb'\]"
     ):
@@ -86,13 +88,13 @@ def test_a_local_run_without_a_warehouse_uses_duckdb(tmp_path, monkeypatch, capl
     (record,) = caplog.records  # once per process
     assert record.getMessage() == (
         "No warehouse configured: using the local DuckDB file "
-        ".debussy/local/warehouse.duckdb and the storage folder "
-        ".debussy/local/storage. Set the environment's warehouse to one of: "
+        ".debussy/local/data/warehouse.duckdb and the storage folder "
+        ".debussy/local/data/storage. Set the environment's warehouse to one of: "
         "bigquery, duckdb."
     )
-    assert nocloud.storage_root() == tmp_path / ".debussy/local/storage"
+    assert nocloud.storage_root() == tmp_path / ".debussy/local/data/storage"
     actions.resolve("warehouse.query")(sql="SELECT 1")
-    assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
+    assert (tmp_path / ".debussy/local/data/warehouse.duckdb").exists()
 
 
 def test_airflow_needs_a_configured_warehouse(monkeypatch):
@@ -175,6 +177,7 @@ def test_the_warehouse_actions_run_on_duckdb_or_bigquery(lake, monkeypatch):
     calls = []
     monkeypatch.setattr(bigquery, "create_table", lambda **params: calls.append(params))
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
+    monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "bigquery")
     create_table(table="p.raw.t", columns=COLUMNS[:1])
     assert calls == [
         {
@@ -256,8 +259,19 @@ def test_query_writes_to_a_table(lake):
 def test_a_schema_called_temp_is_the_warehouse_schema(lake):
     # DuckDB has a catalog called temp; the reverse ETL's temp_dataset is one.
     assert warehouse.query("SELECT 1 AS a", "p.temp.t", partitioning=None) == "1"
-    assert warehouse.query("SELECT a FROM warehouse.temp.t", "p.out.u") == "1"
-    assert query("SELECT a FROM warehouse.temp.t") == [(1,)]
+    assert warehouse.query("SELECT a FROM local.temp.t", "p.out.u") == "1"
+    assert query("SELECT a FROM local.temp.t") == [(1,)]
+
+
+def test_the_file_is_attached_under_the_environment_catalog(lake, monkeypatch):
+    """A three-part name built by the pipeline (``{reverse_etl_table_uri}``)
+    resolves in a query."""
+    monkeypatch.setenv("DEBUSSY__CATALOG", "analytics")
+    assert warehouse.query("SELECT 1 AS a", "analytics.retl.t", partitioning=None)
+    assert warehouse.query("SELECT a FROM analytics.retl.t", "x.out.u") == "1"
+    assert query("SELECT a FROM out.u") == [(1,)]
+    monkeypatch.setenv("DEBUSSY__CATALOG", "temp")  # reserved by DuckDB
+    assert query("SELECT a FROM local.out.u") == [(1,)]
 
 
 def test_extract_writes_csv_parquet_and_json(lake):
@@ -308,9 +322,9 @@ def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
             },
         }
     )
-    assert core_warehouse.warehouse_type() == "duckdb"
+    assert warehouses.configured_warehouse() == "duckdb"
     actions.resolve("warehouse.query")(sql="SELECT 1")
-    assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
+    assert (tmp_path / ".debussy/local/data/warehouse.duckdb").exists()
 
 
 def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):

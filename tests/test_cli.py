@@ -81,9 +81,9 @@ def test_run_writes_a_summary(tmp_path):
         "-q",
     )
     assert code == 0, out
-    summary_path = tmp_path / ".debussy/runs/demo/r-1.json"
+    summary_path = tmp_path / ".debussy/local/runs/demo/r-1.json"
     assert (
-        f"demo: success (3 success). Summary: {Path('.debussy/runs/demo/r-1.json')}"
+        f"demo: success (3 success). Summary: {Path('.debussy/local/runs/demo/r-1.json')}"
         in out
     )
     summary = json.loads(summary_path.read_text())
@@ -207,7 +207,17 @@ def test_resume_reruns_what_failed_with_the_same_run_start(tmp_path):
     assert code == 1
     original = json.loads(first.read_text())
 
-    code, out = run_cli("run", DEMO, "--resume", str(first), "--param", "fail=no", "-q")
+    code, out = run_cli(
+        "run",
+        DEMO,
+        "--resume",
+        str(first),
+        "--param",
+        "name=x",
+        "--param",
+        "fail=no",
+        "-q",
+    )
 
     assert code == 0, out
     resumed = json.loads(first.read_text())  # updated in place
@@ -297,3 +307,52 @@ def test_no_command_shows_the_commands():
     out = io.StringIO()
     assert cli.main([], out=out) == cli.EXIT_OK
     assert "COMMAND" in out.getvalue()
+
+
+def test_local_runs_in_the_local_home(tmp_path, monkeypatch):
+    """--local points storage and the warehouse at the local home, which
+    DEBUSSY__LOCAL__HOME moves; the summary goes to its runs folder."""
+    from debussy.provider import nocloud
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("DEBUSSY__LOCAL__HOME", str(home))
+    monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, "")  # restored after
+    monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "")
+    code, out = run_cli(
+        "run",
+        DEMO,
+        "--local",
+        "--param",
+        "name=x",
+        "--param",
+        "fail=no",
+        "--run-id",
+        "r1",
+        "-q",
+    )
+    assert code == 0, out
+    assert nocloud.storage_root() == home / "data/storage"
+    assert nocloud.warehouse_path() == home / "data/warehouse.duckdb"
+    assert (home / "runs/demo/r1.json").exists()
+
+
+def test_explicit_paths_win_over_local(tmp_path, monkeypatch):
+    from debussy.provider import nocloud
+
+    monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, "")
+    monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "")
+    code, out = run_cli(
+        "run",
+        DEMO,
+        "--local",
+        "--warehouse",
+        "dw.duckdb",
+        "--param",
+        "name=x",
+        "--param",
+        "fail=no",
+        "-q",
+    )
+    assert code == 0, out
+    assert nocloud.storage_root() == tmp_path / ".debussy/local/data/storage"
+    assert nocloud.warehouse_path() == tmp_path / "dw.duckdb"

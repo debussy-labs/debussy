@@ -33,10 +33,9 @@ package of its own, such as ``debussy/provider/snowflake``, added to
 import logging
 import os
 from importlib import import_module
-from pathlib import Path
 from types import ModuleType
 
-from debussy.core.warehouse import DEFAULT_WAREHOUSE, configured_warehouse
+from debussy.core import warehouse as contract
 from debussy.provider import declared
 
 log = logging.getLogger(__name__)
@@ -58,6 +57,16 @@ def implementation(name: str) -> ModuleType:
     return import_module(warehouses[name])
 
 
+def configured_warehouse() -> str | None:
+    """The configured warehouse: the one a provider setting picks (the
+    providers' ``WAREHOUSE_VARIABLES``, such as ``debussy run --warehouse``
+    setting the DuckDB file), else the environment's, else ``None``."""
+    for variable, name in declared("WAREHOUSE_VARIABLES").items():
+        if os.environ.get(variable):
+            return name
+    return contract.configured_warehouse()
+
+
 def _choices() -> str:
     return ", ".join(sorted(registered()))
 
@@ -77,7 +86,9 @@ def local_warehouse() -> str:
     if name is not None:
         return name
     use_local_defaults()
-    return DEFAULT_WAREHOUSE
+    from debussy.provider import nocloud
+
+    return nocloud.LOCAL_WAREHOUSE
 
 
 def use_local_defaults() -> None:
@@ -92,9 +103,9 @@ def use_local_defaults() -> None:
     using = f"the local DuckDB file {nocloud.default_warehouse_path()}"
     if nocloud.storage_root() is None:
         os.environ[nocloud.STORAGE_ROOT_VARIABLE] = str(
-            Path(nocloud.DEFAULT_STORAGE_ROOT).resolve()
+            nocloud.default_storage_root().resolve()
         )
-        using += f" and the storage folder {nocloud.DEFAULT_STORAGE_ROOT}"
+        using += f" and the storage folder {nocloud.default_storage_root()}"
     if not _warned:
         _warned = True
         log.warning(

@@ -4,15 +4,18 @@ for the warehouse, so pipelines run on a laptop or in CI without any cloud.
 Two settings, both environment variables (``debussy run --storage-root`` and
 ``--warehouse`` set them):
 
-* ``DEBUSSY__NOCLOUD__STORAGE_ROOT``: a directory that stands in for Cloud
-  Storage. ``gs://<bucket>/<path>`` is read and written as
-  ``<root>/<bucket>/<path>`` (``local_uri``).
+* ``DEBUSSY__NOCLOUD__STORAGE_ROOT``: a directory that stands in for cloud
+  storage. A bucket URI, ``<scheme>://<bucket>/<path>`` (``gs://``,
+  ``s3://``...), is read and written as ``<root>/<bucket>/<path>``
+  (``local_uri``).
 * ``DEBUSSY__NOCLOUD__WAREHOUSE``: a DuckDB database file, the warehouse
   (``debussy.provider.nocloud.duckdb.warehouse``). Setting it runs the
   ``warehouse.*`` actions on DuckDB. With ``warehouse: duckdb`` and no file
   set, or with no warehouse configured on a local run, the file is
-  ``.debussy/local/warehouse.duckdb``; a local run with no warehouse also
-  uses ``.debussy/local/storage`` as the storage root, unless one is set.
+  ``data/warehouse.duckdb`` in the local home (``.debussy/local``, see
+  ``debussy.core.local``); a local run with no warehouse also uses the
+  local home's ``data/storage`` folder as the storage root, unless one is set.
+  ``debussy run --local`` sets both to the local home.
 
 This module needs no extra. The warehouse needs DuckDB, which comes with the
 ``nocloud`` extra: ``pip install "debussy[nocloud]"``.
@@ -21,8 +24,28 @@ This module needs no extra. The warehouse needs DuckDB, which comes with the
 import os
 from pathlib import Path
 
+from debussy.core.local import local_data, local_storage
+
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
 WAREHOUSES = {"duckdb": "debussy.provider.nocloud.duckdb.warehouse"}
+
+#: With no provider that has storage, a bucket written without a scheme is a
+#: ``gs://`` URI, mapped under the storage root (``local_uri``).
+STORAGE_SCHEMES = {"none": "gs"}
+
+#: ``debussy init`` with provider ``none``: local paths and DuckDB
+#: (``debussy.core.config.environment_init``).
+INIT = {"none": "debussy.provider.nocloud.init"}
+
+#: A setting that picks a warehouse: the DuckDB file (``debussy run
+#: --warehouse``) picks DuckDB (``debussy.provider.warehouses``).
+WAREHOUSE_VARIABLES = {"DEBUSSY__NOCLOUD__WAREHOUSE": "duckdb"}
+
+#: The warehouse of a local run with none configured.
+LOCAL_WAREHOUSE = "duckdb"
+
+#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+EXTRAS = {"duckdb": "nocloud"}
 
 STORAGE_ROOT_VARIABLE = "DEBUSSY__NOCLOUD__STORAGE_ROOT"
 WAREHOUSE_VARIABLE = "DEBUSSY__NOCLOUD__WAREHOUSE"
@@ -40,21 +63,24 @@ def warehouse_path() -> Path | None:
     return Path(os.path.expanduser(path)) if path else None
 
 
-#: The DuckDB file of ``warehouse: duckdb`` when no file is set.
-DEFAULT_WAREHOUSE = Path(".debussy/local/warehouse.duckdb")
-#: The storage root of a local run with no warehouse configured
-#: (``debussy.provider.warehouses.use_local_defaults``).
-DEFAULT_STORAGE_ROOT = Path(".debussy/local/storage")
-
-
 def default_warehouse_path() -> Path:
-    """The DuckDB file used when ``DEBUSSY__NOCLOUD__WAREHOUSE`` is not set."""
-    return DEFAULT_WAREHOUSE
+    """The DuckDB file used when ``DEBUSSY__NOCLOUD__WAREHOUSE`` is not set:
+    ``data/warehouse.duckdb`` in the local home."""
+    return local_data() / "warehouse.duckdb"
+
+
+def default_storage_root() -> Path:
+    """The storage root of a local run with no warehouse configured
+    (``debussy.provider.warehouses.use_local_defaults``) and of
+    ``debussy run --local``: ``data/storage`` in the local home."""
+    return local_storage()
 
 
 def local_uri(uri: str) -> str:
-    """``uri`` with ``gs://`` mapped to the storage root, when one is set."""
+    """``uri`` mapped to the storage root, when one is set and ``uri`` has a
+    scheme: ``<scheme>://<bucket>/<path>`` -> ``<root>/<bucket>/<path>``."""
     root = storage_root()
-    if root is None or not uri.startswith("gs://"):
+    scheme, separator, rest = uri.partition("://")
+    if root is None or not separator or not scheme:
         return uri
-    return str(root / uri[len("gs://") :])
+    return str(root / rest)
