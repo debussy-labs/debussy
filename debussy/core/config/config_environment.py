@@ -177,10 +177,11 @@ class SparkEngine:
     credentials, project and region, and the runner's ``options`` shared by
     every pipeline. ``runner`` left out is the provider's default.
     ``staging_bucket`` holds the jobs' temporary files (and the cluster's, on
-    runners that start one); ``artifact_bucket`` holds the job files."""
+    runners that start one); ``artifact_bucket`` holds the job files, which a
+    runner with ``packaged_files`` (the local one) does not need."""
 
     staging_bucket: str
-    artifact_bucket: str
+    artifact_bucket: str | None = None
     provider: str | None = None
     runner: str | None = None
     options: dict = field(default_factory=dict)
@@ -412,7 +413,7 @@ class ConfigEnvironment:
         if spark is None:
             raise EnvironmentConfigError(
                 "This pipeline uses the Spark engine; the environment needs "
-                "engines.spark (staging_bucket, artifact_bucket)"
+                "engines.spark (runner, staging_bucket, artifact_bucket)"
             )
         provider = self.provider(spark.provider) if self.providers else None
         provider_type = provider.type if provider else NO_PROVIDER
@@ -430,6 +431,11 @@ class ConfigEnvironment:
                 f"The {runner} Spark runner needs engines.spark.provider (or a "
                 "single provider) with a project and a region"
             )
+        if spark.artifact_bucket is None and not runners[runner].get("packaged_files"):
+            raise EnvironmentConfigError(
+                f"The {runner} Spark runner needs engines.spark.artifact_bucket, "
+                "where debussy env create uploads the job files"
+            )
         return SparkSettings(
             runner=runner,
             project=provider.project if provider else None,
@@ -437,7 +443,11 @@ class ConfigEnvironment:
             zone=provider.zone if provider else None,
             connection_id=provider.connection_id if provider else None,
             staging_bucket=self.storage_uri(spark.staging_bucket),
-            artifact_bucket=self.storage_uri(spark.artifact_bucket),
+            artifact_bucket=(
+                self.storage_uri(spark.artifact_bucket)
+                if spark.artifact_bucket is not None
+                else None
+            ),
             options=dict(spark.options),
         )
 
@@ -506,7 +516,7 @@ class SparkSettings:
     zone: str | None
     connection_id: str | None
     staging_bucket: str
-    artifact_bucket: str
+    artifact_bucket: str | None
     options: dict = field(default_factory=dict)
 
 

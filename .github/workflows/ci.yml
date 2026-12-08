@@ -143,12 +143,52 @@ jobs:
           # SQLite has no schemas: reverse_etl.films_per_actor lives in reverse_etl.db.
           python -c "import sqlite3, sys; rows = sqlite3.connect(sys.argv[1]).execute('SELECT count(*) FROM films_per_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows == 0)" "$SLICE/reverse_etl.db"
 
+  no-cloud-spark:
+    name: No cloud, Spark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          cache-suffix: no-cloud-spark
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install the core with DuckDB and PySpark
+        run: |
+          uv venv --python 3.11 .venv
+          echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install -e ".[nocloud,spark]"
+
+      # The same SQLite ingestion, extracted by the Spark job with the local
+      # runner (spark-submit on the runner machine).
+      - name: Run the SQLite example with the local Spark runner
+        env:
+          EXAMPLE: examples/data_ingestion/sqlite_sakila_ingestion
+          SLICE: ${{ runner.temp }}/no-cloud-spark
+        run: |
+          mkdir -p "$SLICE"
+          python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" "$SLICE/sakila.db" "$EXAMPLE/sakila.sql"
+          export SQLITE_SAKILA_CONNECTION="{\"path\": \"$SLICE/sakila.db\"}"
+          debussy validate "$EXAMPLE/composition_spark.yaml"
+          debussy run "$EXAMPLE/composition_spark.yaml" \
+            --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
+            --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
+            --summary "$SLICE/run.json"
+          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM debussy_raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
+
   # Keep this job's name stable: the main branch ruleset requires it as a status
   # check. It passes only when every job above passed.
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [lint, test, core-without-airflow, no-cloud]
+    needs: [lint, test, core-without-airflow, no-cloud, no-cloud-spark]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -157,3 +197,4 @@ jobs:
           test "${{ needs.test.result }}" = "success"
           test "${{ needs.core-without-airflow.result }}" = "success"
           test "${{ needs.no-cloud.result }}" = "success"
+          test "${{ needs.no-cloud-spark.result }}" = "success"
