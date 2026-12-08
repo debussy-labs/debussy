@@ -200,8 +200,8 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="debussy",
         add_help=False,
-        description="Validate, plan and run Debussy pipelines locally, without "
-        "Airflow; write an environment file and check its buckets and datasets.",
+        description="Write an environment file and check its buckets and datasets, "
+        "then plan, validate and run Debussy pipelines locally, without Airflow.",
     )
     parser.add_argument(
         "-h", "--help", "-help", action="help", help="show the commands and exit"
@@ -216,14 +216,69 @@ def make_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    validate = commands.add_parser(
-        "validate", help="check that the pipeline loads and can run locally"
+    init = commands.add_parser(
+        "init",
+        help="write a new environment file, asking for its values",
+        description="Write a new environment file. Asks for the provider, the "
+        "warehouse and where each layer lives, with defaults: press Enter to "
+        "accept one.",
     )
-    _add_pipeline_arguments(validate)
+    init.add_argument(
+        "file",
+        nargs="?",
+        default=ENVIRONMENT_FILE_NAMES[0],
+        help=f"the file to write (default: {ENVIRONMENT_FILE_NAMES[0]})",
+    )
+    init.add_argument(
+        "--set",
+        dest="values",
+        type=parse_setting,
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="answer a question without asking, e.g. project=my-project or "
+        "provider=none (repeatable)",
+    )
+    init.add_argument(
+        "--no-input",
+        action="store_true",
+        help="ask nothing: use the --set values and the defaults",
+    )
+    init.add_argument(
+        "--force", action="store_true", help="overwrite the file if it exists"
+    )
+
+    env = commands.add_parser(
+        "env",
+        help="check the environment's buckets and schemas, and create the missing ones",
+    )
+    env_commands = env.add_subparsers(
+        dest="env_command", required=True, metavar="ACTION"
+    )
+    for name, text in (
+        ("check", "list the environment's buckets and schemas, and which exist"),
+        ("create", "create the missing buckets and schemas, after asking"),
+    ):
+        action = env_commands.add_parser(name, help=text, description=text)
+        action.add_argument(
+            "--env",
+            metavar="FILE",
+            help=f"environment YAML (default: ${ENVIRONMENT_FILE_VARIABLE}, else "
+            "the nearest environment.yaml in this folder or a parent)",
+        )
+        if name == "create":
+            action.add_argument(
+                "--yes", action="store_true", help="create without asking"
+            )
 
     plan = commands.add_parser("plan", help="print the tasks in the order they run")
     _add_pipeline_arguments(plan)
     plan.add_argument("--json", action="store_true", help="print the plan as JSON")
+
+    validate = commands.add_parser(
+        "validate", help="check that the pipeline loads and can run locally"
+    )
+    _add_pipeline_arguments(validate)
 
     run = commands.add_parser("run", help="run the pipeline in this process")
     _add_pipeline_arguments(run)
@@ -306,61 +361,6 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
     )
-
-    init = commands.add_parser(
-        "init",
-        help="write a new environment file, asking for its values",
-        description="Write a new environment file. Asks for the provider, the "
-        "warehouse and where each layer lives, with defaults: press Enter to "
-        "accept one.",
-    )
-    init.add_argument(
-        "file",
-        nargs="?",
-        default=ENVIRONMENT_FILE_NAMES[0],
-        help=f"the file to write (default: {ENVIRONMENT_FILE_NAMES[0]})",
-    )
-    init.add_argument(
-        "--set",
-        dest="values",
-        type=parse_setting,
-        action="append",
-        default=[],
-        metavar="KEY=VALUE",
-        help="answer a question without asking, e.g. project=my-project or "
-        "provider=none (repeatable)",
-    )
-    init.add_argument(
-        "--no-input",
-        action="store_true",
-        help="ask nothing: use the --set values and the defaults",
-    )
-    init.add_argument(
-        "--force", action="store_true", help="overwrite the file if it exists"
-    )
-
-    env = commands.add_parser(
-        "env",
-        help="check the environment's buckets and schemas, and create the missing ones",
-    )
-    env_commands = env.add_subparsers(
-        dest="env_command", required=True, metavar="ACTION"
-    )
-    for name, text in (
-        ("check", "list the environment's buckets and schemas, and which exist"),
-        ("create", "create the missing buckets and schemas, after asking"),
-    ):
-        action = env_commands.add_parser(name, help=text, description=text)
-        action.add_argument(
-            "--env",
-            metavar="FILE",
-            help=f"environment YAML (default: ${ENVIRONMENT_FILE_VARIABLE}, else "
-            "the nearest environment.yaml in this folder or a parent)",
-        )
-        if name == "create":
-            action.add_argument(
-                "--yes", action="store_true", help="create without asking"
-            )
     return parser
 
 

@@ -21,15 +21,15 @@ Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion
 debussy init environment.yaml
 debussy env check
 debussy env create
-debussy validate pipelines/sales.yaml
 debussy plan pipelines/sales.yaml [--json]
+debussy validate pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
 - `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
 - `env check` lists the buckets and warehouse schemas the environment names (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
-- `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `plan` prints the tasks in the order they run, with their actions and dependencies.
+- `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
 
 A pipeline is a YAML file with a `composition_type` key, or a pipeline defined in Python: `path/to/file.py:name` or `package.module:name`, where `name` is a config object or a `(config, composition class)` pair.
