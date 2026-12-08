@@ -5,7 +5,7 @@
     "owner": "debussy"
   },
   "description": "SQLite ingestion for the sakila sample database, without Dataproc.",
-  "end_date": "2006-02-15T00:00:00+00:00",
+  "end_date": "2006-02-16T00:00:00+00:00",
   "max_active_runs": 1,
   "schedule": "@daily",
   "start_date": "2006-02-15T00:00:00+00:00",
