@@ -4,7 +4,7 @@ A round trip with no cloud, the reverse of
 [`sqlite_sakila_ingestion`](../../data_ingestion/sqlite_sakila_ingestion): the
 ingestion loads `film_actor` from the SQLite sakila database into DuckDB, and
 this pipeline sends an aggregate of it, the number of films per actor, back to
-a new table in the same SQLite file.
+SQLite, in the table `reverse_etl.films_per_actor`.
 
 The pipeline (`reverse_etl_warehouse_to_rdbms`, `destination_type: sqlite`):
 
@@ -12,9 +12,11 @@ The pipeline (`reverse_etl_warehouse_to_rdbms`, `destination_type: sqlite`):
    `execution_date`.
 2. Copies the run's rows to the temp schema and exports them to a Parquet file
    in the `reverse_etl_bucket`.
-3. Loads the Parquet file into the SQLite table `films_per_actor`, replacing
-   rows by primary key (`storage.to_rdbms`). The table is created on the first
-   run.
+3. Loads the Parquet file into `reverse_etl.films_per_actor`
+   (`storage.to_rdbms`). SQLite has no schemas, so Debussy writes the
+   `reverse_etl` schema to the file `reverse_etl.db` next to `sakila.db` and
+   attaches it under that name. The file and the table are created on the
+   first run; a table with a primary key gets its rows replaced by key.
 
 The queries name their tables with `${DEBUSSY__RAW_DATASET}` and
 `${DEBUSSY__REVERSE_ETL_DATASET}`, so they follow the environment.
@@ -34,7 +36,7 @@ debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
 debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml \
   --logical-date 2022-01-01 "${NOCLOUD[@]}"
 
-python -c "import sqlite3; print(sqlite3.connect('sakila.db').execute('SELECT * FROM films_per_actor').fetchall())"
+python -c "import sqlite3; print(sqlite3.connect('reverse_etl.db').execute('SELECT * FROM films_per_actor').fetchall())"
 ```
 
 On Airflow, `sqlite_reverse_etl` is an Airflow connection of type `sqlite`

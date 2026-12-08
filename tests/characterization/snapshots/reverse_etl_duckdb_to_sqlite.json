@@ -159,7 +159,7 @@
       "task_group": "ReverseEtlMovement_films_per_actor.StorageToRdbmsDestinationPhrase",
       "templated_fields": {
         "storage_file_uri": "gs://my-reverse-etl-bucket/reverse_etl_duckdb_to_sqlite/films_per_actor/films_per_actor_{{ ds_nodash }}.parquet",
-        "table_name": "films_per_actor"
+        "table_name": "reverse_etl.films_per_actor"
       },
       "trigger_rule": "all_success",
       "upstream": [

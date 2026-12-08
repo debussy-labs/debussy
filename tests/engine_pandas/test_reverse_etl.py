@@ -62,6 +62,35 @@ def test_upsert_by_primary_key(destination):
     assert len(rows(path)) == 4
 
 
+def test_a_sqlite_schema_is_an_attached_file_next_to_the_database(destination):
+    path, csv = destination
+    result = storage_to_rdbms(str(csv), "reverse_etl.scores", "env:DEST_DB")
+    assert result["rows"] == 3
+    attached = path.parent / "reverse_etl.db"
+    assert rows(attached)[0] == (1, "O'Brien, Pat", 10)
+    with sqlite3.connect(path) as connection:  # the main file is untouched
+        assert connection.execute("SELECT name FROM sqlite_master").fetchall() == []
+    # With a primary key, loading again updates by key.
+    with sqlite3.connect(attached) as connection:
+        connection.execute("DROP TABLE scores")
+        connection.execute(
+            "CREATE TABLE scores (id INTEGER PRIMARY KEY, name TEXT, score INT)"
+        )
+    storage_to_rdbms(str(csv), "reverse_etl.scores", "env:DEST_DB")
+    storage_to_rdbms(str(csv), "reverse_etl.scores", "env:DEST_DB")
+    assert len(rows(attached)) == 3
+
+
+def test_a_sqlite_schema_needs_a_file_and_a_plain_name(monkeypatch, tmp_path):
+    from sqlalchemy import create_engine
+
+    with pytest.raises(ValueError, match="needs a database file"):
+        reverse_etl.sqlite_attach(create_engine("sqlite://"), "reverse_etl")
+    engine = create_engine(f"sqlite:///{tmp_path / 'd.db'}")
+    with pytest.raises(ValueError, match="letters, digits and _"):
+        reverse_etl.sqlite_attach(engine, 'x"; DROP')
+
+
 def test_a_table_with_only_key_columns_keeps_existing_rows(destination):
     path, csv = destination
     csv.write_text("id\n1\n2\n")
