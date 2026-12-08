@@ -52,7 +52,7 @@
               "gs://my-reverse-etl-bucket/reverse_etl_bigquery_to_mysql/synthetic_example/retl_data_{{ logical_date }}.parquet"
             ],
             "sourceTable": {
-              "datasetId": "temp",
+              "datasetId": "debussy_temp",
               "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_mysql_synthetic_example"
             }
@@ -76,11 +76,11 @@
           "query": {
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
-              "datasetId": "temp",
+              "datasetId": "debussy_temp",
               "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_mysql_synthetic_example"
             },
-            "query": "SELECT * FROM `my-gcp-project.reverse_etl.reverse_etl_bigquery_to_mysql_synthetic_example` WHERE execution_date=TIMESTAMP('{{ logical_date }}') QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1\n",
+            "query": "SELECT * FROM `my-gcp-project.debussy_reverse_etl.reverse_etl_bigquery_to_mysql_synthetic_example` WHERE execution_date=TIMESTAMP('{{ logical_date }}') QUALIFY ROW_NUMBER() OVER (PARTITION BY execution_date ORDER BY load_ts DESC) = 1\n",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -104,7 +104,7 @@
           "query": {
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
-              "datasetId": "reverse_etl",
+              "datasetId": "debussy_reverse_etl",
               "projectId": "my-gcp-project",
               "tableId": "reverse_etl_bigquery_to_mysql_synthetic_example"
             },

@@ -1,0 +1,148 @@
+"""``debussy env check`` and ``debussy env create``, and the environment file
+the CLI picks (``--env``, ``$DEBUSSY_ENVIRONMENT_FILE``, the nearest file)."""
+
+import io
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from debussy import cli
+from debussy.provider import resources
+
+# A fake provider: buckets and schemas in memory.
+BUCKETS: set[str] = set()
+SCHEMAS: set[str] = set()
+CALLS: list[tuple] = []
+
+
+def bucket_exists(bucket, connection_id=None):
+    return bucket in BUCKETS
+
+
+def create_bucket(bucket, connection_id=None, location=None, project=None):
+    CALLS.append(("bucket", bucket, connection_id, location, project))
+    BUCKETS.add(bucket)
+
+
+def _schema_exists(catalog, schema, connection_id=None, location=None):
+    return f"{catalog}.{schema}" in SCHEMAS
+
+
+def _create_schema(catalog, schema, connection_id=None, location=None):
+    CALLS.append(("schema", catalog, schema, connection_id, location))
+    SCHEMAS.add(f"{catalog}.{schema}")
+
+
+GCP_ENV = """\
+providers:
+  main: {type: gcp, connection_id: conn, project: proj, region: europe-west1}
+warehouse: {type: bigquery}
+layers:
+  transient: {landing_bucket: gs://lake/landing}
+  raw: {raw_vault_bucket: gs://lake/raw_vault, raw_dataset: raw}
+  clean: {trusted_dataset: trusted}
+  reverse_etl: {reverse_etl_dataset: retl, temp_dataset: temp, reverse_etl_bucket: gs://out}
+"""
+
+
+@pytest.fixture
+def fake_gcp(monkeypatch, tmp_path):
+    BUCKETS.clear()
+    SCHEMAS.clear()
+    CALLS.clear()
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__STORAGE_ROOT", raising=False)
+    monkeypatch.setattr(resources, "declared", lambda name: {"gs": __name__})
+    fake_warehouse = SimpleNamespace(
+        schema_exists=_schema_exists, create_schema=_create_schema
+    )
+    monkeypatch.setattr(
+        resources.warehouses, "implementation", lambda name: fake_warehouse
+    )
+    path = tmp_path / "environment.yaml"
+    path.write_text(GCP_ENV)
+    monkeypatch.chdir(tmp_path)
+    return path
+
+
+def env(*argv, answer="", **kwargs):
+    out = io.StringIO()
+    args = cli.make_parser().parse_args(["env", *argv])
+    code = cli.cmd_env(args, out, ask_input=lambda prompt: answer)
+    return code, out.getvalue()
+
+
+def test_check_lists_each_bucket_once_with_its_keys(fake_gcp):
+    BUCKETS.add("lake")
+    SCHEMAS.add("proj.raw")
+    code, out = env("check")
+    assert code == cli.EXIT_FAILED
+    assert f"Environment: {fake_gcp.resolve()}" in out
+    assert "ok       bucket  gs://lake  (landing_bucket, raw_vault_bucket)" in out
+    assert "missing  bucket  gs://out  (reverse_etl_bucket)" in out
+    assert "ok       schema  proj.raw  (raw_dataset)" in out
+    assert "missing  schema  proj.trusted  (trusted_dataset)" in out
+    assert "4 missing: debussy env create creates them." in out
+
+
+def test_create_asks_and_creates_only_what_is_missing(fake_gcp):
+    BUCKETS.add("lake")
+    code, out = env("create", answer="n")
+    assert code == cli.EXIT_FAILED and "Nothing created" in out and not CALLS
+
+    code, out = env("create", answer="y")
+    assert code == cli.EXIT_OK
+    assert ("bucket", "out", "conn", "europe-west1", "proj") in CALLS
+    assert ("schema", "proj", "temp", "conn", "europe-west1") in CALLS
+    assert not any(call[1] == "lake" for call in CALLS)
+    assert env("check")[0] == cli.EXIT_OK
+    assert "Nothing to create" in env("create", "--yes")[1]
+
+
+def test_a_check_that_fails_is_unknown_not_missing(fake_gcp, monkeypatch):
+    def denied(bucket, connection_id=None):
+        raise PermissionError("403 storage.buckets.get denied. Long details")
+
+    monkeypatch.setattr(sys.modules[__name__], "bucket_exists", denied)
+    code, out = env("check")
+    assert code == cli.EXIT_FAILED
+    assert "unknown  bucket  gs://lake" in out
+    assert "PermissionError: 403 storage.buckets.get denied" in out
+    assert "Long details" not in out
+
+
+def test_local_paths_are_folders(tmp_path, monkeypatch):
+    pytest.importorskip("duckdb")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__STORAGE_ROOT", raising=False)
+    cli.main(
+        ["init", "--no-input", "--set", "provider=none", "--set", f"base={tmp_path}/s"]
+    )
+    code, out = env("check")
+    assert code == cli.EXIT_FAILED
+    assert f"missing  folder  {tmp_path}/s/raw_vault" in out
+    assert "missing  schema  debussy_raw  (raw_dataset)" in out
+    assert not (tmp_path / ".debussy").exists()  # checking creates no DuckDB file
+    assert env("create", "--yes")[0] == cli.EXIT_OK
+    assert (tmp_path / "s" / "raw_vault").is_dir()
+    assert env("check")[0] == cli.EXIT_OK
+
+
+def test_the_environment_file_variable(tmp_path_factory, monkeypatch, fake_gcp):
+    monkeypatch.chdir(tmp_path_factory.mktemp("no_environment_here"))
+    with pytest.raises(cli.CliError, match="DEBUSSY_ENVIRONMENT_FILE"):
+        env("check")
+    monkeypatch.setenv("DEBUSSY_ENVIRONMENT_FILE", str(fake_gcp))
+    assert f"Environment: {fake_gcp.resolve()}" in env("check")[1]
+    assert cli.environment_file_given(None) == fake_gcp
+    assert cli.environment_file_given("x.yaml").name == "x.yaml"  # --env wins
+
+
+def test_validate_reads_the_environment_file_variable(monkeypatch, capsys):
+    # The variable wins over examples/environment.yaml next to the pipeline.
+    monkeypatch.setenv("DEBUSSY_ENVIRONMENT_FILE", "/nonexistent/environment.yaml")
+    pipeline = "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml"
+    assert cli.main(["validate", pipeline]) == cli.EXIT_USAGE
+    assert "/nonexistent/environment.yaml" in capsys.readouterr().err

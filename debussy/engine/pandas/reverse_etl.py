@@ -27,6 +27,10 @@ action, the last step of the reverse ETL to a database (on Airflow it is
    A table without a primary key gets plain inserts. A table that does not
    exist is created from the file's columns (pandas ``to_sql``), without a key.
 
+   SQLite has no schemas: ``<schema>.<table>`` writes to the file
+   ``<schema>.db`` next to the connection's database file, attached under the
+   schema's name (``sqlite_attach``), and created on first use.
+
 The database type comes from the connection: its ``url``, else its ``type``
 (Airflow's ``conn_type``), else ``rdbms_type``. Drivers are the ones of the
 pandas RDBMS ingestion (``debussy.engine.pandas.rdbms.DEFAULT_DRIVERS``).
@@ -166,6 +170,31 @@ def records(frame) -> list[dict]:
     ]
 
 
+def sqlite_attach(engine, schema: str) -> str:
+    """Attach ``<schema>.db``, next to the engine's database file, under the
+    name ``schema`` on every connection of ``engine``: SQLite's stand-in for a
+    schema. Returns the attached file's path."""
+    from pathlib import Path
+
+    from sqlalchemy import event
+
+    database = engine.url.database
+    if not database or database == ":memory:":
+        raise ValueError(
+            f"SQLite schema {schema!r} needs a database file: an in-memory "
+            "database has no folder to put it in"
+        )
+    if not schema.replace("_", "").isalnum():
+        raise ValueError(f"SQLite schema names are letters, digits and _: {schema!r}")
+    path = str(Path(database).expanduser().resolve().parent / f"{schema}.db")
+
+    @event.listens_for(engine, "connect")
+    def _attach(dbapi_connection, _record):
+        dbapi_connection.execute(f'ATTACH DATABASE ? AS "{schema}"', (path,))
+
+    return path
+
+
 def upsert(url, schema: str | None, table_name: str, frame) -> int:
     """Upsert ``frame`` into the table. Returns the number of rows written."""
     from sqlalchemy import MetaData, Table, create_engine
@@ -175,6 +204,8 @@ def upsert(url, schema: str | None, table_name: str, frame) -> int:
         log.info("No rows to load into %s", table_name)
         return 0
     engine = create_engine(url)
+    if engine.dialect.name == "sqlite" and schema:
+        sqlite_attach(engine, schema)
     try:
         try:
             table = Table(table_name, MetaData(), schema=schema, autoload_with=engine)

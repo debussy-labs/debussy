@@ -3,7 +3,18 @@
 import datetime as dt
 
 from debussy.core.config.config_dag_parameters import ConfigDagParameters
-from debussy.core.config.config_environment import ConfigEnvironment
+from debussy.core.config.config_environment import (
+    CleanLayer,
+    ConfigEnvironment,
+    Engines,
+    Layers,
+    Provider,
+    RawLayer,
+    ReverseEtlLayer,
+    SparkEngine,
+    TransientLayer,
+    Warehouse,
+)
 from debussy.orchestrator.airflow import load_dags
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
@@ -17,21 +28,35 @@ from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
 
 # Placeholder project and bucket names: replace them with your own.
 config_environment = ConfigEnvironment(
-    project="my-gcp-project",
-    region="us-central1",
-    zone="us-central1-a",
-    artifact_bucket="my-artifacts-bucket",
-    staging_bucket="my-staging-bucket",
-    landing_bucket="my-landing-bucket",
-    raw_vault_bucket="my-raw-vault-bucket",
-    reverse_etl_bucket="my-reverse-etl-bucket",
-    raw_vault_dataset="raw_vault",
-    raw_dataset="raw",
-    trusted_dataset="trusted",
-    reverse_etl_dataset="reverse_etl",
-    temp_dataset="temp",
-    warehouse="bigquery",
-    warehouse_connection_id="google_cloud_debussy",
+    providers={
+        "main": Provider(
+            type="gcp",
+            connection_id="google_cloud_debussy",
+            project="my-gcp-project",
+            region="us-central1",
+            zone="us-central1-a",
+        )
+    },
+    warehouse=Warehouse(type="bigquery", provider="main"),
+    layers=Layers(
+        transient=TransientLayer(landing_bucket="gs://my-landing-bucket"),
+        raw=RawLayer(
+            raw_vault_bucket="gs://my-raw-vault-bucket", raw_dataset="debussy_raw"
+        ),
+        clean=CleanLayer(trusted_dataset="debussy_trusted"),
+        reverse_etl=ReverseEtlLayer(
+            reverse_etl_dataset="debussy_reverse_etl",
+            temp_dataset="debussy_temp",
+            reverse_etl_bucket="gs://my-reverse-etl-bucket",
+        ),
+    ),
+    engines=Engines(
+        spark=SparkEngine(
+            provider="main",
+            staging_bucket="gs://my-staging-bucket",
+            artifact_bucket="gs://my-artifacts-bucket",
+        )
+    ),
 )
 
 config_dag_parameters = ConfigDagParameters(

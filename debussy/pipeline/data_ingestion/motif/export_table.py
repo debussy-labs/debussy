@@ -122,11 +122,12 @@ class DataprocExportRdbmsTableToGcsMotif(
 
     @property
     def cluster_config(self):
-        environment = self.config.environment
-        project = environment.project
-        region = environment.region
-        zone = environment.zone
-        staging_bucket = environment.staging_bucket
+        spark = self.config.environment.spark
+        project = spark.project
+        region = spark.region
+        zone = spark.zone
+        # Dataproc takes the bucket name, not a URI.
+        staging_bucket = spark.staging_bucket.removeprefix("gs://")
 
         from google.protobuf.duration_pb2 import Duration
 
@@ -200,12 +201,12 @@ class DataprocExportRdbmsTableToGcsMotif(
         return self
 
     def tasks(self):
-        environment = self.config.environment
+        spark = self.config.environment.spark
         secret_uri = f"{self.config.secret_manager_uri}/versions/latest"
-        gcp_conn_id = environment.warehouse_connection_id
+        gcp_conn_id = spark.connection_id
         cluster = {
-            "project_id": environment.project,
-            "region": environment.region,
+            "project_id": spark.project,
+            "region": spark.region,
             "cluster_name": self.cluster_name,
             "gcp_conn_id": gcp_conn_id,
         }
@@ -223,7 +224,7 @@ class DataprocExportRdbmsTableToGcsMotif(
                 action="dataproc.submit_job",
                 params={
                     "job": {
-                        "reference": {"project_id": environment.project},
+                        "reference": {"project_id": spark.project},
                         "placement": {"cluster_name": self.cluster_name},
                         "pyspark_job": {
                             "main_python_file_uri": self.main_python_file_uri,
@@ -238,8 +239,8 @@ class DataprocExportRdbmsTableToGcsMotif(
                             ],
                         },
                     },
-                    "region": environment.region,
-                    "project_id": environment.project,
+                    "region": spark.region,
+                    "project_id": spark.project,
                     "gcp_conn_id": gcp_conn_id,
                 },
                 templated={"job"},
@@ -325,7 +326,7 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
         return self
 
     def tasks(self):
-        environment = self.config.environment
+        spark = self.config.environment.spark
         return [
             begin_task(self.movement_parameters.name),
             short_id_task("batch_job_id"),
@@ -333,11 +334,11 @@ class DataprocServerlessExportRdbmsTableToGcsMotif(
                 name="create_dataproc_serverless",
                 action="dataproc.create_batch",
                 params={
-                    "project_id": environment.project,
+                    "project_id": spark.project,
                     "batch": self.batch_config,
-                    "region": environment.region,
+                    "region": spark.region,
                     "batch_id": self.batch_id,
-                    "gcp_conn_id": environment.warehouse_connection_id,
+                    "gcp_conn_id": spark.connection_id,
                 },
                 templated={"batch", "batch_id"},
             ),
@@ -401,7 +402,9 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                     "database": self.config.source_name,
                     "query": self.movement_parameters.extraction_query,
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
-                    "gcp_conn_id": self.config.environment.warehouse_connection_id,
+                    "gcp_conn_id": self.config.environment.storage_connection_id(
+                        self.destination_storage_uri
+                    ),
                     "column_types": self.column_types,
                     "file_format": self.file_format,
                 },

@@ -26,7 +26,7 @@ dag_parameters:
   end_date:
     year: 2006
     month: 2
-    day: 15
+    day: 16
   tags:
     - framework:debussy
     - project:example

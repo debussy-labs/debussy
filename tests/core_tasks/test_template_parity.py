@@ -76,6 +76,7 @@ def test_templates_render_like_airflow():
         "data_interval_start": logical_date - timedelta(days=1),
         "data_interval_end": logical_date,
         "ds": logical_date.strftime("%Y-%m-%d"),
+        "ds_nodash": logical_date.strftime("%Y%m%d"),
         "ts": logical_date.isoformat(),
         "ts_nodash": logical_date.strftime("%Y%m%dT%H%M%S"),
         "dag_run": SimpleNamespace(start_date=start),

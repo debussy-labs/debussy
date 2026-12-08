@@ -51,7 +51,7 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
             dataproc_config = {
                 **self.dataproc_config,
                 "pyspark_script": (
-                    f"gs://{self.environment.artifact_bucket}"
+                    f"{self.environment.spark.artifact_bucket}"
                     "/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
                 ),
             }

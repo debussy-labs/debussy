@@ -215,3 +215,38 @@ def extract(**params) -> str:
     """``warehouse.extract`` on BigQuery: an extract job. Returns the job
     id."""
     return _run(warehouse.EXTRACT, params)
+
+
+# ---------------------------------------------------------------------------
+# Schemas (debussy env check / create)
+# ---------------------------------------------------------------------------
+def schema_exists(
+    catalog: str, schema: str, connection_id: str | None = None, location=None
+) -> bool:
+    """Whether the dataset ``<catalog>.<schema>`` exists."""
+    from google.api_core.exceptions import NotFound
+
+    from debussy.provider.gcp.bigquery.client import bigquery_client
+
+    client = bigquery_client(connection_id or DEFAULT_CONN_ID, project=catalog)
+    try:
+        client.get_dataset(f"{catalog}.{schema}")
+    except NotFound:
+        return False
+    return True
+
+
+def create_schema(
+    catalog: str, schema: str, connection_id: str | None = None, location=None
+) -> str:
+    """Create the dataset ``<catalog>.<schema>`` in ``location``."""
+    from google.cloud import bigquery as bq
+
+    from debussy.provider.gcp.bigquery.client import bigquery_client
+
+    client = bigquery_client(connection_id or DEFAULT_CONN_ID, project=catalog)
+    dataset = bq.Dataset(f"{catalog}.{schema}")
+    if location:
+        dataset.location = location
+    client.create_dataset(dataset, exists_ok=True)
+    return f"{catalog}.{schema}"

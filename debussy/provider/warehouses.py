@@ -4,7 +4,9 @@
 warehouse. Each provider package declares the warehouses it implements in
 ``WAREHOUSES``: warehouse name -> ``"module"`` with one function per action
 (``create_table``, ``update_table``, ``load``, ``query``, ``extract``; one it
-cannot run raises ``NotImplementedError``). This module collects them from
+cannot run raises ``NotImplementedError``), plus, optionally,
+``schema_exists`` and ``create_schema`` for ``debussy env check`` and
+``debussy env create`` (``debussy.provider.resources``). This module collects them from
 ``debussy.provider.PROVIDER_PACKAGES``, and the orchestrators run the configured one
 (``local_warehouse``, ``airflow_warehouse``): the local orchestrator calls its
 functions, and the Airflow orchestrator builds the provider's operators

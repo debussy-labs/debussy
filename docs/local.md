@@ -18,13 +18,18 @@ Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion
 ## Commands
 
 ```bash
-debussy validate pipelines/sales.yaml
+debussy init environment.yaml
+debussy env check
+debussy env create
 debussy plan pipelines/sales.yaml [--json]
+debussy validate pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
-- `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
+- `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
+- `env check` lists the buckets and warehouse schemas the environment names (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
 - `plan` prints the tasks in the order they run, with their actions and dependencies.
+- `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
 
 A pipeline is a YAML file with a `composition_type` key, or a pipeline defined in Python: `path/to/file.py:name` or `package.module:name`, where `name` is a config object or a `(config, composition class)` pair.
@@ -33,7 +38,7 @@ Common options:
 
 | Option | Meaning |
 | --- | --- |
-| `--env FILE` | The environment YAML. Default: the nearest `environment.yaml` next to the pipeline or in a parent folder. |
+| `--env FILE` | The environment YAML. Default: `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` next to the pipeline or in a parent folder (`env check` and `env create` start from the current folder). |
 | `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. |
 | `--logical-date DATE` | The date the run is for, in ISO format. Default: now, in UTC. |
 | `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
@@ -41,6 +46,8 @@ Common options:
 | `--run-id ID` | The run id. Default: `local__<start time>`. |
 | `--summary FILE` | Where to write the JSON run summary. Default: `.debussy/runs/<pipeline>/<run id>.json`. |
 | `-q` | Log only warnings and errors. |
+
+`debussy -h` (also `--help`, or `debussy` alone) lists the commands, `debussy <command> -h` shows a command's options, and `debussy -v` (`--version`) prints the version.
 
 Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
 
@@ -78,7 +85,7 @@ The warehouse actions on BigQuery (`warehouse.create_table`, `update_table`, `lo
 
 ## The warehouse
 
-Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (in the environment YAML, or `ConfigEnvironment(warehouse=...)` in Python):
+Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (`warehouse: {type: duckdb}` in the environment YAML, or `ConfigEnvironment(warehouse=Warehouse(type=...))` in Python):
 
 ```yaml
 warehouse: bigquery   # or duckdb
@@ -112,7 +119,7 @@ The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` a
 
 ## Reverse ETL to a database
 
-The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
+The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. `destination_uri` is `<table>` or `<schema>.<table>`; SQLite has no schemas, so there `<schema>` is the file `<schema>.db` next to the database file, attached under that name and created on first use ([`examples/reverse_etl/duckdb_to_sqlite`](../examples/reverse_etl/duckdb_to_sqlite) writes `reverse_etl.films_per_actor`). A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
 
 `destination_connection_id` names the destination, as `secret_manager_uri` does (`debussy.provider.connections`):
 

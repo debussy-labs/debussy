@@ -294,10 +294,20 @@ def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "")
-    fields = dict.fromkeys(
-        ConfigEnvironment.__dataclass_fields__.keys() - {"landing_bucket"}, "x"
+    ConfigEnvironment.load_from_dict(
+        {
+            "warehouse": "duckdb",
+            "layers": {
+                "raw": {"raw_vault_bucket": "lake/raw_vault", "raw_dataset": "raw"},
+                "clean": {"trusted_dataset": "trusted"},
+                "reverse_etl": {
+                    "reverse_etl_dataset": "reverse_etl",
+                    "temp_dataset": "temp",
+                    "reverse_etl_bucket": "lake/reverse_etl",
+                },
+            },
+        }
     )
-    ConfigEnvironment(**{**fields, "warehouse": "duckdb"})
     assert core_warehouse.warehouse_type() == "duckdb"
     actions.resolve("warehouse.query")(sql="SELECT 1")
     assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
@@ -340,7 +350,7 @@ def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):
     connection.execute("SET TimeZone = 'UTC'")
     rows = connection.execute(
         "SELECT actor_id, film_id, strftime(_ts_window_start, '%Y-%m-%d'), "
-        "_load_flag, length(_hash_key) FROM raw.sqlite_sakila_film_actor "
+        "_load_flag, length(_hash_key) FROM debussy_raw.sqlite_sakila_film_actor "
         "ORDER BY actor_id, film_id"
     ).fetchall()
     assert rows == [

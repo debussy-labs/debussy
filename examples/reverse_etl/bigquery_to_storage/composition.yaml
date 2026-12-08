@@ -37,5 +37,5 @@ extraction_movements:
       file_name: retl_data_{{ logical_date }}.csv
       field_delimiter: ","
     destination_type: gcs
-    destination_uri: gs://my-reverse-etl-bucket/retl_example_path/example_{{ logical_date }}.csv  # placeholder: replace with yours
+    destination_uri: ${DEBUSSY__REVERSE_ETL_BUCKET}/retl_example_path/example_{{ logical_date }}.csv
     destination_connection_id: google_cloud_debussy

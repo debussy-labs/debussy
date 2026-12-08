@@ -64,6 +64,13 @@ def test_a_missing_table_is_created(destination):
     assert rows(path) == [(1, "O'Brien, Pat"), (2, None)]
 
 
+def test_a_sqlite_schema_is_an_attached_file_on_airflow_too(destination, capsys):
+    path, csv = destination
+    assert operator(csv, table="reverse_etl.scores").execute({}) == 2
+    assert rows(path.parent / "reverse_etl.db") == [(1, "O'Brien, Pat"), (2, None)]
+    assert "is not installed" not in capsys.readouterr().out  # no warning
+
+
 def test_a_secret_uri_becomes_a_connection_for_the_task(destination, monkeypatch):
     import os
 

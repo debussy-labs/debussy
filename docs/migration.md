@@ -45,7 +45,35 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 
 Update the YAML files too: environment variables are read from them, for example in `raw_table_definition` paths.
 
-In the environment YAML, rename `data_lakehouse_connection_id` to `warehouse_connection_id` (its variable is now `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The old key fails with a message naming the new one. Add `warehouse: bigquery` too: the `warehouse` key picks the warehouse (`bigquery` or `duckdb`). Without it, a local run uses a local DuckDB file with a warning, and an Airflow DAG fails to build.
+The environment YAML groups its keys by provider, warehouse, layer and engine. Loading a file in the old flat layout fails with a message that prints the same values in the new layout, ready to paste:
+
+```yaml
+providers:
+  main:
+    type: gcp
+    connection_id: google_cloud_debussy   # was data_lakehouse_connection_id
+    project: my-project
+    region: us-central1
+    zone: us-central1-a
+warehouse:
+  type: bigquery                          # new: bigquery or duckdb
+  provider: main
+layers:
+  transient: {landing_bucket: my-landing-bucket}
+  raw: {raw_vault_bucket: my-raw-vault-bucket, raw_dataset: raw}
+  clean: {trusted_dataset: trusted}
+  reverse_etl: {reverse_etl_dataset: reverse_etl, temp_dataset: temp, reverse_etl_bucket: my-bucket}
+engines:
+  spark: {provider: main, staging_bucket: my-staging-bucket, artifact_bucket: my-artifact-bucket}
+```
+
+- `raw_vault_dataset` is gone, with the external table and MERGE phrase that used it (it had no MERGE implementation).
+- The Spark keys (`staging_bucket`, `artifact_bucket`) are needed only by pipelines that use the Spark engine (Dataproc).
+- Buckets may be written as URIs (`gs://bucket/prefix`); a value without a scheme gets the provider's scheme.
+- Table names are `<catalog>.<schema>.<table>`. On BigQuery the catalog is the provider's `project` unless `warehouse.catalog` names another one.
+- Code reads the keys flat, as before (`environment.raw_dataset`, `environment.project`), and the `DEBUSSY__<KEY>` variables keep their names (`DEBUSSY__PROJECT`, `DEBUSSY__RAW_DATASET`, `DEBUSSY__WAREHOUSE_CONNECTION_ID`). The bucket variables are now URIs (`DEBUSSY__ARTIFACT_BUCKET=gs://my-bucket/artifacts`): replace `gs://${DEBUSSY__ARTIFACT_BUCKET}/path` with `${DEBUSSY__ARTIFACT_BUCKET}/path` in your YAML files.
+- To start a new file instead of converting one, run `debussy init`.
+- Without a warehouse, a local run uses a local DuckDB file with a warning, and an Airflow DAG fails to build.
 
 ## 4. Replace the DAG files with one loader
 

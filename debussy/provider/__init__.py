@@ -8,6 +8,8 @@ orchestrators read those declarations, so they name no provider:
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
   functions (``debussy.provider.warehouses``).
+* ``BUCKETS``: storage URI scheme -> the module with ``bucket_exists`` and
+  ``create_bucket`` (``debussy.provider.resources``, ``debussy env``).
 * ``LOCAL_ACTIONS``: action name -> ``"module:function"`` the local
   orchestrator runs (``debussy.orchestrator.local.actions``).
 * ``AIRFLOW``: the module with the provider's Airflow side, which may declare

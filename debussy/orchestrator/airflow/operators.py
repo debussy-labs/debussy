@@ -369,6 +369,14 @@ class StorageToRdbmsOperator(BaseOperator):
             self.connection, self.rdbms_type, schema, self.gcp_conn_id
         ) as (conn_id, settings):
             hook = _database_hook(conn_id, self.log)
+            if (
+                hook is not None
+                and schema
+                and getattr(hook, "conn_type", None) == "sqlite"
+            ):
+                # SQLite has no schemas: the pandas engine attaches <schema>.db
+                # next to the database file, which the provider's hook cannot.
+                hook = None
             if hook is None:
                 from debussy.engine.pandas.reverse_etl import upsert_frame
 

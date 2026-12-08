@@ -27,21 +27,27 @@ from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (  # noq
 from tests.characterization.dag_snapshot import dag_to_snapshot, dump  # noqa: E402
 
 ENVIRONMENT = {
-    "project": "p",
-    "region": "r",
-    "zone": "z",
-    "artifact_bucket": "artifacts",
-    "staging_bucket": "staging",
-    "landing_bucket": "landing",
-    "raw_vault_bucket": "raw-vault-bucket",
-    "reverse_etl_bucket": "reverse-etl-bucket",
-    "raw_vault_dataset": "raw_vault",
-    "raw_dataset": "raw",
-    "trusted_dataset": "trusted",
-    "reverse_etl_dataset": "reverse_etl",
-    "temp_dataset": "temp",
-    "warehouse": "bigquery",
-    "warehouse_connection_id": "google_cloud_debussy",
+    "providers": {
+        "main": {
+            "type": "gcp",
+            "connection_id": "google_cloud_debussy",
+            "project": "p",
+            "region": "r",
+            "zone": "z",
+        }
+    },
+    "warehouse": {"type": "bigquery"},
+    "layers": {
+        "transient": {"landing_bucket": "landing"},
+        "raw": {"raw_vault_bucket": "raw-vault-bucket", "raw_dataset": "raw"},
+        "clean": {"trusted_dataset": "trusted"},
+        "reverse_etl": {
+            "reverse_etl_dataset": "reverse_etl",
+            "temp_dataset": "temp",
+            "reverse_etl_bucket": "reverse-etl-bucket",
+        },
+    },
+    "engines": {"spark": {"staging_bucket": "staging", "artifact_bucket": "artifacts"}},
 }
 TABLE = {
     "fields": [
@@ -124,7 +130,7 @@ def _python_config(name="twin"):
         source_name="sakila",
         secret_manager_uri="projects/p/secrets/s",
         dataproc_config=dict(DATAPROC),
-        environment=ConfigEnvironment(**ENVIRONMENT),
+        environment=ConfigEnvironment.load_from_dict(ENVIRONMENT),
         dag_parameters=ConfigDagParameters(
             dag_id=name,
             description="twin",

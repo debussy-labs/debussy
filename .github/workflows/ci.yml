@@ -120,7 +120,7 @@ jobs:
 
       # The no-cloud slice: a SQLite source, Parquet files in a local folder
       # standing in for Cloud Storage and DuckDB standing in for BigQuery.
-      - name: Run the SQLite example with no cloud
+      - name: Run the SQLite examples with no cloud (ingestion and round trip)
         env:
           EXAMPLE: examples/data_ingestion/sqlite_sakila_ingestion
           SLICE: ${{ runner.temp }}/no-cloud
@@ -133,7 +133,15 @@ jobs:
             --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
             --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
             --summary "$SLICE/run.json"
-          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
+          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM debussy_raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
+          # The round trip: an aggregate back to a new table in the same SQLite file.
+          export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL="{\"type\": \"sqlite\", \"path\": \"$SLICE/sakila.db\"}"
+          debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml \
+            --logical-date 2022-01-01 \
+            --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
+            --summary "$SLICE/retl.json"
+          # SQLite has no schemas: reverse_etl.films_per_actor lives in reverse_etl.db.
+          python -c "import sqlite3, sys; rows = sqlite3.connect(sys.argv[1]).execute('SELECT count(*) FROM films_per_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows == 0)" "$SLICE/reverse_etl.db"
 
   # Keep this job's name stable: the main branch ruleset requires it as a status
   # check. It passes only when every job above passed.

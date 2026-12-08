@@ -1,0 +1,170 @@
+{
+  "catchup": false,
+  "dag_id": "reverse_etl_duckdb_to_sqlite",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": null,
+  "end_date": null,
+  "max_active_runs": 1,
+  "schedule": null,
+  "start_date": "2022-01-01T00:00:00+00:00",
+  "tags": [],
+  "task_groups": {
+    "ReverseEtlMovement_films_per_actor": {
+      "parent_group": null
+    },
+    "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase": {
+      "parent_group": "ReverseEtlMovement_films_per_actor"
+    },
+    "ReverseEtlMovement_films_per_actor.DataWarehouseToReverseEtlPhrase": {
+      "parent_group": "ReverseEtlMovement_films_per_actor"
+    },
+    "ReverseEtlMovement_films_per_actor.EndPhrase": {
+      "parent_group": "ReverseEtlMovement_films_per_actor"
+    },
+    "ReverseEtlMovement_films_per_actor.StartPhrase": {
+      "parent_group": "ReverseEtlMovement_films_per_actor"
+    },
+    "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif": {
+      "parent_group": "ReverseEtlMovement_films_per_actor.StartPhrase"
+    },
+    "ReverseEtlMovement_films_per_actor.StorageToRdbmsDestinationPhrase": {
+      "parent_group": "ReverseEtlMovement_films_per_actor"
+    }
+  },
+  "tasks": {
+    "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage": {
+      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "task_group": "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase",
+      "templated_fields": {
+        "configuration": {
+          "extract": {
+            "compression": "SNAPPY",
+            "destinationFormat": "PARQUET",
+            "destinationUris": [
+              "gs://my-reverse-etl-bucket/reverse_etl_duckdb_to_sqlite/films_per_actor/films_per_actor_{{ ds_nodash }}.parquet"
+            ],
+            "sourceTable": {
+              "datasetId": "debussy_temp",
+              "projectId": "my-gcp-project",
+              "tableId": "reverse_etl_duckdb_to_sqlite_films_per_actor"
+            }
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table"
+      ]
+    },
+    "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table": {
+      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "task_group": "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_temp",
+              "projectId": "my-gcp-project",
+              "tableId": "reverse_etl_duckdb_to_sqlite_films_per_actor"
+            },
+            "query": "SELECT actor_id, films, execution_date FROM debussy_reverse_etl.reverse_etl_duckdb_to_sqlite_films_per_actor WHERE execution_date = CAST('{{ logical_date }}' AS TIMESTAMP)\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_films_per_actor.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table"
+      ]
+    },
+    "ReverseEtlMovement_films_per_actor.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table": {
+      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "task_group": "ReverseEtlMovement_films_per_actor.DataWarehouseToReverseEtlPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_reverse_etl",
+              "projectId": "my-gcp-project",
+              "tableId": "reverse_etl_duckdb_to_sqlite_films_per_actor"
+            },
+            "query": "SELECT actor_id, count(*) AS films, CAST('{{ logical_date }}' AS TIMESTAMP) AS execution_date, now() AS load_ts FROM debussy_raw.sqlite_sakila_film_actor GROUP BY actor_id\n",
+            "timePartitioning": {
+              "expirationMs": null,
+              "field": "execution_date",
+              "type": "DAY"
+            },
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_APPEND"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "ReverseEtlMovement_films_per_actor.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "ReverseEtlMovement_films_per_actor.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_films_per_actor.StorageToRdbmsDestinationPhrase.storage_to_rdbms"
+      ]
+    },
+    "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "task_group": "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "task_group": "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigReverseEtl name=reverse_etl_duckdb_to_sqlite>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_films_per_actor.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "ReverseEtlMovement_films_per_actor.StorageToRdbmsDestinationPhrase.storage_to_rdbms": {
+      "operator": "debussy.orchestrator.airflow.operators.StorageToRdbmsOperator",
+      "task_group": "ReverseEtlMovement_films_per_actor.StorageToRdbmsDestinationPhrase",
+      "templated_fields": {
+        "storage_file_uri": "gs://my-reverse-etl-bucket/reverse_etl_duckdb_to_sqlite/films_per_actor/films_per_actor_{{ ds_nodash }}.parquet",
+        "table_name": "reverse_etl.films_per_actor"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage"
+      ]
+    }
+  }
+}

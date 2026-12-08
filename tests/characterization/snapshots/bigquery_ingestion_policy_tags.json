@@ -48,7 +48,7 @@
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
       "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
-        "dataset_id": "raw",
+        "dataset_id": "debussy_raw",
         "gcp_conn_id": "google_cloud_debussy",
         "gcs_schema_object": null,
         "google_cloud_storage_conn_id": "google_cloud_default",
@@ -75,7 +75,7 @@
                 "name": "tagged_data",
                 "policy_tags": {
                   "names": [
-                    "projects/my-gcp-project/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
+                    "projects/my-gcp-project/locations/us/taxonomies/1111111111111111111/policyTags/2222222222222222222"
                   ]
                 },
                 "type": "STRING"
@@ -118,7 +118,7 @@
       "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
       "task_group": "DataIngestionMovement_policy_tags.CreateOrUpdateRawTablePhrase.CreateTableMotif",
       "templated_fields": {
-        "dataset_id": "raw",
+        "dataset_id": "debussy_raw",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "project_id": "my-gcp-project",
@@ -170,7 +170,7 @@
           "load": {
             "createDisposition": "CREATE_IF_NEEDED",
             "destinationTable": {
-              "datasetId": "raw",
+              "datasetId": "debussy_raw",
               "projectId": "my-gcp-project",
               "tableId": "bigquery_example_policy_tags$1970"
             },
@@ -197,7 +197,7 @@
                   "name": "tagged_data",
                   "policy_tags": {
                     "names": [
-                      "projects/my-gcp-project/locations/us/taxonomies/6490801880292513178/policyTags/1853854002968858960"
+                      "projects/my-gcp-project/locations/us/taxonomies/1111111111111111111/policyTags/2222222222222222222"
                     ]
                   },
                   "type": "STRING"

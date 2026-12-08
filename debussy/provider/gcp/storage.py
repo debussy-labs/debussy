@@ -69,3 +69,21 @@ def copy(source_uri: str, destination_uri: str, gcp_conn_id: str | None = None) 
         bucket.blob(source_name), client.bucket(destination_bucket), destination_name
     )
     return destination_uri
+
+
+def bucket_exists(bucket: str, connection_id: str | None = None) -> bool:
+    """Whether the bucket exists (``debussy env check``)."""
+    return _client(connection_id).lookup_bucket(bucket) is not None
+
+
+def create_bucket(
+    bucket: str,
+    connection_id: str | None = None,
+    location: str | None = None,
+    project: str | None = None,
+) -> str:
+    """Create the bucket in ``project`` (else the connection's) and
+    ``location`` (``debussy env create``). Returns its URI."""
+    _client(connection_id).create_bucket(bucket, project=project, location=location)
+    log.info("Created bucket gs://%s", bucket)
+    return f"gs://{bucket}"
