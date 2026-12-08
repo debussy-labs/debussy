@@ -56,7 +56,7 @@ def test_no_provider_writes_local_paths_and_duckdb(tmp_path):
     assert "providers" not in written
     assert written["warehouse"] == {"type": "duckdb"}
     environment = ConfigEnvironment.load_from_file(str(path))
-    assert environment.raw_vault_bucket == ".debussy/local/storage/raw_vault"
+    assert environment.raw_vault_bucket == ".debussy/local/data/storage/raw_vault"
 
 
 def test_an_existing_file_needs_force(tmp_path):

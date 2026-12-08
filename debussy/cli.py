@@ -364,8 +364,8 @@ def make_parser() -> argparse.ArgumentParser:
         "--local",
         action="store_true",
         help="run with no cloud in the local home (.debussy/local, or "
-        f"${LOCAL_HOME_VARIABLE}): --storage-root <home>/storage and "
-        "--warehouse <home>/warehouse.duckdb, unless given",
+        f"${LOCAL_HOME_VARIABLE}): --storage-root <home>/data/storage and "
+        "--warehouse <home>/data/warehouse.duckdb, unless given",
     )
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"

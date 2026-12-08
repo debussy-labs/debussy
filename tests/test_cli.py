@@ -331,8 +331,8 @@ def test_local_runs_in_the_local_home(tmp_path, monkeypatch):
         "-q",
     )
     assert code == 0, out
-    assert nocloud.storage_root() == home / "storage"
-    assert nocloud.warehouse_path() == home / "warehouse.duckdb"
+    assert nocloud.storage_root() == home / "data/storage"
+    assert nocloud.warehouse_path() == home / "data/warehouse.duckdb"
     assert (home / "runs/demo/r1.json").exists()
 
 
@@ -354,5 +354,5 @@ def test_explicit_paths_win_over_local(tmp_path, monkeypatch):
         "-q",
     )
     assert code == 0, out
-    assert nocloud.storage_root() == tmp_path / ".debussy/local/storage"
+    assert nocloud.storage_root() == tmp_path / ".debussy/local/data/storage"
     assert nocloud.warehouse_path() == tmp_path / "dw.duckdb"

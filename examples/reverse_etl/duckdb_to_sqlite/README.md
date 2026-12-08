@@ -25,18 +25,18 @@ Run it after the ingestion, from the repository root, in the same local home
 (`.debussy/local`, `pip install -e ".[nocloud]"`):
 
 ```bash
-mkdir -p .debussy/local/sources
+mkdir -p .debussy/local/data/sources
 python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" \
-  .debussy/local/sources/sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
-export SQLITE_SAKILA_CONNECTION='{"path": ".debussy/local/sources/sakila.db"}'
-export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL='{"type": "sqlite", "path": ".debussy/local/sources/sakila.db"}'
+  .debussy/local/data/sources/sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
+export SQLITE_SAKILA_CONNECTION='{"path": ".debussy/local/data/sources/sakila.db"}'
+export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL='{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
 
 debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
   --logical-date 2006-02-15 --data-interval-end 2006-02-16 --local
 debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml \
   --logical-date 2022-01-01 --local
 
-python -c "import sqlite3; print(sqlite3.connect('.debussy/local/sources/reverse_etl.db').execute('SELECT * FROM films_per_actor').fetchall())"
+python -c "import sqlite3; print(sqlite3.connect('.debussy/local/data/sources/reverse_etl.db').execute('SELECT * FROM films_per_actor').fetchall())"
 ```
 
 On Airflow, `sqlite_reverse_etl` is an Airflow connection of type `sqlite`

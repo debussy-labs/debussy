@@ -46,7 +46,7 @@ Common options:
 | `--param KEY=VALUE` | A run parameter, available in templates as `{{ params.KEY }}`. Numbers and `true`/`false` are typed; everything else is a string. |
 | `--run-id ID` | The run id. Default: `local__<start time>`. |
 | `--summary FILE` | Where to write the JSON run summary. Default: `runs/<pipeline>/<run id>.json` in the [local home](#the-local-home). |
-| `--local` | Run with no cloud in the [local home](#the-local-home): `--storage-root <home>/storage` and `--warehouse <home>/warehouse.duckdb`, unless those are given. |
+| `--local` | Run with no cloud in the [local home](#the-local-home): `--storage-root <home>/data/storage` and `--warehouse <home>/data/warehouse.duckdb`, unless those are given. |
 | `-q` | Log only warnings and errors. |
 
 `debussy -h` (also `--help`, or `debussy` alone) lists the commands, `debussy <command> -h` shows a command's options, and `debussy -v` (`--version`) prints the version.
@@ -59,13 +59,14 @@ Local runs keep their files in one folder, `.debussy/local` in the current direc
 
 ```
 .debussy/local/
-├── storage/            # cloud storage with no cloud: gs://<bucket>/<path> is storage/<bucket>/<path>
-├── warehouse.duckdb    # the DuckDB warehouse
-├── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json
-└── sources/            # source databases, such as the examples' sakila.db
+├── data/               # the data of local runs
+│   ├── storage/        # cloud storage with no cloud: gs://<bucket>/<path> is storage/<bucket>/<path>
+│   ├── warehouse.duckdb  # the DuckDB warehouse
+│   └── sources/        # source databases, such as the examples' sakila.db
+└── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json
 ```
 
-`debussy run --local` uses its storage and warehouse, a run without a warehouse in the environment uses them too (with a warning), and `debussy init --set provider=none` puts the layers' folders under its `storage/`. Keep `.debussy/` out of commits.
+`debussy run --local` uses its storage and warehouse, a run without a warehouse in the environment uses them too (with a warning), and `debussy init --set provider=none` puts the layers' folders under its `data/storage/`. Keep `.debussy/` out of commits.
 
 A pipeline names its own files (schemas, a dbt project) with `${DEBUSSY__PIPELINE_FOLDER}`, the folder of the YAML file, so it runs from anywhere without `--root`.
 
@@ -115,10 +116,10 @@ Motifs describe their tables, loads, queries and extracts as warehouse actions (
 warehouse: bigquery   # or duckdb
 ```
 
-Without one, a local run uses DuckDB, with the file `.debussy/local/warehouse.duckdb` and, unless `--storage-root` is set, the storage folder `.debussy/local/storage`, and logs a warning: *No warehouse configured: using the local DuckDB file .debussy/local/warehouse.duckdb and the storage folder .debussy/local/storage. Set the environment's warehouse to one of: bigquery, duckdb.* An Airflow DAG without one fails to build (*No warehouse configured: set the environment's warehouse to one of: bigquery, duckdb.*), since a DuckDB file on a worker's disk would lose the data.
+Without one, a local run uses DuckDB, with the file `.debussy/local/data/warehouse.duckdb` and, unless `--storage-root` is set, the storage folder `.debussy/local/data/storage`, and logs a warning: *No warehouse configured: using the local DuckDB file .debussy/local/data/warehouse.duckdb and the storage folder .debussy/local/data/storage. Set the environment's warehouse to one of: bigquery, duckdb.* An Airflow DAG without one fails to build (*No warehouse configured: set the environment's warehouse to one of: bigquery, duckdb.*), since a DuckDB file on a worker's disk would lose the data.
 
 - `bigquery` builds the BigQuery requests: on Airflow the Google provider's operators, locally the client libraries.
-- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.duckdb.warehouse`), `.debussy/local/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB over the environment's warehouse. On Airflow, DuckDB declares no operators, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
+- `duckdb` runs DuckDB SQL on a database file (`debussy.provider.nocloud.duckdb.warehouse`), `.debussy/local/data/warehouse.duckdb` unless `--warehouse FILE` names another one. `--warehouse` also picks DuckDB over the environment's warehouse. On Airflow, DuckDB declares no operators, so its actions run in the task with `DebussyActionOperator`; a DuckDB file takes one writer at a time, so keep it for development.
 
 Each provider declares the warehouses it implements, so adding one (Redshift, Snowflake, Actian...) needs no change to the core or the orchestrators: `debussy.provider.warehouses` explains the steps.
 

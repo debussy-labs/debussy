@@ -87,13 +87,13 @@ def test_a_local_run_without_a_warehouse_uses_duckdb(tmp_path, monkeypatch, capl
     (record,) = caplog.records  # once per process
     assert record.getMessage() == (
         "No warehouse configured: using the local DuckDB file "
-        ".debussy/local/warehouse.duckdb and the storage folder "
-        ".debussy/local/storage. Set the environment's warehouse to one of: "
+        ".debussy/local/data/warehouse.duckdb and the storage folder "
+        ".debussy/local/data/storage. Set the environment's warehouse to one of: "
         "bigquery, duckdb."
     )
-    assert nocloud.storage_root() == tmp_path / ".debussy/local/storage"
+    assert nocloud.storage_root() == tmp_path / ".debussy/local/data/storage"
     actions.resolve("warehouse.query")(sql="SELECT 1")
-    assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
+    assert (tmp_path / ".debussy/local/data/warehouse.duckdb").exists()
 
 
 def test_airflow_needs_a_configured_warehouse(monkeypatch):
@@ -323,7 +323,7 @@ def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
     )
     assert warehouses.configured_warehouse() == "duckdb"
     actions.resolve("warehouse.query")(sql="SELECT 1")
-    assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
+    assert (tmp_path / ".debussy/local/data/warehouse.duckdb").exists()
 
 
 def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):

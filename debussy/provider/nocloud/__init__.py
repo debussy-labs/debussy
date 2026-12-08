@@ -11,9 +11,9 @@ Two settings, both environment variables (``debussy run --storage-root`` and
   (``debussy.provider.nocloud.duckdb.warehouse``). Setting it runs the
   ``warehouse.*`` actions on DuckDB. With ``warehouse: duckdb`` and no file
   set, or with no warehouse configured on a local run, the file is
-  ``warehouse.duckdb`` in the local home (``.debussy/local``, see
+  ``data/warehouse.duckdb`` in the local home (``.debussy/local``, see
   ``debussy.core.local``); a local run with no warehouse also uses the
-  local home's ``storage`` folder as the storage root, unless one is set.
+  local home's ``data/storage`` folder as the storage root, unless one is set.
   ``debussy run --local`` sets both to the local home.
 
 This module needs no extra. The warehouse needs DuckDB, which comes with the
@@ -23,7 +23,7 @@ This module needs no extra. The warehouse needs DuckDB, which comes with the
 import os
 from pathlib import Path
 
-from debussy.core.local import local_home, local_storage
+from debussy.core.local import local_data, local_storage
 
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
 WAREHOUSES = {"duckdb": "debussy.provider.nocloud.duckdb.warehouse"}
@@ -64,14 +64,14 @@ def warehouse_path() -> Path | None:
 
 def default_warehouse_path() -> Path:
     """The DuckDB file used when ``DEBUSSY__NOCLOUD__WAREHOUSE`` is not set:
-    ``warehouse.duckdb`` in the local home."""
-    return local_home() / "warehouse.duckdb"
+    ``data/warehouse.duckdb`` in the local home."""
+    return local_data() / "warehouse.duckdb"
 
 
 def default_storage_root() -> Path:
     """The storage root of a local run with no warehouse configured
     (``debussy.provider.warehouses.use_local_defaults``) and of
-    ``debussy run --local``: ``storage`` in the local home."""
+    ``debussy run --local``: ``data/storage`` in the local home."""
     return local_storage()
 
 

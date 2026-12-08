@@ -4,10 +4,11 @@ By default it is ``.debussy/local`` in the current directory; the
 ``DEBUSSY__LOCAL__HOME`` variable moves it. It holds::
 
     .debussy/local/
-    ├── storage/            # cloud storage with no cloud (debussy run --local)
-    ├── warehouse.duckdb    # the local warehouse (debussy.provider.nocloud)
-    ├── runs/               # the JSON summary of each debussy run
-    └── sources/            # source databases of the examples (sakila.db)
+    ├── data/               # the data of local runs
+    │   ├── storage/        # cloud storage with no cloud (debussy run --local)
+    │   ├── warehouse.duckdb  # the local warehouse (debussy.provider.nocloud)
+    │   └── sources/        # source databases of the examples (sakila.db)
+    └── runs/               # the JSON summary of each debussy run
 
 Nothing here creates the folders: whoever writes a file creates its folder.
 """
@@ -25,9 +26,14 @@ def local_home() -> Path:
     return Path(os.path.expanduser(home)) if home else DEFAULT_LOCAL_HOME
 
 
+def local_data() -> Path:
+    """The data of local runs: ``<home>/data``."""
+    return local_home() / "data"
+
+
 def local_storage() -> Path:
-    """The folder that stands in for cloud storage: ``<home>/storage``."""
-    return local_home() / "storage"
+    """The folder that stands in for cloud storage: ``<home>/data/storage``."""
+    return local_data() / "storage"
 
 
 def local_runs() -> Path:
