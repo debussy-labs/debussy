@@ -97,3 +97,52 @@ def create_bucket(
     _client(connection_id).create_bucket(bucket, project=project, location=location)
     log.info("Created bucket gs://%s", bucket)
     return f"gs://{bucket}"
+
+
+def object_exists(uri: str, connection_id: str | None = None) -> bool:
+    """Whether the object ``gs://<bucket>/<name>`` exists."""
+    bucket_name, name = _split(uri)
+    return _client(connection_id).bucket(bucket_name).blob(name).exists()
+
+
+def _is_expiry_rule(rule: dict, prefix: str, suffix: str) -> bool:
+    condition = rule.get("condition", {})
+    return (
+        rule.get("action", {}).get("type") == "Delete"
+        and condition.get("matchesPrefix") == [prefix]
+        and condition.get("matchesSuffix") == [suffix]
+    )
+
+
+def expiry_days(
+    bucket: str, prefix: str, suffix: str, connection_id: str | None = None
+) -> int | None:
+    """The age in days after which the bucket's lifecycle deletes the objects
+    named ``<prefix>...<suffix>``, or ``None`` without such a rule."""
+    found = _client(connection_id).get_bucket(bucket)
+    for rule in found.lifecycle_rules:
+        if _is_expiry_rule(dict(rule), prefix, suffix):
+            return dict(rule).get("condition", {}).get("age")
+    return None
+
+
+def set_expiry(
+    bucket: str, prefix: str, suffix: str, days: int, connection_id: str | None = None
+) -> None:
+    """Make the bucket's lifecycle delete the objects named
+    ``<prefix>...<suffix>`` after ``days`` days. The bucket's other rules are
+    kept; an earlier rule for the same objects is replaced."""
+    from google.cloud.storage.bucket import LifecycleRuleDelete
+
+    found = _client(connection_id).get_bucket(bucket)
+    rules = [
+        rule
+        for rule in found.lifecycle_rules
+        if not _is_expiry_rule(dict(rule), prefix, suffix)
+    ]
+    rules.append(
+        LifecycleRuleDelete(age=days, matches_prefix=[prefix], matches_suffix=[suffix])
+    )
+    found.lifecycle_rules = rules
+    found.patch()
+    log.info("gs://%s deletes %s*%s after %s day(s)", bucket, prefix, suffix, days)

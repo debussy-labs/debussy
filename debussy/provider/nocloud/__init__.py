@@ -37,6 +37,20 @@ STORAGE_SCHEMES = {"none": "gs"}
 #: (``debussy.core.config.environment_init``).
 INIT = {"none": "debussy.provider.nocloud.init"}
 
+#: The local Spark runner: ``spark-submit`` on this machine, with the job
+#: files of the installed package (``packaged_files``). Needs the ``spark``
+#: extra and Java (``debussy.provider.nocloud.spark``).
+SPARK_RUNNERS = {
+    "local": {
+        "module": "debussy.provider.nocloud.spark",
+        "runtime": False,
+        "packaged_files": True,
+    }
+}
+
+#: With no provider, Spark jobs run locally.
+SPARK_DEFAULT_RUNNERS = {"none": "local"}
+
 #: A setting that picks a warehouse: the DuckDB file (``debussy run
 #: --warehouse``) picks DuckDB (``debussy.provider.warehouses``).
 WAREHOUSE_VARIABLES = {"DEBUSSY__NOCLOUD__WAREHOUSE": "duckdb"}
@@ -45,7 +59,7 @@ WAREHOUSE_VARIABLES = {"DEBUSSY__NOCLOUD__WAREHOUSE": "duckdb"}
 LOCAL_WAREHOUSE = "duckdb"
 
 #: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
-EXTRAS = {"duckdb": "nocloud"}
+EXTRAS = {"duckdb": "nocloud", "pyspark": "spark"}
 
 STORAGE_ROOT_VARIABLE = "DEBUSSY__NOCLOUD__STORAGE_ROOT"
 WAREHOUSE_VARIABLE = "DEBUSSY__NOCLOUD__WAREHOUSE"
