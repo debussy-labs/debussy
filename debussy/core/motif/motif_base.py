@@ -26,11 +26,6 @@ class PMotif(Protocol):
         pass
 
 
-class PClusterMotifMixin(PMotif, Protocol):
-    cluster_name: str
-    cluster_config: dict
-
-
 class MotifBase(PMotif, ABC):
     """Base class of every motif.
 

@@ -1,0 +1,337 @@
+"""The Spark runners (debussy.provider.spark) and the Spark motif."""
+
+import json
+import os
+import shutil
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+import inject
+import pytest
+
+from debussy.core import spark as spark_contract
+from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+from debussy.core.tasks import RunContext
+from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_plan
+from debussy.orchestrator.local.actions import actions as local_actions
+from debussy.provider import nocloud, spark
+from debussy.provider.nocloud import spark as local_runner
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"
+ENVIRONMENT = REPO_ROOT / "examples/environment.yaml"
+
+PARAMS = {
+    "name": "dbyab12cd34-sakila-actor",
+    "project": "p",
+    "region": "us-central1",
+    "zone": "us-central1-a",
+    "connection_id": "c",
+    "staging_bucket": "gs://staging/prefix",
+    "options": {
+        "subnet": "s",
+        "machine_type": "n1-standard-2",
+        "num_workers": 0,
+        "parallelism": 4,
+    },
+}
+
+
+def test_the_providers_declare_the_runners():
+    assert {"dataproc", "dataproc_serverless", "local"} <= set(spark.registered())
+    assert spark.has_runtime("dataproc")
+    assert not spark.has_runtime("dataproc_serverless")
+    assert not spark.has_runtime("local")
+    assert spark.uses_packaged_files("local")
+    assert not spark.uses_packaged_files("dataproc")
+    with pytest.raises(ValueError, match="Unknown Spark runner 'emr'"):
+        spark.declaration("emr")
+
+
+def test_every_spark_action_runs_locally():
+    assert spark_contract.ACTIONS == ("spark.start", "spark.submit", "spark.stop")
+    for name in spark_contract.ACTIONS:
+        assert name in local_actions
+
+
+def test_run_calls_the_runner_function(monkeypatch):
+    calls = []
+    monkeypatch.setattr(local_runner, "submit", lambda **params: calls.append(params))
+    spark.run("spark.submit", "local", name="job", main_file_uri="/job.py")
+    assert calls == [{"name": "job", "main_file_uri": "/job.py"}]
+
+
+# ---------------------------------------------------------------------------
+# dataproc
+# ---------------------------------------------------------------------------
+def test_dataproc_start_creates_a_cluster_with_the_staging_bucket_name():
+    pytest.importorskip("google.protobuf")
+    from debussy.provider.gcp import dataproc_runner
+
+    action, params, templated = dataproc_runner.request(
+        "spark.start",
+        {**PARAMS, "packages": ["org.postgresql:postgresql:42.4.0"]},
+    )
+    assert action == "dataproc.create_cluster"
+    assert templated == {"cluster_name"}
+    config = params["cluster_config"]
+    # Dataproc takes the bucket's name, not a gs:// URI with a prefix.
+    assert config["temp_bucket"] == "staging"
+    properties = config["software_config"]["properties"]
+    assert properties["spark:spark.jars.packages"] == "org.postgresql:postgresql:42.4.0"
+    assert properties["spark:spark.default.parallelism"] == "4"
+    assert config["secondary_worker_config"]["num_instances"] == 0
+    assert config["gce_cluster_config"]["zone_uri"] == "us-central1-a"
+
+
+def test_dataproc_takes_a_whole_cluster_config_as_it_is():
+    from debussy.provider.gcp import dataproc_runner
+
+    whole = {"master_config": {"machine_type_uri": "e2-standard-4"}}
+    _, params, _ = dataproc_runner.request(
+        "spark.start", {**PARAMS, "options": {"cluster_config": whole}}
+    )
+    assert params["cluster_config"] == whole
+
+
+def test_dataproc_submit_and_stop_name_the_cluster():
+    from debussy.provider.gcp import dataproc_runner
+
+    action, params, templated = dataproc_runner.request(
+        "spark.submit",
+        {**PARAMS, "main_file_uri": "gs://a/job.py", "args": ["x", 1]},
+    )
+    assert (action, templated) == ("dataproc.submit_job", {"job"})
+    assert params["job"]["placement"]["cluster_name"] == PARAMS["name"]
+    assert params["job"]["pyspark_job"] == {
+        "main_python_file_uri": "gs://a/job.py",
+        "args": ["x", 1],
+    }
+    action, params, _ = dataproc_runner.request("spark.stop", PARAMS)
+    assert action == "dataproc.delete_cluster"
+    assert params["cluster_name"] == PARAMS["name"]
+    assert params["gcp_conn_id"] == "c"
+
+
+def test_dataproc_cuts_a_plain_name_but_not_a_template():
+    from debussy.provider.gcp import dataproc_runner
+
+    long_name = "x" * 50
+    assert dataproc_runner.cluster_name(long_name) == "x" * 34
+    template = "dby{{ ti.xcom_pull(task_ids='spark_id') }}-sakila-actor"
+    assert dataproc_runner.cluster_name(template) == template
+
+
+# ---------------------------------------------------------------------------
+# dataproc_serverless
+# ---------------------------------------------------------------------------
+def test_serverless_submit_creates_a_batch():
+    from debussy.provider.gcp import serverless_runner
+
+    action, params, templated = serverless_runner.request(
+        "spark.submit",
+        {
+            **PARAMS,
+            "options": {
+                "subnet": "s",
+                "service_account": "sa@p.iam",
+                "runtime_version": "2.2",
+                "spark_jars_packages": ["gs://lib/driver.jar"],
+            },
+            "main_file_uri": "gs://a/job.py",
+            "packages": ["org.postgresql:postgresql:42.4.0"],
+        },
+    )
+    assert (action, templated) == ("dataproc.create_batch", {"batch", "batch_id"})
+    assert params["batch_id"] == PARAMS["name"]
+    batch = params["batch"]
+    assert batch["pyspark_batch"]["jar_file_uris"] == ["gs://lib/driver.jar"]
+    assert batch["environment_config"]["execution_config"] == {
+        "subnetwork_uri": "s",
+        "service_account": "sa@p.iam",
+    }
+    assert batch["runtime_config"] == {
+        "properties": {"spark.jars.packages": "org.postgresql:postgresql:42.4.0"},
+        "version": "2.2",
+    }
+    with pytest.raises(ValueError, match="no action 'spark.start'"):
+        serverless_runner.request("spark.start", PARAMS)
+
+
+# ---------------------------------------------------------------------------
+# local
+# ---------------------------------------------------------------------------
+def test_local_command_maps_storage_uris_under_the_storage_root(tmp_path, monkeypatch):
+    monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, str(tmp_path))
+    line = local_runner.command(
+        {
+            "name": "job",
+            "options": {"spark_submit": "spark-submit", "master": "local[2]"},
+            "main_file_uri": "/pkg/rdbms_to_storage.py",
+            "packages": ["org.xerial:sqlite-jdbc:3.47.1.0"],
+            "properties": {"spark.ui.enabled": "false"},
+            "args": [
+                "jdbc:mysql://{host}:{port}/sakila",
+                "gs://staging/debussy/credentials/x.json",
+                "gs://raw/t/_ts_window_start=2006-02-15 00:00:00",
+            ],
+        }
+    )
+    assert line == [
+        "spark-submit",
+        "--master",
+        "local[2]",
+        "--name",
+        "job",
+        "--packages",
+        "org.xerial:sqlite-jdbc:3.47.1.0",
+        "--conf",
+        "spark.ui.enabled=false",
+        "/pkg/rdbms_to_storage.py",
+        "jdbc:mysql://{host}:{port}/sakila",
+        str(tmp_path / "staging/debussy/credentials/x.json"),
+        str(tmp_path / "raw/t/_ts_window_start=2006-02-15 00:00:00"),
+    ]
+
+
+def test_local_errors_show_the_traceback_not_the_info_logs():
+    stderr = (
+        "26/12/08 INFO SparkContext: Running Spark\n"
+        "Traceback (most recent call last):\n"
+        '  File "job.py", line 1\n'
+        "ValueError: boom\n"
+        "26/12/08 INFO ShutdownHookManager: Deleting directory\n"
+    )
+    assert local_runner.error_text(stderr).startswith("Traceback")
+    assert "ValueError: boom" in local_runner.error_text(stderr)
+    assert local_runner.error_text("a INFO b\nreal error") == "real error"
+
+
+# ---------------------------------------------------------------------------
+# The motif
+# ---------------------------------------------------------------------------
+def _plan(monkeypatch, pipeline, **spark_config):
+    monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(REPO_ROOT))
+    config, composition_cls = load_yaml_pipeline(pipeline, ENVIRONMENT)
+    if spark_config:
+        from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+            ConfigRdbmsDataIngestion,
+        )
+
+        config = ConfigRdbmsDataIngestion(
+            **{**config.__dict__, "spark_config": spark_config}
+        )
+    try:
+        return build_workflow(config, composition_cls, LocalWorkflowService())
+    finally:
+        inject.clear()
+
+
+def _motif_tasks(plan):
+    return {
+        task.id.rpartition(".")[2]: task.spec
+        for task in plan.tasks.values()
+        if "SparkExportRdbmsTableToStorageMotif" in task.id
+    }
+
+
+def test_a_runner_without_a_runtime_only_submits(monkeypatch):
+    plan = _plan(monkeypatch, EXAMPLE / "composition_spark.yaml")
+    assert validate_plan(plan) == []
+    tasks = _motif_tasks(plan)
+    assert list(tasks) == [
+        "begin_film_actor",
+        "spark_id",
+        "stage_credentials",
+        "jdbc_to_raw_vault",
+        "delete_credentials",
+    ]
+    submit = tasks["jdbc_to_raw_vault"]
+    assert submit.action == "spark.submit"
+    assert submit.params["runner"] == "local"
+    # The local runner reads the job file of the installed package.
+    assert submit.params["main_file_uri"].endswith(
+        "debussy/engine/spark/rdbms_to_storage.py"
+    )
+    assert Path(submit.params["main_file_uri"]).is_file()
+    assert submit.params["packages"] == ["org.xerial:sqlite-jdbc:3.47.1.0"]
+    assert submit.params["args"][:2] == ["org.sqlite.JDBC", "jdbc:sqlite:{path}"]
+    assert tasks["delete_credentials"].always_run
+
+
+def test_a_runner_with_a_runtime_starts_and_stops_it(monkeypatch):
+    plan = _plan(
+        monkeypatch,
+        EXAMPLE / "composition_spark.yaml",
+        runner="dataproc",
+        options=PARAMS["options"],
+        packages=["org.xerial:sqlite-jdbc:3.47.1.0"],
+    )
+    tasks = _motif_tasks(plan)
+    assert list(tasks) == [
+        "begin_film_actor",
+        "spark_id",
+        "stage_credentials",
+        "start_spark",
+        "jdbc_to_raw_vault",
+        "stop_spark",
+        "delete_credentials",
+    ]
+    assert tasks["start_spark"].action == "spark.start"
+    assert tasks["start_spark"].params["packages"] == [
+        "org.xerial:sqlite-jdbc:3.47.1.0"
+    ]
+    assert tasks["stop_spark"].action == "spark.stop"
+    assert tasks["stop_spark"].always_run
+    # The job file is the copy env create uploads to the artifact bucket.
+    assert (
+        tasks["jdbc_to_raw_vault"]
+        .params["main_file_uri"]
+        .startswith("gs://my-artifacts-bucket/debussy/")
+    )
+
+
+def _spark_ready() -> bool:
+    try:
+        import pyspark  # noqa: F401
+    except ModuleNotFoundError:
+        return False
+    return bool(shutil.which("java") or os.environ.get("JAVA_HOME"))
+
+
+@pytest.mark.skipif(not _spark_ready(), reason="needs the spark extra and Java")
+def test_run_the_spark_pipeline_locally(tmp_path, monkeypatch):
+    """The example end to end: SQLite -> spark-submit -> storage -> DuckDB."""
+    duckdb = pytest.importorskip("duckdb")
+    source = tmp_path / "sakila.db"
+    with sqlite3.connect(source) as connection:
+        connection.executescript((EXAMPLE / "sakila.sql").read_text())
+    monkeypatch.setenv("SQLITE_SAKILA_CONNECTION", json.dumps({"path": str(source)}))
+    monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, str(tmp_path / "storage"))
+    monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, str(tmp_path / "warehouse.duckdb"))
+    plan = _plan(monkeypatch, EXAMPLE / "composition_spark.yaml")
+
+    run = run_plan(
+        plan,
+        RunContext(
+            logical_date=datetime(2006, 2, 15),
+            data_interval_end=datetime(2006, 2, 16),
+            dag_id="sqlite_sakila_ingestion_spark",
+            run_id="test",
+        ),
+    )
+
+    assert run.succeeded, [task.error for task in run.tasks if task.error]
+    rows = (
+        duckdb.connect(str(tmp_path / "warehouse.duckdb"))
+        .sql(
+            "SELECT count(*), count(DISTINCT _hash_key) "
+            "FROM debussy_raw.sqlite_sakila_film_actor"
+        )
+        .fetchall()
+    )
+    assert rows == [(5, 5)]
+    # The staged credentials are gone.
+    credentials = tmp_path / "storage/my-staging-bucket/debussy/credentials"
+    assert not any(path.is_file() for path in credentials.rglob("*"))

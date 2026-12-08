@@ -74,7 +74,13 @@ def main(argv: list[str]) -> None:
     from pyspark.sql import SparkSession
 
     driver, jdbc_url, credentials_uri, query, _load_timestamp, output_uri = argv
-    spark = SparkSession.builder.appName("debussy-rdbms-to-storage").getOrCreate()
+    # UTC, as the pandas engine reads timestamps without a time zone: a
+    # laptop's local zone would shift them.
+    spark = (
+        SparkSession.builder.appName("debussy-rdbms-to-storage")
+        .config("spark.sql.session.timeZone", "UTC")
+        .getOrCreate()
+    )
     spark.sparkContext.setLogLevel("WARN")
     credentials = read_credentials(spark, credentials_uri)
     extract(

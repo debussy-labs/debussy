@@ -4,7 +4,7 @@
 action, the ``pandas`` extraction engine of the RDBMS ingestion (on Airflow it
 is ``RdbmsToStorageOperator``, which reads with the source's Airflow hook and
 shares the hash key, casts and file formats of this module). It does what
-the Dataproc PySpark script does (``examples/scripts/pyspark/jdbc-to-gcs``):
+the Spark engine's job does (``debussy.engine.spark.rdbms_to_storage``):
 
 1. Reads the source connection ``connection``.
 2. Runs the extraction query with SQLAlchemy and pandas.
@@ -20,7 +20,7 @@ raw vault is Parquet everywhere (the BigQuery load job, the external tables and
 the Dataproc script). Another format (Avro, Delta Lake...) is a new entry here
 plus the matching readers downstream.
 
-``connection`` is the pipeline's ``secret_manager_uri``: a secret URI
+``connection`` is the pipeline's ``source_connection``: a secret URI
 (``env:<VARIABLE>``, ``file:<path>`` or a Secret Manager secret) or a
 connection id (``DEBUSSY__CONNECTION__<ID>``), see
 ``debussy.provider.connections``. It names a JSON object with either ``url``,

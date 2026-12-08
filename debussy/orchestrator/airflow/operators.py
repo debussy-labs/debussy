@@ -233,7 +233,7 @@ class RdbmsToStorageOperator(BaseOperator):
     table's types and the file formats are the local implementation's
     (``debussy.engine.pandas.rdbms``).
 
-    ``connection`` is the pipeline's ``secret_manager_uri``: a secret URI or
+    ``connection`` is the pipeline's ``source_connection``: a secret URI or
     an Airflow connection id (see ``airflow_conn_id``).
 
     Without the provider of the source's type (``debussy[airflow-mysql]`` and

@@ -33,7 +33,7 @@
     "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase": {
       "parent_group": "DataIngestionMovement_film"
     },
-    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif": {
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif": {
       "parent_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase"
     },
     "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase": {
@@ -60,7 +60,7 @@
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase": {
       "parent_group": "DataIngestionMovement_film_actor"
     },
-    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif": {
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif": {
       "parent_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase"
     },
     "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase": {
@@ -87,7 +87,7 @@
     "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase": {
       "parent_group": "DataIngestionMovement_film_category"
     },
-    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif": {
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif": {
       "parent_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase"
     },
     "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase": {
@@ -343,19 +343,64 @@
         "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
-    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_film": {
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film": {
       "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
-      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
         "DataIngestionMovement_film.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
-    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id": {
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
+      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/film"
+      },
+      "trigger_rule": "all_done",
+      "upstream": [
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark"
+      ]
+    },
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
+      "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocSubmitJobOperator",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job": {
+          "placement": {
+            "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-film"
+          },
+          "pyspark_job": {
+            "args": [
+              "com.mysql.cj.jdbc.Driver",
+              "jdbc:mysql://{host}:{port}/sakila",
+              "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
+              "SELECT\n    film_id\n  , title\n  , description\n  , release_year\n  , language_id\n  , original_language_id\n  , rental_duration\n  , rental_rate\n  , `length`\n  , replacement_cost\n  , rating\n  , special_features\n  , last_update\nFROM sakila.film WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
+              "{{ ts_nodash }}",
+              "gs://my-raw-vault-bucket/mysql/sakila/film/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+            ],
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
+          },
+          "reference": {
+            "project_id": "my-gcp-project"
+          }
+        },
+        "project_id": "my-gcp-project",
+        "region": "us-central1",
+        "request_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.start_spark"
+      ]
+    },
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
       "python_callable": "<callable debussy.core.tasks.functions.identity>",
-      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
@@ -365,12 +410,23 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_film"
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film"
       ]
     },
-    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster": {
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
+      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/film"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id"
+      ]
+    },
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.start_spark": {
       "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocCreateClusterOperator",
-      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
@@ -382,7 +438,7 @@
           "gce_cluster_config": {
             "internal_ip_only": false,
             "metadata": {
-              "PIP_PACKAGES": "google-cloud-secret-manager",
+              "PIP_PACKAGES": "",
               "bigquery-connector-version": "1.2.0",
               "gcs-connector-version": "2.2.0",
               "spark-bigquery-connector-version": "0.19.1"
@@ -447,7 +503,7 @@
             "num_instances": 2
           }
         },
-        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
+        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-film",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
@@ -457,14 +513,14 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id"
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials"
       ]
     },
-    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster": {
+    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
       "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
-      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
-        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
+        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-film",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "project_id": "my-gcp-project",
@@ -472,42 +528,7 @@
       },
       "trigger_rule": "all_done",
       "upstream": [
-        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.jdbc_to_raw_vault"
-      ]
-    },
-    "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.jdbc_to_raw_vault": {
-      "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocSubmitJobOperator",
-      "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
-      "templated_fields": {
-        "gcp_conn_id": "google_cloud_debussy",
-        "impersonation_chain": null,
-        "job": {
-          "placement": {
-            "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila"
-          },
-          "pyspark_job": {
-            "args": [
-              "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
-              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
-              "sakila",
-              "SELECT\n    film_id\n  , title\n  , description\n  , release_year\n  , language_id\n  , original_language_id\n  , rental_duration\n  , rental_rate\n  , `length`\n  , replacement_cost\n  , rating\n  , special_features\n  , last_update\nFROM sakila.film WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
-              "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mysql/sakila/film/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
-            ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
-          },
-          "reference": {
-            "project_id": "my-gcp-project"
-          }
-        },
-        "project_id": "my-gcp-project",
-        "region": "us-central1",
-        "request_id": null
-      },
-      "trigger_rule": "all_success",
-      "upstream": [
-        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster"
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault"
       ]
     },
     "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
@@ -686,7 +707,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster"
+        "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials"
       ]
     },
     "DataIngestionMovement_film.StartPhrase.StartMotif.begin_dag": {
@@ -854,19 +875,64 @@
         "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
-    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_film_actor": {
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film_actor": {
       "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
-      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
         "DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
-    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id": {
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
+      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/film_actor"
+      },
+      "trigger_rule": "all_done",
+      "upstream": [
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark"
+      ]
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
+      "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocSubmitJobOperator",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job": {
+          "placement": {
+            "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmactor"
+          },
+          "pyspark_job": {
+            "args": [
+              "com.mysql.cj.jdbc.Driver",
+              "jdbc:mysql://{host}:{port}/sakila",
+              "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
+              "SELECT actor_id, film_id, last_update FROM sakila.film_actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
+              "{{ ts_nodash }}",
+              "gs://my-raw-vault-bucket/mysql/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+            ],
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
+          },
+          "reference": {
+            "project_id": "my-gcp-project"
+          }
+        },
+        "project_id": "my-gcp-project",
+        "region": "us-central1",
+        "request_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.start_spark"
+      ]
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
       "python_callable": "<callable debussy.core.tasks.functions.identity>",
-      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
@@ -876,12 +942,23 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_film_actor"
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film_actor"
       ]
     },
-    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster": {
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
+      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/film_actor"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id"
+      ]
+    },
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.start_spark": {
       "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocCreateClusterOperator",
-      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
@@ -893,7 +970,7 @@
           "gce_cluster_config": {
             "internal_ip_only": false,
             "metadata": {
-              "PIP_PACKAGES": "google-cloud-secret-manager",
+              "PIP_PACKAGES": "",
               "bigquery-connector-version": "1.2.0",
               "gcs-connector-version": "2.2.0",
               "spark-bigquery-connector-version": "0.19.1"
@@ -958,7 +1035,7 @@
             "num_instances": 2
           }
         },
-        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
+        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmactor",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
@@ -968,14 +1045,14 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id"
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials"
       ]
     },
-    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster": {
+    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
       "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
-      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
-        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
+        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmactor",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "project_id": "my-gcp-project",
@@ -983,42 +1060,7 @@
       },
       "trigger_rule": "all_done",
       "upstream": [
-        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.jdbc_to_raw_vault"
-      ]
-    },
-    "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.jdbc_to_raw_vault": {
-      "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocSubmitJobOperator",
-      "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
-      "templated_fields": {
-        "gcp_conn_id": "google_cloud_debussy",
-        "impersonation_chain": null,
-        "job": {
-          "placement": {
-            "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila"
-          },
-          "pyspark_job": {
-            "args": [
-              "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
-              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
-              "sakila",
-              "SELECT actor_id, film_id, last_update FROM sakila.film_actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
-              "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mysql/sakila/film_actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
-            ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
-          },
-          "reference": {
-            "project_id": "my-gcp-project"
-          }
-        },
-        "project_id": "my-gcp-project",
-        "region": "us-central1",
-        "request_id": null
-      },
-      "trigger_rule": "all_success",
-      "upstream": [
-        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster"
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault"
       ]
     },
     "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
@@ -1097,7 +1139,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster"
+        "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials"
       ]
     },
     "DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag": {
@@ -1265,19 +1307,64 @@
         "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
       ]
     },
-    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_film_category": {
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film_category": {
       "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
-      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
       "upstream": [
         "DataIngestionMovement_film_category.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
       ]
     },
-    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id": {
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
+      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/film_category"
+      },
+      "trigger_rule": "all_done",
+      "upstream": [
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark"
+      ]
+    },
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
+      "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocSubmitJobOperator",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job": {
+          "placement": {
+            "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmcatego"
+          },
+          "pyspark_job": {
+            "args": [
+              "com.mysql.cj.jdbc.Driver",
+              "jdbc:mysql://{host}:{port}/sakila",
+              "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
+              "SELECT film_id, category_id, last_update FROM sakila.film_category WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
+              "{{ ts_nodash }}",
+              "gs://my-raw-vault-bucket/mysql/sakila/film_category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+            ],
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
+          },
+          "reference": {
+            "project_id": "my-gcp-project"
+          }
+        },
+        "project_id": "my-gcp-project",
+        "region": "us-central1",
+        "request_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.start_spark"
+      ]
+    },
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
       "python_callable": "<callable debussy.core.tasks.functions.identity>",
-      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
@@ -1287,12 +1374,23 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.begin_film_category"
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film_category"
       ]
     },
-    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster": {
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
+      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/film_category"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id"
+      ]
+    },
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.start_spark": {
       "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocCreateClusterOperator",
-      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_config": {
           "autoscaling_config": {
@@ -1304,7 +1402,7 @@
           "gce_cluster_config": {
             "internal_ip_only": false,
             "metadata": {
-              "PIP_PACKAGES": "google-cloud-secret-manager",
+              "PIP_PACKAGES": "",
               "bigquery-connector-version": "1.2.0",
               "gcs-connector-version": "2.2.0",
               "spark-bigquery-connector-version": "0.19.1"
@@ -1369,7 +1467,7 @@
             "num_instances": 2
           }
         },
-        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
+        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmcatego",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "labels": null,
@@ -1379,14 +1477,14 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id"
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials"
       ]
     },
-    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster": {
+    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
       "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
-      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
+      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
-        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila",
+        "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmcatego",
         "gcp_conn_id": "google_cloud_debussy",
         "impersonation_chain": null,
         "project_id": "my-gcp-project",
@@ -1394,42 +1492,7 @@
       },
       "trigger_rule": "all_done",
       "upstream": [
-        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.jdbc_to_raw_vault"
-      ]
-    },
-    "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.jdbc_to_raw_vault": {
-      "operator": "airflow.providers.google.cloud.operators.dataproc.DataprocSubmitJobOperator",
-      "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif",
-      "templated_fields": {
-        "gcp_conn_id": "google_cloud_debussy",
-        "impersonation_chain": null,
-        "job": {
-          "placement": {
-            "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_daily', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.cluster_name_id') }}sakila"
-          },
-          "pyspark_job": {
-            "args": [
-              "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
-              "projects/my-gcp-project/secrets/debussy_mysql_dev/versions/latest",
-              "sakila",
-              "SELECT film_id, category_id, last_update FROM sakila.film_category WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
-              "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mysql/sakila/film_category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
-            ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key.py"
-          },
-          "reference": {
-            "project_id": "my-gcp-project"
-          }
-        },
-        "project_id": "my-gcp-project",
-        "region": "us-central1",
-        "request_id": null
-      },
-      "trigger_rule": "all_success",
-      "upstream": [
-        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.create_dataproc_cluster"
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault"
       ]
     },
     "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
@@ -1508,7 +1571,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.DataprocExportRdbmsTableToGcsMotif.delete_dataproc_cluster"
+        "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials"
       ]
     },
     "DataIngestionMovement_film_category.StartPhrase.StartMotif.begin_dag": {

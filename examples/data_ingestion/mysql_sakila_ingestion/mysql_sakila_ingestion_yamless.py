@@ -83,13 +83,15 @@ config_composition = ConfigRdbmsDataIngestion(
     description="mysql ingestion yamless",
     source_type="mysql",
     source_name="sakila",
-    secret_manager_uri=f"projects/{config_environment.project}/secrets/debussy_mysql_dev",
-    dataproc_config={
-        "machine_type": "n1-standard-2",
-        "num_workers": 0,
-        "subnet": "subnet-cluster-services",
-        "parallelism": 60,
-        "pip_packages": ["google-cloud-secret-manager"],
+    source_connection=f"projects/{config_environment.project}/secrets/debussy_mysql_dev",
+    extraction_engine="spark",
+    spark_config={
+        "options": {
+            "machine_type": "n1-standard-2",
+            "num_workers": 0,
+            "subnet": "subnet-cluster-services",
+            "parallelism": 60,
+        },
     },
     environment=config_environment,
     dag_parameters=config_dag_parameters,

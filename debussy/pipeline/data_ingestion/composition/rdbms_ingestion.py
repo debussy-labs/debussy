@@ -9,9 +9,8 @@ from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
 )
 from debussy.pipeline.data_ingestion.motif.export_table import (
-    DataprocExportRdbmsTableToGcsMotif,
-    DataprocServerlessExportRdbmsTableToGcsMotif,
     PandasExportRdbmsTableToStorageMotif,
+    SparkExportRdbmsTableToStorageMotif,
 )
 from debussy.pipeline.data_ingestion.movement.data_ingestion import (
     DataIngestionMovement,
@@ -20,8 +19,10 @@ from debussy.pipeline.data_ingestion.phrase.ingestion_to_raw_vault import (
     IngestionSourceToRawVaultStoragePhrase,
 )
 
-#: JDBC driver and URL of each source type the Dataproc engine supports. The
-#: PySpark script fills ``{host}`` and ``{port}`` from the source secret.
+#: JDBC driver and URL of each source type the Spark engine supports. The
+#: job fills ``{host}``, ``{port}`` and ``{path}`` from the staged
+#: credentials. The driver's jar comes with the job's ``packages`` (or the
+#: cluster's libraries).
 JDBC = {
     "mysql": ("com.mysql.cj.jdbc.Driver", "jdbc:mysql://{host}:{port}/{database}"),
     "mssql": (
@@ -32,6 +33,7 @@ JDBC = {
         "org.postgresql.Driver",
         "jdbc:postgresql://{host}:{port}/{database}",
     ),
+    "sqlite": ("org.sqlite.JDBC", "jdbc:sqlite:{path}"),
 }
 
 
@@ -40,15 +42,11 @@ class RdbmsIngestionComposition(DataIngestionBase):
 
     Each extraction engine has a motif builder (``extraction_motif_builders``).
     What depends on the source type stays with the engine: the JDBC driver for
-    Dataproc (``JDBC``), the SQLAlchemy driver for pandas
+    Spark (``JDBC``), the SQLAlchemy driver for pandas
     (``debussy.engine.pandas.rdbms.connection_url``).
     """
 
     config: ConfigRdbmsDataIngestion
-
-    @property
-    def dataproc_main_python_file_uri(self):
-        return self.config.dataproc_config["pyspark_script"]
 
     def auto_play(self):
         return self.play(self.rdbms_ingestion_movement_builder)
@@ -63,7 +61,7 @@ class RdbmsIngestionComposition(DataIngestionBase):
         """
         return {
             "pandas": self.pandas_export_rdbms_table_to_storage,
-            "dataproc": self.dataproc_export_rdbms_table_to_gcs,
+            "spark": self.spark_export_rdbms_table_to_storage,
         }
 
     def rdbms_ingestion_movement_builder(
@@ -85,60 +83,27 @@ class RdbmsIngestionComposition(DataIngestionBase):
         )
 
     def jdbc(self) -> tuple[str, str]:
-        """The JDBC driver and URL of the source, for the Dataproc engine."""
+        """The JDBC driver and URL of the source, for the Spark engine."""
         source_type = self.config.source_type.lower()
         try:
             driver, url = JDBC[source_type]
         except KeyError:
             raise ValueError(
-                f"extraction_engine dataproc does not support source_type "
+                f"extraction_engine spark does not support source_type "
                 f"{source_type!r}; expected one of {sorted(JDBC)}, or use "
                 "extraction_engine pandas"
             ) from None
         return driver, url.replace("{database}", self.config.source_name)
 
-    def dataproc_export_rdbms_table_to_gcs(
+    def spark_export_rdbms_table_to_storage(
         self, movement_parameters: RdbmsDataIngestionMovementParameters
     ):
-        map_ = {
-            "serverless": self.dataproc_serverless_export_rdbms_table_to_gcs,
-            "managed": self.dataproc_managed_export_rdbms_table_to_gcs,
-        }
-        dataproc_type = self.config.dataproc_config.get("type", "managed")
-        builder = map_.get(dataproc_type)
-        if not builder:
-            raise NotImplementedError(
-                f"Invalid dataproc type: {dataproc_type} not implemented"
-            )
         jdbc_driver, jdbc_url = self.jdbc()
-        return builder(jdbc_driver, jdbc_url, movement_parameters)
-
-    def dataproc_managed_export_rdbms_table_to_gcs(
-        self,
-        jdbc_driver,
-        jdbc_url,
-        movement_parameters: RdbmsDataIngestionMovementParameters,
-    ):
-        return DataprocExportRdbmsTableToGcsMotif(
+        return SparkExportRdbmsTableToStorageMotif(
             movement_parameters=movement_parameters,
             gcs_partition=movement_parameters.data_partitioning.gcs_partition_schema,
             jdbc_driver=jdbc_driver,
             jdbc_url=jdbc_url,
-            main_python_file_uri=self.dataproc_main_python_file_uri,
-        )
-
-    def dataproc_serverless_export_rdbms_table_to_gcs(
-        self,
-        jdbc_driver,
-        jdbc_url,
-        movement_parameters: RdbmsDataIngestionMovementParameters,
-    ):
-        return DataprocServerlessExportRdbmsTableToGcsMotif(
-            movement_parameters=movement_parameters,
-            gcs_partition=movement_parameters.data_partitioning.gcs_partition_schema,
-            jdbc_driver=jdbc_driver,
-            jdbc_url=jdbc_url,
-            main_python_file_uri=self.dataproc_main_python_file_uri,
         )
 
     def pandas_export_rdbms_table_to_storage(
