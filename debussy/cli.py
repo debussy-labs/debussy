@@ -199,11 +199,22 @@ def _add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="debussy",
+        add_help=False,
         description="Validate, plan and run Debussy pipelines locally, without "
-        "Airflow, and write a new environment file.",
+        "Airflow; write an environment file and check its buckets and datasets.",
     )
-    parser.add_argument("--version", action="version", version=__version__)
-    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    parser.add_argument(
+        "-h", "--help", "-help", action="help", help="show the commands and exit"
+    )
+    parser.add_argument(
+        "-v",
+        "--version",
+        "-version",
+        action="version",
+        version=f"debussy {__version__}",
+        help="show the version and exit",
+    )
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     validate = commands.add_parser(
         "validate", help="check that the pipeline loads and can run locally"
@@ -621,7 +632,11 @@ COMMANDS = {
 
 def main(argv: Sequence[str] | None = None, out=None) -> int:
     out = out or sys.stdout
-    args = make_parser().parse_args(argv)
+    parser = make_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:  # plain `debussy`: the commands
+        parser.print_help(out)
+        return EXIT_OK
     root = (
         getattr(args, "root", None)
         or os.environ.get("DEBUSSY__DAGS_FOLDER")

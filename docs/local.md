@@ -47,6 +47,8 @@ Common options:
 | `--summary FILE` | Where to write the JSON run summary. Default: `.debussy/runs/<pipeline>/<run id>.json`. |
 | `-q` | Log only warnings and errors. |
 
+`debussy -h` (also `--help`, `-help`, or `debussy` alone) lists the commands, `debussy <command> -h` shows a command's options, and `debussy -v` (`--version`, `-version`) prints the version.
+
 Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
 
 ## How a run works

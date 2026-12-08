@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from debussy import cli
 from debussy.cli import find_environment_file, main, parse_datetime, parse_param
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -271,3 +272,28 @@ def test_resume_rejects_new_dates(tmp_path):
     )
     assert run_cli("run", DEMO, "--resume", str(tmp_path / "missing.json"))[0] == 2
     assert run_cli("run", DEMO, "--only", "nothing-matches")[0] == 2
+
+
+@pytest.mark.parametrize("flag", ["-h", "--help", "-help"])
+def test_help_flags_show_the_commands(flag, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main([flag])
+    assert exit_info.value.code == 0
+    out = capsys.readouterr().out
+    assert all(name in out for name in ("init", "env", "validate", "plan", "run"))
+
+
+@pytest.mark.parametrize("flag", ["-v", "--version", "-version"])
+def test_version_flags_show_the_version(flag, capsys):
+    from debussy import __version__
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main([flag])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.strip() == f"debussy {__version__}"
+
+
+def test_no_command_shows_the_commands():
+    out = io.StringIO()
+    assert cli.main([], out=out) == cli.EXIT_OK
+    assert "COMMAND" in out.getvalue()
