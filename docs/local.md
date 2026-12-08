@@ -11,7 +11,7 @@ pip install "debussy[gcp]"     # the core, the CLI and the Google Cloud client l
 pip install "debussy[nocloud]" # the core, the CLI and DuckDB, to run with no cloud at all
 ```
 
-The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra.
+The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra. A task that needs a missing extra fails naming it: `No module named 'google': pip install "debussy[gcp]"`.
 
 Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas.
 
@@ -24,6 +24,7 @@ debussy env create
 debussy plan pipelines/sales.yaml [--json]
 debussy validate pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
+debussy run pipelines/sales.yaml --local
 ```
 
 - `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
@@ -39,17 +40,34 @@ Common options:
 | Option | Meaning |
 | --- | --- |
 | `--env FILE` | The environment YAML. Default: `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` next to the pipeline or in a parent folder (`env check` and `env create` start from the current folder). |
-| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. |
+| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. Pipelines that name their files with `${DEBUSSY__PIPELINE_FOLDER}` (the folder of the YAML file, as the examples do) need neither. |
 | `--logical-date DATE` | The date the run is for, in ISO format. Default: now, in UTC. |
 | `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
 | `--param KEY=VALUE` | A run parameter, available in templates as `{{ params.KEY }}`. Numbers and `true`/`false` are typed; everything else is a string. |
 | `--run-id ID` | The run id. Default: `local__<start time>`. |
-| `--summary FILE` | Where to write the JSON run summary. Default: `.debussy/runs/<pipeline>/<run id>.json`. |
+| `--summary FILE` | Where to write the JSON run summary. Default: `runs/<pipeline>/<run id>.json` in the [local home](#the-local-home). |
+| `--local` | Run with no cloud in the [local home](#the-local-home): `--storage-root <home>/storage` and `--warehouse <home>/warehouse.duckdb`, unless those are given. |
 | `-q` | Log only warnings and errors. |
 
 `debussy -h` (also `--help`, or `debussy` alone) lists the commands, `debussy <command> -h` shows a command's options, and `debussy -v` (`--version`) prints the version.
 
 Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
+
+## The local home
+
+Local runs keep their files in one folder, `.debussy/local` in the current directory, or the folder `DEBUSSY__LOCAL__HOME` names:
+
+```
+.debussy/local/
+├── storage/            # cloud storage with no cloud: gs://<bucket>/<path> is storage/<bucket>/<path>
+├── warehouse.duckdb    # the DuckDB warehouse
+├── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json
+└── sources/            # source databases, such as the examples' sakila.db
+```
+
+`debussy run --local` uses its storage and warehouse, a run without a warehouse in the environment uses them too (with a warning), and `debussy init --set provider=none` puts the layers' folders under its `storage/`. Keep `.debussy/` out of commits.
+
+A pipeline names its own files (schemas, a dbt project) with `${DEBUSSY__PIPELINE_FOLDER}`, the folder of the YAML file, so it runs from anywhere without `--root`.
 
 ## How a run works
 
@@ -65,7 +83,7 @@ Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed 
 ```bash
 debussy run pipelines/sales.yaml --only '*.LoadMotif.*'
 debussy run pipelines/sales.yaml --from DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase
-debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
+debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
 ```
 
 - `--only TASK` runs only the matching tasks, and `--from TASK` runs the matching tasks and everything after them. Both take task ids or patterns and can be repeated. The other tasks are skipped.
@@ -160,11 +178,13 @@ export DEBUSSY__CONNECTION__PARTNER_SFTP='{"host": "sftp.example.com", "user": "
 With the `nocloud` extra (`debussy.provider.nocloud`), a GCP pipeline can run with no cloud at all, without the `gcp` extra:
 
 ```bash
+debussy run pipeline.yaml --local
 debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb
 ```
 
 - `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`.
-- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<catalog>.<schema>.<table>` (on BigQuery, `<project>.<dataset>.<table>`) is the DuckDB table `<schema>.<table>`. The file is attached as the catalog `warehouse`, so queries name tables `<schema>.<table>`, or `warehouse.<schema>.<table>` for a schema whose name DuckDB also uses for a catalog, such as `temp`. Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
+- `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<catalog>.<schema>.<table>` (on BigQuery, `<project>.<dataset>.<table>`) is the DuckDB table `<schema>.<table>`. The file is attached under the environment's catalog (`warehouse.catalog`, else the provider's project, else `local`), so queries name tables `<schema>.<table>`, or `<catalog>.<schema>.<table>` as the pipeline builds them (`{reverse_etl_table_uri}`), which a schema whose name DuckDB also uses for a catalog, such as `temp`, needs. A catalog that is not a plain identifier, such as a GCP project with dashes, cannot be written unquoted in DuckDB SQL: set `warehouse.catalog`, or name tables `<schema>.<table>`.
+- `--local` sets both to the [local home](#the-local-home). Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
 
 [`examples/data_ingestion/sqlite_sakila_ingestion`](../examples/data_ingestion/sqlite_sakila_ingestion) walks through it: SQLite, Parquet files in a folder, DuckDB. CI runs it on every change.
 
