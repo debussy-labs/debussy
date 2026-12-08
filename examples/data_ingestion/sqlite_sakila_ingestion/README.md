@@ -3,7 +3,7 @@
 An RDBMS ingestion pipeline that uses the pandas extraction engine (it has no
 `dataproc_config`). On Airflow it is a regular DAG. With the `debussy` command
 it also runs on a laptop or in CI with no cloud at all: a local folder stands
-in for Cloud Storage and a DuckDB file for BigQuery.
+in for cloud storage and a DuckDB file for the warehouse.
 
 From the repository root, everything goes under the local home,
 `.debussy/local` (move it with `DEBUSSY__LOCAL__HOME`):
@@ -22,7 +22,7 @@ debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
 ```
 
 `--local` runs with no cloud in the local home: `.debussy/local/data/storage` stands
-in for Cloud Storage and `.debussy/local/data/warehouse.duckdb` is the warehouse
+in for cloud storage and `.debussy/local/data/warehouse.duckdb` is the warehouse
 (`--storage-root` and `--warehouse` pick other places). The run:
 
 1. Creates the table `debussy_raw.sqlite_sakila_film_actor` in the DuckDB file.

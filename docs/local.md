@@ -189,7 +189,7 @@ debussy run pipeline.yaml --local
 debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb
 ```
 
-- `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`.
+- `--storage-root DIR` (`DEBUSSY__NOCLOUD__STORAGE_ROOT`) reads and writes the buckets as folders under `DIR`: `<scheme>://<bucket>/<path>` (`gs://`, `s3://`...) as `DIR/<bucket>/<path>`.
 - `--warehouse FILE` (`DEBUSSY__NOCLOUD__WAREHOUSE`) runs the warehouse actions on a DuckDB file (see [The warehouse](#the-warehouse)). A table `<catalog>.<schema>.<table>` (on BigQuery, `<project>.<dataset>.<table>`) is the DuckDB table `<schema>.<table>`. The file is attached under the environment's catalog (`warehouse.catalog`, else the provider's project, else `local`), so queries name tables `<schema>.<table>`, or `<catalog>.<schema>.<table>` as the pipeline builds them (`{reverse_etl_table_uri}`), which a schema whose name DuckDB also uses for a catalog, such as `temp`, needs. A catalog that is not a plain identifier, such as a GCP project with dashes, cannot be written unquoted in DuckDB SQL: set `warehouse.catalog`, or name tables `<schema>.<table>`.
 - `--local` sets both to the [local home](#the-local-home). Tables keep their columns and time partitioning, and external tables are views over their Parquet files. Loads read Parquet files with Hive partitions, write modes and one partition at a time. Queries run DuckDB SQL into a table, and extracts write CSV, Parquet or JSON files with `COPY ... TO`.
 

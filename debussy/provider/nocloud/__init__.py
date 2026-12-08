@@ -4,9 +4,10 @@ for the warehouse, so pipelines run on a laptop or in CI without any cloud.
 Two settings, both environment variables (``debussy run --storage-root`` and
 ``--warehouse`` set them):
 
-* ``DEBUSSY__NOCLOUD__STORAGE_ROOT``: a directory that stands in for Cloud
-  Storage. ``gs://<bucket>/<path>`` is read and written as
-  ``<root>/<bucket>/<path>`` (``local_uri``).
+* ``DEBUSSY__NOCLOUD__STORAGE_ROOT``: a directory that stands in for cloud
+  storage. A bucket URI, ``<scheme>://<bucket>/<path>`` (``gs://``,
+  ``s3://``...), is read and written as ``<root>/<bucket>/<path>``
+  (``local_uri``).
 * ``DEBUSSY__NOCLOUD__WAREHOUSE``: a DuckDB database file, the warehouse
   (``debussy.provider.nocloud.duckdb.warehouse``). Setting it runs the
   ``warehouse.*`` actions on DuckDB. With ``warehouse: duckdb`` and no file
@@ -76,8 +77,10 @@ def default_storage_root() -> Path:
 
 
 def local_uri(uri: str) -> str:
-    """``uri`` with ``gs://`` mapped to the storage root, when one is set."""
+    """``uri`` mapped to the storage root, when one is set and ``uri`` has a
+    scheme: ``<scheme>://<bucket>/<path>`` -> ``<root>/<bucket>/<path>``."""
     root = storage_root()
-    if root is None or not uri.startswith("gs://"):
+    scheme, separator, rest = uri.partition("://")
+    if root is None or not separator or not scheme:
         return uri
-    return str(root / uri[len("gs://") :])
+    return str(root / rest)

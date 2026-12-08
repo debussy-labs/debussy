@@ -350,8 +350,9 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--storage-root",
         metavar="DIR",
-        help="read and write gs://<bucket>/<path> as DIR/<bucket>/<path> "
-        f"instead of Cloud Storage (sets {nocloud.STORAGE_ROOT_VARIABLE})",
+        help="run with no cloud storage: read and write the buckets as folders "
+        "under DIR, <scheme>://<bucket>/<path> as DIR/<bucket>/<path> "
+        f"(sets {nocloud.STORAGE_ROOT_VARIABLE})",
     )
     run.add_argument(
         "--warehouse",

@@ -85,7 +85,7 @@ def _bucket(environment: ConfigEnvironment, uri: str, keys: list[str]) -> Resour
     scheme, separator, rest = uri.partition("://")
     if not separator:
         return _folder(Path(uri), keys)
-    if nocloud.storage_root() is not None and scheme == "gs":
+    if nocloud.storage_root() is not None:
         return _folder(Path(nocloud.local_uri(uri)), keys)
     bucket = rest.split("/", 1)[0]
     name = f"{scheme}://{bucket}"

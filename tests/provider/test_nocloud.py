@@ -51,6 +51,7 @@ def write_parquet(root, relative, rows):
 def test_settings(lake, monkeypatch):
     assert nocloud.local_uri("gs://b/x/y") == str(lake / "lake/b/x/y")
     assert nocloud.local_uri("/data/x") == "/data/x"
+    assert nocloud.local_uri("s3://b/x") == str(lake / "lake/b/x")  # any scheme
     monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
     assert nocloud.local_uri("gs://b/x") == "gs://b/x"
     assert nocloud.warehouse_path() == lake / "dw.duckdb"

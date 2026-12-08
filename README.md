@@ -273,7 +273,7 @@ debussy plan pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 ```
 
-With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--local` keeps everything under `.debussy/local` (storage, a DuckDB warehouse, run summaries), or `--storage-root DIR` reads and writes `gs://<bucket>/<path>` as `DIR/<bucket>/<path>`, and `--warehouse FILE` (or `warehouse: duckdb` in the environment YAML) runs the warehouse actions, tables, loads, queries and extracts, on a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
+With the `nocloud` extra alone, a pipeline can also run with no cloud at all: `--local` keeps everything under `.debussy/local` (storage, a DuckDB warehouse, run summaries), or `--storage-root DIR` reads and writes each bucket URI, `<scheme>://<bucket>/<path>`, as `DIR/<bucket>/<path>`, and `--warehouse FILE` (or `warehouse: duckdb` in the environment YAML) runs the warehouse actions, tables, loads, queries and extracts, on a DuckDB file. [`examples/data_ingestion/sqlite_sakila_ingestion`](examples/data_ingestion/sqlite_sakila_ingestion) ingests a SQLite database this way, and CI runs it on every change. The [local runs guide](docs/local.md) covers the options, partial reprocessing, credentials and what runs only on Airflow.
 
 ## Integrations
 
