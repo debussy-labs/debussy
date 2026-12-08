@@ -1,0 +1,738 @@
+From 5260511303090f35daf9b0fa5b26a4b10c80bb5b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 02:03:10 +0000
+Subject: [PATCH] Update the wiki for the environment layout, debussy init/env
+ and the neutral warehouse
+
+New page Environment and data layers (TRACER model, every key, local and GCP
+examples, env check/create, upgrading from the flat layout). Home gets the
+detailed architecture tree and where to add things; the User's Guide covers the
+new environment, init and env commands, warehouse_to_* reverse ETL types and
+DuckDB; the Contributing Guide points to Home for the details.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01W23oZ2LdXP8x2sBYHRRdSu
+---
+ Contributing-Guide.md          |  20 +---
+ Environment-and-data-layers.md | 196 +++++++++++++++++++++++++++++++++
+ Home.md                        |  93 ++++++++++++----
+ User's-Guide.md                | 147 ++++++++++++++++---------
+ 4 files changed, 366 insertions(+), 90 deletions(-)
+ create mode 100644 Environment-and-data-layers.md
+
+diff --git a/Contributing-Guide.md b/Contributing-Guide.md
+index efc94bf..a1b8dfe 100644
+--- a/Contributing-Guide.md
++++ b/Contributing-Guide.md
+@@ -61,21 +61,11 @@ uvx ruff check . && uvx ruff format --check .
+ 
+ ## Where to add things
+ 
+-Debussy keeps three things apart: the **orchestrator** that schedules and runs the tasks, the **engine** that processes the data inside a task, and the **provider** where the data and the credentials are.
++Debussy keeps three things apart: the **orchestrator** that schedules and runs the tasks, the **engine** that processes the data inside a task, and the **provider** where the data and the credentials are. The [Architecture section of Home](Home#architecture) has the detailed tree and [where to add](Home#where-to-add-things) a pipeline, an action, a cloud, an engine or a warehouse. In short:
+ 
+-```
+-debussy/
+-├── cli.py          # the debussy command
+-├── core/           # semantic model and orchestrator-neutral task contract; no orchestrator or cloud SDK
+-├── engine/         # processing engines (pandas)
+-├── orchestrator/   # airflow (operators, hooks, load_dags) and local (in-process runs)
+-├── pipeline/       # data_ingestion, data_transformation, reverse_etl
+-└── provider/       # gcp, nocloud, secrets, storage
+-```
+-
+-- **A pipeline type or a motif** goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `bigquery.insert_job`.
+-- **A named action** is implemented once per orchestrator: as an Airflow operator in `orchestrator/airflow/operator_actions.py`, and as a callable registered in `orchestrator/local/actions.py`, usually from a provider.
+-- **A cloud** goes in `provider/<cloud>/` with its extra (for example `aws`, plus `airflow-aws` for the Airflow provider). An **engine** goes in `engine/<engine>/`, and registers its motif builder in the composition that uses it.
++- **A pipeline type or a motif** goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `warehouse.load`.
++- **A cloud** goes in `provider/<cloud>/` with its extra, declares what it offers in its `__init__` (`WAREHOUSES`, `BUCKETS`, `LOCAL_ACTIONS`, `AIRFLOW`), and is listed in `debussy.provider.PROVIDER_PACKAGES`. Orchestrators and pipelines never import a provider package; a test checks it.
++- **A warehouse** implements the five `warehouse.*` actions of `debussy.core.warehouse`; `debussy.provider.warehouses` explains the steps.
+ - Imports of optional dependencies happen inside the functions that need them, so the base install still imports.
+ 
+ ## Running pipelines locally
+@@ -96,7 +86,7 @@ debussy validate examples/data_ingestion/mysql_sakila_ingestion/composition_dail
+ debussy plan examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml --root .
+ ```
+ 
+-- `validate` tells you whether a new motif or action can run on the local orchestrator. A named action without a local implementation shows up here; register it in `orchestrator/local/actions.py` (see [Where to add things](#where-to-add-things)).
++- `validate` tells you whether a new motif or action can run on the local orchestrator. A named action without a local implementation shows up here; declare it in its provider's `LOCAL_ACTIONS`, or register a cloud-neutral one in `orchestrator/local/actions.py` (see [Where to add things](Home#where-to-add-things)).
+ - `plan` prints the task ids, the actions and the dependencies, the same as in the Airflow DAG. Compare it before and after a change; the characterization snapshots check the Airflow side.
+ - `run` writes a JSON summary under `.debussy/runs/`, with each task's params, result and error, which helps when a task fails. `--only TASK` reruns one task.
+ - `.debussy/` is local scratch space; keep it out of commits.
+diff --git a/Environment-and-data-layers.md b/Environment-and-data-layers.md
+new file mode 100644
+index 0000000..f68b755
+--- /dev/null
++++ b/Environment-and-data-layers.md
+@@ -0,0 +1,196 @@
++# Environment and data layers
++
++The environment file tells Debussy where each layer of data lives, on which warehouse, and with which provider's credentials. Pipelines never hard-code a bucket or a dataset: they read them from the environment, so the same pipeline runs on BigQuery in production and on DuckDB on a laptop by switching the file.
++
++1. [Where the file comes from](#where-the-file-comes-from)
++2. [The TRACER layer model](#the-tracer-layer-model)
++3. [The file](#the-file)
++4. [Every key](#every-key)
++5. [Example: Google Cloud](#example-google-cloud)
++6. [Example: local, no cloud](#example-local-no-cloud)
++7. [Checking and creating the buckets and schemas](#checking-and-creating-the-buckets-and-schemas)
++8. [Upgrading from the flat layout](#upgrading-from-the-flat-layout)
++
++## Where the file comes from
++
++`debussy init` writes it for you. It asks for the provider (`gcp`, or `none` for local folders and DuckDB), the project, the warehouse and where each layer lives, with a default for each question: press Enter to accept it.
++
++```bash
++debussy init                                  # writes environment.yaml, asking each value
++debussy init envs/prod.yaml --set project=my-project --no-input
++debussy init --set provider=none --no-input   # local folders and a DuckDB warehouse
++```
++
++`--set KEY=VALUE` answers a question ahead (repeatable), `--no-input` asks nothing and takes the defaults, and `--force` overwrites an existing file. The file is validated before it is written.
++
++Who reads it:
++
++- **The `debussy` command**: `--env FILE`; without it, `$DEBUSSY_ENVIRONMENT_FILE`; without that, the nearest `environment.yaml` (or `.yml`) next to the pipeline or in a parent folder (`debussy env` starts from the current folder).
++- **Airflow**: `load_dags(globals(), pipelines_dir="pipelines", environment_file="pipelines/environment.yaml")`.
++
++Loading the environment exports every key as a variable `DEBUSSY__<KEY>` (`DEBUSSY__PROJECT`, `DEBUSSY__RAW_DATASET`, `DEBUSSY__RAW_VAULT_BUCKET`...), which compositions read as `${DEBUSSY__<KEY>}` and dbt profiles as `{{ env_var('DEBUSSY__RAW_DATASET') }}`. The bucket variables hold URIs (`gs://my-bucket/raw_vault`). So the [examples](https://github.com/debussy-labs/debussy/tree/main/examples) run on your project after `debussy init`, with no other change.
++
++## The TRACER layer model
++
++Debussy is opinionated about the layers a data platform has. It follows the **TRACER** model: four inbound layers (**T**ransient, **R**aw, **C**lean, **E**nhanced) and one outbound layer (**R**everse ETL). The environment names every layer, also the ones no shipped pipeline writes yet, so that new template pipelines and your own pipelines share the same places.
++
++```mermaid
++flowchart LR
++  SRC[(Source)]
++  subgraph T[Transient]
++    L[landing_bucket<br/>data as it arrives]
++  end
++  subgraph R[Raw]
++    RV[raw_vault_bucket<br/>Parquet, full history]
++    RT[raw_dataset<br/>raw tables]
++  end
++  subgraph C[Clean]
++    TR[trusted_dataset]
++  end
++  subgraph E[Enhanced]
++    RF[refined_dataset]
++  end
++  subgraph RE[Reverse ETL]
++    Q[reverse_etl_dataset<br/>query result]
++    TMP[temp_dataset<br/>snapshot]
++    F[reverse_etl_bucket<br/>files]
++  end
++  DST[(Database, SFTP,<br/>storage)]
++  SRC --> RV --> RT --> TR --> RF --> Q --> TMP --> F --> DST
++  SRC -.-> L -.-> RV
++```
++
++- **Transient**: data as it arrives, before any change. Reserved for template pipelines that land files first; the shipped ingestion reads the source directly.
++- **Raw**: the data in a uniform format with its load metadata (`_load_flag`, `_ts_window_start`, `_ts_window_end`, `_ts_logical`, `_ts_ingestion`, `_hash_key`). Debussy writes it twice: the **raw vault** in storage, Parquet partitioned by the load window and kept so any table can be rebuilt, and the **raw tables** in the warehouse, where each run replaces its window's partition.
++- **Clean**: quality checks, deduplication and validation. Built today by your dbt project (`WarehouseTransformationPhrase`), which takes its datasets from `profiles.yml`: point them at `trusted_dataset`. A raw-to-clean curation template is planned.
++- **Enhanced**: business rules and enrichment, built the same way, in `refined_dataset`.
++- **Reverse ETL**: a query writes a result table in `reverse_etl_dataset`, a snapshot of it goes to `temp_dataset`, and the snapshot is extracted to files in `reverse_etl_bucket`, then delivered to a database, an SFTP server or storage.
++
++Outside Debussy: data catalog, lineage, observability and Data Vault modeling belong to the platform around it, not to the framework.
++
++## The file
++
++```yaml
++providers:                       # by a name you choose; type = debussy.provider.<type>
++  main:
++    type: gcp
++    connection_id: google_cloud_debussy
++    project: my-gcp-project
++    region: us-central1
++    zone: us-central1-a
++
++warehouse:
++  type: bigquery                 # or duckdb
++  provider: main                 # whose credentials it uses; optional with one provider
++
++layers:
++  transient:
++    landing_bucket: gs://my-bucket/landing
++  raw:
++    raw_vault_bucket: gs://my-bucket/raw_vault
++    raw_dataset: debussy_raw
++  clean:
++    trusted_dataset: debussy_trusted
++  enhanced:
++    refined_dataset: debussy_refined
++  reverse_etl:
++    reverse_etl_dataset: debussy_reverse_etl
++    temp_dataset: debussy_temp
++    reverse_etl_bucket: gs://my-bucket/reverse_etl
++
++engines:                         # optional: only for pipelines that use the engine
++  spark:
++    provider: main               # Dataproc runs in this provider's project and region
++    staging_bucket: gs://my-bucket/staging
++    artifact_bucket: gs://my-bucket/artifacts
++```
++
++Four sections:
++
++- **`providers`**: every provider the pipelines use, by a name you choose. `type` is the provider package (`gcp` is `debussy.provider.gcp`). Two providers of the same type are not supported yet.
++- **`warehouse`**: where the `warehouse.*` actions (tables, loads, queries, extracts) run. Without one, a local run uses DuckDB (`.debussy/local/warehouse.duckdb`, and the storage folder `.debussy/local/storage` unless `--storage-root` is set) with a warning, and an Airflow DAG fails to build, since a DuckDB file on a worker's disk would lose the data.
++- **`layers`**: the TRACER layers, with an explicit name for each place. Users can point each one anywhere, so every key keeps its own name, unique across the file.
++- **`engines`**: settings an engine needs. Only `spark` (Dataproc) has some today; pandas needs none.
++
++**Buckets are URIs**: the scheme says which storage it is (`gs://`). A local path (`/data`, `./data`, `~/data`) is a folder. A value with neither, such as `my-bucket/raw_vault`, gets the scheme of the provider that has storage. A prefix after the bucket is a folder inside it.
++
++**Table names** are `<catalog>.<schema>.<table>`: the schema is a layer's dataset, and the catalog is the warehouse's `catalog`, else its provider's project. DuckDB ignores the catalog.
++
++## Every key
++
++| Key | Required | Used by | BigQuery | DuckDB (local) |
++| --- | --- | --- | --- | --- |
++| `providers.<name>.type` | with a provider | everything that uses the provider | `gcp` | no provider needed |
++| `providers.<name>.connection_id` | with a provider | warehouse, storage, Dataproc, dbt | an Airflow connection; locally `DEBUSSY__GCP__<ID>` or Application Default Credentials | ignored |
++| `providers.<name>.project`, `region`, `zone` | `project` with GCP | table names, bucket and dataset creation, Dataproc | GCP project, region and zone | ignored |
++| `warehouse.type` | on Airflow | every `warehouse.*` action | `bigquery` | `duckdb` (the default for local runs) |
++| `warehouse.provider` | with two or more providers | the warehouse's credentials | a provider name | omitted |
++| `warehouse.catalog` | no | table names | default: the project | ignored |
++| `layers.transient.landing_bucket` | no | Transient layer, reserved for templates | bucket URI | folder |
++| `layers.raw.raw_vault_bucket` | yes | ingestion: the raw vault | bucket URI | folder |
++| `layers.raw.raw_dataset` | yes | ingestion: the raw tables | dataset | schema |
++| `layers.clean.trusted_dataset` | yes | Clean layer (dbt today, templates later) | dataset | schema |
++| `layers.enhanced.refined_dataset` | no | Enhanced layer (dbt today, templates later) | dataset | schema |
++| `layers.reverse_etl.reverse_etl_dataset` | yes | reverse ETL: the query result | dataset | schema |
++| `layers.reverse_etl.temp_dataset` | yes | reverse ETL: the snapshot | dataset | schema |
++| `layers.reverse_etl.reverse_etl_bucket` | yes | reverse ETL: the files | bucket URI | folder |
++| `engines.spark.staging_bucket`, `artifact_bucket` | only with Spark | Dataproc staging, and the PySpark script | bucket URI | not used |
++| `engines.spark.provider` | with two or more providers | the project and region Dataproc runs in | a provider name | not used |
++
++A pipeline that uses Spark when the environment has no `engines.spark` fails with a message naming the missing section. An unknown key fails too, naming it.
++
++## Example: Google Cloud
++
++```bash
++debussy init --set project=my-project --no-input
++export DEBUSSY__GCP__GOOGLE_CLOUD_DEBUSSY='{"project": "my-project", "key_path": "~/keys/debussy.json"}'
++debussy env check
++debussy env create
++```
++
++This writes the layout above, with every bucket under `gs://my-project-debussy/<layer>` and the datasets `debussy_raw`, `debussy_trusted`, `debussy_refined`, `debussy_reverse_etl` and `debussy_temp`, so Debussy's datasets sort together in a shared project. On Airflow, the provider's `connection_id` names an Airflow connection, for example `AIRFLOW_CONN_GOOGLE_CLOUD_DEBUSSY` with a `key_path` in its extra.
++
++## Example: local, no cloud
++
++No file is needed: a local run without a warehouse uses DuckDB and `.debussy/local/storage`, with one warning. To pick the places, `debussy init --set provider=none --no-input` writes:
++
++```yaml
++warehouse:
++  type: duckdb
++layers:
++  transient:
++    landing_bucket: .debussy/local/storage/landing
++  raw:
++    raw_vault_bucket: .debussy/local/storage/raw_vault
++    raw_dataset: debussy_raw
++  clean:
++    trusted_dataset: debussy_trusted
++  enhanced:
++    refined_dataset: debussy_refined
++  reverse_etl:
++    reverse_etl_dataset: debussy_reverse_etl
++    temp_dataset: debussy_temp
++    reverse_etl_bucket: .debussy/local/storage/reverse_etl
++```
++
++`--set base=DIR` puts the folders under another base. On the command line, `--warehouse FILE` and `--storage-root DIR` win over the environment: `--warehouse` picks DuckDB and its file, and `--storage-root` maps `gs://<bucket>/<path>` to `DIR/<bucket>/<path>`, so a GCP environment also runs with no cloud. Every `*_dataset` is a DuckDB schema. The [local runs guide](https://github.com/debussy-labs/debussy/blob/main/docs/local.md) has the details.
++
++## Checking and creating the buckets and schemas
++
++```bash
++debussy env check          # which buckets and schemas exist
++debussy env create         # create the missing ones, after asking
++debussy env create --yes   # without asking
++```
++
++`env check` lists each bucket once, with the keys that use it, and each warehouse schema of the layers, with its state: `ok`, `missing`, or `unknown` with the reason (no credentials, no permission). `env create` lists what is missing, asks, and creates it in the provider's project and region. It never changes or deletes what exists. A local path is a folder, created with its parents; on DuckDB a schema is created in the warehouse file. Both exit with 1 while something is missing or unknown, so they fit in CI.
++
++No Terraform or Pulumi is involved: each provider says how to check and create its buckets (`BUCKETS`), and each warehouse its schemas (`schema_exists`, `create_schema`).
++
++## Upgrading from the flat layout
++
++Debussy 1.x and the 2.0 pre-releases up to rc1 used a flat file (`project`, `region`, `raw_vault_bucket`, `raw_dataset`... at the top level). Loading one fails with a message that prints the same values in the new layout: paste it over the file. Along the way:
++
++- `data_lakehouse_connection_id` became the provider's `connection_id`.
++- `raw_vault_dataset` was removed: nothing used it.
++- `region`, `zone`, `staging_bucket` and `artifact_bucket` moved: the first two to the provider, the buckets to `engines.spark`.
+diff --git a/Home.md b/Home.md
+index 09b8e03..cc7c8bb 100644
+--- a/Home.md
++++ b/Home.md
+@@ -25,19 +25,21 @@ Debussy keeps three things apart, so a pipeline is written once and runs with an
+ | --- | --- | --- | --- |
+ | **Orchestrator** | Who schedules and runs the tasks? | Apache Airflow 3.4+, and a local orchestrator behind the `debussy` command | Prefect, Dagster, Kestra |
+ | **Engine** | Who processes the data inside a task? | pandas (the default for RDBMS ingestion), Spark on Dataproc, dbt | polars, Apache Beam |
+-| **Provider** | Where are the data and the credentials? | Google Cloud (Cloud Storage, BigQuery, Dataproc, Secret Manager), and "no cloud" (a local folder and a DuckDB file) | AWS, Azure |
++| **Provider** | Where are the data and the credentials? | Google Cloud (Cloud Storage, BigQuery, Dataproc, Secret Manager), and "no cloud" (a local folder and a DuckDB file) | AWS, Azure, and warehouses such as Snowflake, Databricks and Actian |
++
++The **warehouse** the tables, loads and queries run on (BigQuery or DuckDB today) is a choice of the [environment](Environment-and-data-layers), so the same pipeline runs on BigQuery in production and on DuckDB on a laptop.
+ 
+ Debussy ships three types of pipelines:
+ 
+-- **Data ingestion**: from BigQuery or a relational database to the data lakehouse. MySQL, PostgreSQL and SQL Server run on pandas or Spark (Dataproc); SQLite and any other SQLAlchemy database run on pandas.
++- **Data ingestion**: from BigQuery or a relational database to the warehouse. MySQL, PostgreSQL and SQL Server run on pandas or Spark (Dataproc); SQLite and any other SQLAlchemy database run on pandas.
+ - **Data transformation**: dbt projects.
+-- **Reverse ETL**: from the lakehouse back to a database (MySQL) or to files (Cloud Storage, SFTP).
++- **Reverse ETL**: from the warehouse back to a database (MySQL, PostgreSQL, SQL Server, SQLite) or to files (Cloud Storage, SFTP, a local path; S3 and Azure Storage on Airflow).
+ 
+ ### History of Debussy
+ 
+ Debussy evolved out of data engineering work that the Dotz Big Data team began in 2019. In 2021 it matured with new features and an extensive refactoring, and it became the way every data team at Dotz built pipelines, with a dramatic improvement in delivery time and cost.
+ 
+-Debussy 2.0 renames the project to `debussy`, moves to Airflow 3, makes Airflow and every cloud SDK optional, and adds a local orchestrator that runs pipelines without Airflow.
++Debussy 2.0 renames the project to `debussy`, moves to Airflow 3, makes Airflow and every cloud SDK optional, adds a local orchestrator that runs pipelines without Airflow, and makes the warehouse a choice of the environment instead of always BigQuery.
+ 
+ ### Why "Debussy"?
+ 
+@@ -47,11 +49,11 @@ A tribute to [Claude Debussy](https://en.wikipedia.org/wiki/Claude_Debussy), the
+ 
+ ### Philosophy
+ 
+-Debussy persists¹ the data after each step, so it favours ELT (extract, load, transform) over ETL.
++Debussy persists¹ the data after each step, so it favours ELT (extract, load, transform) over ETL. It is opinionated about where the data lives: the **TRACER** layer model (Transient, Raw, Clean, Enhanced, Reverse ETL), which every environment declares. [Environment and data layers](Environment-and-data-layers) describes each layer and its keys.
+ 
+-- **Data ingestion** extracts the source data and writes it, unchanged, to the **raw vault** layer as Parquet each time it is loaded (duplicating data when needed). Only the adjustments the Parquet format requires are made. The files are then loaded into the **raw** layer, without the duplicated processing (the data may still have duplicates). Every row gets metadata columns: the load window, the logical date, the ingestion time and an MD5 `_hash_key` of the row.
+-- **Reverse ETL** extracts data from the lakehouse into the reverse ETL dataset, where it is persisted after the transformations. It is then written to storage in the format closest to what the destination receives: the CSV file sent to an SFTP server, the JSON body of a REST call, or the SQL that inserts the records into another database.
+-- **Data transformation** runs dbt projects (`dbt-bigquery`).
++- **Data ingestion** extracts the source data and writes it, unchanged, to the **raw vault** (the storage side of the Raw layer) as Parquet each time it is loaded (duplicating data when needed). Only the adjustments the Parquet format requires are made. The files are then loaded into the **raw tables** in the warehouse, without the duplicated processing (the data may still have duplicates). Every row gets metadata columns: the load window, the logical date, the ingestion time and an MD5 `_hash_key` of the row.
++- **Reverse ETL** extracts data from the warehouse into the reverse ETL dataset, where it is persisted after the transformations. It is then written to storage in the format closest to what the destination receives: the CSV file sent to an SFTP server, the JSON body of a REST call, or the SQL that inserts the records into another database.
++- **Data transformation** runs dbt projects (`dbt-bigquery`), which build the Clean and Enhanced layers.
+ 
+ ¹ Persisted data can be discarded later. For example, after 6 months it can move to cheaper storage, and after 2 years it can be removed from a layer.
+ 
+@@ -64,9 +66,9 @@ Debussy borrows its vocabulary from music, so the structure of a pipeline is eas
+ | **Composition** | A complete piece | A whole pipeline (a DAG in Airflow) |
+ | **Movement** | A self-contained section of a piece | A major part of a pipeline, such as the ingestion of one table (a task group in Airflow) |
+ | **Phrase** | A unit with a complete sense of its own | A logical step of a movement, such as source to raw vault (a task group in Airflow) |
+-| **Motif** | A short recurring idea | The smallest unit: one task, or a few cohesive tasks, doing one operation, such as a BigQuery load |
++| **Motif** | A short recurring idea | The smallest unit: one task, or a few cohesive tasks, doing one operation, such as a warehouse load |
+ 
+-Motifs describe their work as orchestrator-neutral tasks: a Python callable, or a named action such as `bigquery.insert_job`. Each orchestrator decides how to run them. The Airflow orchestrator turns them into operators; the local orchestrator runs them in-process.
++Motifs describe their work as orchestrator-neutral tasks: a Python callable, or a named action such as `warehouse.load`. Each orchestrator decides how to run them, and the environment's warehouse decides what a `warehouse.*` action runs on. The Airflow orchestrator turns them into operators; the local orchestrator runs them in-process.
+ 
+ ### Architecture
+ 
+@@ -75,17 +77,18 @@ The diagram shows how a pipeline goes from its config to running tasks. Each orc
+ ```mermaid
+ flowchart TB
+     config["Pipeline config<br/>YAML or Python"]
++    env["Environment<br/>providers, warehouse, TRACER layers"]
+ 
+     subgraph core["Core"]
+         model["Semantic model<br/>composition → movement → phrase → motif<br/>no orchestrator, engine or cloud code"]
+-        actions["Named actions with plain params<br/>bigquery.insert_job, rdbms.to_storage,<br/>storage.to_rdbms, storage.to_storage..."]
++        actions["Named actions with plain params<br/>warehouse.create_table, warehouse.load,<br/>warehouse.query, warehouse.extract,<br/>rdbms.to_storage, storage.to_rdbms, storage.to_storage..."]
+         model --> actions
+     end
+ 
+     subgraph airflow["Orchestrator: Airflow"]
+-        provider_op["Provider operators<br/>BigQuery, Dataproc, GCS transfers,<br/>declared per cloud in provider/*/airflow.py"]
++        provider_op["Provider operators<br/>BigQuery, Dataproc, GCS transfers,<br/>declared by each provider in provider/*/airflow.py"]
+         own_op["Debussy operators on provider hooks<br/>RdbmsToStorage, StorageToRdbms, StorageToStorage"]
+-        fallback["DebussyActionOperator<br/>fallback when a provider is missing:<br/>runs the local function in the task"]
++        fallback["DebussyActionOperator<br/>fallback when a provider is missing or declares<br/>no operators (DuckDB): runs the local function in the task"]
+     end
+ 
+     subgraph local["Orchestrator: local"]
+@@ -101,14 +104,16 @@ flowchart TB
+     end
+ 
+     subgraph providers["Provider"]
+-        gcp["Google Cloud<br/>BigQuery, Cloud Storage,<br/>Dataproc, Secret Manager"]
+-        nocloud["No cloud<br/>a local folder and a DuckDB file"]
++        warehouses["Warehouses<br/>BigQuery, DuckDB"]
++        gcp["Google Cloud<br/>Cloud Storage, Dataproc,<br/>Secret Manager"]
++        nocloud["No cloud<br/>a local folder for storage"]
+         files["S3, Azure Storage, SFTP<br/>reverse ETL destinations"]
+         dbs["Databases<br/>MySQL, PostgreSQL,<br/>SQL Server, SQLite"]
+     end
+     end
+ 
+     config --> model
++    env --> model
+     actions --> airflow
+     actions --> local
+     fallback -.-> local_fn
+@@ -116,25 +121,65 @@ flowchart TB
+     local --> runtime
+ ```
+ 
+-Not every combination exists yet: dbt runs on Airflow only, S3 and Azure Storage are Airflow-only destinations, and the no-cloud provider is for local runs (see the [local runs guide](https://github.com/debussy-labs/debussy/blob/main/docs/local.md)).
++Not every combination exists yet: dbt runs on Airflow only, S3 and Azure Storage are Airflow-only destinations, and DuckDB on Airflow runs in the task with the fallback operator, so keep it for development (see the [local runs guide](https://github.com/debussy-labs/debussy/blob/main/docs/local.md)).
++
++Debussy 2.0 is a single package, [`debussy`](https://github.com/debussy-labs/debussy). The former `debussy_airflow` library is no longer needed: its operators and hooks now live in `debussy.orchestrator.airflow` and in the Airflow side of each provider. The core imports no orchestrator, engine or cloud SDK, and the orchestrators and pipelines import no provider package: each provider declares what it offers, and the orchestrators read those declarations. Each orchestrator, cloud and database driver is an [extra](User's-Guide#installation), so you install only what your platform uses.
+ 
+-Debussy 2.0 is a single package, [`debussy`](https://github.com/debussy-labs/debussy). The former `debussy_airflow` library is no longer needed: its operators and hooks now live in `debussy.orchestrator.airflow`.
++#### What lives where
+ 
+ ```
+ debussy/
+-├── cli.py          # the debussy command: validate, plan and run
+-├── core/           # semantic model, orchestrator-neutral task contract, pipeline loading
+-├── engine/         # processing engines that run inside a task (pandas)
+-├── orchestrator/   # airflow (DAGs, extra: airflow) and local (in-process runs)
+-├── pipeline/       # the shipped pipelines: data_ingestion, data_transformation, reverse_etl
+-└── provider/       # gcp (extra: gcp), nocloud (extra: nocloud), secrets and storage
++├── __init__.py
++├── __main__.py         # python -m debussy
++├── cli.py              # the debussy command: init, env, plan, validate and run
++├── core/               # the semantic model (composition, movement, phrase, motif), the
++│   │                   # orchestrator-neutral task contract and pipeline loading.
++│   │                   # Imports no orchestrator, engine or cloud SDK
++│   ├── config/         #   the environment (providers, warehouse, TRACER layers, engines)
++│   │                   #   and the questions of debussy init
++│   ├── tasks/          #   TaskSpec, the named actions, and each Airflow task's doc_md
++│   └── warehouse.py    #   the warehouse contract: the five warehouse.* actions and
++│                       #   their params, naming no warehouse
++├── engine/             # processing engines that run inside a task
++│   └── pandas/         #   the default engine (base install): RDBMS extraction to Parquet,
++│                       #   and files loaded into databases by the reverse ETL
++├── orchestrator/       # where the pipelines run
++│   ├── airflow/        #   DAGs: the load_dags loader, Debussy's own operators and the
++│   │                   #   fallback operator; no cloud-specific code (extra: airflow)
++│   └── local/          #   in-process runs, used by the debussy command (base install)
++├── pipeline/           # the pipelines Debussy ships, built on the semantic model:
++│   ├── data_ingestion/ #   BigQuery and RDBMS sources to the warehouse
++│   ├── data_transformation/  # dbt
++│   └── reverse_etl/    #   from the warehouse back to databases and files
++└── provider/           # where the data and the credentials are, one package per cloud
++    ├── __init__.py     #   PROVIDER_PACKAGES, and what each package may declare
++    ├── connections.py  #   a connection's settings for local runs: a secret or DEBUSSY__CONNECTION__<ID>
++    ├── resources.py    #   debussy env check / create: the environment's buckets and schemas
++    ├── secrets.py      #   read a connection secret: env:, file: or a cloud secret
++    ├── storage.py      #   read and write files in a local folder or cloud storage
++    ├── warehouses.py   #   collects the WAREHOUSES of every provider; how to add one
++    ├── gcp/            #   credentials, BigQuery (bigquery/: client, jobs, warehouse),
++    │                   #   Cloud Storage, Dataproc, Secret Manager (extra: gcp);
++    │                   #   gcp/airflow.py is its Airflow side: operators,
++    │                   #   action table, GCSHook (extra: airflow-gcp)
++    ├── aws/, azure/    #   only their Airflow side so far: S3, Blob Storage, Data Lake
++    ├── sftp/           #   SFTP with paramiko; sftp/airflow.py uses the SFTP provider
++    └── nocloud/        #   a local folder for cloud storage and a DuckDB file for the
++                        #   warehouse (duckdb/warehouse.py, extra: nocloud)
+ ```
+ 
+-The core imports no orchestrator, engine or cloud SDK. Each orchestrator, cloud and database driver is an [extra](User's-Guide#installation), so you install only what your platform uses. The [README](https://github.com/debussy-labs/debussy#project-structure) explains what lives where in more detail.
++#### Where to add things
++
++- A pipeline type or a motif goes in `pipeline/`. Motifs describe their work as `TaskSpec` objects (`debussy.core.tasks`): a Python callable, or a named action such as `warehouse.load` (the warehouse actions are listed in `debussy.core.warehouse`). Motifs that emit neutral actions have neutral names (`LoadStorageToTableMotif`, `CreateTableMotif`, `WarehouseQueryMotif`...).
++- A named action is implemented once per orchestrator: locally as a callable, usually from a provider (`LOCAL_ACTIONS` in the provider package, collected by `orchestrator/local/actions.py`), and on Airflow as an operator. A cloud action's operator is declared in the Airflow side of its provider (`provider/<cloud>/airflow.py`: `OPERATOR_ACTIONS` and `FACTORIES`), which `orchestrator/airflow/operator_actions.py` collects; cloud-neutral actions are declared there directly.
++- A cloud goes in `provider/<cloud>/` with its extra, and in `PROVIDER_PACKAGES`: the local functions use the cloud's client libraries, and `provider/<cloud>/airflow.py`, the only module of the package that imports Airflow, holds its operators and hooks. Its `BUCKETS` declaration lets `debussy env` check and create its buckets. An engine goes in `engine/<engine>/`.
++- A warehouse implements the five `warehouse.*` actions of `debussy.core.warehouse` in `provider/<x>/<product>/warehouse.py` (BigQuery in `provider/gcp/bigquery/warehouse.py`), declared in the provider's `WAREHOUSES` (and, for its Airflow operators, `AIRFLOW_WAREHOUSES` in `provider/<x>/airflow.py`). It may also define `schema_exists` and `create_schema` for `debussy env`. A cloud's warehouse goes in that cloud's provider (Redshift in `provider/aws/redshift/`), a cloud-agnostic one in a provider of its own (`provider/snowflake/`). `debussy.provider.warehouses` explains the steps. Without Airflow operators, its actions run in the task with `DebussyActionOperator`.
++- On Airflow, a cloud action whose provider is not installed (or with `DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`) runs its local function inside the task (`DebussyActionOperator`), with the Airflow connection's credentials and a warning; it needs the cloud's client libraries (`gcp`) and loses deferrable mode, job links, job cancellation and OpenLineage.
+ 
+ ## Where to go next
+ 
+ - [User's Guide](User's-Guide): install Debussy, define an environment and a pipeline, run it on Airflow or locally.
++- [Environment and data layers](Environment-and-data-layers): the environment file, every key, and the TRACER layers.
+ - [Contributing Guide](Contributing-Guide): set up a development environment, run the tests and open a pull request.
+ - [Examples](https://github.com/debussy-labs/debussy/tree/main/examples): every pipeline type, ready to adapt.
+ - [Changelog](https://github.com/debussy-labs/debussy/blob/main/CHANGELOG.md) and [migration guide](https://github.com/debussy-labs/debussy/blob/main/docs/migration.md), for upgrades from 1.x.
+diff --git a/User's-Guide.md b/User's-Guide.md
+index 7fadfdc..835c7c0 100644
+--- a/User's-Guide.md
++++ b/User's-Guide.md
+@@ -16,11 +16,11 @@ Basic terms
+ 
+ **Composition** is the highest-level unit of work in Debussy: an entire data pipeline (a [DAG](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html) in Airflow). In music theory, a [composition](https://en.wikipedia.org/wiki/Musical_composition) is an original piece of music; here is a [list of compositions by Claude Debussy](https://en.wikipedia.org/wiki/List_of_compositions_by_Claude_Debussy). Debussy compositions fall into three groups, by their goal: data ingestion, data transformation and reverse ETL.
+ 
+-**Movement** is a major part of a composition, responsible for a group of actions, such as the ingestion of one table from a relational database into the data lakehouse (`DataIngestionMovement`). In music theory, a [movement](https://en.wikipedia.org/wiki/Movement_(music)) is a self-contained part of a composition. On Airflow, a movement is a [task group](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html#taskgroups).
++**Movement** is a major part of a composition, responsible for a group of actions, such as the ingestion of one table from a relational database into the warehouse (`DataIngestionMovement`). In music theory, a [movement](https://en.wikipedia.org/wiki/Movement_(music)) is a self-contained part of a composition. On Airflow, a movement is a [task group](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html#taskgroups).
+ 
+ **Phrase** is a logical unit within a movement (for example `IngestionSourceToRawVaultStoragePhrase`). In music theory, a [phrase](https://en.wikipedia.org/wiki/Phrase_(music)) is "a unit of musical meter that has a complete musical sense of its own". On Airflow, a phrase is also a task group.
+ 
+-**Motif** is the smallest unit of work: one task, or a small set of cohesive tasks, that together do a single operation (for example a BigQuery load). In music theory, a [motif](https://en.wikipedia.org/wiki/Motif_(music)) is "a short musical phrase, a salient recurring figure". A motif describes its work without naming an orchestrator, so the same pipeline runs on Airflow and with the local orchestrator.
++**Motif** is the smallest unit of work: one task, or a small set of cohesive tasks, that together do a single operation (for example a warehouse load). In music theory, a [motif](https://en.wikipedia.org/wiki/Motif_(music)) is "a short musical phrase, a salient recurring figure". A motif describes its work without naming an orchestrator, so the same pipeline runs on Airflow and with the local orchestrator.
+ 
+ Installation
+ ============
+@@ -31,21 +31,22 @@ Debussy is on [PyPI](https://pypi.org/project/debussy/). The base package (`pip
+ 
+ | Extra | Adds | Use it for |
+ | --- | --- | --- |
+-| `airflow` | Apache Airflow 3.4+ and its standard provider | Every pipeline that generates an Airflow DAG |
+-| `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider | GCP pipelines on Airflow |
++| `airflow` | Apache Airflow 3.4+ and its standard and common SQL providers | Every pipeline that generates an Airflow DAG |
+ | `gcp` | The Google Cloud client libraries (BigQuery, Cloud Storage, Dataproc, Secret Manager) | GCP pipelines run locally with `debussy run` |
++| `airflow-gcp` | `airflow`, `gcp` and the Airflow Google provider | GCP pipelines on Airflow |
++| `nocloud` | `duckdb` | Running with no cloud: a local folder for storage and a DuckDB file for the warehouse |
+ | `dbt` | `dbt-bigquery` | dbt transformation pipelines |
+-| `mysql` | `mysqlclient` and `PyMySQL` | Reverse ETL to MySQL, and MySQL sources ingested with pandas |
+-| `postgresql` | `psycopg` | PostgreSQL sources ingested with pandas |
+-| `mssql` | `pymssql` | SQL Server sources ingested with pandas |
+-| `nocloud` | `duckdb` | Running with no cloud: a local folder and a DuckDB file stand in for Cloud Storage and BigQuery |
+-| `sftp` | `paramiko` | Reverse ETL to SFTP |
++| `mysql`, `postgresql`, `mssql` | The database driver (`PyMySQL`, `psycopg`, `pymssql`) | RDBMS sources ingested with pandas and reverse ETL destinations, locally and as the Airflow fallback |
++| `airflow-mysql`, `airflow-postgresql`, `airflow-mssql` | `airflow`, the driver and the database's Airflow provider | The same databases on Airflow, through the provider's hook |
++| `sftp` | `paramiko` | Reverse ETL to SFTP, locally |
++| `airflow-sftp` | `airflow`, `sftp` and the Airflow SFTP provider | Reverse ETL to SFTP on Airflow |
++| `airflow-aws`, `airflow-azure` | `airflow` and the Amazon or Microsoft Azure provider | Reverse ETL to S3, Azure Blob Storage and Data Lake Storage Gen2 (Airflow only) |
+ 
+ Typical installations:
+ 
+ ```bash
+ pip install "debussy[airflow-gcp,dbt]"          # Airflow (e.g. Cloud Composer) with GCP and dbt pipelines
+-pip install "debussy[airflow-gcp,mysql,sftp]"   # ... plus the reverse ETL destinations you use
++pip install "debussy[airflow-gcp,airflow-mysql,airflow-sftp]"   # ... plus the reverse ETL destinations you use
+ pip install "debussy[gcp,mysql]"                # GCP pipelines run locally, without Airflow
+ pip install "debussy[nocloud]"                  # local runs with no cloud at all
+ ```
+@@ -55,7 +56,7 @@ On Cloud Composer, add `debussy` with its extras to the environment's PyPI packa
+ Environment definition
+ ======================
+ 
+-A pipeline starts with an environment file: the configuration of your Google Cloud project, shared by all pipelines of the same Airflow instance unless one needs its own. Put it next to your pipelines, for example:
++A pipeline starts with an environment file: where each layer of data lives, on which warehouse, and with which provider's credentials. It is shared by all pipelines of the same Airflow instance unless one needs its own. Put it next to your pipelines, for example:
+ 
+ ```
+ dags/
+@@ -65,25 +66,28 @@ dags/
+     └── mysql_mydb_ingestion/
+ ```
+ 
+-The environment file schema:
++`debussy init` writes it, asking for each value with a default:
++
++```bash
++debussy init pipelines/environment.yaml --set project=my-gcp-project
++```
+ 
+ ```yaml
+-project: gcp-project-name                            # your GCP project ID
+-region: us-central1                                  # your GCP region
+-zone: us-central1-a                                  # your GCP zone
+-artifact_bucket: artifacts-bucket                    # Cloud Storage bucket for framework artifacts (e.g. PySpark scripts)
+-staging_bucket: staging-bucket                       # Cloud Storage bucket for Dataproc (Spark) staging
+-landing_bucket: landing-bucket                       # Cloud Storage bucket for the landing layer
+-raw_vault_bucket: raw-vault-bucket                   # Cloud Storage bucket for the raw vault layer
+-reverse_etl_bucket: reverse-etl-bucket               # Cloud Storage bucket for reverse ETL data versioning
+-raw_vault_dataset: raw_vault                         # BigQuery dataset for the raw vault layer
+-raw_dataset: raw                                     # BigQuery dataset for the raw layer
+-trusted_dataset: trusted                             # BigQuery dataset for the trusted layer
+-reverse_etl_dataset: reverse_etl                     # BigQuery dataset for the reverse ETL layer
+-temp_dataset: temp                                   # BigQuery dataset for temporary tables
+-data_lakehouse_connection_id: google_cloud_debussy   # GCP connection id used by the framework
++providers:
++  main: {type: gcp, connection_id: google_cloud_debussy, project: my-gcp-project, region: us-central1, zone: us-central1-a}
++warehouse: {type: bigquery, provider: main}   # or duckdb
++layers:
++  transient:   {landing_bucket: gs://my-gcp-project-debussy/landing}
++  raw:         {raw_vault_bucket: gs://my-gcp-project-debussy/raw_vault, raw_dataset: debussy_raw}
++  clean:       {trusted_dataset: debussy_trusted}
++  enhanced:    {refined_dataset: debussy_refined}
++  reverse_etl: {reverse_etl_dataset: debussy_reverse_etl, temp_dataset: debussy_temp, reverse_etl_bucket: gs://my-gcp-project-debussy/reverse_etl}
+ ```
+ 
++The layers follow the **TRACER** model (Transient, Raw, Clean, Enhanced, Reverse ETL). Pipelines read every key as `${DEBUSSY__<KEY>}` (`${DEBUSSY__PROJECT}`, `${DEBUSSY__RAW_DATASET}`...). `debussy env check` says which of its buckets and datasets exist, and `debussy env create` creates the missing ones after asking.
++
++[Environment and data layers](Environment-and-data-layers) describes every key, the layers, the Spark engine settings, a local example and how to upgrade a file from the flat layout of earlier versions.
++
+ Composition definition
+ ======================
+ 
+@@ -91,13 +95,15 @@ With an environment in place, choose a composition type, or write a custom compo
+ 
+ | `composition_type` | Pipeline | Example |
+ | --- | --- | --- |
+-| `bigquery_ingestion` | BigQuery query to the lakehouse | [`bigquery_ingestion_incr`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/bigquery_ingestion_incr) |
+-| `rdbms_ingestion` | Relational database to the lakehouse | [`mysql_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/mysql_sakila_ingestion), [`sqlite_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/sqlite_sakila_ingestion) |
++| `bigquery_ingestion` | BigQuery query to the warehouse | [`bigquery_ingestion_incr`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/bigquery_ingestion_incr) |
++| `rdbms_ingestion` | Relational database to the warehouse | [`mysql_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/mysql_sakila_ingestion), [`postgresql_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/postgresql_sakila_ingestion), [`mssql_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/mssql_sakila_ingestion), [`sqlite_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/sqlite_sakila_ingestion) |
+ | `dbt_transformation` | dbt project | [`sakila_transformation`](https://github.com/debussy-labs/debussy/tree/main/examples/data_transformation/sakila_transformation) |
+-| `reverse_etl_bigquery_to_mysql` | Lakehouse to MySQL | [`bigquery_to_mysql`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/bigquery_to_mysql) |
+-| `reverse_etl_bigquery_to_storage` | Lakehouse to files (Cloud Storage, SFTP) | [`bigquery_to_storage`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/bigquery_to_storage) |
++| `reverse_etl_warehouse_to_rdbms` | Warehouse to a database (MySQL, PostgreSQL, SQL Server, SQLite) | [`bigquery_to_mysql`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/bigquery_to_mysql), [`bigquery_to_sqlite`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/bigquery_to_sqlite), [`duckdb_to_sqlite`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/duckdb_to_sqlite) |
++| `reverse_etl_warehouse_to_storage` | Warehouse to files (Cloud Storage, SFTP, a local path; S3 and Azure Storage on Airflow) | [`bigquery_to_storage`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/bigquery_to_storage) |
+ 
+-As an example, take an ingestion from a MySQL database, `mydb`, into the lakehouse. Create a folder for the pipeline with its composition file and one schema file per table:
++The reverse ETL types were named `reverse_etl_bigquery_to_mysql` and `reverse_etl_bigquery_to_storage` before 2.0.0rc2, when BigQuery was the only warehouse.
++
++As an example, take an ingestion from a MySQL database, `mydb`, into the warehouse. Create a folder for the pipeline with its composition file and one schema file per table:
+ 
+ ```
+ mysql_mydb_ingestion/
+@@ -138,7 +144,7 @@ Every composition file has:
+ - **extraction_engine** (optional): `pandas` or `dataproc`.
+   - **pandas** runs the extraction query with SQLAlchemy and pandas inside the task and writes one Parquet file to the raw vault. No cluster is needed, and the whole query result is held in memory. It is the default when the pipeline has no Dataproc configuration.
+   - **dataproc** runs a PySpark script on a Dataproc cluster (`dataproc_config`) or on Dataproc Serverless (`dataproc_serverless_config`). It is the default when one of them is set. It supports MySQL, PostgreSQL and SQL Server. See the [`mysql_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/mysql_sakila_ingestion) and [`mysql_sakila_ingestion_serverless`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/mysql_sakila_ingestion_serverless) examples and the [PySpark scripts](https://github.com/debussy-labs/debussy/tree/main/examples/scripts/pyspark/jdbc-to-gcs).
+-- **ingestion_parameters**: one entry per table (a movement), with `name`, `extraction_query`, `extract_connection_id`, `raw_table_definition` (the schema file) and `data_partitioning` (the raw vault path and the BigQuery partition).
++- **ingestion_parameters**: one entry per table (a movement), with `name`, `extraction_query`, `extract_connection_id`, `raw_table_definition` (the schema file) and `data_partitioning` (the raw vault path and the warehouse partition).
+ 
+ A complete composition file for our example, with the pandas engine:
+ 
+@@ -149,7 +155,7 @@ name: mysql_mydb_ingestion
+ source_name: mydb
+ source_type: mysql
+ description: MySQL mydb ingestion
+-secret_manager_uri: projects/my-gcp-project/secrets/mydb-secret
++secret_manager_uri: projects/${DEBUSSY__PROJECT}/secrets/mydb-secret
+ dag_parameters:
+   dag_id: mysql_mydb_ingestion
+   description: MySQL ingestion for the mydb database.
+@@ -187,7 +193,17 @@ ingestion_parameters:
+ 
+ Templates use Airflow 3 names: `logical_date`, `data_interval_start`, `data_interval_end`, `params`. Build raw vault paths with `run_start` (when the run started) rather than `dag_run.start_date`: clearing tasks of a finished run keeps the same path. `${DEBUSSY__DAGS_FOLDER}` is the Airflow DAGs folder.
+ 
+-Reverse ETL compositions use **extraction_movements** and transformation compositions use **transformation_parameters** instead of `ingestion_parameters`; see their examples.
++Transformation compositions use **transformation_parameters** instead of `ingestion_parameters`; see the [`sakila_transformation`](https://github.com/debussy-labs/debussy/tree/main/examples/data_transformation/sakila_transformation) example.
++
++### Reverse ETL parameters
++
++Reverse ETL compositions have **extraction_movements**, one per destination table or file. Each movement runs `reverse_etl_query` into a table of the reverse ETL dataset, snapshots it with `extraction_query_from_temp` (written in the warehouse's SQL dialect; `{reverse_etl_table_uri}` names the result table), exports the snapshot as a file (`output_config`, Parquet recommended), and delivers it:
++
++- **destination_type**: a database (`mysql`, `postgresql`, `mssql` or `sqlserver`, `sqlite`), or storage (`gcs`, `sftp`, `local`, `s3`, `azure_blob`, `adls`).
++- **destination_uri**: for a database, `<table>` or `<schema>.<table>`. The rows are upserted by the table's primary key (`MERGE` on SQL Server); a table without one gets plain inserts, and a missing table is created from the file's columns. SQLite has no schemas, so there `<schema>` is a file `<schema>.db` next to the database file, attached under that name and created on first use. For storage, the object or the folder.
++- **destination_connection_id**: on Airflow an Airflow connection; locally `DEBUSSY__CONNECTION__<ID>`, a JSON object. It may also be a secret (`env:`, `file:`, Secret Manager), as `secret_manager_uri`.
++
++Each run writes its rows to the destination, so rerunning a logical date into a table without a primary key duplicates them. The [local runs guide](https://github.com/debussy-labs/debussy/blob/main/docs/local.md#reverse-etl-to-a-database) has every destination and its Airflow operator.
+ 
+ ### Pipelines in Python
+ 
+@@ -263,22 +279,41 @@ dags/
+     └── mysql_mydb_ingestion/
+ ```
+ 
+-The next time the scheduler parses the DAGs folder, Debussy generates the DAG, expanding the movements of the composition. On Airflow, `gcp_conn_id` and the other connection ids name Airflow connections, such as `google_cloud_debussy`.
++The next time the scheduler parses the DAGs folder, Debussy generates the DAG, expanding the movements of the composition. On Airflow, `gcp_conn_id` and the other connection ids name Airflow connections, such as `google_cloud_debussy`. The environment must name a warehouse: a DAG without one fails to build. A DuckDB warehouse works on Airflow, with its actions run in the task, but a DuckDB file takes one writer at a time, so keep it for development.
+ 
+ The debussy command
+ ===================
+ 
+-`debussy` (also `python -m debussy`) validates, plans and runs a pipeline with the **local orchestrator**: it builds the same tasks as the Airflow DAG, with the same ids and order, and runs them one after the other in the current process, without Airflow. It comes with the base install; add the extras your pipeline's tasks need (`gcp` for Google Cloud, `nocloud` to run with no cloud, a database driver for RDBMS ingestion).
++`debussy` (also `python -m debussy`) writes and checks the environment, and validates, plans and runs a pipeline with the **local orchestrator**: it builds the same tasks as the Airflow DAG, with the same ids and order, and runs them one after the other in the current process, without Airflow. It comes with the base install; add the extras your pipeline's tasks need (`gcp` for Google Cloud, `nocloud` to run with no cloud, a database driver for RDBMS ingestion).
+ 
+ Local runs suit development, CI, demos and small jobs. Scheduling, catchup and parallel tasks stay with Airflow. To run on a schedule without Airflow, call `debussy run` from cron, a systemd timer, a Kubernetes CronJob or Cloud Scheduler with a Cloud Run Job.
+ 
+ | Command | What it does | Changes data? |
+ | --- | --- | --- |
+-| [`debussy validate`](#debussy-validate) | Loads the pipeline and checks that every task can run locally | No |
++| [`debussy init`](#debussy-init) | Writes a new environment file, asking for its values | No |
++| [`debussy env`](#debussy-env) | `check`: lists the environment's buckets and schemas and which exist; `create`: creates the missing ones, after asking | `create` only |
+ | [`debussy plan`](#debussy-plan) | Prints the tasks in the order they run | No |
++| [`debussy validate`](#debussy-validate) | Loads the pipeline and checks that every task can run locally | No |
+ | [`debussy run`](#debussy-run) | Validates, then runs the tasks | Yes |
+ 
+-`debussy --help` lists the commands, `debussy <command> --help` lists a command's options, and `debussy --version` prints the installed version.
++`debussy -h` (also `--help`, or `debussy` alone) lists the commands, `debussy <command> -h` lists a command's options, and `debussy -v` (`--version`) prints the installed version.
++
++### debussy init
++
++```bash
++debussy init [FILE] [--set KEY=VALUE] [--no-input] [--force]
++```
++
++Writes a new environment file (default: `environment.yaml`). It asks for the provider (`gcp`, or `none` for local folders and DuckDB), the project, region and connection, the warehouse, a base location for the buckets and each layer's bucket or dataset, with a default for each: press Enter to accept it. `--set` answers a question ahead (`--set project=my-project`, `--set provider=none`, `--set base=/data`), `--no-input` takes the defaults for the rest, and `--force` overwrites an existing file. See [Environment and data layers](Environment-and-data-layers).
++
++### debussy env
++
++```bash
++debussy env check
++debussy env create [--yes]
++```
++
++`check` lists each bucket the environment names once, with the keys that use it, and the warehouse schema of each layer, with its state: `ok`, `missing`, or `unknown` with the reason (no credentials, no permission). `create` lists the missing ones, asks, and creates them in the provider's project and region; `--yes` skips the question. Nothing that exists is changed or deleted. A local path is a folder; on DuckDB a schema is created in the warehouse file. Both exit with 1 while something is missing or unknown.
+ 
+ ### Choosing the pipeline
+ 
+@@ -291,7 +326,7 @@ Two options shared by every command say how to load it:
+ 
+ | Option | Meaning | Default |
+ | --- | --- | --- |
+-| `--env FILE` | The environment YAML | The nearest `environment.yaml` (or `.yml`) next to the pipeline or in a parent folder |
++| `--env FILE` | The environment YAML | `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` (or `.yml`) next to the pipeline or in a parent folder (`debussy env` starts from the current folder) |
+ | `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML (the Airflow DAGs folder) | `$DEBUSSY__DAGS_FOLDER`, else the current directory |
+ 
+ Exit codes, the same for every command: **0** the pipeline is valid or the run succeeded, **1** it is not valid or the run failed, **2** a usage or loading error (a missing file, a YAML error, a missing dependency).
+@@ -302,7 +337,7 @@ Exit codes, the same for every command: **0** the pipeline is valid or the run s
+ debussy validate pipelines/mysql_mydb_ingestion/composition.yaml
+ ```
+ 
+-Loads the pipeline, builds its tasks with the local orchestrator and checks that each one can run here: every named action (such as `bigquery.insert_job`) has a local implementation, and the orchestrator has every capability a task needs. Nothing runs and no data is touched, so it is safe in CI or in a pre-commit hook.
++Loads the pipeline, builds its tasks with the local orchestrator and checks that each one can run here: every named action (such as `warehouse.load`) has a local implementation, and the orchestrator has every capability a task needs. Nothing runs and no data is touched, so it is safe in CI or in a pre-commit hook.
+ 
+ ```text
+ sqlite_sakila_ingestion: valid, 8 tasks can run locally
+@@ -312,10 +347,10 @@ When a task cannot run locally, it names the task and the reason, and exits with
+ 
+ ```text
+ sakila_transformation: 1 problem(s), it cannot run locally:
+-  TransformationMovement.DataLakehouseTransformationPhrase.dbt_run: no local implementation of action 'dbt.run'
++  TransformationMovement.WarehouseTransformationPhrase.dbt_run: no local implementation of action 'dbt.run'
+ ```
+ 
+-A loading error (exit code 2) means the pipeline could not be built at all. For example, the reverse ETL pipelines still build Airflow hooks, so without the `airflow` extra they fail with `No module named 'airflow'`.
++A loading error (exit code 2) means the pipeline could not be built at all, for example a missing file, a YAML error or an environment in the flat layout of earlier versions.
+ 
+ ### debussy plan
+ 
+@@ -330,9 +365,10 @@ Prints the tasks in the order they run, without running them: each task's id, it
+ Pipeline sqlite_sakila_ingestion: 8 tasks
+ 1. DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag  [debussy.begin]
+ 2. DataIngestionMovement_film_actor.StartPhrase.StartMotif.log_input  [debussy.core.motif.lifecycle.log_input]  (after 1)
+-3. DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateBigQueryTableMotif.create_empty_table  [bigquery.create_table]  (after 2)
++3. DataIngestionMovement_film_actor.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table  [warehouse.create_table]  (after 2)
+ ...
+-7. DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_bigquery_from_gcs_hive_partition_motif  [bigquery.insert_job]  (after 6)
++6. DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault  [rdbms.to_storage]  (after 5)
++7. DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table  [warehouse.load]  (after 6)
+ 8. DataIngestionMovement_film_actor.EndPhrase.EndMotif  [debussy.noop]  (after 7)
+ ```
+ 
+@@ -380,21 +416,30 @@ debussy run pipeline.yaml --only '*.rdbms_to_raw_vault' --logical-date 2026-01-0
+ debussy run pipeline.yaml --resume .debussy/runs/mysql_mydb_ingestion/<run id>.json
+ ```
+ 
+-**Where the data goes.** By default, the tasks talk to the real services: Cloud Storage and BigQuery with the credentials described below. Two options run the same pipeline with no cloud (they need the `nocloud` extra):
++**Where the data goes.** The `warehouse.*` tasks run on the environment's warehouse: BigQuery with the credentials described below, or a DuckDB file. Without a warehouse in the environment, a local run uses DuckDB (`.debussy/local/warehouse.duckdb`) and the storage folder `.debussy/local/storage`, with a warning. Two options run any pipeline with no cloud (they need the `nocloud` extra):
+ 
+ | Option | Meaning |
+ | --- | --- |
+ | `--storage-root DIR` | Read and write `gs://<bucket>/<path>` as `DIR/<bucket>/<path>` (sets `DEBUSSY__NOCLOUD__STORAGE_ROOT`) |
+-| `--warehouse FILE` | Run the BigQuery tables and load jobs on this DuckDB file. A BigQuery table `<project>.<dataset>.<table>` is the DuckDB table `<dataset>.<table>` (sets `DEBUSSY__NOCLOUD__WAREHOUSE`) |
++| `--warehouse FILE` | Run the warehouse actions on this DuckDB file, whatever the environment's warehouse. A table `<catalog>.<schema>.<table>` (on BigQuery `<project>.<dataset>.<table>`) is the DuckDB table `<schema>.<table>` (sets `DEBUSSY__NOCLOUD__WAREHOUSE`) |
+ 
+-The [`sqlite_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/sqlite_sakila_ingestion) example walks through it, from SQLite to Parquet files in a folder to DuckDB:
++The [`sqlite_sakila_ingestion`](https://github.com/debussy-labs/debussy/tree/main/examples/data_ingestion/sqlite_sakila_ingestion) example walks through it, from SQLite to Parquet files in a folder to DuckDB, and [`duckdb_to_sqlite`](https://github.com/debussy-labs/debussy/tree/main/examples/reverse_etl/duckdb_to_sqlite) takes the result back to SQLite with a reverse ETL:
+ 
+ ```bash
++python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" \
++  sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
++export SQLITE_SAKILA_CONNECTION='{"path": "sakila.db"}'
++export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL='{"type": "sqlite", "path": "sakila.db"}'
++NOCLOUD=(--storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb)
++
+ debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
+-  --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
+-  --storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb
++  --logical-date 2006-02-15 --data-interval-end 2006-02-16 "${NOCLOUD[@]}"
++debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml \
++  --logical-date 2022-01-01 "${NOCLOUD[@]}"
+ ```
+ 
++The second run writes the table `films_per_actor` to `reverse_etl.db`, next to `sakila.db`.
++
+ ### Google Cloud credentials
+ 
+ Locally, a connection id such as `google_cloud_debussy` selects the credentials. They come from `DEBUSSY__GCP__<CONN_ID>`, the connection id in upper case, holding a JSON object with any of `project`, `key_path` (a service account key file) and `location`:
+@@ -409,9 +454,9 @@ Without it, Debussy uses Application Default Credentials (`gcloud auth applicati
+ 
+ `debussy validate` names the tasks the local orchestrator cannot run:
+ 
+-- The reverse ETL pipelines (`storage.to_storage`, `storage.to_rdbms`). Making them run locally is planned before 2.0.0 final.
+ - dbt transformations (`dbt.run`).
+-- On a DuckDB warehouse, BigQuery query, extract and copy jobs, so the BigQuery ingestion examples need BigQuery.
++- Reverse ETL to S3, Azure Blob Storage and Data Lake Storage Gen2.
++- The BigQuery ingestion examples, whose source is a BigQuery query, need BigQuery.
+ 
+ The [local runs guide](https://github.com/debussy-labs/debussy/blob/main/docs/local.md) in the repository has the same reference, kept next to the code.
+ 
+-- 
+2.43.0
+
