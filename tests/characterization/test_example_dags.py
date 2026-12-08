@@ -135,17 +135,20 @@ def test_no_orphan_snapshots(example_environment):
 
 
 def test_example_paths_exist():
-    """Paths under the DAGs folder that the examples reference must exist.
+    """Paths that the examples reference must exist: relative to the YAML file
+    (${DEBUSSY__PIPELINE_FOLDER}) or to the DAGs folder.
 
     Some are only read when a task runs (the dbt project), so building the DAG
     does not catch a stale one.
     """
-    pattern = re.compile(r"\$\{DEBUSSY__DAGS_FOLDER\}/([^\s'\"]+)")
+    pattern = re.compile(r"\$\{DEBUSSY__(PIPELINE|DAGS)_FOLDER\}/([^\s'\"]+)")
     missing = [
         f"{yaml_file.relative_to(REPO_ROOT)}: {relative}"
         for yaml_file in sorted(EXAMPLES_DIR.rglob("*.yaml"))
-        for relative in pattern.findall(yaml_file.read_text())
-        if not (REPO_ROOT / relative).exists()
+        for folder, relative in pattern.findall(yaml_file.read_text())
+        if not (
+            (yaml_file.parent if folder == "PIPELINE" else REPO_ROOT) / relative
+        ).exists()
     ]
     assert not missing, missing
 

@@ -121,6 +121,10 @@ def composition_type_of(path: str | Path) -> str | None:
     return top_level_value(path.read_text(encoding="utf-8"), COMPOSITION_TYPE_KEY)
 
 
+#: The variable that holds the folder of the pipeline YAML being loaded.
+PIPELINE_FOLDER_VARIABLE = "DEBUSSY__PIPELINE_FOLDER"
+
+
 def _set_window_variables(env_prefix: str) -> None:
     # The YAML may reference these as ${<prefix>_WINDOW_START}. They are
     # template expressions, rendered by the orchestrator with the run's dates:
@@ -151,6 +155,10 @@ def load_yaml_pipeline(
     env_prefix = top_level_value(text, ENV_PREFIX_KEY)
     if env_prefix:
         _set_window_variables(env_prefix)
+    # ${DEBUSSY__PIPELINE_FOLDER} is the folder of the YAML file itself, so a
+    # pipeline names its schema files and dbt project relative to itself,
+    # wherever the pipelines are (the Airflow DAGs folder or not).
+    os.environ[PIPELINE_FOLDER_VARIABLE] = str(path.resolve().parent)
     config = config_cls.load_from_file(
         composition_config_file_path=str(path), env_file_path=str(environment_file)
     )

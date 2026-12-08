@@ -144,3 +144,24 @@ def test_python_pipeline(dags_folder):
     assert python_pipeline((config, object)) == (config, object)
     with pytest.raises(ValueError, match="No composition is registered"):
         composition_class_for(object())
+
+
+def test_the_pipeline_folder_is_the_folder_of_the_yaml(tmp_path, monkeypatch):
+    """${DEBUSSY__PIPELINE_FOLDER} names files next to the pipeline, wherever
+    it is, with no DAGs folder or --root."""
+    monkeypatch.delenv("DEBUSSY__DAGS_FOLDER", raising=False)
+    source = BIGQUERY_INCR.parent
+    pipeline = tmp_path / "elsewhere" / "composition.yaml"
+    pipeline.parent.mkdir()
+    (pipeline.parent / "table_def_sintetico_incr.yaml").write_text(
+        (source / "table_def_sintetico_incr.yaml").read_text()
+    )
+    pipeline.write_text(BIGQUERY_INCR.read_text())
+    assert "${DEBUSSY__PIPELINE_FOLDER}/" in pipeline.read_text()
+
+    config, _ = load_yaml_pipeline(pipeline, ENVIRONMENT_FILE)
+
+    # The schema file next to the copy was found and loaded.
+    raw_table = config.movements_parameters[0].raw_table_definition
+    assert [field.name for field in raw_table.schema.fields][0] == "data"
+    inject.clear()
