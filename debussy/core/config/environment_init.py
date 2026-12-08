@@ -12,11 +12,11 @@ from dataclasses import dataclass
 
 import yaml
 
+from debussy.core.local import local_storage
+
 #: Provider types ``debussy init`` knows, and the warehouse each defaults to.
 #: ``none`` writes local paths and DuckDB: a run with no cloud.
 PROVIDER_WAREHOUSES = {"gcp": "bigquery", "none": "duckdb"}
-#: The local base folder of a run with no cloud.
-LOCAL_BASE = ".debussy/local/storage"
 
 Answers = dict[str, str]
 
@@ -73,7 +73,9 @@ QUESTIONS = (
         "base",
         "Base location of the buckets (each layer gets a folder under it)",
         lambda answers: (
-            f"gs://{answers['project']}-debussy" if _is_gcp(answers) else LOCAL_BASE
+            f"gs://{answers['project']}-debussy"
+            if _is_gcp(answers)
+            else str(local_storage())
         ),
     ),
     Question(

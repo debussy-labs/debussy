@@ -3,7 +3,8 @@
     debussy validate pipelines/sales.yaml
     debussy plan pipelines/sales.yaml [--json]
     debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
-    debussy run pipelines/sales.yaml --resume .debussy/runs/sales/<run id>.json
+    debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
+    debussy run pipelines/sales.yaml --local
     debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
     debussy init [environment.yaml] [--no-input] [--set project=my-project]
     debussy env check | debussy env create [--yes]
@@ -31,6 +32,12 @@ from pathlib import Path
 from debussy import __version__
 from debussy.core.config import environment_init
 from debussy.core.config.config_environment import ConfigEnvironment
+from debussy.core.local import (
+    LOCAL_HOME_VARIABLE,
+    local_runs,
+    local_storage,
+    local_warehouse,
+)
 from debussy.core.pipelines import (
     YAML_SUFFIXES,
     build_workflow,
@@ -53,7 +60,6 @@ from debussy.provider import nocloud, warehouses
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 #: The environment file to use when ``--env`` is not given.
 ENVIRONMENT_FILE_VARIABLE = "DEBUSSY_ENVIRONMENT_FILE"
-DEFAULT_RUNS_DIR = Path(".debussy") / "runs"
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 
@@ -311,8 +317,9 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--summary",
         metavar="FILE",
-        help=f"where to write the JSON run summary (default: "
-        f"{DEFAULT_RUNS_DIR}/<pipeline>/<run id>.json)",
+        help="where to write the JSON run summary (default: "
+        "runs/<pipeline>/<run id>.json in the local home, .debussy/local or "
+        f"${LOCAL_HOME_VARIABLE})",
     )
     run.add_argument(
         "--only",
@@ -354,8 +361,16 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--warehouse",
         metavar="FILE",
-        help="run the BigQuery tables and load jobs on this DuckDB file instead "
-        f"of BigQuery (sets {nocloud.WAREHOUSE_VARIABLE}; needs debussy[nocloud])",
+        help="run the warehouse actions on this DuckDB file instead of the "
+        f"environment's warehouse (sets {nocloud.WAREHOUSE_VARIABLE}; needs "
+        "debussy[nocloud])",
+    )
+    run.add_argument(
+        "--local",
+        action="store_true",
+        help="run with no cloud in the local home (.debussy/local, or "
+        f"${LOCAL_HOME_VARIABLE}): --storage-root <home>/storage and "
+        "--warehouse <home>/warehouse.duckdb, unless given",
     )
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
@@ -427,7 +442,7 @@ def _summary_path(args, dag_id: str, run_id: str) -> Path:
     if args.summary:
         return Path(args.summary)
     safe_run_id = re.sub(r"[^A-Za-z0-9_.-]+", "-", run_id)
-    return DEFAULT_RUNS_DIR / dag_id / f"{safe_run_id}.json"
+    return local_runs() / dag_id / f"{safe_run_id}.json"
 
 
 def _selection(args, plan: Plan, previous) -> set | None:
@@ -473,12 +488,14 @@ def cmd_run(args, out) -> int:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         stream=sys.stderr,
     )
-    if args.storage_root:
-        os.environ[nocloud.STORAGE_ROOT_VARIABLE] = str(
-            Path(args.storage_root).resolve()
-        )
-    if args.warehouse:
-        os.environ[nocloud.WAREHOUSE_VARIABLE] = str(Path(args.warehouse).resolve())
+    storage_root, warehouse = args.storage_root, args.warehouse
+    if args.local:
+        storage_root = storage_root or local_storage()
+        warehouse = warehouse or local_warehouse()
+    if storage_root:
+        os.environ[nocloud.STORAGE_ROOT_VARIABLE] = str(Path(storage_root).resolve())
+    if warehouse:
+        os.environ[nocloud.WAREHOUSE_VARIABLE] = str(Path(warehouse).resolve())
     plan = build_plan(args.pipeline, args.env)
     # Before any task writes a file: without a warehouse, the run uses DuckDB
     # and, unless one is set, the local storage folder.

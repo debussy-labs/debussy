@@ -33,7 +33,6 @@ package of its own, such as ``debussy/provider/snowflake``, added to
 import logging
 import os
 from importlib import import_module
-from pathlib import Path
 from types import ModuleType
 
 from debussy.core.warehouse import DEFAULT_WAREHOUSE, configured_warehouse
@@ -92,9 +91,9 @@ def use_local_defaults() -> None:
     using = f"the local DuckDB file {nocloud.default_warehouse_path()}"
     if nocloud.storage_root() is None:
         os.environ[nocloud.STORAGE_ROOT_VARIABLE] = str(
-            Path(nocloud.DEFAULT_STORAGE_ROOT).resolve()
+            nocloud.default_storage_root().resolve()
         )
-        using += f" and the storage folder {nocloud.DEFAULT_STORAGE_ROOT}"
+        using += f" and the storage folder {nocloud.default_storage_root()}"
     if not _warned:
         _warned = True
         log.warning(

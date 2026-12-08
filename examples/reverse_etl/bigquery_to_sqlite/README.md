@@ -22,11 +22,12 @@ environment YAML that points to your project, datasets and bucket (see
 ```bash
 pip install -e ".[gcp]"
 
-export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL='{"type": "sqlite", "path": "reverse_etl.db"}'
+mkdir -p .debussy/local/sources
+export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL='{"type": "sqlite", "path": ".debussy/local/sources/reverse_etl.db"}'
 
 debussy run examples/reverse_etl/bigquery_to_sqlite/composition.yaml --env my-environment.yaml
 
-python -c "import sqlite3; print(sqlite3.connect('reverse_etl.db').execute('SELECT * FROM synthetic_example').fetchall())"
+python -c "import sqlite3; print(sqlite3.connect('.debussy/local/sources/reverse_etl.db').execute('SELECT * FROM synthetic_example').fetchall())"
 ```
 
 On Airflow, `sqlite_reverse_etl` is an Airflow connection of type `sqlite`
