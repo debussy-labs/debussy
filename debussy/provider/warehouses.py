@@ -35,7 +35,7 @@ import os
 from importlib import import_module
 from types import ModuleType
 
-from debussy.core.warehouse import DEFAULT_WAREHOUSE, configured_warehouse
+from debussy.core import warehouse as contract
 from debussy.provider import declared
 
 log = logging.getLogger(__name__)
@@ -57,6 +57,16 @@ def implementation(name: str) -> ModuleType:
     return import_module(warehouses[name])
 
 
+def configured_warehouse() -> str | None:
+    """The configured warehouse: the one a provider setting picks (the
+    providers' ``WAREHOUSE_VARIABLES``, such as ``debussy run --warehouse``
+    setting the DuckDB file), else the environment's, else ``None``."""
+    for variable, name in declared("WAREHOUSE_VARIABLES").items():
+        if os.environ.get(variable):
+            return name
+    return contract.configured_warehouse()
+
+
 def _choices() -> str:
     return ", ".join(sorted(registered()))
 
@@ -76,7 +86,9 @@ def local_warehouse() -> str:
     if name is not None:
         return name
     use_local_defaults()
-    return DEFAULT_WAREHOUSE
+    from debussy.provider import nocloud
+
+    return nocloud.LOCAL_WAREHOUSE
 
 
 def use_local_defaults() -> None:

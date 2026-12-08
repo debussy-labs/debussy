@@ -5,7 +5,7 @@ By default it is ``.debussy/local`` in the current directory; the
 
     .debussy/local/
     ├── storage/            # cloud storage with no cloud (debussy run --local)
-    ├── warehouse.duckdb    # the DuckDB warehouse
+    ├── warehouse.duckdb    # the local warehouse (debussy.provider.nocloud)
     ├── runs/               # the JSON summary of each debussy run
     └── sources/            # source databases of the examples (sakila.db)
 
@@ -28,11 +28,6 @@ def local_home() -> Path:
 def local_storage() -> Path:
     """The folder that stands in for cloud storage: ``<home>/storage``."""
     return local_home() / "storage"
-
-
-def local_warehouse() -> Path:
-    """The DuckDB warehouse file: ``<home>/warehouse.duckdb``."""
-    return local_home() / "warehouse.duckdb"
 
 
 def local_runs() -> Path:

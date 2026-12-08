@@ -28,7 +28,6 @@ from importlib import import_module
 from pathlib import Path
 
 from debussy.core.config.config_environment import BUCKET_KEYS, ConfigEnvironment
-from debussy.core.warehouse import configured_warehouse
 from debussy.provider import declared, nocloud, warehouses
 
 #: The environment keys that name a warehouse schema, in TRACER order.
@@ -131,7 +130,7 @@ def bucket_resources(environment: ConfigEnvironment) -> list[Resource]:
 
 def schema_resources(environment: ConfigEnvironment) -> list[Resource]:
     """One resource per warehouse schema the layers name."""
-    name = configured_warehouse() or (
+    name = warehouses.configured_warehouse() or (
         environment.warehouse.type if environment.warehouse else None
     )
     if name is None:

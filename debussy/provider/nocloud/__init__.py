@@ -23,10 +23,25 @@ This module needs no extra. The warehouse needs DuckDB, which comes with the
 import os
 from pathlib import Path
 
-from debussy.core.local import local_storage, local_warehouse
+from debussy.core.local import local_home, local_storage
 
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
 WAREHOUSES = {"duckdb": "debussy.provider.nocloud.duckdb.warehouse"}
+
+#: With no provider that has storage, a bucket written without a scheme is a
+#: ``gs://`` URI, mapped under the storage root (``local_uri``).
+STORAGE_SCHEMES = {"none": "gs"}
+
+#: ``debussy init`` with provider ``none``: local paths and DuckDB
+#: (``debussy.core.config.environment_init``).
+INIT = {"none": "debussy.provider.nocloud.init"}
+
+#: A setting that picks a warehouse: the DuckDB file (``debussy run
+#: --warehouse``) picks DuckDB (``debussy.provider.warehouses``).
+WAREHOUSE_VARIABLES = {"DEBUSSY__NOCLOUD__WAREHOUSE": "duckdb"}
+
+#: The warehouse of a local run with none configured.
+LOCAL_WAREHOUSE = "duckdb"
 
 #: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
 EXTRAS = {"duckdb": "nocloud"}
@@ -50,7 +65,7 @@ def warehouse_path() -> Path | None:
 def default_warehouse_path() -> Path:
     """The DuckDB file used when ``DEBUSSY__NOCLOUD__WAREHOUSE`` is not set:
     ``warehouse.duckdb`` in the local home."""
-    return local_warehouse()
+    return local_home() / "warehouse.duckdb"
 
 
 def default_storage_root() -> Path:

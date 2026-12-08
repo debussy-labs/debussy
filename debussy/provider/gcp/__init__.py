@@ -16,6 +16,19 @@ WAREHOUSES = {"bigquery": "debussy.provider.gcp.bigquery.warehouse"}
 #: ``create_bucket`` (``debussy.provider.resources``).
 BUCKETS = {"gs": "debussy.provider.gcp.storage"}
 
+#: Provider type -> the scheme of its storage URIs; a bucket written without
+#: one gets it (``ConfigEnvironment.storage_uri``).
+STORAGE_SCHEMES = {"gcp": "gs"}
+
+#: Provider type -> the module with its ``debussy init`` questions
+#: (``debussy.core.config.environment_init``).
+INIT = {"gcp": "debussy.provider.gcp.init"}
+
+#: The provider and warehouse of the flat environment layout of earlier
+#: versions, which only ran on Google Cloud
+#: (``debussy.core.config.config_environment.flat_to_layered``).
+FLAT_LAYOUT = {"provider": "gcp", "warehouse": "bigquery"}
+
 #: The actions the local orchestrator runs with this provider.
 LOCAL_ACTIONS = {
     "bigquery.insert_job": "debussy.provider.gcp.bigquery:insert_job",

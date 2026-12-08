@@ -7,7 +7,6 @@ from debussy.core.tasks.doc import task_doc
 
 def test_a_warehouse_action_names_the_warehouse(monkeypatch):
     monkeypatch.setenv(warehouse.WAREHOUSE_TYPE_VARIABLE, "bigquery")
-    monkeypatch.delenv(warehouse.DUCKDB_PATH_VARIABLE, raising=False)
     spec = TaskSpec(
         name="load",
         action=warehouse.LOAD,

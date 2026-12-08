@@ -32,12 +32,7 @@ from pathlib import Path
 from debussy import __version__
 from debussy.core.config import environment_init
 from debussy.core.config.config_environment import ConfigEnvironment
-from debussy.core.local import (
-    LOCAL_HOME_VARIABLE,
-    local_runs,
-    local_storage,
-    local_warehouse,
-)
+from debussy.core.local import LOCAL_HOME_VARIABLE, local_runs, local_storage
 from debussy.core.pipelines import (
     YAML_SUFFIXES,
     build_workflow,
@@ -491,7 +486,7 @@ def cmd_run(args, out) -> int:
     storage_root, warehouse = args.storage_root, args.warehouse
     if args.local:
         storage_root = storage_root or local_storage()
-        warehouse = warehouse or local_warehouse()
+        warehouse = warehouse or nocloud.default_warehouse_path()
     if storage_root:
         os.environ[nocloud.STORAGE_ROOT_VARIABLE] = str(Path(storage_root).resolve())
     if warehouse:
@@ -541,13 +536,11 @@ def cmd_init(args, out, ask_input=input) -> int:
     if path.exists() and not args.force:
         raise CliError(f"{path} exists: pass --force to overwrite it")
     given = dict(args.values)
-    unknown = sorted(
-        set(given) - {question.key for question in environment_init.QUESTIONS}
-    )
+    keys = list(dict.fromkeys(q.key for q in environment_init.questions()))
+    unknown = sorted(set(given) - set(keys))
     if unknown:
         raise CliError(
-            f"init has no question {', '.join(unknown)}: the keys are "
-            f"{', '.join(question.key for question in environment_init.QUESTIONS)}"
+            f"init has no question {', '.join(unknown)}: the keys are {', '.join(keys)}"
         )
 
     def ask(question, default):

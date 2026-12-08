@@ -4,12 +4,22 @@ cloud (``gcp``), plus ``nocloud`` for runs without any. Each needs its extra
 when it uses them.
 
 Each provider package declares what it offers, in its ``__init__``, and the
-orchestrators read those declarations, so they name no provider:
+core and the orchestrators read those declarations, so they name no provider
+(``tests/test_provider_registry.py`` checks it):
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
   functions (``debussy.provider.warehouses``).
 * ``BUCKETS``: storage URI scheme -> the module with ``bucket_exists`` and
   ``create_bucket`` (``debussy.provider.resources``, ``debussy env``).
+* ``STORAGE_SCHEMES``: provider type -> the scheme of its storage URIs
+  (``ConfigEnvironment.storage_uri``); ``none`` gives the scheme used when no
+  provider has storage.
+* ``INIT``: provider type -> the module with its ``debussy init`` questions
+  (``debussy.core.config.environment_init``).
+* ``WAREHOUSE_VARIABLES``: a variable that, when set, picks a warehouse
+  (``debussy.provider.warehouses.configured_warehouse``).
+* ``FLAT_LAYOUT``: the provider and warehouse of the flat environment layout
+  of earlier versions, declared by the provider it ran on.
 * ``LOCAL_ACTIONS``: action name -> ``"module:function"`` the local
   orchestrator runs (``debussy.orchestrator.local.actions``).
 * ``EXTRAS``: top-level module of a client library -> the extra that installs

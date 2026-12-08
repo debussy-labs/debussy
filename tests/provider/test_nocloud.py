@@ -59,15 +59,15 @@ def test_settings(lake, monkeypatch):
 def test_warehouse_type(monkeypatch):
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)
     monkeypatch.delenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, raising=False)
-    assert core_warehouse.configured_warehouse() is None
-    assert core_warehouse.warehouse_type() == "duckdb"
+    assert warehouses.configured_warehouse() is None
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "BigQuery")
     assert core_warehouse.configured_warehouse() == "bigquery"
     monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "dw.duckdb")  # --warehouse wins
-    assert core_warehouse.warehouse_type() == "duckdb"
+    assert warehouses.configured_warehouse() == "duckdb"
+    assert core_warehouse.configured_warehouse() == "bigquery"
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE)
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "snowflake")
-    assert core_warehouse.warehouse_type() == "snowflake"
+    assert warehouses.configured_warehouse() == "snowflake"
     with pytest.raises(
         ValueError, match=r"the warehouses are \['bigquery', 'duckdb'\]"
     ):
@@ -321,7 +321,7 @@ def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
             },
         }
     )
-    assert core_warehouse.warehouse_type() == "duckdb"
+    assert warehouses.configured_warehouse() == "duckdb"
     actions.resolve("warehouse.query")(sql="SELECT 1")
     assert (tmp_path / ".debussy/local/warehouse.duckdb").exists()
 

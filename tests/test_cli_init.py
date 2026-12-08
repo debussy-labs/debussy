@@ -84,3 +84,47 @@ def test_main_reports_errors_in_one_line(tmp_path, capsys):
     path.write_text("x")
     assert cli.main(["init", str(path), "--no-input"]) == cli.EXIT_USAGE
     assert "--force" in capsys.readouterr().err
+
+
+def test_the_providers_come_from_their_declarations(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from debussy.core.config import environment_init
+
+    acme = SimpleNamespace(
+        QUESTIONS=(
+            environment_init.Question("account", "Account", lambda answers: "a1"),
+        ),
+        WAREHOUSE="duckdb",
+        ENGINES=(),
+        base=lambda answers: f"acme://{answers['account']}",
+        provider=lambda answers: {"type": "acme", "project": answers["account"]},
+    )
+    inits = {"acme": acme, **environment_init.provider_inits()}
+    monkeypatch.setattr(environment_init, "provider_inits", lambda: inits)
+    asked = []
+
+    def ask(question, default):
+        asked.append(question.key)
+        return default
+
+    answers = environment_init.ask_all(ask)
+    assert answers["provider"] == "acme"  # the first declared is the default
+    assert "project" not in asked and "spark" not in asked
+    environment = environment_init.build_environment(answers)
+    assert environment["providers"]["main"] == {"type": "acme", "project": "a1"}
+    assert environment["layers"]["raw"]["raw_vault_bucket"] == "acme://a1/raw_vault"
+
+
+def test_no_provider_asks_nothing_about_a_cloud():
+    from debussy.core.config import environment_init
+
+    asked = []
+
+    def ask(question, default):
+        asked.append(question.key)
+        return default
+
+    environment_init.ask_all(ask, {"provider": "none"})
+    assert asked[0] == "warehouse"
+    assert not {"project", "region", "zone", "connection_id", "spark"} & set(asked)
