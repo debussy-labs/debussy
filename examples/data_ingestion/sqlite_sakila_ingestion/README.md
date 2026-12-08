@@ -59,6 +59,9 @@ debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.ya
 The first run downloads the SQLite JDBC driver from Maven Central
 (`spark_config.packages`). The run stages the source connection as a temporary
 file under `.debussy/local/data/storage/<staging bucket>/debussy/credentials/`,
-which the Spark job reads and a last task deletes. On a cluster, the pipeline
-needs no change but `spark_config.runner` (or the environment's
+which the Spark job reads and a last task deletes. Without `--local`, with a GCP
+environment, the same command writes to Cloud Storage and loads BigQuery: the
+runner adds the Cloud Storage connector (downloaded once into
+`.debussy/local/cache/jars/`) with the environment's credentials. On a
+cluster, the pipeline needs no change but `spark_config.runner` (or the environment's
 `engines.spark.runner`): see [docs/local.md](../../../docs/local.md#rdbms-ingestion-with-spark).

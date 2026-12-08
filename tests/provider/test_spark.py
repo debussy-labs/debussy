@@ -335,3 +335,73 @@ def test_run_the_spark_pipeline_locally(tmp_path, monkeypatch):
     # The staged credentials are gone.
     credentials = tmp_path / "storage/my-staging-bucket/debussy/credentials"
     assert not any(path.is_file() for path in credentials.rglob("*"))
+
+
+# ---------------------------------------------------------------------------
+# The local runner and cloud storage
+# ---------------------------------------------------------------------------
+def test_local_jobs_get_the_storage_connector_without_a_storage_root(monkeypatch):
+    from debussy.provider.gcp import spark as gcp_spark
+
+    monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE, raising=False)
+    monkeypatch.setattr(gcp_spark, "connector_jar", lambda: "/cache/gcs.jar")
+    monkeypatch.setenv(
+        "DEBUSSY__GCP__GOOGLE_CLOUD_DEBUSSY",
+        json.dumps({"project": "p", "key_path": "/keys/sa.json"}),
+    )
+    params = local_runner.with_storage(
+        {
+            "name": "job",
+            "main_file_uri": "/pkg/job.py",
+            "connection_id": "google_cloud_debussy",
+            "args": ["jdbc:mysql://{host}/db", "gs://raw/t/x=1 2"],
+            "jar_file_uris": ["/own.jar"],
+            "properties": {"spark.hadoop.fs.gs.project.id": "mine"},
+        }
+    )
+    assert params["jar_file_uris"] == ["/cache/gcs.jar", "/own.jar"]
+    properties = params["properties"]
+    assert properties["spark.hadoop.fs.gs.impl"].endswith("GoogleHadoopFileSystem")
+    assert properties["spark.hadoop.fs.gs.auth.type"] == "SERVICE_ACCOUNT_JSON_KEYFILE"
+    assert properties["spark.hadoop.fs.gs.auth.service.account.json.keyfile"] == (
+        "/keys/sa.json"
+    )
+    assert properties["spark.hadoop.fs.gs.project.id"] == "mine"  # the pipeline's wins
+
+
+def test_local_jobs_use_adc_without_a_key_file(monkeypatch):
+    from debussy.provider.gcp import spark as gcp_spark
+
+    monkeypatch.delenv("DEBUSSY__GCP__OTHER", raising=False)
+    properties = gcp_spark.hadoop_properties("other")
+    assert properties["spark.hadoop.fs.gs.auth.type"] == "APPLICATION_DEFAULT"
+    assert "spark.hadoop.fs.gs.auth.service.account.json.keyfile" not in properties
+
+
+def test_a_storage_root_or_no_cloud_uri_needs_no_connector(tmp_path, monkeypatch):
+    params = {"name": "job", "main_file_uri": "/pkg/job.py", "args": ["gs://raw/t"]}
+    monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, str(tmp_path))
+    assert local_runner.with_storage(params) is params
+    monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
+    plain = {**params, "args": ["/data/t", "s3x://unknown/t"]}
+    assert local_runner.with_storage(plain) is plain
+
+
+def test_the_connector_is_downloaded_once(tmp_path, monkeypatch):
+    from debussy.provider.gcp import spark as gcp_spark
+
+    monkeypatch.setenv("DEBUSSY__LOCAL__HOME", str(tmp_path))
+    monkeypatch.delenv(gcp_spark.CONNECTOR_JAR_VARIABLE, raising=False)
+    downloads = []
+
+    def fake_download(url, path):
+        downloads.append(url)
+        Path(path).write_bytes(b"jar")
+
+    monkeypatch.setattr(gcp_spark.urllib.request, "urlretrieve", fake_download)
+    first = gcp_spark.connector_jar()
+    assert gcp_spark.connector_jar() == first
+    assert downloads == [gcp_spark.CONNECTOR_URL]
+    assert first == str(tmp_path / "cache/jars" / Path(gcp_spark.CONNECTOR_URL).name)
+    monkeypatch.setenv(gcp_spark.CONNECTOR_JAR_VARIABLE, "/own/gcs.jar")
+    assert gcp_spark.connector_jar() == "/own/gcs.jar"

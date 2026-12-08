@@ -63,7 +63,8 @@ Local runs keep their files in one folder, `.debussy/local` in the current direc
 │   ├── storage/        # cloud storage with no cloud: gs://<bucket>/<path> is storage/<bucket>/<path>
 │   ├── warehouse.duckdb  # the DuckDB warehouse
 │   └── sources/        # source databases, such as the examples' sakila.db
-└── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json
+├── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json
+└── cache/jars/         # JARs the local Spark runner downloads, such as the Cloud Storage connector
 ```
 
 `debussy run --local` uses its storage and warehouse, a run without a warehouse in the environment uses them too (with a warning), and `debussy init --set provider=none` puts the layers' folders under its `data/storage/`. Keep `.debussy/` out of commits.
@@ -173,9 +174,11 @@ spark_config:
 | --- | --- | --- |
 | `dataproc` | on a Dataproc cluster started for the job and deleted after it (`spark.start`, `spark.submit`, `spark.stop`) | the `gcp` provider; options `subnet`, `machine_type`, `num_workers`, `parallelism` (or a whole `cluster_config`) |
 | `dataproc_serverless` | as a Dataproc Serverless batch | the `gcp` provider; option `subnet`, optionally `service_account` and `runtime_version` |
-| `local` | with `spark-submit --master local[*]` on the machine that runs the task | `pip install "debussy[spark]"` and Java 17 or 21; reads the job file of the installed package |
+| `local` | with `spark-submit --master local[*]` on the machine that runs the task | `pip install "debussy[spark]"` and Java 17 or 21; reads the job file of the installed package; reads and writes the buckets themselves, or the storage root with `--local` |
 
 `spark_config` keys: `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
+
+**Cloud storage from a laptop.** With a storage root (`--local`, `--storage-root`), the local runner reads and writes `gs://...` under it. Without one, the job reads and writes the buckets themselves: Dataproc ships the Cloud Storage connector, the PySpark of `pip` does not, so the runner adds it (the provider declares it in `SPARK_STORAGE`, `debussy.provider.gcp.spark`). The connector's shaded JAR is downloaded once from Maven Central into `<local home>/cache/jars/` (`DEBUSSY__GCP__SPARK_CONNECTOR_JAR` names a JAR of your own instead), and the job uses the credentials of the environment's `connection_id`: the `key_path` of `DEBUSSY__GCP__<CONN_ID>`, else Application Default Credentials. `spark_config.properties` override the connector's settings. So `composition_spark.yaml` with a GCP environment writes the raw vault in Cloud Storage and loads BigQuery from a laptop.
 
 **The job files.** `debussy env create` uploads the job files to `{artifact_bucket}/debussy/<version>/spark/`, and pipelines run the copy of the installed version. The local runner needs no copy (its `artifact_bucket` is optional).
 
