@@ -204,12 +204,11 @@ def make_parser() -> argparse.ArgumentParser:
         "then plan, validate and run Debussy pipelines locally, without Airflow.",
     )
     parser.add_argument(
-        "-h", "--help", "-help", action="help", help="show the commands and exit"
+        "-h", "--help", action="help", help="show the commands and exit"
     )
     parser.add_argument(
         "-v",
         "--version",
-        "-version",
         action="version",
         version=f"debussy {__version__}",
         help="show the version and exit",

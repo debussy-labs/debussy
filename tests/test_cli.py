@@ -274,7 +274,7 @@ def test_resume_rejects_new_dates(tmp_path):
     assert run_cli("run", DEMO, "--only", "nothing-matches")[0] == 2
 
 
-@pytest.mark.parametrize("flag", ["-h", "--help", "-help"])
+@pytest.mark.parametrize("flag", ["-h", "--help"])
 def test_help_flags_show_the_commands(flag, capsys):
     with pytest.raises(SystemExit) as exit_info:
         cli.main([flag])
@@ -283,7 +283,7 @@ def test_help_flags_show_the_commands(flag, capsys):
     assert all(name in out for name in ("init", "env", "validate", "plan", "run"))
 
 
-@pytest.mark.parametrize("flag", ["-v", "--version", "-version"])
+@pytest.mark.parametrize("flag", ["-v", "--version"])
 def test_version_flags_show_the_version(flag, capsys):
     from debussy import __version__
 
