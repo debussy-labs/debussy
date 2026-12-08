@@ -1,0 +1,28 @@
+composition_type: reverse_etl_warehouse_to_rdbms
+name: reverse_etl_duckdb_to_sqlite
+description: Round trip with no cloud, the films per actor from DuckDB back to the SQLite sakila database
+dag_parameters:
+  dag_id: reverse_etl_duckdb_to_sqlite
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2022, month: 1, day: 1}
+  default_args: {owner: debussy}
+extraction_movements:
+  - name: films_per_actor
+    reverse_etl_query: >
+      SELECT actor_id, count(*) AS films,
+      CAST('{{ logical_date }}' AS TIMESTAMP) AS execution_date,
+      now() AS load_ts
+      FROM ${DEBUSSY__RAW_DATASET}.sqlite_sakila_film_actor GROUP BY actor_id
+    reverse_etl_dataset_partition_type: DAY
+    reverse_etl_dataset_partition_field: execution_date
+    extraction_query_from_temp: >
+      SELECT actor_id, films, execution_date
+      FROM ${DEBUSSY__REVERSE_ETL_DATASET}.reverse_etl_duckdb_to_sqlite_films_per_actor
+      WHERE execution_date = CAST('{{{{ logical_date }}}}' AS TIMESTAMP)
+    output_config:
+      format: PARQUET
+      file_name: films_per_actor_{{ ds_nodash }}.parquet
+    destination_type: sqlite
+    destination_uri: films_per_actor
+    destination_connection_id: sqlite_reverse_etl

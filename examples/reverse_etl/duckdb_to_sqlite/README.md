@@ -1,0 +1,41 @@
+# Reverse ETL from DuckDB to SQLite
+
+A round trip with no cloud, the reverse of
+[`sqlite_sakila_ingestion`](../../data_ingestion/sqlite_sakila_ingestion): the
+ingestion loads `film_actor` from the SQLite sakila database into DuckDB, and
+this pipeline sends an aggregate of it, the number of films per actor, back to
+a new table in the same SQLite file.
+
+The pipeline (`reverse_etl_warehouse_to_rdbms`, `destination_type: sqlite`):
+
+1. Appends the query result to the reverse ETL schema, partitioned by
+   `execution_date`.
+2. Copies the run's rows to the temp schema and exports them to a Parquet file
+   in the `reverse_etl_bucket`.
+3. Loads the Parquet file into the SQLite table `films_per_actor`, replacing
+   rows by primary key (`storage.to_rdbms`). The table is created on the first
+   run.
+
+The queries name their tables with `${DEBUSSY__RAW_DATASET}` and
+`${DEBUSSY__REVERSE_ETL_DATASET}`, so they follow the environment.
+
+Run it after the ingestion, from the repository root, with the same storage
+folder and DuckDB file (`pip install -e ".[nocloud]"`):
+
+```bash
+python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" \
+  sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
+export SQLITE_SAKILA_CONNECTION='{"path": "sakila.db"}'
+export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL='{"type": "sqlite", "path": "sakila.db"}'
+NOCLOUD=(--storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb)
+
+debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
+  --logical-date 2006-02-15 --data-interval-end 2006-02-16 "${NOCLOUD[@]}"
+debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml \
+  --logical-date 2022-01-01 "${NOCLOUD[@]}"
+
+python -c "import sqlite3; print(sqlite3.connect('sakila.db').execute('SELECT * FROM films_per_actor').fetchall())"
+```
+
+On Airflow, `sqlite_reverse_etl` is an Airflow connection of type `sqlite`
+whose host is the database file (install `apache-airflow-providers-sqlite`).
