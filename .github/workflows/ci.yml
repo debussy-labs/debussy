@@ -147,6 +147,12 @@ jobs:
     name: No cloud, Spark
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # spark-submit --packages resolves the JDBC driver with Ivy. Maven
+      # Central (repo1.maven.org) intermittently answers GitHub runners in a
+      # way Ivy reports as "not found", so resolve from Google's Maven Central
+      # mirror instead (Spark reads DEFAULT_ARTIFACT_REPOSITORY).
+      DEFAULT_ARTIFACT_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2/
     steps:
       - uses: actions/checkout@v7
 
@@ -158,6 +164,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      # The JARs spark-submit --packages downloaded on earlier runs.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.ivy2.5.2
+          key: spark-ivy-${{ hashFiles('examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml') }}
 
       - name: Install the core with DuckDB and PySpark
         run: |
