@@ -1,13 +1,13 @@
 from dataclasses import dataclass
 
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.phrase.phrase_base import PhraseBase
-from debussy.core.service.workflow.protocol import (
+from debussy.core.contracts.workflow import (
     PMotifGroup,
     PMovementGroup,
     PPhraseGroup,
     PWorkflowDag,
 )
+from debussy.core.model.motif import MotifBase
+from debussy.core.model.phrase import PhraseBase
 
 
 class TaskMixin:

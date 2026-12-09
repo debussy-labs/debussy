@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import jinja2
 import pytest
 
-from debussy.core.pipelines import _set_window_variables
+from debussy.core.config.loading import _set_window_variables
 
 
 @pytest.fixture

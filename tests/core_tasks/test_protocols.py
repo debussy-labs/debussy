@@ -1,4 +1,4 @@
-from debussy.core.tasks import PTaskMotif, TaskSpec
+from debussy.core.contracts.tasks import PTaskMotif, TaskSpec
 
 
 class TaskMotif:

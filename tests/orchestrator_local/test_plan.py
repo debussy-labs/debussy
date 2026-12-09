@@ -2,7 +2,7 @@
 
 import pytest
 
-from debussy.core.tasks import Capability, TaskSpec
+from debussy.core.contracts.tasks import Capability, TaskSpec
 from debussy.orchestrator.local import (
     LOCAL_CAPABILITIES,
     LocalWorkflowService,

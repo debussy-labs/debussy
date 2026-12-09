@@ -7,7 +7,8 @@ from pathlib import Path
 import inject
 import pytest
 
-from debussy.core.pipelines import build_workflow, find_yaml_pipelines
+from debussy.core.config.loading import find_yaml_pipelines
+from debussy.core.contracts.workflow import build_workflow
 from debussy.orchestrator.local import LocalWorkflowService, validate_plan
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

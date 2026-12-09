@@ -1,6 +1,6 @@
 import pytest
 
-from debussy.core.tasks import (
+from debussy.core.contracts.tasks import (
     Capability,
     UnsupportedCapabilityError,
     check_capabilities,

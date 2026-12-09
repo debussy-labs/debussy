@@ -1,9 +1,9 @@
 from yaml_env_var_parser import load as yaml_load
 
-from debussy.core.config.config_composition import ConfigComposition
-from debussy.core.config.config_dag_parameters import ConfigDagParameters
-from debussy.core.config.config_environment import ConfigEnvironment
-from debussy.core.config.loader_keys import drop_loader_keys
+from debussy.core.config.composition import ConfigComposition
+from debussy.core.config.dag_parameters import ConfigDagParameters
+from debussy.core.config.environment.environment import ConfigEnvironment
+from debussy.core.config.loading import drop_loader_keys
 from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
     ReverseEtlMovementParameters,
 )

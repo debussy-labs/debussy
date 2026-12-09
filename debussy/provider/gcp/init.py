@@ -1,7 +1,7 @@
 """``debussy init`` on Google Cloud: the project, region and connection, and
-buckets in Cloud Storage (``debussy.core.config.environment_init``)."""
+buckets in Cloud Storage (``debussy.core.config.environment.init``)."""
 
-from debussy.core.config.environment_init import Answers, Question
+from debussy.core.config.environment.init import Answers, Question
 
 #: The warehouse the init proposes.
 WAREHOUSE = "bigquery"

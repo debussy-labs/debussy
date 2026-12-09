@@ -1,4 +1,4 @@
-"""Operators behind the start motif (``debussy.core.motif.lifecycle``)."""
+"""Operators behind the start motif (``debussy.core.lifecycle``)."""
 
 from datetime import UTC, datetime
 

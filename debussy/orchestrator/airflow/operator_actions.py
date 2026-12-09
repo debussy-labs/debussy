@@ -22,8 +22,8 @@ implementation (``debussy.orchestrator.airflow.fallback``).
 import logging
 from importlib import import_module
 
-from debussy.core import spark as spark_actions
-from debussy.core import warehouse as warehouse_actions
+from debussy.core.contracts.actions import spark as spark_actions
+from debussy.core.contracts.actions import warehouse as warehouse_actions
 from debussy.orchestrator.airflow.fallback import (
     USE_PROVIDER_OPERATORS_VARIABLE,
     DebussyActionOperator,
@@ -151,7 +151,7 @@ AIRFLOW_WAREHOUSES = {
 
 
 def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
-    """A ``warehouse.*`` action (``debussy.core.warehouse``) on the configured
+    """A ``warehouse.*`` action (``debussy.core.contracts.actions.warehouse``) on the configured
     warehouse: its provider's operators, or ``DebussyActionOperator`` running
     its functions in the task when it declares none (DuckDB). Without a
     configured warehouse the DAG fails to build."""
@@ -193,7 +193,7 @@ AIRFLOW_SPARK_RUNNERS = {
 
 
 def spark_action(spec, *, dag, task_group, **operator_kwargs):
-    """A ``spark.*`` action (``debussy.core.spark``) on the runner its params
+    """A ``spark.*`` action (``debussy.core.contracts.actions.spark``) on the runner its params
     name: its provider's operators, or ``DebussyActionOperator`` running the
     runner's function in the task when it declares none (the local runner)."""
     from debussy.provider import spark

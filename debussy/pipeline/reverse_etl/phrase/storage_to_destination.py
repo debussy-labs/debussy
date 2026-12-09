@@ -1,4 +1,4 @@
-from debussy.core.phrase.phrase_base import PhraseBase
+from debussy.core.model.phrase import PhraseBase
 
 
 class StorageToDestinationPhrase(PhraseBase):

@@ -2,8 +2,8 @@ from enum import Enum
 
 from airflow.sdk import CronDataIntervalTimetable, TaskGroup, chain
 
-from debussy.core.service.workflow.protocol import PWorkflowService
-from debussy.core.tasks import validate_tasks
+from debussy.core.contracts.tasks import validate_tasks
+from debussy.core.contracts.workflow import PWorkflowService
 from debussy.orchestrator.airflow.run_dates import DebussyDAG
 from debussy.orchestrator.airflow.tasks import build_task, resolve_task_results
 

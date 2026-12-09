@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from debussy import cli
-from debussy.core.config.config_environment import ConfigEnvironment
+from debussy.core.config.environment.environment import ConfigEnvironment
 
 
 def init(tmp_path, *argv, answers=()):
@@ -138,7 +138,7 @@ def test_main_reports_errors_in_one_line(tmp_path, capsys):
 def test_the_providers_come_from_their_declarations(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from debussy.core.config import environment_init
+    from debussy.core.config.environment import init as environment_init
 
     acme = SimpleNamespace(
         QUESTIONS=(
@@ -166,7 +166,7 @@ def test_the_providers_come_from_their_declarations(tmp_path, monkeypatch):
 
 
 def test_no_provider_asks_nothing_about_a_cloud():
-    from debussy.core.config import environment_init
+    from debussy.core.config.environment import init as environment_init
 
     asked = []
 

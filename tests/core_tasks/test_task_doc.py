@@ -1,8 +1,8 @@
-"""The Markdown description of a task (``debussy.core.tasks.doc``)."""
+"""The Markdown description of a task (``debussy.core.contracts.tasks.doc``)."""
 
-from debussy.core import warehouse
-from debussy.core.tasks import TaskSpec
-from debussy.core.tasks.doc import task_doc
+from debussy.core.contracts.actions import warehouse
+from debussy.core.contracts.tasks import TaskSpec
+from debussy.core.contracts.tasks.doc import task_doc
 
 
 def test_a_warehouse_action_names_the_warehouse(monkeypatch):

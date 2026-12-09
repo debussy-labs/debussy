@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
 
-from debussy.core.config.config_environment import BUCKET_KEYS, ConfigEnvironment
+from debussy.core.config.environment.environment import BUCKET_KEYS, ConfigEnvironment
 from debussy.provider import declared, nocloud, warehouses
 
 #: The environment keys that name a warehouse schema, in TRACER order.
@@ -269,7 +269,7 @@ def spark_resources(environment: ConfigEnvironment) -> list[Resource]:
     rule, when the environment has a Spark engine."""
     if environment.engines.spark is None:
         return []
-    from debussy.core.config.config_environment import spark_runners
+    from debussy.core.config.environment.environment import spark_runners
     from debussy.engine import spark as spark_engine
     from debussy.provider.staged_credentials import CREDENTIALS_FOLDER
 

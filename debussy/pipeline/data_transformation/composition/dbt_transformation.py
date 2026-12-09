@@ -1,6 +1,5 @@
-from debussy.core.composition.composition_base import CompositionBase
-from debussy.core.phrase.utils.end import EndPhrase
-from debussy.core.phrase.utils.start import StartPhrase
+from debussy.core.lifecycle import EndPhrase, StartPhrase
+from debussy.core.model.composition import CompositionBase
 from debussy.pipeline.data_transformation.config.movement_parameters.dbt import (
     DbtMovementParameters,
     DbtParameters,

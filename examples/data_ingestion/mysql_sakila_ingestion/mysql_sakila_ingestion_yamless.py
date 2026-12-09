@@ -2,8 +2,8 @@
 
 import datetime as dt
 
-from debussy.core.config.config_dag_parameters import ConfigDagParameters
-from debussy.core.config.config_environment import (
+from debussy.core.config.dag_parameters import ConfigDagParameters
+from debussy.core.config.environment.environment import (
     CleanLayer,
     ConfigEnvironment,
     Engines,

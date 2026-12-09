@@ -364,7 +364,7 @@
     },
     "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.tasks.functions.identity>",
+      "python_callable": "<callable debussy.core.contracts.tasks.registry.identity>",
       "task_group": "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
@@ -594,7 +594,7 @@
     },
     "DataIngestionMovement_city.StartPhrase.StartMotif.log_input": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
       "task_group": "DataIngestionMovement_city.StartPhrase.StartMotif",
       "templated_fields": {
         "op_args": [],
@@ -807,7 +807,7 @@
     },
     "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.tasks.functions.identity>",
+      "python_callable": "<callable debussy.core.contracts.tasks.registry.identity>",
       "task_group": "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
@@ -1027,7 +1027,7 @@
     },
     "DataIngestionMovement_country.StartPhrase.StartMotif.log_input": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
       "task_group": "DataIngestionMovement_country.StartPhrase.StartMotif",
       "templated_fields": {
         "op_args": [],
@@ -1250,7 +1250,7 @@
     },
     "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.tasks.functions.identity>",
+      "python_callable": "<callable debussy.core.contracts.tasks.registry.identity>",
       "task_group": "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
@@ -1480,7 +1480,7 @@
     },
     "DataIngestionMovement_inventory.StartPhrase.StartMotif.log_input": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
       "task_group": "DataIngestionMovement_inventory.StartPhrase.StartMotif",
       "templated_fields": {
         "op_args": [],
@@ -1773,7 +1773,7 @@
     },
     "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.tasks.functions.identity>",
+      "python_callable": "<callable debussy.core.contracts.tasks.registry.identity>",
       "task_group": "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
@@ -2073,7 +2073,7 @@
     },
     "DataIngestionMovement_staff.StartPhrase.StartMotif.log_input": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
       "task_group": "DataIngestionMovement_staff.StartPhrase.StartMotif",
       "templated_fields": {
         "op_args": [],
@@ -2296,7 +2296,7 @@
     },
     "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.tasks.functions.identity>",
+      "python_callable": "<callable debussy.core.contracts.tasks.registry.identity>",
       "task_group": "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
@@ -2526,7 +2526,7 @@
     },
     "DataIngestionMovement_store.StartPhrase.StartMotif.log_input": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
       "task_group": "DataIngestionMovement_store.StartPhrase.StartMotif",
       "templated_fields": {
         "op_args": [],

@@ -1,4 +1,4 @@
-"""The Spark engine: jobs that a Spark runner runs (``debussy.core.spark``),
+"""The Spark engine: jobs that a Spark runner runs (``debussy.core.contracts.actions.spark``),
 on Dataproc, locally with ``spark-submit``, or any runner a provider
 registers.
 

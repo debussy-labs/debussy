@@ -3,9 +3,9 @@
 import logging
 from datetime import UTC, datetime
 
-from debussy.core import spark as spark_actions
-from debussy.core.pipelines import import_object
-from debussy.core.tasks import ActionRegistry, Capability, RunContext
+from debussy.core.config.loading import import_object
+from debussy.core.contracts.actions import spark as spark_actions
+from debussy.core.contracts.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.provider import declared, spark, staged_credentials, warehouses
@@ -51,7 +51,7 @@ def noop(**_) -> None:
 
 
 def _warehouse(name: str):
-    """The ``warehouse.<name>`` action (``debussy.core.warehouse``), run by
+    """The ``warehouse.<name>`` action (``debussy.core.contracts.actions.warehouse``), run by
     the configured warehouse's provider (``debussy.provider.warehouses``)."""
 
     def action(**params):
@@ -81,7 +81,7 @@ for _name, _action in (
 
 
 def _spark(name: str):
-    """The ``spark.*`` action ``name`` (``debussy.core.spark``), run by the
+    """The ``spark.*`` action ``name`` (``debussy.core.contracts.actions.spark``), run by the
     runner its params name (``debussy.provider.spark``)."""
 
     def action(runner: str, **params):

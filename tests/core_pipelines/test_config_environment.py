@@ -7,11 +7,11 @@ from unittest import mock
 import pytest
 import yaml
 
-from debussy.core.config.config_environment import (
+from debussy.core.config.environment.environment import (
     ConfigEnvironment,
     EnvironmentConfigError,
-    flat_to_layered,
 )
+from debussy.core.config.environment.migration import flat_to_layered
 
 REPO_ROOT_ENV = str(Path(__file__).resolve().parents[2] / "examples/environment.yaml")
 

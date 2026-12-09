@@ -2,7 +2,7 @@
 
 import logging
 
-from debussy.core.motif.lifecycle import EndMotif, StartMotif, log_input
+from debussy.core.lifecycle import EndMotif, StartMotif, log_input
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
 

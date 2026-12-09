@@ -1,4 +1,4 @@
-"""``debussy.core.pipelines``: find, load and build pipelines without Airflow."""
+"""``debussy.core.config.loading``: find, load and build pipelines without Airflow."""
 
 from itertools import pairwise
 from pathlib import Path
@@ -6,10 +6,8 @@ from pathlib import Path
 import inject
 import pytest
 
-from debussy.core import pipelines
-from debussy.core.pipelines import (
-    COMPOSITION_TYPES,
-    build_workflow,
+from debussy.core.config import loading
+from debussy.core.config.loading import (
     composition_class_for,
     composition_classes,
     composition_type_of,
@@ -18,6 +16,8 @@ from debussy.core.pipelines import (
     python_pipeline,
     top_level_value,
 )
+from debussy.core.contracts.workflow import build_workflow
+from debussy.pipeline import COMPOSITION_TYPES
 from tests.resource.core_for_testing import DummyDag
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
@@ -119,9 +119,9 @@ def test_load_yaml_pipeline_names_the_file_on_unknown_type(tmp_path):
 
 
 def test_import_object():
-    assert pipelines.import_object("pathlib:Path") is Path
+    assert loading.import_object("pathlib:Path") is Path
     with pytest.raises(ValueError, match="module:attribute"):
-        pipelines.import_object("pathlib.Path")
+        loading.import_object("pathlib.Path")
 
 
 def test_build_a_yaml_pipeline_without_airflow(dags_folder):

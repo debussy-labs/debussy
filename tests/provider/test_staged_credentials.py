@@ -25,7 +25,7 @@ def test_the_folder_is_under_the_staging_bucket():
 def test_the_run_id_template_is_safe_in_a_path():
     from datetime import datetime
 
-    from debussy.core.tasks import RunContext
+    from debussy.core.contracts.tasks import RunContext
 
     context = RunContext(
         logical_date=datetime(2026, 12, 8),

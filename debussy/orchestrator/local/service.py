@@ -3,8 +3,8 @@
 from collections.abc import Sequence
 from itertools import pairwise
 
-from debussy.core.service.workflow.protocol import PWorkflowService
-from debussy.core.tasks import TaskSpec, validate_tasks
+from debussy.core.contracts.tasks import TaskSpec, validate_tasks
+from debussy.core.contracts.workflow import PWorkflowService
 from debussy.orchestrator.local.plan import Group, Plan, PlannedTask
 
 

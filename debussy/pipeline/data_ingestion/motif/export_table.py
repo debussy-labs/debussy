@@ -1,9 +1,9 @@
 import json
 
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.phrase.protocols import PExportDataToStorageMotif
-from debussy.core.tasks import TaskSpec, result_of
-from debussy.core.tasks.functions import identity
+from debussy.core.contracts.tasks import TaskSpec, result_of
+from debussy.core.contracts.tasks.registry import identity
+from debussy.core.model.motif import MotifBase
+from debussy.core.model.phrase import PExportDataToStorageMotif
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
 )
@@ -44,7 +44,7 @@ class ExportBigQueryQueryToGcsMotif(WarehouseQueryMotif):
 class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
     """Extract a query to the raw vault with the Spark engine: the job
     ``debussy.engine.spark.rdbms_to_storage`` on the environment's Spark
-    runner (``debussy.core.spark``), with the source's credentials staged as a
+    runner (``debussy.core.contracts.actions.spark``), with the source's credentials staged as a
     temporary file (``debussy.provider.staged_credentials``).
 
     Tasks: ``stage_credentials``, ``start_spark`` (runners that start a

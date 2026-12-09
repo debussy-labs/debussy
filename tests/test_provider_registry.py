@@ -33,8 +33,6 @@ PROVIDER_NAME = re.compile(
     r"\bs3\b|azure|snowflake|databricks|redshift",
     re.IGNORECASE,
 )
-#: Pipeline type names, which may name a warehouse or an engine.
-NAMED_PIPELINES = {"core/pipelines.py"}
 
 
 def _code_strings(tree):
@@ -62,8 +60,6 @@ def test_the_core_names_no_provider():
     offenders = []
     for path in sorted((PACKAGE / "core").rglob("*.py")):
         name = str(path.relative_to(PACKAGE))
-        if name in NAMED_PIPELINES:
-            continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         offenders += [
             f"{name}:{node.lineno}: {node.value!r}"

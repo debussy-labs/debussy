@@ -1,6 +1,6 @@
-from debussy.core.config.movement_parameters.base import MovementParametersType
-from debussy.core.movement.movement_base import MovementBase
-from debussy.core.movement.protocols import (
+from debussy.core.config.composition import MovementParametersType
+from debussy.core.model.movement import (
+    MovementBase,
     PEndPhrase,
     PIngestionSourceToRawVaultStoragePhrase,
     PRawVaultStorageToDataWarehouseRawPhrase,

@@ -1,7 +1,7 @@
 """``debussy init`` with no cloud: buckets are folders in the local home and
-the warehouse is a DuckDB file (``debussy.core.config.environment_init``)."""
+the warehouse is a DuckDB file (``debussy.core.config.environment.init``)."""
 
-from debussy.core.config.environment_init import Answers
+from debussy.core.config.environment.init import Answers
 from debussy.core.local import local_storage
 
 #: The warehouse the init proposes.

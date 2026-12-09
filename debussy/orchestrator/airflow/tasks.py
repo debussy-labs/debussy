@@ -7,14 +7,14 @@ from typing import Any
 from airflow.providers.standard.operators.python import PythonOperator
 from airflow.sdk import BaseOperator, TriggerRule, literal
 
-from debussy.core.tasks import (
+from debussy.core.contracts.tasks import (
     ActionRegistry,
     Capability,
     TaskSpec,
     check_capabilities,
 )
-from debussy.core.tasks.doc import task_doc
-from debussy.core.tasks.spec import TASK_RESULT_PATTERN
+from debussy.core.contracts.tasks.doc import task_doc
+from debussy.core.contracts.tasks.spec import TASK_RESULT_PATTERN
 
 #: Airflow supports every capability of the task contract.
 AIRFLOW_CAPABILITIES = frozenset(Capability)

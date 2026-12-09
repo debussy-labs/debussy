@@ -2,8 +2,8 @@
 
 import pytest
 
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.tasks import PTaskMotif, TaskSpec
+from debussy.core.contracts.tasks import PTaskMotif, TaskSpec
+from debussy.core.model.motif import MotifBase
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
 

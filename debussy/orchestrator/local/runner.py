@@ -13,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from debussy.core.tasks import ActionRegistry, RunContext
+from debussy.core.contracts.tasks import ActionRegistry, RunContext
 from debussy.orchestrator.local.actions import actions
 from debussy.orchestrator.local.plan import Plan, PlannedTask
 from debussy.orchestrator.local.validate import Problem, validate_plan

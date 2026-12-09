@@ -2,7 +2,7 @@
 cloud warehouse, so pipelines run on a laptop or in CI.
 
 The functions take the neutral params of the ``warehouse.*`` actions
-(``debussy.core.warehouse``) and run DuckDB SQL: tables keep their columns
+(``debussy.core.contracts.actions.warehouse``) and run DuckDB SQL: tables keep their columns
 and time partitioning, loads read Parquet files with ``read_parquet`` (Hive
 partitions, write modes, one partition at a time), queries are DuckDB SQL,
 and extracts write files with ``COPY ... TO``.
@@ -24,7 +24,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from debussy.core import warehouse as actions
+from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.nocloud import (
     STORAGE_ROOT_VARIABLE,
     default_warehouse_path,
@@ -83,7 +83,7 @@ def _local_path(uri: str) -> str:
 
 
 #: The variable with the environment's catalog, the first level of table names
-#: (``debussy.core.config.config_environment``).
+#: (``debussy.core.config.environment.environment``).
 CATALOG_VARIABLE = "DEBUSSY__CATALOG"
 #: The catalog when the environment gives none.
 DEFAULT_CATALOG = "local"
@@ -156,7 +156,7 @@ def _split(table: str) -> tuple[str, str]:
 
 
 def column_type(field: dict) -> str:
-    """The DuckDB type of a column (``debussy.core.warehouse``)."""
+    """The DuckDB type of a column (``debussy.core.contracts.actions.warehouse``)."""
     kind = field.get("type", "STRING").upper()
     if kind in ("RECORD", "STRUCT"):
         members = ", ".join(

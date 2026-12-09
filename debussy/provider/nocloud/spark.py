@@ -1,7 +1,7 @@
 """The ``local`` Spark runner: ``spark-submit`` on this machine.
 
 ``spark.submit`` runs the job file with ``spark-submit --master local[*]``
-and waits for it (``debussy.core.spark``). It needs PySpark, which brings
+and waits for it (``debussy.core.contracts.actions.spark``). It needs PySpark, which brings
 ``spark-submit`` (``pip install "debussy[spark]"``), and Java. With a storage
 root (``--local``, ``--storage-root``), ``gs://``... URIs are read under it
 (``debussy.provider.nocloud``). Without one, the job reads and writes the

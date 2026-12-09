@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import inject
 
-from debussy.core.config.config_composition import ConfigComposition
-from debussy.core.service.workflow.protocol import PWorkflowService
-from debussy.core.tasks import TaskSpec, result_of
+from debussy.core.config.composition import ConfigComposition
+from debussy.core.contracts.tasks import TaskSpec, result_of
+from debussy.core.contracts.workflow import PWorkflowService
 
 
 def greet(name):

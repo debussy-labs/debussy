@@ -1,0 +1,143 @@
+"""``debussy init`` and ``debussy env``, and how the CLI finds the environment
+file."""
+
+import os
+from pathlib import Path
+
+from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
+from debussy.core.config.environment import init as environment_init
+from debussy.core.config.environment.environment import ConfigEnvironment
+
+ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
+#: The environment file to use when ``--env`` is not given.
+ENVIRONMENT_FILE_VARIABLE = "DEBUSSY_ENVIRONMENT_FILE"
+
+
+def find_environment_file(pipeline_file: Path) -> Path | None:
+    """The nearest ``environment.yaml`` in the pipeline's folder or a parent,
+    stopping at the current directory when the pipeline is under it."""
+    cwd = Path.cwd().resolve()
+    folder = pipeline_file.resolve().parent
+    for candidate_dir in (folder, *folder.parents):
+        for name in ENVIRONMENT_FILE_NAMES:
+            candidate = candidate_dir / name
+            if candidate.is_file():
+                return candidate
+        if candidate_dir == cwd:
+            break
+    return None
+
+
+def nearest_environment_file(folder: Path) -> Path | None:
+    """The nearest ``environment.yaml`` in ``folder`` or a parent."""
+    folder = folder.resolve()
+    for candidate_dir in (folder, *folder.parents):
+        for name in ENVIRONMENT_FILE_NAMES:
+            if (candidate_dir / name).is_file():
+                return candidate_dir / name
+    return None
+
+
+def environment_file_given(explicit: str | None) -> Path | None:
+    """``--env``, else ``$DEBUSSY_ENVIRONMENT_FILE``, else ``None``."""
+    value = explicit or os.environ.get(ENVIRONMENT_FILE_VARIABLE)
+    return Path(value).expanduser() if value else None
+
+
+def cmd_init(args, out, ask_input=input) -> int:
+    path = Path(args.file)
+    if path.exists() and not args.force:
+        raise CliError(f"{path} exists: pass --force to overwrite it")
+    given = dict(args.values)
+    keys = list(dict.fromkeys(q.key for q in environment_init.questions()))
+    unknown = sorted(set(given) - set(keys))
+    if unknown:
+        raise CliError(
+            f"init has no question {', '.join(unknown)}: the keys are {', '.join(keys)}"
+        )
+
+    def ask(question, default):
+        if args.no_input:
+            return default
+        choices = f" ({'/'.join(question.choices)})" if question.choices else ""
+        try:
+            return ask_input(f"{question.text}{choices} [{default}]: ").strip()
+        except EOFError:  # input ended: keep the defaults
+            return default
+
+    environment = environment_init.build_environment(
+        environment_init.ask_all(ask, given)
+    )
+    # Write only an environment that loads.
+    ConfigEnvironment.load_from_dict(environment, source=str(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(environment_init.render_environment(environment))
+    ConfigEnvironment.load_from_file(str(path))
+    print(
+        f"Wrote {path}. Check it, then: debussy validate <pipeline> --env {path}",
+        file=out,
+    )
+    return EXIT_OK
+
+
+def _environment_for_env_command(args, out) -> ConfigEnvironment:
+    path = environment_file_given(args.env) or nearest_environment_file(Path.cwd())
+    if path is None:
+        raise CliError(
+            "No environment.yaml in this folder or its parents; pass --env or "
+            f"set {ENVIRONMENT_FILE_VARIABLE}"
+        )
+    print(f"Environment: {path.resolve()}", file=out)
+    return ConfigEnvironment.load_from_file(str(path))
+
+
+def _print_resources(found, out) -> None:
+    for resource in found:
+        line = f"  {resource.state:<8} {resource.kind:<7} {resource.name}"
+        line += f"  ({', '.join(resource.keys)})" if resource.keys else ""
+        if resource.error:
+            line += f": {resource.error}"
+        print(line, file=out)
+
+
+def cmd_env(args, out, ask_input=input) -> int:
+    from debussy.provider import resources
+
+    found = resources.environment_resources(_environment_for_env_command(args, out))
+    for resource in found:
+        resource.check()
+    _print_resources(found, out)
+    missing = [r for r in found if r.state == resources.MISSING]
+    unknown = [r for r in found if r.state == resources.UNKNOWN]
+    if args.env_command == "check":
+        if missing:
+            them = "it" if len(missing) == 1 else "them"
+            print(
+                f"{len(missing)} missing: debussy env create creates {them}.", file=out
+            )
+        return EXIT_OK if not (missing or unknown) else EXIT_FAILED
+    if not missing:
+        print("Nothing to create.", file=out)
+        return EXIT_OK if not unknown else EXIT_FAILED
+    names = ", ".join(r.name for r in missing)
+    if not args.yes:
+        try:
+            answer = ask_input(f"Create {names}? [y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("y", "yes"):
+            print("Nothing created.", file=out)
+            return EXIT_FAILED
+    failed = 0
+    for resource in missing:
+        try:
+            resource.create()
+            print(f"  created  {resource.kind:<7} {resource.name}", file=out)
+        except Exception as error:
+            failed += 1
+            print(
+                f"  failed   {resource.kind:<7} {resource.name}: "
+                f"{type(error).__name__}: {error}",
+                file=out,
+            )
+    return EXIT_OK if not (failed or unknown) else EXIT_FAILED

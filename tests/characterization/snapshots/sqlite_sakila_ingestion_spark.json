@@ -233,7 +233,7 @@
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.tasks.functions.identity>",
+      "python_callable": "<callable debussy.core.contracts.tasks.registry.identity>",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "op_args": [],
@@ -346,7 +346,7 @@
     },
     "DataIngestionMovement_film_actor.StartPhrase.StartMotif.log_input": {
       "operator": "airflow.providers.standard.operators.python.PythonOperator",
-      "python_callable": "<callable debussy.core.motif.lifecycle.log_input>",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
       "task_group": "DataIngestionMovement_film_actor.StartPhrase.StartMotif",
       "templated_fields": {
         "op_args": [],
