@@ -151,8 +151,8 @@ With `extraction_engine: spark`, the extraction runs as a Spark job: `debussy/en
 # environment.yaml
 engines:
   spark:
-    runner: dataproc            # dataproc, dataproc_serverless or local; default: the provider's
     provider: main
+    runner: dataproc            # dataproc, dataproc_serverless or local; default: the provider's
     staging_bucket: gs://my-gcp-project-debussy/staging
     artifact_bucket: gs://my-gcp-project-debussy/artifacts
     options: {}                 # the runner's settings shared by every pipeline

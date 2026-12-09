@@ -246,9 +246,8 @@ def build_environment(answers: Answers) -> dict:
         },
     }
     if _spark(answers):
-        spark = {"runner": answers["spark_runner"]}
-        if provider is not None:
-            spark["provider"] = "main"
+        spark = {"provider": "main"} if provider is not None else {}
+        spark["runner"] = answers["spark_runner"]
         spark["staging_bucket"] = answers["staging_bucket"]
         if answers.get("artifact_bucket"):
             spark["artifact_bucket"] = answers["artifact_bucket"]
