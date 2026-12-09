@@ -250,7 +250,7 @@
       ]
     },
     "DataIngestionMovement_sintetico_full.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_sintetico_full.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

@@ -3,14 +3,14 @@
 ``spark.submit`` runs the PySpark job as a batch and waits for it
 (``debussy.core.contracts.actions.spark``); there is no runtime to start or stop. ``request``
 turns it into the ``dataproc.create_batch`` action and params, for the local
-function (``debussy.provider.gcp.dataproc``) and the Airflow operator alike.
+function (``debussy.provider.gcp.dataproc.client``) and the Airflow operator alike.
 
 The runner's ``options``: ``subnet`` (required), and optionally
 ``runtime_version`` and ``service_account``. The batch id is the job's
 ``name``.
 """
 
-from debussy.provider.gcp import dataproc
+from debussy.provider.gcp.dataproc import client as dataproc
 
 
 def batch(params: dict) -> dict:

@@ -1,7 +1,7 @@
 from debussy.core.contracts.actions import dbt
 from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.model.motif import MotifBase
-from debussy.pipeline.data_transformation.config.movement_parameters.dbt import (
+from debussy.pipeline.data_transformation.movement_parameters import (
     DbtParameters,
 )
 

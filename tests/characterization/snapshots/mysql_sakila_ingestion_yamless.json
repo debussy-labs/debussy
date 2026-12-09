@@ -190,7 +190,7 @@
       ]
     },
     "DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_category": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -199,7 +199,7 @@
       ]
     },
     "DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_yamless/{{ run_id | replace(':', '-') | replace('+', '-') }}/category"
@@ -261,7 +261,7 @@
       ]
     },
     "DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mysql_sakila_ingestion_yamless/{{ run_id | replace(':', '-') | replace('+', '-') }}/category"
@@ -458,7 +458,7 @@
       ]
     },
     "DataIngestionMovement_category.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_category.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

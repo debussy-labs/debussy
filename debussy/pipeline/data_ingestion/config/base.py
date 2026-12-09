@@ -2,7 +2,7 @@ from abc import ABC
 from dataclasses import dataclass
 
 from debussy.core.config.composition import ConfigComposition
-from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
     TimePartitionedDataIngestionMovementParameters,
 )
 

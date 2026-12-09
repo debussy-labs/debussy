@@ -16,7 +16,7 @@ Operator classes are imported when an action is built, so a provider package
 is only needed by pipelines that use it. When a cloud action's provider
 operator cannot be imported, or ``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS``
 is ``false``, the action gets ``DebussyActionOperator``, which runs its local
-implementation (``debussy.orchestrator.airflow.fallback``).
+implementation (``debussy.orchestrator.airflow.tasks.fallback``).
 """
 
 import logging
@@ -26,13 +26,13 @@ from debussy.core import lifecycle
 from debussy.core.contracts.actions import credentials, dbt, rdbms, storage
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.actions import warehouse as warehouse_actions
-from debussy.orchestrator.airflow.fallback import (
+from debussy.orchestrator.airflow.tasks.build import actions
+from debussy.orchestrator.airflow.tasks.fallback import (
     USE_PROVIDER_OPERATORS_VARIABLE,
     DebussyActionOperator,
     fallback_operator,
     use_provider_operators,
 )
-from debussy.orchestrator.airflow.tasks import actions
 from debussy.provider import airflow_modules
 
 log = logging.getLogger(__name__)
@@ -41,11 +41,11 @@ log = logging.getLogger(__name__)
 #: passed to the operator as keyword arguments.
 OPERATOR_ACTIONS = {
     lifecycle.NOOP: "airflow.providers.standard.operators.empty:EmptyOperator",
-    dbt.RUN: "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
-    rdbms.TO_STORAGE: "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
-    storage.TO_RDBMS: "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
-    credentials.STAGE: "debussy.orchestrator.airflow.operators:StageCredentialsOperator",
-    credentials.DELETE: "debussy.orchestrator.airflow.operators:DeleteCredentialsOperator",
+    dbt.RUN: "debussy.orchestrator.airflow.operators.dbt:DebussyDbtRunOperator",
+    rdbms.TO_STORAGE: "debussy.orchestrator.airflow.operators.rdbms:RdbmsToStorageOperator",
+    storage.TO_RDBMS: "debussy.orchestrator.airflow.operators.rdbms:StorageToRdbmsOperator",
+    credentials.STAGE: "debussy.orchestrator.airflow.operators.credentials:StageCredentialsOperator",
+    credentials.DELETE: "debussy.orchestrator.airflow.operators.credentials:DeleteCredentialsOperator",
 }
 
 #: The modules with each provider's Airflow side (``debussy.provider``).
@@ -228,7 +228,7 @@ for _name in spark_actions.ACTIONS:
 def begin(spec, *, dag, task_group, **operator_kwargs):
     """The first task of a phase (``StartOperator``), which returns the run's
     dates. Its name must be ``begin_<phase>``."""
-    from debussy.orchestrator.airflow.motifs import StartOperator
+    from debussy.orchestrator.airflow.operators.lifecycle import StartOperator
 
     phase = spec.params["phase"]
     if spec.name != f"begin_{phase}":

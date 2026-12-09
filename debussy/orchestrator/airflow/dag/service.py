@@ -4,8 +4,8 @@ from airflow.sdk import CronDataIntervalTimetable, TaskGroup, chain
 
 from debussy.core.contracts.tasks import validate_tasks
 from debussy.core.contracts.workflow import PWorkflowService
-from debussy.orchestrator.airflow.run_dates import DebussyDAG
-from debussy.orchestrator.airflow.tasks import build_task, resolve_task_results
+from debussy.orchestrator.airflow.dag.run_dates import DebussyDAG
+from debussy.orchestrator.airflow.tasks.build import build_task, resolve_task_results
 
 #: Schedule strings that are not cron expressions.
 NON_CRON_SCHEDULES = {"@once", "@continuous"}

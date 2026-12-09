@@ -1,19 +1,19 @@
 from debussy.core.lifecycle import EndPhrase, StartPhrase
 from debussy.core.model.composition import CompositionBase
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
-from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
     TimePartitionedDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (
+from debussy.pipeline.data_ingestion.motif.create_update_table import (
     CreateTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.load_table import (
     LoadStorageToTableMotif,
 )
-from debussy.pipeline.data_ingestion.movement.data_ingestion import (
+from debussy.pipeline.data_ingestion.movement import (
     DataIngestionMovement,
 )
-from debussy.pipeline.data_ingestion.phrase.create_update_table_phrase import (
+from debussy.pipeline.data_ingestion.phrase.create_update_table import (
     CreateOrUpdateRawTablePhrase,
 )
 from debussy.pipeline.data_ingestion.phrase.raw_vault_to_raw import (

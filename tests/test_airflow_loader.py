@@ -15,13 +15,11 @@ from airflow.configuration import conf  # noqa: E402
 from debussy.core.config.dag_parameters import ConfigDagParameters  # noqa: E402
 from debussy.core.config.environment import ConfigEnvironment  # noqa: E402
 from debussy.orchestrator.airflow import load_dags  # noqa: E402
-from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (  # noqa: E402
+from debussy.pipeline.data_ingestion.config.movement_parameters import (  # noqa: E402  # noqa: E402
+    BigQueryDataPartitioning,
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned import (  # noqa: E402
-    BigQueryDataPartitioning,
-)
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (  # noqa: E402
+from debussy.pipeline.data_ingestion.config.rdbms import (  # noqa: E402
     ConfigRdbmsDataIngestion,
 )
 from tests.characterization.dag_snapshot import dag_to_snapshot, dump  # noqa: E402
@@ -231,8 +229,8 @@ def test_pipelines_dir_needs_an_environment_file():
 
 def test_pandas_rdbms_ingestion_runs_as_an_operator(airflow_conf, monkeypatch):
     from debussy.core.config.loading import load_yaml_pipeline
-    from debussy.orchestrator.airflow.loader import build_dag
-    from debussy.orchestrator.airflow.operators import RdbmsToStorageOperator
+    from debussy.orchestrator.airflow.dag.loader import build_dag
+    from debussy.orchestrator.airflow.operators.rdbms import RdbmsToStorageOperator
 
     root = Path(__file__).resolve().parents[1]
     monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(root))

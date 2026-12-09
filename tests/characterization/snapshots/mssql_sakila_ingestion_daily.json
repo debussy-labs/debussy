@@ -308,7 +308,7 @@
       ]
     },
     "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_city": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -317,7 +317,7 @@
       ]
     },
     "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/city"
@@ -379,7 +379,7 @@
       ]
     },
     "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/city"
@@ -586,7 +586,7 @@
       ]
     },
     "DataIngestionMovement_city.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_city.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -751,7 +751,7 @@
       ]
     },
     "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_country": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -760,7 +760,7 @@
       ]
     },
     "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/country"
@@ -822,7 +822,7 @@
       ]
     },
     "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/country"
@@ -1019,7 +1019,7 @@
       ]
     },
     "DataIngestionMovement_country.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_country.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -1194,7 +1194,7 @@
       ]
     },
     "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_inventory": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -1203,7 +1203,7 @@
       ]
     },
     "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/inventory"
@@ -1265,7 +1265,7 @@
       ]
     },
     "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/inventory"
@@ -1472,7 +1472,7 @@
       ]
     },
     "DataIngestionMovement_inventory.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_inventory.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -1717,7 +1717,7 @@
       ]
     },
     "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_staff": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -1726,7 +1726,7 @@
       ]
     },
     "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/staff"
@@ -1788,7 +1788,7 @@
       ]
     },
     "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/staff"
@@ -2065,7 +2065,7 @@
       ]
     },
     "DataIngestionMovement_staff.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_staff.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -2240,7 +2240,7 @@
       ]
     },
     "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_store": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -2249,7 +2249,7 @@
       ]
     },
     "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/store"
@@ -2311,7 +2311,7 @@
       ]
     },
     "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/mssql_sakila_ingestion_daily/{{ run_id | replace(':', '-') | replace('+', '-') }}/store"
@@ -2518,7 +2518,7 @@
       ]
     },
     "DataIngestionMovement_store.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_store.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

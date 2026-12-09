@@ -1,6 +1,6 @@
 from debussy.core.config.composition import MovementParametersType
 from debussy.core.model.phrase import PhraseBase
-from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
+from debussy.pipeline.reverse_etl.config import ConfigReverseEtl
 
 
 class DataWarehouseReverseEtlToTempToStoragePhrase(PhraseBase):

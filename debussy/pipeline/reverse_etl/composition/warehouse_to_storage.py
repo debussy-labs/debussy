@@ -1,27 +1,27 @@
 from debussy.core.contracts.table import TimePartitioning
 from debussy.core.lifecycle import EndPhrase, StartPhrase
 from debussy.core.model.composition import CompositionBase
-from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
-    OutputConfig,
-    ReverseEtlMovementParameters,
-)
-from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
-from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (
+from debussy.pipeline.reverse_etl.config import ConfigReverseEtl
+from debussy.pipeline.reverse_etl.motif.storage_to_storage import (
     StorageToStorageMotif,
 )
 from debussy.pipeline.reverse_etl.motif.warehouse_extract import extract_motif
 from debussy.pipeline.reverse_etl.motif.warehouse_query import (
     WarehouseQueryMotif,
 )
-from debussy.pipeline.reverse_etl.movement.reverse_etl import ReverseEtlMovement
-from debussy.pipeline.reverse_etl.phrase.dw_to_reverse_etl import (
-    DataWarehouseToReverseEtlPhrase,
+from debussy.pipeline.reverse_etl.movement import ReverseEtlMovement
+from debussy.pipeline.reverse_etl.movement_parameters import (
+    OutputConfig,
+    ReverseEtlMovementParameters,
 )
 from debussy.pipeline.reverse_etl.phrase.reverse_etl_to_storage import (
     DataWarehouseReverseEtlToTempToStoragePhrase,
 )
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
+)
+from debussy.pipeline.reverse_etl.phrase.warehouse_to_reverse_etl import (
+    DataWarehouseToReverseEtlPhrase,
 )
 
 

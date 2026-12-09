@@ -125,7 +125,7 @@ Skip this section if your pipelines only use YAML or the config classes.
 
 | 1.x | 2.0 |
 | --- | --- |
-| `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.service.AirflowService` |
+| `debussy_concert.core.service.workflow.airflow.AirflowService` | `debussy.orchestrator.airflow.dag.service.AirflowService` |
 | `StartMotif`, `EndMotif` (Airflow default motifs) | `debussy.core.lifecycle` |
 | `TableReference`, `BigQueryTimePartitioning`, `BigQueryJobMixin` | `debussy.provider.gcp.bigquery.jobs` |
 | `BigQueryQueryJobMotif` | `debussy.pipeline.reverse_etl.motif.warehouse_query.WarehouseQueryMotif` |
@@ -136,7 +136,7 @@ Skip this section if your pipelines only use YAML or the config classes.
 | Airflow `DummyMotif` | removed (no replacement) |
 | `BigQueryTable`, `BigQueryTableSchema`, `BigQueryTableField`, `BigQueryPolicyTags`, and `BigQueryTimePartitioning` of `debussy_concert.core.entities.table` | `Table`, `TableSchema`, `Column`, `PolicyTags` and `TimePartitioning` in `debussy.core.contracts.table` |
 | `GoogleCloudLakeHouseService` | removed: `Table.columns()` and `Table.partitioning_dict()` |
-| `DataLakehouseTransformationPhrase` | `debussy.pipeline.data_transformation.phrase.warehouse_transformation.WarehouseTransformationPhrase` |
+| `DataLakehouseTransformationPhrase` | `debussy.pipeline.data_transformation.phrase.WarehouseTransformationPhrase` |
 | `TablesService` | removed (it had no users) |
 | `DataprocExportRdbmsTableToGcsMotif`, `DataprocServerlessExportRdbmsTableToGcsMotif` | `debussy.pipeline.data_ingestion.motif.export_table.SparkExportRdbmsTableToStorageMotif` (the runner comes from the environment) |
 | `PClusterMotifMixin` | removed (it had no users) |

@@ -1,0 +1,233 @@
+"""Debussy's database operators, built on the Airflow providers' hooks, for
+the steps no provider operator covers:
+
+* ``RdbmsToStorageOperator``: the RDBMS ingestion with pandas, from a
+  database to a storage file in the action's ``file_format`` (``parquet``
+  by default).
+* ``StorageToRdbmsOperator``: the reverse ETL's load into a database.
+
+The other reverse ETL steps use the providers' operators directly
+(``debussy.orchestrator.airflow.tasks.actions``). The storage hooks come from
+the Airflow side of each provider
+(``debussy.orchestrator.airflow.operators.storages``), so this module holds
+no cloud-specific code.
+"""
+
+from airflow.sdk import BaseOperator
+
+from debussy.orchestrator.airflow.operators import connections, storages
+
+
+class RdbmsToStorageOperator(BaseOperator):
+    """Extract a query to a storage file: the Airflow implementation of the
+    ``rdbms.to_storage`` action (the RDBMS ingestion's ``pandas`` engine).
+
+    The source's own Airflow hook (``MySqlHook``, ``PostgresHook``,
+    ``MsSqlHook``, ``SqliteHook``: the hook of the connection's type, from its
+    provider) runs the query into a DataFrame (``get_df``), and the Google
+    provider's ``GCSHook`` (the hook of ``output_uri``'s storage, see
+    ``debussy.orchestrator.airflow.operators.storages``) replaces the files under
+    ``output_uri`` with one
+    file in ``file_format`` (``parquet``). The hash key, the casts to the raw
+    table's types and the file formats are the local implementation's
+    (``debussy.engine.pandas.rdbms``).
+
+    ``connection`` is the pipeline's ``source_connection``: a secret URI or
+    an Airflow connection id (see ``airflow_conn_id``).
+
+    Without the provider of the source's type (``debussy[airflow-mysql]`` and
+    so on), the operator logs a warning and reads with SQLAlchemy and the pure
+    Python drivers, as local runs do (``debussy[mysql]``...).
+    """
+
+    template_fields = ("query", "output_uri")
+
+    def __init__(
+        self,
+        *,
+        source_type: str,
+        connection: str,
+        database: str,
+        query: str,
+        output_uri: str,
+        gcp_conn_id: str | None = None,
+        column_types: dict[str, str] | None = None,
+        file_format: str = "parquet",
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        from debussy.engine.pandas.rdbms import file_writer
+
+        file_writer(file_format)  # fails at parse time on an unknown format
+        self.file_format = file_format
+        self.source_type = source_type
+        self.connection = connection
+        self.database = database
+        self.query = query
+        self.output_uri = output_uri
+        self.gcp_conn_id = gcp_conn_id or "google_cloud_default"
+        self.column_types = column_types or {}
+
+    def read(self):
+        """The query result as a DataFrame with Arrow types, as the local
+        implementation reads it."""
+        from debussy.engine.pandas import rdbms
+
+        with connections.airflow_conn_id(
+            self.connection, self.source_type, self.database, self.gcp_conn_id
+        ) as (conn_id, settings):
+            hook = connections.database_hook(conn_id, self.log)
+            if hook is not None:
+                return hook.get_df(
+                    self.query, df_type="pandas", dtype_backend="pyarrow"
+                )
+            settings = settings or connections.connection_settings(conn_id)
+            url = rdbms.connection_url(self.source_type, settings, self.database)
+            return rdbms.read_query(url, self.query)
+
+    def write(self, file_name: str, data: bytes) -> str:
+        """Replace the files under ``output_uri`` with ``data``, as
+        ``file_name``."""
+        return storages.replace_directory(
+            self.output_uri, file_name, data, self.gcp_conn_id, log_=self.log
+        )
+
+    def execute(self, context):
+        from debussy.engine.pandas.rdbms import file_writer, prepare_frame
+
+        file_name, serialize = file_writer(self.file_format)
+        frame = prepare_frame(self.read(), self.column_types)
+        path = self.write(file_name, serialize(frame))
+        self.log.info("Extracted %d rows to %s", len(frame), path)
+        return {"rows": len(frame), "path": path}
+
+
+class StorageToRdbmsOperator(BaseOperator):
+    """Load a CSV or Parquet file from Cloud Storage into a database table: the Airflow
+    implementation of the ``storage.to_rdbms`` action.
+
+    The hook of the file's storage (the Google provider's ``GCSHook`` for
+    ``gs://``, see ``debussy.orchestrator.airflow.operators.storages``) reads the file,
+    and the destination's own
+    Airflow hook (``MySqlHook``, ``PostgresHook``, ``SqliteHook``...: the hook
+    of the connection's type, from its provider) writes the rows with
+    ``insert_rows(replace=True)``: ``REPLACE`` on MySQL and SQLite,
+    ``ON CONFLICT`` by primary key on PostgreSQL. A table without a primary key
+    gets plain inserts, and a table that does not exist is created from the
+    file's columns. The file is read as the local implementation reads it
+    (``debussy.engine.pandas.reverse_etl.read_frame``).
+
+    Without the provider of the connection's type (``debussy[airflow-mysql]``
+    and so on), the operator logs a warning and writes with SQLAlchemy and the
+    pure Python drivers, as local runs do (``debussy[mysql]``...), still with
+    the Airflow connection's credentials. On MySQL the provider's hook
+    replaces rows (``REPLACE``) and SQLAlchemy updates them
+    (``ON DUPLICATE KEY UPDATE``): they differ only for table columns the file
+    does not have.
+
+    ``connection`` is an Airflow connection id, or a secret URI as in local
+    runs (see ``airflow_conn_id``).
+    """
+
+    template_fields = ("storage_file_uri", "table_name")
+
+    def __init__(
+        self,
+        *,
+        storage_file_uri: str,
+        table_name: str,
+        connection: str,
+        gcp_conn_id: str = "google_cloud_default",
+        field_delimiter: str = ",",
+        file_format: str = "csv",
+        rdbms_type: str = "mysql",
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self.storage_file_uri = storage_file_uri
+        self.table_name = table_name
+        self.connection = connection
+        self.gcp_conn_id = gcp_conn_id
+        self.field_delimiter = field_delimiter
+        self.file_format = file_format
+        # Used only when writing with SQLAlchemy; the connection's type decides.
+        self.rdbms_type = rdbms_type
+
+    def read(self) -> bytes:
+        """The file's bytes, with the hook of its storage (``GCSHook`` for
+        ``gs://``)."""
+        return storages.read(self.storage_file_uri, self.gcp_conn_id, log_=self.log)
+
+    def execute(self, context):
+        from debussy.engine.pandas.reverse_etl import read_frame
+
+        self.log.info("Reading %s", self.storage_file_uri)
+        frame = read_frame(self.read(), self.file_format, self.field_delimiter)
+        if frame.empty:
+            self.log.info("No rows to load into %s", self.table_name)
+            return 0
+        schema = self.table_name.rpartition(".")[0]
+        with connections.airflow_conn_id(
+            self.connection, self.rdbms_type, schema, self.gcp_conn_id
+        ) as (conn_id, settings):
+            hook = connections.database_hook(conn_id, self.log)
+            if (
+                hook is not None
+                and schema
+                and getattr(hook, "conn_type", None) == "sqlite"
+            ):
+                # SQLite has no schemas: the pandas engine attaches <schema>.db
+                # next to the database file, which the provider's hook cannot.
+                hook = None
+            if hook is None:
+                from debussy.engine.pandas.reverse_etl import upsert_frame
+
+                settings = settings or connections.connection_settings(conn_id)
+                rows = upsert_frame(settings, self.table_name, frame, self.rdbms_type)
+                self.log.info("Loaded %d rows into %s", rows, self.table_name)
+                return rows
+            return self.write(hook, frame)
+
+    def write(self, hook, frame) -> int:
+        """Write ``frame`` with the provider's ``hook``."""
+        from debussy.engine.pandas.reverse_etl import records
+
+        if not self._table_exists(hook):
+            self.log.info("Creating table %s", self.table_name)
+            schema, _, table = self.table_name.rpartition(".")
+            frame.to_sql(
+                table,
+                hook.get_sqlalchemy_engine(),
+                schema=schema or None,
+                index=False,
+                method="multi",
+            )
+            return len(frame)
+        rows = [tuple(row.values()) for row in records(frame)]
+        keys = self._primary_keys(hook)
+        hook.insert_rows(
+            self.table_name,
+            rows,
+            target_fields=list(frame.columns),
+            replace=bool(keys),
+            replace_index=keys or None,
+            commit_every=0,
+        )
+        self.log.info("Loaded %d rows into %s", len(rows), self.table_name)
+        return len(rows)
+
+    def _inspector(self, hook):
+        from sqlalchemy import inspect
+
+        return inspect(hook.get_sqlalchemy_engine())
+
+    def _table_exists(self, hook) -> bool:
+        schema, _, table = self.table_name.rpartition(".")
+        return self._inspector(hook).has_table(table, schema=schema or None)
+
+    def _primary_keys(self, hook) -> list[str]:
+        schema, _, table = self.table_name.rpartition(".")
+        constraint = self._inspector(hook).get_pk_constraint(
+            table, schema=schema or None
+        )
+        return list(constraint.get("constrained_columns") or [])

@@ -2,17 +2,17 @@ from collections.abc import Callable
 
 from debussy.core.model.motif import PMotif
 from debussy.pipeline.data_ingestion.composition.base import DataIngestionBase
-from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
 from debussy.pipeline.data_ingestion.motif.export_table import (
     PandasExportRdbmsTableToStorageMotif,
     SparkExportRdbmsTableToStorageMotif,
 )
-from debussy.pipeline.data_ingestion.movement.data_ingestion import (
+from debussy.pipeline.data_ingestion.movement import (
     DataIngestionMovement,
 )
 from debussy.pipeline.data_ingestion.phrase.ingestion_to_raw_vault import (

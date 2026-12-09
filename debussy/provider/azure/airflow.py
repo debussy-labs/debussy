@@ -68,7 +68,7 @@ def adls_upload(local_path: str, uri: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.storages``).
+#: ``debussy.orchestrator.airflow.operators.storages``).
 STORAGES = {
     "azure_blob": {
         "schemes": ("wasb", "wasbs"),

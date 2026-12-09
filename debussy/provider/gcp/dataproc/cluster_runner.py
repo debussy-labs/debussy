@@ -3,7 +3,7 @@
 ``spark.start`` creates the cluster, ``spark.submit`` runs the PySpark job on
 it and ``spark.stop`` deletes it (``debussy.core.contracts.actions.spark``). ``request`` turns
 each action into the ``dataproc.*`` action and params that run it, so the
-local functions here (``debussy.provider.gcp.dataproc``) and the Airflow
+local functions here (``debussy.provider.gcp.dataproc.client``) and the Airflow
 operators (``debussy.provider.gcp.airflow``) build the same requests.
 
 The runner's ``options`` (from ``engines.spark.options`` and the pipeline's
@@ -23,7 +23,7 @@ The cluster's name is the job's ``name``, cut to 34 characters; a templated
 name is left whole, so the motif keeps it short.
 """
 
-from debussy.provider.gcp import dataproc
+from debussy.provider.gcp.dataproc import client as dataproc
 
 #: Defaults of the cluster config, overridden by the runner's options.
 DEFAULTS = {

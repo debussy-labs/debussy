@@ -6,10 +6,10 @@ from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import TaskSpec, result_of
 from debussy.core.contracts.tasks.registry import identity
 from debussy.core.model.motif import MotifBase
-from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
 from debussy.pipeline.data_ingestion.protocols import PExportDataToStorageMotif

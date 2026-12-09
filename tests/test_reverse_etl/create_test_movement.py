@@ -1,4 +1,4 @@
-from debussy.pipeline.reverse_etl.movement.reverse_etl import ReverseEtlMovement
+from debussy.pipeline.reverse_etl.movement import ReverseEtlMovement
 from tests.resource.core_for_testing import DummyDag, DummyMotif, create_empty_phrase
 
 
@@ -28,14 +28,14 @@ def csv_reverse_etl_movement_dummy_phrases():
 
 
 def csv_reverse_etl_movement():
-    from debussy.pipeline.reverse_etl.phrase.dw_to_reverse_etl import (
-        DataWarehouseToReverseEtlPhrase,
-    )
     from debussy.pipeline.reverse_etl.phrase.reverse_etl_to_storage import (
         DataWarehouseReverseEtlToTempToStoragePhrase,
     )
     from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
         StorageToDestinationPhrase,
+    )
+    from debussy.pipeline.reverse_etl.phrase.warehouse_to_reverse_etl import (
+        DataWarehouseToReverseEtlPhrase,
     )
 
     start_phrase = create_empty_phrase("start_phrase")

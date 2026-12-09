@@ -3,7 +3,7 @@ from pytest import fixture
 
 from debussy.core.config.composition import ConfigComposition
 from debussy.core.contracts.workflow import PWorkflowService
-from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
+from debussy.pipeline.reverse_etl.config import ConfigReverseEtl
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
 

@@ -6,7 +6,7 @@ from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.loading import drop_loader_keys
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
-from debussy.pipeline.data_ingestion.config.movement_parameters.bigquery import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
     BigQueryDataIngestionMovementParameters,
 )
 

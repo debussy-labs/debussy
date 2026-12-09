@@ -31,7 +31,7 @@ def sftp_upload(local_path: str, path: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.storages``). SFTP paths have no scheme.
+#: ``debussy.orchestrator.airflow.operators.storages``). SFTP paths have no scheme.
 STORAGES = {
     "sftp": {
         "schemes": (),

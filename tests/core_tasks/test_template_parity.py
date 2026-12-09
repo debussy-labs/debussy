@@ -62,7 +62,7 @@ def test_templates_render_like_airflow():
     pytest.importorskip("airflow")
     from airflow.sdk.execution_time import macros
 
-    from debussy.orchestrator.airflow.service import AirflowService
+    from debussy.orchestrator.airflow.dag.service import AirflowService
 
     logical_date = pendulum.datetime(2026, 3, 4, 5, 6, 7, tz="UTC")
     start = logical_date + timedelta(hours=20)

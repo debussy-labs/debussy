@@ -15,13 +15,11 @@ from debussy.core.config.environment import (
     Warehouse,
 )
 from debussy.orchestrator.airflow import load_dags
-from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
+    BigQueryDataPartitioning,
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.config.movement_parameters.time_partitioned import (
-    BigQueryDataPartitioning,
-)
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
 

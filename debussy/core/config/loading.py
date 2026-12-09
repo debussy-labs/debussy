@@ -106,7 +106,7 @@ def _set_window_variables(env_prefix: str) -> None:
     # template expressions, rendered by the orchestrator with the run's dates:
     # the run's data interval. Locally data_interval_start defaults to the
     # logical date; on Airflow a cron schedule gives each run the interval from
-    # the previous schedule time (debussy.orchestrator.airflow.service).
+    # the previous schedule time (debussy.orchestrator.airflow.dag.service).
     os.environ[f"{env_prefix}_WINDOW_START"] = (
         "data_interval_start.strftime('%Y-%m-%d %H:%M:%S')"
     )

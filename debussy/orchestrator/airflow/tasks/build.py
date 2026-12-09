@@ -121,5 +121,5 @@ def _param_value(spec: TaskSpec, key: str, value: Any) -> Any:
 
 
 # Registers the orchestrator's named actions. Imported last because it imports
-# ``actions`` from this module.
-from debussy.orchestrator.airflow import operator_actions  # noqa: E402, F401
+# the ``actions`` registry from this module.
+import debussy.orchestrator.airflow.tasks.actions  # noqa: E402, F401

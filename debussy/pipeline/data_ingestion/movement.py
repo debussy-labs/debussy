@@ -1,7 +1,7 @@
 from debussy.core.config.composition import MovementParametersType
 from debussy.core.lifecycle import PEndPhrase, PStartPhrase
 from debussy.core.model.movement import MovementBase
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
 from debussy.pipeline.data_ingestion.protocols import (

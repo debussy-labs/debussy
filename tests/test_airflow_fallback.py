@@ -14,15 +14,15 @@ pytest.importorskip("airflow")
 from airflow.sdk import DAG, TaskGroup  # noqa: E402
 
 from debussy.core.contracts.tasks import TaskSpec  # noqa: E402
-from debussy.orchestrator.airflow import (
-    operator_actions,  # noqa: E402
-    storages,  # noqa: E402
+from debussy.orchestrator.airflow.operators import storages  # noqa: E402
+from debussy.orchestrator.airflow.tasks import (  # noqa: E402
+    actions as operator_actions,
 )
-from debussy.orchestrator.airflow.fallback import (  # noqa: E402
+from debussy.orchestrator.airflow.tasks.build import build_task  # noqa: E402
+from debussy.orchestrator.airflow.tasks.fallback import (  # noqa: E402
     USE_PROVIDER_OPERATORS_VARIABLE,
     DebussyActionOperator,
 )
-from debussy.orchestrator.airflow.tasks import build_task  # noqa: E402
 from debussy.orchestrator.local.actions import actions as local_registry  # noqa: E402
 
 SPEC = TaskSpec(
@@ -137,7 +137,7 @@ def test_the_airflow_core_builds_cloud_actions_without_the_google_provider():
         "    sys.modules['airflow.providers.google.' + name] = None\n"
         "from airflow.sdk import DAG\n"
         "from debussy.core.contracts.tasks import TaskSpec\n"
-        "from debussy.orchestrator.airflow.tasks import build_task\n"
+        "from debussy.orchestrator.airflow.tasks.build import build_task\n"
         "from debussy.provider.gcp import airflow as gcp\n"
         "assert not gcp.HAS_GOOGLE_PROVIDER\n"
         "dag = DAG(dag_id='d', schedule=None, start_date=dt.datetime(2026, 1, 1))\n"
@@ -260,7 +260,7 @@ def test_credentials_without_a_key_use_application_default(monkeypatch):
 
 def test_the_fallback_names_the_extra_of_a_missing_client_library(monkeypatch):
     """Without the client libraries, the task says which extra to install."""
-    from debussy.orchestrator.airflow import fallback
+    from debussy.orchestrator.airflow.tasks import fallback
 
     def needs_google(**params):
         raise ModuleNotFoundError("No module named 'google'", name="google")

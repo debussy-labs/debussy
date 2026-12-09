@@ -45,7 +45,7 @@
       ]
     },
     "TransformationMovement.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "TransformationMovement.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -68,7 +68,7 @@
       ]
     },
     "TransformationMovement.WarehouseTransformationPhrase.dbt_run": {
-      "operator": "debussy.orchestrator.airflow.dbt.DebussyDbtRunOperator",
+      "operator": "debussy.orchestrator.airflow.operators.dbt.DebussyDbtRunOperator",
       "task_group": "TransformationMovement.WarehouseTransformationPhrase",
       "templated_fields": {
         "vars": null

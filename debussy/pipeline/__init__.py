@@ -10,29 +10,25 @@ imports them only when it loads a pipeline of that type.
 #: ``auto_play()`` method that builds its workflow.
 COMPOSITION_TYPES: dict[str, tuple[str, str]] = {
     "bigquery_ingestion": (
-        "debussy.pipeline.data_ingestion.config.bigquery_data_ingestion"
-        ":ConfigBigQueryDataIngestion",
+        "debussy.pipeline.data_ingestion.config.bigquery:ConfigBigQueryDataIngestion",
         "debussy.pipeline.data_ingestion.composition.bigquery_ingestion"
         ":BigQueryIngestionComposition",
     ),
     "rdbms_ingestion": (
-        "debussy.pipeline.data_ingestion.config.rdbms_data_ingestion"
-        ":ConfigRdbmsDataIngestion",
+        "debussy.pipeline.data_ingestion.config.rdbms:ConfigRdbmsDataIngestion",
         "debussy.pipeline.data_ingestion.composition.rdbms_ingestion"
         ":RdbmsIngestionComposition",
     ),
     "dbt_transformation": (
-        "debussy.pipeline.data_transformation.config.transform"
-        ":ConfigTransformComposition",
-        "debussy.pipeline.data_transformation.composition.dbt_transformation"
-        ":DbtTransformationComposition",
+        "debussy.pipeline.data_transformation.config:ConfigTransformComposition",
+        "debussy.pipeline.data_transformation.composition:DbtTransformationComposition",
     ),
     "reverse_etl_warehouse_to_rdbms": (
-        "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
+        "debussy.pipeline.reverse_etl.config:ConfigReverseEtl",
         "debussy.pipeline.reverse_etl.composition.warehouse_to_rdbms:ReverseEtlWarehouseToRdbmsComposition",
     ),
     "reverse_etl_warehouse_to_storage": (
-        "debussy.pipeline.reverse_etl.config.reverse_etl:ConfigReverseEtl",
+        "debussy.pipeline.reverse_etl.config:ConfigReverseEtl",
         "debussy.pipeline.reverse_etl.composition.warehouse_to_storage"
         ":ReverseEtlWarehouseToStorageComposition",
     ),

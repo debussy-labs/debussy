@@ -1,4 +1,4 @@
-from debussy.pipeline.reverse_etl.movement.reverse_etl import ReverseEtlMovement
+from debussy.pipeline.reverse_etl.movement import ReverseEtlMovement
 from tests.test_reverse_etl.create_test_movement import csv_reverse_etl_movement
 
 

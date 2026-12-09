@@ -10,11 +10,11 @@ pytest.importorskip("airflow")
 import pendulum  # noqa: E402
 from airflow.sdk.definitions.context import render_template  # noqa: E402
 
-from debussy.orchestrator.airflow.run_dates import (  # noqa: E402
+from debussy.orchestrator.airflow.dag.run_dates import (  # noqa: E402
     DebussyDAG,
     fill_run_dates,
 )
-from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
+from debussy.orchestrator.airflow.dag.service import AirflowService  # noqa: E402
 
 RUN_AFTER = pendulum.datetime(2026, 3, 4, 5, 6, 7, tz="UTC")
 TEMPLATE = (
@@ -124,7 +124,7 @@ def _render(dag, task, ti, start_date=RERUN_START):
 
 
 def test_begin_task_is_the_one_of_the_tasks_movement():
-    from debussy.orchestrator.airflow.run_dates import begin_task_id
+    from debussy.orchestrator.airflow.dag.run_dates import begin_task_id
 
     _, tasks = _movements_dag()
     assert begin_task_id(tasks["A"][1]) == "A.Start.begin_dag"

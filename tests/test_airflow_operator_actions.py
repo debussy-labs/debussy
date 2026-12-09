@@ -13,16 +13,16 @@ from debussy.core.config.composition import ConfigComposition  # noqa: E402
 from debussy.core.contracts.tasks import TaskSpec  # noqa: E402
 from debussy.core.contracts.workflow import PWorkflowService  # noqa: E402
 from debussy.core.model.motif import MotifBase  # noqa: E402
-from debussy.orchestrator.airflow.operator_actions import (  # noqa: E402
+from debussy.orchestrator.airflow.dag.service import AirflowService  # noqa: E402
+from debussy.orchestrator.airflow.tasks.actions import (  # noqa: E402
     OPERATOR_ACTIONS,
     _import,
 )
-from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
-from debussy.orchestrator.airflow.tasks import actions, build_task  # noqa: E402
+from debussy.orchestrator.airflow.tasks.build import actions, build_task  # noqa: E402
 from debussy.pipeline.data_ingestion.motif.create_external_table import (  # noqa: E402
     CreateExternalTableMotif,
 )
-from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (  # noqa: E402
+from debussy.pipeline.data_ingestion.motif.create_update_table import (  # noqa: E402
     CreateTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.export_table import (  # noqa: E402
@@ -31,13 +31,13 @@ from debussy.pipeline.data_ingestion.motif.export_table import (  # noqa: E402
 from debussy.pipeline.data_ingestion.motif.load_table import (  # noqa: E402
     LoadStorageToTableMotif,
 )
-from debussy.pipeline.data_transformation.motif.run_transformation import (  # noqa: E402
+from debussy.pipeline.data_transformation.motif import (  # noqa: E402
     DbtRunMotif,
 )
-from debussy.pipeline.reverse_etl.motif.storage_to_rdbms_motif import (  # noqa: E402
+from debussy.pipeline.reverse_etl.motif.storage_to_rdbms import (  # noqa: E402
     StorageToRdbmsQueryMotif,
 )
-from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (  # noqa: E402
+from debussy.pipeline.reverse_etl.motif.storage_to_storage import (  # noqa: E402
     StorageToStorageMotif,
 )
 from debussy.pipeline.reverse_etl.motif.warehouse_extract import (  # noqa: E402
@@ -142,7 +142,7 @@ def _dag():
 
 
 def test_begin_builds_the_start_operator():
-    from debussy.orchestrator.airflow.motifs import StartOperator
+    from debussy.orchestrator.airflow.operators.lifecycle import StartOperator
 
     spec = TaskSpec(name="begin_film", action="debussy.begin", params={"phase": "film"})
     operator = build_task(spec, dag=_dag())

@@ -86,7 +86,7 @@ def test_staging_under_a_storage_root(tmp_path, monkeypatch):
 
 def test_the_airflow_operators(tmp_path, monkeypatch):
     pytest.importorskip("airflow")
-    from debussy.orchestrator.airflow.operators import (
+    from debussy.orchestrator.airflow.operators.credentials import (
         DeleteCredentialsOperator,
         StageCredentialsOperator,
     )
