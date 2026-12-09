@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
+from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.environment import init as environment_init
-from debussy.core.config.environment.environment import ConfigEnvironment
 
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 #: The environment file to use when ``--env`` is not given.

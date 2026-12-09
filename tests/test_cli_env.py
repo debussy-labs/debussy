@@ -228,7 +228,7 @@ engines:
   spark: {{staging_bucket: {tmp_path}/s/staging, artifact_bucket: {tmp_path}/s/artifacts}}
 """
     )
-    from debussy.core.config.environment.environment import ConfigEnvironment
+    from debussy.core.config.environment import ConfigEnvironment
 
     environment = ConfigEnvironment.load_from_file(str(tmp_path / "environment.yaml"))
     assert environment.engine("spark").runner == "local"

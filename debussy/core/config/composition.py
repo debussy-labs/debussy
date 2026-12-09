@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from debussy.core.config.dag_parameters import ConfigDagParameters
-from debussy.core.config.environment.environment import ConfigEnvironment
+from debussy.core.config.environment import ConfigEnvironment
 
 
 @dataclass(frozen=True)

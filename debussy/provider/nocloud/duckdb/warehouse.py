@@ -83,7 +83,7 @@ def _local_path(uri: str) -> str:
 
 
 #: The variable with the environment's catalog, the first level of table names
-#: (``debussy.core.config.environment.environment``).
+#: (``debussy.core.config.environment``).
 CATALOG_VARIABLE = "DEBUSSY__CATALOG"
 #: The catalog when the environment gives none.
 DEFAULT_CATALOG = "local"

@@ -67,7 +67,7 @@ def flat_to_layered(flat: dict) -> dict:
             if has_provider and warehouse_type == flat_warehouse
             else {"type": warehouse_type}
         )
-    from debussy.core.config.environment.environment import (
+    from debussy.core.config.environment import (
         LAYER_TYPES,
         engine_declarations,
     )

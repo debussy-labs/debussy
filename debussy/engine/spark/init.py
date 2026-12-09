@@ -1,7 +1,7 @@
 """The Spark engine's questions in ``debussy init``
 (``debussy.core.config.environment.init`` explains the interface)."""
 
-from debussy.core.config.environment.environment import (
+from debussy.core.config.environment import (
     engine_default_runners,
     engine_runners,
 )

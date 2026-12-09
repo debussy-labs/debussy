@@ -303,7 +303,7 @@ def test_gcs_uris_need_a_storage_root(lake, monkeypatch):
 def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
     tmp_path, monkeypatch
 ):
-    from debussy.core.config.environment.environment import ConfigEnvironment
+    from debussy.core.config.environment import ConfigEnvironment
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)

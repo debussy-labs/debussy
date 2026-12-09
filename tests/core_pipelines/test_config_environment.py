@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 import yaml
 
-from debussy.core.config.environment.environment import (
+from debussy.core.config.environment import (
     ConfigEnvironment,
     EnvironmentConfigError,
 )

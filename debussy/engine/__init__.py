@@ -8,7 +8,7 @@ in the environment. Its package declares that section, so the core names no
 engine:
 
 * ``ENVIRONMENT``: engine name -> what the section needs
-  (``debussy.core.config.environment.environment.engine_declarations``).
+  (``debussy.core.config.environment.engine_declarations``).
 * ``INIT``: engine name -> the module with its ``debussy init`` questions
   (``debussy.core.config.environment.init``).
 

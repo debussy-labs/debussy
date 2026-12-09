@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from debussy import cli
-from debussy.core.config.environment.environment import ConfigEnvironment
+from debussy.core.config.environment import ConfigEnvironment
 
 
 def init(tmp_path, *argv, answers=()):
