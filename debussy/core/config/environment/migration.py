@@ -67,7 +67,10 @@ def flat_to_layered(flat: dict) -> dict:
             if has_provider and warehouse_type == flat_warehouse
             else {"type": warehouse_type}
         )
-    from debussy.core.config.environment.environment import LAYER_TYPES
+    from debussy.core.config.environment.environment import (
+        LAYER_TYPES,
+        engine_declarations,
+    )
 
     layers: dict = {}
     for name, layer_cls in LAYER_TYPES.items():
@@ -79,15 +82,17 @@ def flat_to_layered(flat: dict) -> dict:
         if values:
             layers[name] = values
     layered["layers"] = layers
-    spark = {
-        key: flat[key]
-        for key in ("staging_bucket", "artifact_bucket")
-        if flat.get(key) is not None
-    }
-    if spark:
-        layered["engines"] = {
-            "spark": {"provider": "main", **spark} if has_provider else spark
+    engines = {}
+    for name, declaration in engine_declarations().items():
+        values = {
+            key: flat[key]
+            for key in declaration.get("flat_keys", ())
+            if flat.get(key) is not None
         }
+        if values:
+            engines[name] = {"provider": "main", **values} if has_provider else values
+    if engines:
+        layered["engines"] = engines
     return layered
 
 

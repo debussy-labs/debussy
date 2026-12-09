@@ -15,6 +15,13 @@ this module names none. The module has:
 * ``ENGINES``: the engines it runs, such as ``("spark",)``.
 * ``base(answers)``: the default base location of the buckets.
 * ``provider(answers)``: its entry in ``providers``, or ``None`` for none.
+
+Each engine with an ``engines`` section declares its part the same way, in
+``INIT`` of its package (engine name -> module, ``debussy.engine``), with:
+
+* ``QUESTIONS``: what to ask about the engine, after the layers.
+* ``section(answers, provider)``: its ``engines.<name>`` entry, or ``None``
+  when it is not used. ``provider`` is the provider's entry, or ``None``.
 """
 
 from collections.abc import Callable
@@ -37,6 +44,8 @@ class Question:
     default: Callable[[Answers], str]
     choices: tuple[str, ...] = ()
     when: Callable[[Answers], bool] = lambda answers: True
+    #: Allowed answers that depend on earlier answers (instead of ``choices``).
+    choices_from: Callable[[Answers], tuple[str, ...]] | None = None
 
 
 def provider_inits() -> dict[str, ModuleType]:
@@ -47,13 +56,21 @@ def provider_inits() -> dict[str, ModuleType]:
     return {kind: import_module(module) for kind, module in declared("INIT").items()}
 
 
+def engine_inits() -> dict[str, ModuleType]:
+    """Engine name -> its init module (``INIT`` of the engine packages)."""
+    from debussy.engine import declared
+
+    return {name: import_module(module) for name, module in declared("INIT").items()}
+
+
 def _warehouses() -> tuple[str, ...]:
     from debussy.provider import declared
 
     return tuple(sorted(declared("WAREHOUSES")))
 
 
-def _chosen(answers: Answers) -> ModuleType:
+def chosen_provider(answers: Answers) -> ModuleType:
+    """The init module of the provider the answers chose."""
     return provider_inits()[answers["provider"]]
 
 
@@ -61,54 +78,17 @@ def _is(kind: str) -> Callable[[Answers], bool]:
     return lambda answers: answers["provider"] == kind
 
 
-def _under_base(name: str) -> Callable[[Answers], str]:
+def under_base(name: str) -> Callable[[Answers], str]:
+    """A default: the folder ``name`` under the answered base location."""
     return lambda answers: f"{answers['base'].rstrip('/')}/{name}"
-
-
-def _runs_spark(answers: Answers) -> bool:
-    return "spark" in _chosen(answers).ENGINES
-
-
-def _spark(answers: Answers) -> bool:
-    return answers.get("spark") == "yes"
-
-
-def _runner_choices(answers: Answers) -> tuple[str, ...]:
-    """The Spark runners the chosen provider can use: a runner that needs a
-    provider only when there is one."""
-    from debussy.core.config.environment.environment import spark_runners
-
-    has_provider = _chosen(answers).provider(answers) is not None
-    return tuple(
-        sorted(
-            name
-            for name, declaration in spark_runners().items()
-            if has_provider or not declaration.get("provider")
-        )
-    )
-
-
-def _default_runner(answers: Answers) -> str:
-    from debussy.core.config.environment.environment import spark_default_runners
-
-    return spark_default_runners().get(answers["provider"], _runner_choices(answers)[0])
-
-
-def _needs_job_files(answers: Answers) -> bool:
-    """Whether the runner reads job files from the artifact bucket (a runner
-    with ``packaged_files`` reads the installed package's)."""
-    from debussy.core.config.environment.environment import spark_runners
-
-    runner = spark_runners().get(answers.get("spark_runner", ""), {})
-    return _spark(answers) and not runner.get("packaged_files")
 
 
 LAYER_QUESTIONS = (
     Question(
-        "landing_bucket", "Transient layer: landing bucket", _under_base("landing")
+        "landing_bucket", "Transient layer: landing bucket", under_base("landing")
     ),
     Question(
-        "raw_vault_bucket", "Raw layer: raw vault bucket", _under_base("raw_vault")
+        "raw_vault_bucket", "Raw layer: raw vault bucket", under_base("raw_vault")
     ),
     Question("raw_dataset", "Raw layer: raw dataset", lambda answers: "debussy_raw"),
     Question(
@@ -134,39 +114,14 @@ LAYER_QUESTIONS = (
     Question(
         "reverse_etl_bucket",
         "Reverse ETL layer: reverse ETL bucket",
-        _under_base("reverse_etl"),
-    ),
-)
-
-SPARK_QUESTIONS = (
-    Question(
-        "spark",
-        "Do pipelines use the Spark engine?",
-        lambda answers: "no",
-        ("yes", "no"),
-        when=_runs_spark,
-    ),
-    Question(
-        "spark_runner",
-        "Spark: runner (where the jobs run)",
-        _default_runner,
-        when=_spark,
-    ),
-    Question(
-        "staging_bucket", "Spark: staging bucket", _under_base("staging"), when=_spark
-    ),
-    Question(
-        "artifact_bucket",
-        "Spark: artifact bucket (the job files)",
-        _under_base("artifacts"),
-        when=_needs_job_files,
+        under_base("reverse_etl"),
     ),
 )
 
 
 def questions() -> tuple[Question, ...]:
     """Every question, in order: the provider and its own questions, the
-    warehouse, the base location, the layers, then the engines."""
+    warehouse, the base location, the layers, then the engines'."""
     inits = provider_inits()
     kinds = tuple(inits)
     provider_questions = tuple(
@@ -185,16 +140,16 @@ def questions() -> tuple[Question, ...]:
         Question(
             "warehouse",
             "Warehouse",
-            lambda answers: _chosen(answers).WAREHOUSE,
+            lambda answers: chosen_provider(answers).WAREHOUSE,
             _warehouses(),
         ),
         Question(
             "base",
             "Base location of the buckets (each layer gets a folder under it)",
-            lambda answers: _chosen(answers).base(answers),
+            lambda answers: chosen_provider(answers).base(answers),
         ),
         *LAYER_QUESTIONS,
-        *SPARK_QUESTIONS,
+        *(question for init in engine_inits().values() for question in init.QUESTIONS),
     )
 
 
@@ -210,8 +165,8 @@ def ask_all(
         if not question.when(answers):
             continue
         default = question.default(answers)
-        if question.key == "spark_runner":
-            question = replace(question, choices=_runner_choices(answers))
+        if question.choices_from is not None:
+            question = replace(question, choices=question.choices_from(answers))
         answer = given.get(question.key) or ask(question, default) or default
         if question.choices and answer not in question.choices:
             raise ValueError(
@@ -225,7 +180,7 @@ def ask_all(
 def build_environment(answers: Answers) -> dict:
     """The environment's dict, in the layout ``ConfigEnvironment`` loads."""
     environment: dict = {}
-    provider = _chosen(answers).provider(answers)
+    provider = chosen_provider(answers).provider(answers)
     if provider is not None:
         environment["providers"] = {"main": provider}
         environment["warehouse"] = {"type": answers["warehouse"], "provider": "main"}
@@ -245,13 +200,13 @@ def build_environment(answers: Answers) -> dict:
             "reverse_etl_bucket": answers["reverse_etl_bucket"],
         },
     }
-    if _spark(answers):
-        spark = {"provider": "main"} if provider is not None else {}
-        spark["runner"] = answers["spark_runner"]
-        spark["staging_bucket"] = answers["staging_bucket"]
-        if answers.get("artifact_bucket"):
-            spark["artifact_bucket"] = answers["artifact_bucket"]
-        environment["engines"] = {"spark": spark}
+    engines = {
+        name: section
+        for name, init in engine_inits().items()
+        if (section := init.section(answers, provider)) is not None
+    }
+    if engines:
+        environment["engines"] = engines
     return environment
 
 

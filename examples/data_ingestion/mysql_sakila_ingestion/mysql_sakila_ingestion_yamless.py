@@ -6,12 +6,11 @@ from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment.environment import (
     CleanLayer,
     ConfigEnvironment,
-    Engines,
+    Engine,
     Layers,
     Provider,
     RawLayer,
     ReverseEtlLayer,
-    SparkEngine,
     TransientLayer,
     Warehouse,
 )
@@ -50,13 +49,13 @@ config_environment = ConfigEnvironment(
             reverse_etl_bucket="gs://my-reverse-etl-bucket",
         ),
     ),
-    engines=Engines(
-        spark=SparkEngine(
+    engines={
+        "spark": Engine(
             provider="main",
             staging_bucket="gs://my-staging-bucket",
             artifact_bucket="gs://my-artifacts-bucket",
         )
-    ),
+    },
 )
 
 config_dag_parameters = ConfigDagParameters(

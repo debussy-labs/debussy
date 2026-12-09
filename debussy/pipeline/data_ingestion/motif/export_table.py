@@ -107,7 +107,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
         from debussy.provider.staged_credentials import RUN_ID_TEMPLATE, folder_uri
 
         environment = self.config.environment
-        spark = environment.spark
+        spark = environment.engine("spark")
         runner = self.config.spark_runner()
         settings = self.config.spark_settings
         folder = folder_uri(

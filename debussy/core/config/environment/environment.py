@@ -31,7 +31,7 @@ own pipelines share the same places::
         reverse_etl_dataset: debussy_reverse_etl
         temp_dataset: debussy_temp
         reverse_etl_bucket: gs://my-bucket/reverse_etl
-    engines:                       # only for pipelines that use the engine
+    engines:                       # engines that run outside the task: Spark
       spark:
         provider: main
         staging_bucket: gs://my-bucket/staging
@@ -68,19 +68,40 @@ def storage_schemes() -> dict[str, str]:
     return declared("STORAGE_SCHEMES")
 
 
-def spark_runners() -> dict[str, dict]:
-    """Spark runner -> its declaration (``SPARK_RUNNERS`` in the provider
-    packages, see ``debussy.provider.spark``)."""
+def engine_declarations() -> dict[str, dict]:
+    """Engine name -> what its ``engines.<name>`` section needs, as the engine
+    packages declare it (``ENVIRONMENT`` in ``debussy.engine.<package>``):
+
+    * ``required``: the keys the section must have.
+    * ``runners``: the name of the provider declaration that lists the
+      engine's runners (runner -> its declaration), when the engine runs on a
+      runner. ``default_runners`` names the one that gives each provider type
+      its default runner.
+    * ``flat_keys``: the keys of the flat layout of earlier versions that
+      belong to the engine (``debussy.core.config.environment.migration``).
+    """
+    from debussy.engine import declared
+
+    return declared("ENVIRONMENT")
+
+
+def engine_runners(name: str) -> dict[str, dict]:
+    """The runners of the engine ``name`` -> their declarations, as the
+    providers declare them; empty for an engine without runners."""
     from debussy.provider import declared
 
-    return declared("SPARK_RUNNERS")
+    declaration = engine_declarations().get(name, {})
+    return declared(declaration["runners"]) if "runners" in declaration else {}
 
 
-def spark_default_runners() -> dict[str, str]:
-    """Provider type -> its default Spark runner (``SPARK_DEFAULT_RUNNERS``)."""
+def engine_default_runners(name: str) -> dict[str, str]:
+    """Provider type -> the default runner of the engine ``name``."""
     from debussy.provider import declared
 
-    return declared("SPARK_DEFAULT_RUNNERS")
+    declaration = engine_declarations().get(name, {})
+    if "default_runners" not in declaration:
+        return {}
+    return declared(declaration["default_runners"])
 
 
 class EnvironmentConfigError(ValueError):
@@ -166,25 +187,25 @@ class Layers:
 
 
 @dataclass(frozen=True)
-class SparkEngine:
-    """The Spark engine: where its jobs run (``runner``, one of the runners
-    the providers declare, ``debussy.provider.spark``), with which provider's
-    credentials, project and region, and the runner's ``options`` shared by
-    every pipeline. ``runner`` left out is the provider's default.
-    ``staging_bucket`` holds the jobs' temporary files (and the cluster's, on
-    runners that start one); ``artifact_bucket`` holds the job files, which a
-    runner with ``packaged_files`` (the local one) does not need."""
+class Engine:
+    """An engine that runs outside the orchestrator's process, such as Spark
+    (``engines.<name>``; the engine packages declare which names exist and
+    which keys each needs, see ``engine_declarations``). Engines that run in
+    the task's process, such as pandas, need no section: a pipeline picks
+    them, and process-wide settings would leak into every other task.
 
-    staging_bucket: str
-    artifact_bucket: str | None = None
+    ``runner`` is where the jobs run, one of the runners the providers declare
+    for the engine; left out, it is the provider's default. ``provider`` gives
+    the credentials, project and region. ``staging_bucket`` holds the jobs'
+    temporary files and ``artifact_bucket`` the job files, which a runner
+    with ``packaged_files`` does not need. ``options`` are the runner's own
+    settings, shared by every pipeline."""
+
     provider: str | None = None
     runner: str | None = None
+    staging_bucket: str | None = None
+    artifact_bucket: str | None = None
     options: dict = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class Engines:
-    spark: SparkEngine | None = None
 
 
 #: The order of the layers, as in TRACER.
@@ -212,13 +233,14 @@ class ConfigEnvironment:
     layers: Layers
     providers: dict[str, Provider] = field(default_factory=dict)
     warehouse: Warehouse | None = None
-    engines: Engines = field(default_factory=Engines)
+    engines: dict[str, Engine] = field(default_factory=dict)
 
     def __post_init__(self):
         if isinstance(self.warehouse, str):
             object.__setattr__(self, "warehouse", Warehouse(type=self.warehouse))
-        for name in (self.warehouse and self.warehouse.provider,) + (
-            (self.engines.spark.provider,) if self.engines.spark else ()
+        for name in (
+            self.warehouse and self.warehouse.provider,
+            *(engine.provider for engine in self.engines.values()),
         ):
             if name is not None and name not in self.providers:
                 raise EnvironmentConfigError(
@@ -236,9 +258,10 @@ class ConfigEnvironment:
         for name in LAYER_NAMES:
             layer = getattr(self.layers, name)
             values.update({f.name: getattr(layer, f.name) for f in fields(layer)})
-        if self.engines.spark is not None:
-            values["staging_bucket"] = self.engines.spark.staging_bucket
-            values["artifact_bucket"] = self.engines.spark.artifact_bucket
+        for engine in self.engines.values():
+            for key in ("staging_bucket", "artifact_bucket"):
+                if getattr(engine, key) is not None:
+                    values.setdefault(key, getattr(engine, key))
         # Buckets go out as URIs, so a pipeline can write
         # ``${DEBUSSY__ARTIFACT_BUCKET}/path`` whatever form the file uses.
         for key in BUCKET_KEYS:
@@ -379,51 +402,60 @@ class ConfigEnvironment:
         return self.storage_uri(self.layers.reverse_etl.reverse_etl_bucket)
 
     # -- engines ---------------------------------------------------------
-    @property
-    def spark(self) -> "SparkSettings":
-        """The Spark engine's settings: its runner, and its provider's
-        project, region, zone and connection. Fails when the environment has
-        no Spark engine, or its runner needs a provider it does not have."""
-        spark = self.engines.spark
-        if spark is None:
+    def engine(self, name: str) -> "EngineSettings":
+        """The settings of the engine ``name``: its runner, and its
+        provider's project, region, zone and connection. Fails when the
+        environment has no such engine, or its runner needs what the section
+        does not give."""
+        engine = self.engines.get(name)
+        if engine is None:
+            required = engine_declarations().get(name, {}).get("required", ())
             raise EnvironmentConfigError(
-                "This pipeline uses the Spark engine; the environment needs "
-                "engines.spark (runner, staging_bucket, artifact_bucket)"
+                f"This pipeline uses the {name} engine; the environment needs "
+                f"engines.{name}" + (f" ({', '.join(required)})" if required else "")
             )
-        provider = self.provider(spark.provider) if self.providers else None
+        provider = self.provider(engine.provider) if self.providers else None
         provider_type = provider.type if provider else NO_PROVIDER
-        runners = spark_runners()
-        runner = spark.runner or spark_default_runners().get(provider_type)
-        if runner not in runners:
-            raise EnvironmentConfigError(
-                f"engines.spark.runner: {runner!r} is not a Spark runner; the "
-                f"runners are {', '.join(sorted(runners))}"
-            )
-        if runners[runner].get("provider") and not (
-            provider and provider.project and provider.region
-        ):
-            raise EnvironmentConfigError(
-                f"The {runner} Spark runner needs engines.spark.provider (or a "
-                "single provider) with a project and a region"
-            )
-        if spark.artifact_bucket is None and not runners[runner].get("packaged_files"):
-            raise EnvironmentConfigError(
-                f"The {runner} Spark runner needs engines.spark.artifact_bucket, "
-                "where debussy env create uploads the job files"
-            )
-        return SparkSettings(
+        runners = engine_runners(name)
+        runner = engine.runner
+        if runners:
+            runner = runner or engine_default_runners(name).get(provider_type)
+            if runner not in runners:
+                raise EnvironmentConfigError(
+                    f"engines.{name}.runner: {runner!r} is not a runner of the "
+                    f"{name} engine; the runners are {', '.join(sorted(runners))}"
+                )
+            if runners[runner].get("provider") and not (
+                provider and provider.project and provider.region
+            ):
+                raise EnvironmentConfigError(
+                    f"The {runner} runner needs engines.{name}.provider (or a "
+                    "single provider) with a project and a region"
+                )
+            if engine.artifact_bucket is None and not runners[runner].get(
+                "packaged_files"
+            ):
+                raise EnvironmentConfigError(
+                    f"The {runner} runner needs engines.{name}.artifact_bucket, "
+                    "where debussy env create uploads the job files"
+                )
+        return EngineSettings(
             runner=runner,
             project=provider.project if provider else None,
             region=provider.region if provider else None,
             zone=provider.zone if provider else None,
             connection_id=provider.connection_id if provider else None,
-            staging_bucket=self.storage_uri(spark.staging_bucket),
-            artifact_bucket=(
-                self.storage_uri(spark.artifact_bucket)
-                if spark.artifact_bucket is not None
+            staging_bucket=(
+                self.storage_uri(engine.staging_bucket)
+                if engine.staging_bucket is not None
                 else None
             ),
-            options=dict(spark.options),
+            artifact_bucket=(
+                self.storage_uri(engine.artifact_bucket)
+                if engine.artifact_bucket is not None
+                else None
+            ),
+            options=dict(engine.options),
         )
 
     # -- loading ---------------------------------------------------------
@@ -468,13 +500,21 @@ class ConfigEnvironment:
             if name not in layers:
                 raise EnvironmentConfigError(f"{source}: layers.{name} is required")
         engines_config = env_config.get("engines") or {}
-        _check_keys(engines_config, ("spark",), f"{source}: engines")
-        spark = engines_config.get("spark")
-        engines = Engines(
-            spark=_build(SparkEngine, spark, f"{source}: engines.spark")
-            if spark
-            else None
-        )
+        declarations = engine_declarations()
+        _check_keys(engines_config, declarations, f"{source}: engines")
+        engines = {}
+        for name, values in engines_config.items():
+            if not values:
+                continue
+            where = f"{source}: engines.{name}"
+            engines[name] = _build(Engine, values, where)
+            missing = [
+                key
+                for key in declarations[name].get("required", ())
+                if values.get(key) is None
+            ]
+            if missing:
+                raise EnvironmentConfigError(f"{where}: missing {', '.join(missing)}")
         return cls(
             layers=Layers(**layers),
             providers=providers,
@@ -484,13 +524,16 @@ class ConfigEnvironment:
 
 
 @dataclass(frozen=True)
-class SparkSettings:
-    runner: str
+class EngineSettings:
+    """An engine's section with its provider's values filled in and its
+    buckets as URIs (``ConfigEnvironment.engine``)."""
+
+    runner: str | None
     project: str | None
     region: str | None
     zone: str | None
     connection_id: str | None
-    staging_bucket: str
+    staging_bucket: str | None
     artifact_bucket: str | None
     options: dict = field(default_factory=dict)
 

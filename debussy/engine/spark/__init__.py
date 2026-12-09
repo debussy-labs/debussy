@@ -10,6 +10,21 @@ them so ``debussy env create`` uploads them where the runners read them
 
 from pathlib import Path
 
+#: The ``engines.spark`` section (``debussy.engine`` explains the keys). The
+#: runners are the ones the providers declare in ``SPARK_RUNNERS``
+#: (``debussy.provider.spark``).
+ENVIRONMENT = {
+    "spark": {
+        "required": ("staging_bucket",),
+        "runners": "SPARK_RUNNERS",
+        "default_runners": "SPARK_DEFAULT_RUNNERS",
+        "flat_keys": ("staging_bucket", "artifact_bucket"),
+    }
+}
+
+#: Its questions in ``debussy init``.
+INIT = {"spark": "debussy.engine.spark.init"}
+
 #: The job files, relative to this package.
 ARTIFACTS = ("rdbms_to_storage.py",)
 

@@ -26,7 +26,7 @@ def test_the_defaults_give_a_gcp_environment_that_loads(tmp_path):
     assert environment.warehouse.type == "bigquery"
     assert environment.raw_vault_bucket == "gs://acme-dev-debussy/raw_vault"
     assert environment.reverse_etl_dataset == "debussy_reverse_etl"
-    assert environment.engines.spark is None
+    assert environment.engines.get("spark") is None
 
 
 def test_answers_replace_the_defaults_and_feed_the_next_ones(tmp_path):
@@ -46,9 +46,15 @@ def test_spark_adds_the_engine_section(tmp_path):
     path = tmp_path / "environment.yaml"
     init(tmp_path, str(path), "--no-input", "--set", "spark=yes")
     environment = ConfigEnvironment.load_from_file(str(path))
-    assert environment.spark.runner == "dataproc"
-    assert environment.spark.artifact_bucket == "gs://my-gcp-project-debussy/artifacts"
-    assert environment.spark.staging_bucket == "gs://my-gcp-project-debussy/staging"
+    assert environment.engine("spark").runner == "dataproc"
+    assert (
+        environment.engine("spark").artifact_bucket
+        == "gs://my-gcp-project-debussy/artifacts"
+    )
+    assert (
+        environment.engine("spark").staging_bucket
+        == "gs://my-gcp-project-debussy/staging"
+    )
 
 
 def test_spark_runner_is_one_of_the_registered_runners(tmp_path):
@@ -63,7 +69,7 @@ def test_spark_runner_is_one_of_the_registered_runners(tmp_path):
         "spark_runner=dataproc_serverless",
     )
     assert code == 0
-    assert ConfigEnvironment.load_from_file(str(path)).spark.runner == (
+    assert ConfigEnvironment.load_from_file(str(path)).engine("spark").runner == (
         "dataproc_serverless"
     )
     with pytest.raises(ValueError, match="spark_runner: 'emr' is not one of"):
@@ -95,7 +101,7 @@ def test_spark_with_no_provider_runs_locally_without_job_files(tmp_path):
         "staging_bucket": ".debussy/local/data/storage/staging",
     }
     environment = ConfigEnvironment.load_from_file(str(path))
-    assert environment.spark.runner == "local"
+    assert environment.engine("spark").runner == "local"
 
 
 def test_no_provider_writes_local_paths_and_duckdb(tmp_path):

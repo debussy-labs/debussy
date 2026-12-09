@@ -85,3 +85,26 @@ def test_the_airflow_modules_come_from_the_providers():
         "debussy.provider.azure.airflow",
         "debussy.provider.sftp.airflow",
     )
+
+
+#: Names of engines.
+ENGINE_NAME = re.compile(r"spark|pandas|polars|beam", re.IGNORECASE)
+#: The contract of the spark.* actions names its engine by design.
+ENGINE_CONTRACTS = {"core/contracts/actions/spark.py"}
+
+
+def test_the_core_names_no_engine():
+    """The engine packages declare their environment section and init
+    questions (``debussy.engine``), so the core reads them and names none."""
+    offenders = []
+    for path in sorted((PACKAGE / "core").rglob("*.py")):
+        name = str(path.relative_to(PACKAGE))
+        if name in ENGINE_CONTRACTS:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        offenders += [
+            f"{name}:{node.lineno}: {node.value!r}"
+            for node in _code_strings(tree)
+            if ENGINE_NAME.search(node.value)
+        ]
+    assert offenders == []
