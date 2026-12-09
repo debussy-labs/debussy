@@ -266,7 +266,8 @@
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_quarter_hour', task_ids='DataIngestionMovement_rental.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT rental_id, rental_date, inventory_id, customer_id, return_date, staff_id, last_update FROM sakila.rental WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mysql/sakila/rental/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mysql/sakila/rental/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+              "{\"rental_id\": \"INT64\", \"rental_date\": \"TIMESTAMP\", \"inventory_id\": \"INT64\", \"customer_id\": \"INT64\", \"return_date\": \"TIMESTAMP\", \"staff_id\": \"INT64\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
           },

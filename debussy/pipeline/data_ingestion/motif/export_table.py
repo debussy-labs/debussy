@@ -1,3 +1,5 @@
+import json
+
 from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExportDataToStorageMotif
 from debussy.core.tasks import TaskSpec, result_of
@@ -168,6 +170,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
                         self.movement_parameters.extraction_query,
                         "{{ ts_nodash }}",
                         f"{self.destination_storage_uri}/{self.gcs_partition}",
+                        json.dumps(column_types(self.movement_parameters)),
                     ],
                     "packages": packages,
                     "jar_file_uris": list(settings.get("jar_file_uris") or ()),
@@ -249,12 +252,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
 
     @property
     def column_types(self) -> dict[str, str]:
-        """The type of each column of the raw table, so the Parquet file carries
-        the types the table expects whatever the source returns."""
-        table = self.movement_parameters.raw_table_definition
-        if table is None or table.schema is None:
-            return {}
-        return {field.name: field.type for field in table.schema.fields}
+        return column_types(self.movement_parameters)
 
     def tasks(self):
         return [
@@ -277,6 +275,16 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                 templated={"query", "output_uri"},
             ),
         ]
+
+
+def column_types(movement_parameters) -> dict[str, str]:
+    """The type of each column of the raw table, so the Parquet files carry the
+    types the table expects whatever the source returns (both engines cast
+    to them)."""
+    table = movement_parameters.raw_table_definition
+    if table is None or table.schema is None:
+        return {}
+    return {field.name: field.type for field in table.schema.fields}
 
 
 def begin_task(phase: str) -> TaskSpec:

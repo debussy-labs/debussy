@@ -9,7 +9,7 @@ function, for tests and for jobs of your own.
 
 Arguments, in order::
 
-    driver jdbc_url credentials_uri query load_timestamp output_uri
+    driver jdbc_url credentials_uri query load_timestamp output_uri [column_types]
 
 * ``driver``: the JDBC driver class (``com.mysql.cj.jdbc.Driver``...). Its
   jar comes with the job's ``packages`` or the cluster's libraries.
@@ -24,13 +24,35 @@ Arguments, in order::
 * ``load_timestamp``: the run's timestamp (kept for jobs of your own; the
   load metadata is added downstream).
 * ``output_uri``: where the Parquet files go. Its files are replaced.
+* ``column_types`` (optional): a JSON object mapping column names to the
+  types of the raw table (``TIMESTAMP``, ``INT64``...). Those columns are cast
+  before writing, so the Parquet files carry the types the table expects
+  whatever the driver returns: SQLite, for one, returns timestamps as text,
+  which BigQuery refuses to load into a ``TIMESTAMP`` column.
 
 Each row gets ``_hash_key``, the MD5 of its non-null values concatenated as
-text, as the pandas engine does (``debussy.engine.pandas.rdbms``).
+text, as the pandas engine does (``debussy.engine.pandas.rdbms``), computed
+before the casts, as there.
 """
 
 import json
 import sys
+
+#: The Spark SQL type each raw table type is cast to, as the pandas engine
+#: does with Arrow types. Types not listed (nested, geographic...) are left
+#: as the driver returns them.
+SPARK_TYPES = {
+    "STRING": "string",
+    "INT64": "bigint",
+    "INTEGER": "bigint",
+    "FLOAT64": "double",
+    "FLOAT": "double",
+    "BOOL": "boolean",
+    "BOOLEAN": "boolean",
+    "DATE": "date",
+    "DATETIME": "timestamp_ntz",
+    "TIMESTAMP": "timestamp",
+}
 
 
 def read_credentials(spark, credentials_uri: str) -> dict:
@@ -47,14 +69,18 @@ def extract(
     output_uri: str,
     user: str | None = None,
     password: str | None = None,
+    column_types: dict[str, str] | None = None,
 ) -> None:
-    """Read ``query`` over JDBC, add ``_hash_key`` and write Parquet files to
-    ``output_uri``, replacing its files."""
+    """Read ``query`` over JDBC, add ``_hash_key``, cast the columns of
+    ``column_types`` and write Parquet files to ``output_uri``, replacing its
+    files."""
     from pyspark.sql import functions as F
 
     spark.sparkContext._jsc.hadoopConfiguration().set(
         "mapreduce.fileoutputcommitter.marksuccessfuljobs", "false"
     )
+    # Microseconds, as the pandas engine writes, instead of the legacy INT96.
+    spark.conf.set("spark.sql.parquet.outputTimestampType", "TIMESTAMP_MICROS")
     reader = (
         spark.read.format("jdbc")
         .option("url", jdbc_url)
@@ -67,13 +93,32 @@ def extract(
         reader = reader.option("password", password)
     frame = reader.load()
     frame = frame.withColumn("_hash_key", F.md5(F.concat_ws("", *frame.columns)))
+    frame = cast_columns(frame, column_types or {})
     frame.write.format("parquet").mode("overwrite").save(output_uri)
+
+
+def cast_columns(frame, column_types: dict[str, str]):
+    """``frame`` with the columns of ``column_types`` cast to the Spark types
+    of their raw table types (``SPARK_TYPES``). Columns that are not in
+    ``frame``, and types without a Spark counterpart, are left alone. Text
+    timestamps without a time zone are read in the session's zone (UTC)."""
+    from pyspark.sql import functions as F
+
+    present = {name.lower(): name for name in frame.columns}
+    for name, table_type in column_types.items():
+        spark_type = SPARK_TYPES.get(str(table_type).upper())
+        column = present.get(name.lower())
+        if spark_type is None or column is None:
+            continue
+        frame = frame.withColumn(column, F.col(column).cast(spark_type))
+    return frame
 
 
 def main(argv: list[str]) -> None:
     from pyspark.sql import SparkSession
 
-    driver, jdbc_url, credentials_uri, query, _load_timestamp, output_uri = argv
+    driver, jdbc_url, credentials_uri, query, _load_timestamp, output_uri = argv[:6]
+    column_types = json.loads(argv[6]) if len(argv) > 6 and argv[6] else {}
     # UTC, as the pandas engine reads timestamps without a time zone: a
     # laptop's local zone would shift them.
     spark = (
@@ -91,6 +136,7 @@ def main(argv: list[str]) -> None:
         output_uri=output_uri,
         user=credentials.get("user"),
         password=credentials.get("password"),
+        column_types=column_types,
     )
     spark.stop()
 

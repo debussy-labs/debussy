@@ -344,7 +344,8 @@
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT city_id, city, country_id, last_update FROM sakila.dbo.city WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+              "{\"city_id\": \"INTEGER\", \"city\": \"STRING\", \"country_id\": \"INTEGER\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
           },
@@ -786,7 +787,8 @@
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT country_id, country, last_update FROM sakila.dbo.country WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+              "{\"country_id\": \"INTEGER\", \"country\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
           },
@@ -1228,7 +1230,8 @@
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT inventory_id, film_id, store_id, last_update FROM sakila.dbo.inventory WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+              "{\"inventory_id\": \"INTEGER\", \"film_id\": \"INTEGER\", \"store_id\": \"INTEGER\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
           },
@@ -1750,7 +1753,8 @@
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update FROM sakila.dbo.staff WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+              "{\"staff_id\": \"INTEGER\", \"first_name\": \"STRING\", \"last_name\": \"STRING\", \"address_id\": \"INTEGER\", \"picture\": \"BYTES\", \"email\": \"STRING\", \"store_id\": \"INTEGER\", \"active\": \"BOOLEAN\", \"username\": \"STRING\", \"password\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
           },
@@ -2272,7 +2276,8 @@
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT store_id, manager_staff_id, address_id, last_update FROM sakila.dbo.store WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
-              "gs://my-raw-vault-bucket/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}"
+              "gs://my-raw-vault-bucket/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+              "{\"store_id\": \"INTEGER\", \"manager_staff_id\": \"INTEGER\", \"address_id\": \"INTEGER\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc1/spark/rdbms_to_storage.py"
           },

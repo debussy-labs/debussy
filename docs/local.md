@@ -145,7 +145,7 @@ The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` a
 
 ## RDBMS ingestion with Spark
 
-With `extraction_engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
+With `extraction_engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine, casts the columns to the raw table's types (as the pandas engine does: SQLite returns timestamps as text, which BigQuery would refuse) and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
 
 ```yaml
 # environment.yaml
