@@ -34,7 +34,7 @@ WAREHOUSES = {"duckdb": "debussy.provider.nocloud.duckdb.warehouse"}
 STORAGE_SCHEMES = {"none": "gs"}
 
 #: ``debussy init`` with provider ``none``: local paths and DuckDB
-#: (``debussy.core.config.environment_init``).
+#: (``debussy.core.config.environment.init``).
 INIT = {"none": "debussy.provider.nocloud.init"}
 
 #: The local Spark runner: ``spark-submit`` on this machine, with the job

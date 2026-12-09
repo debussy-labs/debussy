@@ -5,7 +5,7 @@
   re-exported here.
 * ``jobs``: builders of BigQuery REST job and table references
   (``BigQueryJobMixin``, ``TableReference``, ``BigQueryTimePartitioning``).
-* ``warehouse``: the ``warehouse.*`` actions (``debussy.core.warehouse``) on
+* ``warehouse``: the ``warehouse.*`` actions (``debussy.core.contracts.actions.warehouse``) on
   BigQuery, built on ``client``.
 """
 

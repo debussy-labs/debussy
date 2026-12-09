@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from yaml_env_var_parser import load as yaml_load
 
-from debussy.core.config.config_dag_parameters import ConfigDagParameters
-from debussy.core.config.config_environment import ConfigEnvironment
-from debussy.core.config.loader_keys import drop_loader_keys
+from debussy.core.config.dag_parameters import ConfigDagParameters
+from debussy.core.config.environment import ConfigEnvironment
+from debussy.core.config.loading import drop_loader_keys
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
@@ -112,13 +112,13 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
         ``dataproc_config``'s ``type``, else the provider's default."""
         if self.spark_config and self.spark_config.get("runner"):
             return self.spark_config["runner"]
-        engine = self.environment.engines.spark
+        engine = self.environment.engines.get("spark")
         if engine is not None and engine.runner:
             return engine.runner
         if self.dataproc_config is not None:
             serverless = self.dataproc_config.get("type") == "serverless"
             return "dataproc_serverless" if serverless else "dataproc"
-        return self.environment.spark.runner
+        return self.environment.engine("spark").runner
 
     @classmethod
     def load_from_file(cls, composition_config_file_path, env_file_path):

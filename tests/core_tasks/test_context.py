@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import jinja2
 import pytest
 
-from debussy.core.tasks import RunContext
+from debussy.core.contracts.tasks import RunContext
 
 LOGICAL_DATE = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
 RUN_START = datetime(2026, 3, 5, 1, 2, 3, tzinfo=UTC)

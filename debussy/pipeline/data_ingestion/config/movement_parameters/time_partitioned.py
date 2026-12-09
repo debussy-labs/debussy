@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from debussy.core.config.movement_parameters.base import MovementParametersBase
-from debussy.core.entities.table import Table
+from debussy.core.config.composition import MovementParametersBase
+from debussy.core.contracts.table import Table
 
 
 @dataclass(frozen=True)

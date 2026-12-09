@@ -9,10 +9,10 @@ pytest.importorskip("airflow")
 
 from airflow.sdk import DAG, TaskGroup  # noqa: E402
 
-from debussy.core.config.config_composition import ConfigComposition  # noqa: E402
-from debussy.core.motif.motif_base import MotifBase  # noqa: E402
-from debussy.core.service.workflow.protocol import PWorkflowService  # noqa: E402
-from debussy.core.tasks import TaskSpec  # noqa: E402
+from debussy.core.config.composition import ConfigComposition  # noqa: E402
+from debussy.core.contracts.tasks import TaskSpec  # noqa: E402
+from debussy.core.contracts.workflow import PWorkflowService  # noqa: E402
+from debussy.core.model.motif import MotifBase  # noqa: E402
 from debussy.orchestrator.airflow.operator_actions import (  # noqa: E402
     OPERATOR_ACTIONS,
     _import,

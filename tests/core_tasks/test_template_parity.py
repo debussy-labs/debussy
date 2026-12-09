@@ -15,8 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from debussy.core.tasks import RunContext
-from debussy.core.tasks.context import _ENVIRONMENT
+from debussy.core.contracts.tasks import RunContext
+from debussy.core.contracts.tasks.context import _ENVIRONMENT
 
 SNAPSHOTS = Path(__file__).resolve().parents[1] / "characterization" / "snapshots"
 

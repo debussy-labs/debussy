@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from debussy.core.motif.motif_base import PMotif
+from debussy.core.model.motif import PMotif
 from debussy.pipeline.data_ingestion.composition.base import DataIngestionBase
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,

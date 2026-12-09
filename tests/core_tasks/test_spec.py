@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from debussy.core.tasks import (
+from debussy.core.contracts.tasks import (
     Capability,
     RunContext,
     TaskSpec,

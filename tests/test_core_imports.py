@@ -6,7 +6,7 @@ Airflow side of each provider (``debussy.provider.<name>.airflow``); the local
 orchestrator
 (``debussy.orchestrator.local``) and the CLI must import without it. Motifs
 describe their work with the orchestrator-neutral task contract
-(``debussy.core.tasks``), so they import without Airflow; only the reverse ETL
+(``debussy.core.contracts.tasks``), so they import without Airflow; only the reverse ETL
 compositions still build Airflow objects directly. Every other module has to
 import with Airflow and the Google Cloud libraries blocked, even when they are
 installed: the base install has neither. Modules that call Google Cloud import
@@ -42,18 +42,20 @@ def _is_airflow_only(path: Path) -> bool:
 
 def _module_names():
     for path in sorted(PACKAGE_ROOT.rglob("*.py")):
-        if path.name in ("__init__.py", "__main__.py") or _is_airflow_only(path):
+        if path.name == "__main__.py" or _is_airflow_only(path):
             continue
         relative = path.relative_to(PACKAGE_ROOT.parent).with_suffix("")
+        if path.name == "__init__.py":  # the package itself
+            relative = relative.parent
         yield ".".join(relative.parts)
 
 
 def test_core_modules_import_without_airflow_or_google_cloud():
     modules = list(_module_names())
-    assert "debussy.core.composition.composition_base" in modules
+    assert "debussy.core.model.composition" in modules
     assert "debussy.pipeline.reverse_etl.config.reverse_etl" in modules
-    assert "debussy.core.tasks.context" in modules
-    assert "debussy.core.pipelines" in modules
+    assert "debussy.core.contracts.tasks.context" in modules
+    assert "debussy.core.config.loading" in modules
     assert "debussy.cli" in modules
     assert "debussy.orchestrator.local.service" in modules
     assert "debussy.orchestrator.airflow.service" not in modules

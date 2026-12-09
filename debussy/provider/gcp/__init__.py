@@ -6,7 +6,7 @@
   Airflow operators the motifs use on Airflow, so a motif describes its work
   once. The local orchestrator registers them as its ``bigquery.*`` and
   ``dataproc.*`` actions. ``bigquery.warehouse`` implements the
-  ``warehouse.*`` actions (``debussy.core.warehouse``) on BigQuery.
+  ``warehouse.*`` actions (``debussy.core.contracts.actions.warehouse``) on BigQuery.
 """
 
 #: The warehouses this provider implements (``debussy.provider.warehouses``).
@@ -21,12 +21,12 @@ BUCKETS = {"gs": "debussy.provider.gcp.storage"}
 STORAGE_SCHEMES = {"gcp": "gs"}
 
 #: Provider type -> the module with its ``debussy init`` questions
-#: (``debussy.core.config.environment_init``).
+#: (``debussy.core.config.environment.init``).
 INIT = {"gcp": "debussy.provider.gcp.init"}
 
 #: The provider and warehouse of the flat environment layout of earlier
 #: versions, which only ran on Google Cloud
-#: (``debussy.core.config.config_environment.flat_to_layered``).
+#: (``debussy.core.config.environment.migration.flat_to_layered``).
 FLAT_LAYOUT = {"provider": "gcp", "warehouse": "bigquery"}
 
 #: The Spark runners of this provider (``debussy.provider.spark``): Dataproc

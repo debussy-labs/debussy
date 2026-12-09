@@ -1,13 +1,12 @@
-from debussy.core.config.movement_parameters.base import MovementParametersType
-from debussy.core.movement.movement_base import MovementBase
-from debussy.core.movement.protocols import (
-    PEndPhrase,
-    PIngestionSourceToRawVaultStoragePhrase,
-    PRawVaultStorageToDataWarehouseRawPhrase,
-    PStartPhrase,
-)
+from debussy.core.config.composition import MovementParametersType
+from debussy.core.lifecycle import PEndPhrase, PStartPhrase
+from debussy.core.model.movement import MovementBase
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
     ConfigRdbmsDataIngestion,
+)
+from debussy.pipeline.data_ingestion.protocols import (
+    PIngestionSourceToRawVaultStoragePhrase,
+    PRawVaultStorageToDataWarehouseRawPhrase,
 )
 
 

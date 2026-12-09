@@ -1,7 +1,7 @@
 """The warehouse actions on BigQuery.
 
 ``bigquery_request`` turns a ``warehouse.*`` action and its neutral params
-(``debussy.core.warehouse``) into the BigQuery action and params that run
+(``debussy.core.contracts.actions.warehouse``) into the BigQuery action and params that run
 it: ``bigquery.create_table`` and ``bigquery.update_table`` with a REST table
 resource, or ``bigquery.insert_job`` with a REST job configuration. The
 Airflow side (``debussy.provider.gcp.airflow``) builds the BigQuery operators
@@ -9,7 +9,7 @@ from it; the functions below run it locally with the client libraries
 (``debussy.provider.gcp.bigquery.client``).
 """
 
-from debussy.core import warehouse
+from debussy.core.contracts.actions import warehouse
 from debussy.provider.gcp import bigquery
 from debussy.provider.gcp.bigquery.jobs import (
     BigQueryJobMixin,

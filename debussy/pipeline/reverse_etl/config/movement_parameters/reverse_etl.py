@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from debussy.core.config.movement_parameters.base import MovementParametersBase
+from debussy.core.config.composition import MovementParametersBase
 
 
 @dataclass(frozen=True)

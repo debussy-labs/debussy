@@ -1,6 +1,6 @@
 from itertools import pairwise
 
-from debussy.core.service.workflow.protocol import PWorkflowService
+from debussy.core.contracts.workflow import PWorkflowService
 
 from .core_for_testing import (
     DummyDag,

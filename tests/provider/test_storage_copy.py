@@ -2,7 +2,7 @@
 
 import pytest
 
-from debussy.core.tasks import Capability
+from debussy.core.contracts.tasks import Capability
 from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (
     StorageToStorageMotif,
 )
@@ -211,7 +211,8 @@ def test_the_storage_example_is_valid_locally():
 
     import inject
 
-    from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+    from debussy.core.config.loading import load_yaml_pipeline
+    from debussy.core.contracts.workflow import build_workflow
     from debussy.orchestrator.local import LocalWorkflowService, validate_plan
 
     repo = Path(__file__).resolve().parents[2]

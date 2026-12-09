@@ -228,10 +228,10 @@ engines:
   spark: {{staging_bucket: {tmp_path}/s/staging, artifact_bucket: {tmp_path}/s/artifacts}}
 """
     )
-    from debussy.core.config.config_environment import ConfigEnvironment
+    from debussy.core.config.environment import ConfigEnvironment
 
     environment = ConfigEnvironment.load_from_file(str(tmp_path / "environment.yaml"))
-    assert environment.spark.runner == "local"
+    assert environment.engine("spark").runner == "local"
     found = resources.spark_resources(environment)
     assert [(r.kind, r.name) for r in found] == [
         ("folder", f"{tmp_path}/s/staging/debussy/credentials")

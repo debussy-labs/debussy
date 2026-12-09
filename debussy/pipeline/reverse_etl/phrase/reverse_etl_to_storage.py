@@ -1,5 +1,5 @@
-from debussy.core.config.movement_parameters.base import MovementParametersType
-from debussy.core.phrase.phrase_base import PhraseBase
+from debussy.core.config.composition import MovementParametersType
+from debussy.core.model.phrase import PhraseBase
 from debussy.pipeline.reverse_etl.config.reverse_etl import ConfigReverseEtl
 
 

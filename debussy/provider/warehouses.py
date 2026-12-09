@@ -1,6 +1,6 @@
 """The warehouses: which provider implements each ``warehouse.*`` contract.
 
-``debussy.core.warehouse`` defines the actions and their params, and names no
+``debussy.core.contracts.actions.warehouse`` defines the actions and their params, and names no
 warehouse. Each provider package declares the warehouses it implements in
 ``WAREHOUSES``: warehouse name -> ``"module"`` with one function per action
 (``create_table``, ``update_table``, ``load``, ``query``, ``extract``; one it
@@ -16,7 +16,7 @@ runs the functions in the task.
 To add a warehouse, for example Redshift:
 
 1. Write ``debussy/provider/aws/redshift/warehouse.py`` with the five functions, taking
-   the params of ``debussy.core.warehouse``.
+   the params of ``debussy.core.contracts.actions.warehouse``.
 2. Declare ``WAREHOUSES = {"redshift": "debussy.provider.aws.redshift.warehouse"}`` in
    ``debussy/provider/aws/__init__.py`` (the package is already in
    ``debussy.provider.PROVIDER_PACKAGES``).
@@ -35,7 +35,7 @@ import os
 from importlib import import_module
 from types import ModuleType
 
-from debussy.core import warehouse as contract
+from debussy.core.contracts.actions import warehouse as contract
 from debussy.provider import declared
 
 log = logging.getLogger(__name__)

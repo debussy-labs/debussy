@@ -12,8 +12,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from debussy.core.pipelines import build_workflow, load_yaml_pipeline
-from debussy.core.tasks import RunContext
+from debussy.core.config.loading import load_yaml_pipeline
+from debussy.core.contracts.tasks import RunContext
+from debussy.core.contracts.workflow import build_workflow
 from debussy.engine.pandas import rdbms
 from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_plan
 from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (

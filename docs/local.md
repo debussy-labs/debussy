@@ -111,7 +111,7 @@ Locally the connection id selects the credentials:
 
 ## The warehouse
 
-Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.warehouse`). The warehouse they run on is the environment's `warehouse` (`warehouse: {type: duckdb}` in the environment YAML, or `ConfigEnvironment(warehouse=Warehouse(type=...))` in Python):
+Motifs describe their tables, loads, queries and extracts as warehouse actions (`warehouse.create_table`, `warehouse.update_table`, `warehouse.load`, `warehouse.query`, `warehouse.extract`) with neutral params (`debussy.core.contracts.actions.warehouse`). The warehouse they run on is the environment's `warehouse` (`warehouse: {type: duckdb}` in the environment YAML, or `ConfigEnvironment(warehouse=Warehouse(type=...))` in Python):
 
 ```yaml
 warehouse: bigquery   # or duckdb
@@ -176,7 +176,7 @@ spark_config:
 | `dataproc_serverless` | as a Dataproc Serverless batch | the `gcp` provider; option `subnet`, optionally `service_account` and `runtime_version` |
 | `local` | with `spark-submit --master local[*]` on the machine that runs the task | `pip install "debussy[spark]"` and Java 17 or 21; reads the job file of the installed package; reads and writes the buckets themselves, or the storage root with `--local` |
 
-`spark_config` keys: `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
+`spark_config` keys: `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.contracts.actions.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
 
 **Cloud storage from a laptop.** With a storage root (`--local`, `--storage-root`), the local runner reads and writes `gs://...` under it. Without one, the job reads and writes the buckets themselves: Dataproc ships the Cloud Storage connector, the PySpark of `pip` does not, so the runner adds it (the provider declares it in `SPARK_STORAGE`, `debussy.provider.gcp.spark`). The connector's shaded JAR is downloaded once from Maven Central into `<local home>/cache/jars/` (`DEBUSSY__GCP__SPARK_CONNECTOR_JAR` names a JAR of your own instead), and the job uses the credentials of the environment's `connection_id`: the `key_path` of `DEBUSSY__GCP__<CONN_ID>`, else Application Default Credentials. `spark_config.properties` override the connector's settings. So `composition_spark.yaml` with a GCP environment writes the raw vault in Cloud Storage and loads BigQuery from a laptop.
 

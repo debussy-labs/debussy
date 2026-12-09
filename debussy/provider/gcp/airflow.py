@@ -302,7 +302,7 @@ _TEMPLATED = frozenset(
 
 
 def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
-    """A ``warehouse.*`` action (``debussy.core.warehouse``) on BigQuery: the
+    """A ``warehouse.*`` action (``debussy.core.contracts.actions.warehouse``) on BigQuery: the
     operator of the BigQuery action that runs it
     (``debussy.provider.gcp.bigquery.warehouse.bigquery_request``)."""
     import dataclasses
@@ -328,7 +328,7 @@ AIRFLOW_WAREHOUSES = {"bigquery": bigquery_warehouse}
 
 
 def spark_runner(runner_module: str):
-    """The factory of a ``spark.*`` action (``debussy.core.spark``) on a
+    """The factory of a ``spark.*`` action (``debussy.core.contracts.actions.spark``) on a
     Dataproc runner: the operator of the ``dataproc.*`` action its
     ``request`` turns it into."""
 

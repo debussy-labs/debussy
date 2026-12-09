@@ -1,7 +1,7 @@
-from debussy.core.movement.protocols import (
+from debussy.core.model.phrase import PhraseBase
+from debussy.pipeline.data_ingestion.protocols import (
     PIngestionSourceToRawVaultStoragePhrase,
 )
-from debussy.core.phrase.phrase_base import PhraseBase
 
 
 class CreateOrUpdateRawTablePhrase(PhraseBase, PIngestionSourceToRawVaultStoragePhrase):

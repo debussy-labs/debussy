@@ -1,7 +1,7 @@
 """Extract a relational database query to Parquet files with Spark: the job
 the ``spark`` extraction engine of the RDBMS ingestion runs.
 
-It is a Spark job file: a Spark runner (``debussy.core.spark``) runs it as
+It is a Spark job file: a Spark runner (``debussy.core.contracts.actions.spark``) runs it as
 the main file of a PySpark job, on whatever runs Spark (Dataproc, a local
 ``spark-submit``...). It imports only ``pyspark`` and the standard library,
 so it runs where Debussy is not installed. ``extract`` is the same code as a

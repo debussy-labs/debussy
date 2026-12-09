@@ -1,10 +1,10 @@
 """The Spark runners: which provider runs the ``spark.*`` actions
-(``debussy.core.spark``) where.
+(``debussy.core.contracts.actions.spark``) where.
 
 Each provider package declares its runners in ``SPARK_RUNNERS``: runner name
 -> ``{"module": ..., "runtime": bool, ...}``. The module has a function per
 action (``start``, ``submit``, ``stop``; a runner without a runtime needs only
-``submit``), taking the params of ``debussy.core.spark``. The declaration
+``submit``), taking the params of ``debussy.core.contracts.actions.spark``. The declaration
 says:
 
 * ``runtime``: the runner starts a runtime for the job (a cluster), so

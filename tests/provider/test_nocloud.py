@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from debussy.cli import main
-from debussy.core import warehouse as core_warehouse
+from debussy.core.contracts.actions import warehouse as core_warehouse
 from debussy.orchestrator.local import actions
 from debussy.provider import nocloud, warehouses
 from debussy.provider.gcp import bigquery
@@ -303,7 +303,7 @@ def test_gcs_uris_need_a_storage_root(lake, monkeypatch):
 def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
     tmp_path, monkeypatch
 ):
-    from debussy.core.config.config_environment import ConfigEnvironment
+    from debussy.core.config.environment import ConfigEnvironment
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv(nocloud.WAREHOUSE_VARIABLE, raising=False)

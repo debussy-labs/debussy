@@ -10,9 +10,10 @@ from pathlib import Path
 import inject
 import pytest
 
-from debussy.core import spark as spark_contract
-from debussy.core.pipelines import build_workflow, load_yaml_pipeline
-from debussy.core.tasks import RunContext
+from debussy.core.config.loading import load_yaml_pipeline
+from debussy.core.contracts.actions import spark as spark_contract
+from debussy.core.contracts.tasks import RunContext
+from debussy.core.contracts.workflow import build_workflow
 from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_plan
 from debussy.orchestrator.local.actions import actions as local_actions
 from debussy.provider import nocloud, spark

@@ -1,5 +1,6 @@
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.tasks import Capability, TaskSpec
+from debussy.core.contracts.actions import storage
+from debussy.core.contracts.tasks import Capability, TaskSpec
+from debussy.core.model.motif import MotifBase
 
 #: Destination types of ``storage.to_storage``.
 DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
@@ -70,7 +71,7 @@ class StorageToStorageMotif(MotifBase):
         return [
             TaskSpec(
                 name=self.name,
-                action="storage.to_storage",
+                action=storage.TO_STORAGE,
                 params={
                     "source_uri": self.source_uri,
                     "destination_uri": self.destination_uri,

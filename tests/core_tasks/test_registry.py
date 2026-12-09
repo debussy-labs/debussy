@@ -1,6 +1,6 @@
 import pytest
 
-from debussy.core.tasks import ActionRegistry, TaskSpec, UnknownActionError
+from debussy.core.contracts.tasks import ActionRegistry, TaskSpec, UnknownActionError
 
 
 def test_register_and_resolve():

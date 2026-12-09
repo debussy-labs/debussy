@@ -1,7 +1,7 @@
 """The ``dataproc`` Spark runner: a Dataproc cluster started for the job.
 
 ``spark.start`` creates the cluster, ``spark.submit`` runs the PySpark job on
-it and ``spark.stop`` deletes it (``debussy.core.spark``). ``request`` turns
+it and ``spark.stop`` deletes it (``debussy.core.contracts.actions.spark``). ``request`` turns
 each action into the ``dataproc.*`` action and params that run it, so the
 local functions here (``debussy.provider.gcp.dataproc``) and the Airflow
 operators (``debussy.provider.gcp.airflow``) build the same requests.

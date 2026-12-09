@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from debussy.core.tasks import ActionRegistry, RunContext, TaskSpec, result_of
+from debussy.core.contracts.tasks import ActionRegistry, RunContext, TaskSpec, result_of
 from debussy.orchestrator.local import (
     LocalWorkflowService,
     PlanNotRunnable,

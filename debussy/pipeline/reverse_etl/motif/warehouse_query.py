@@ -1,8 +1,8 @@
-from debussy.core import warehouse
-from debussy.core.entities.table import TimePartitioning
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.phrase.protocols import PExecuteQueryMotif
-from debussy.core.tasks import TaskSpec
+from debussy.core.contracts.actions import warehouse
+from debussy.core.contracts.table import TimePartitioning
+from debussy.core.contracts.tasks import TaskSpec
+from debussy.core.model.motif import MotifBase
+from debussy.pipeline.reverse_etl.protocols import PExecuteQueryMotif
 
 
 class WarehouseQueryMotif(MotifBase, PExecuteQueryMotif):

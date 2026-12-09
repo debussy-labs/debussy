@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from debussy.core.tasks import TaskSpec
+from debussy.core.contracts.tasks import TaskSpec
 
 
 @dataclass(eq=False)

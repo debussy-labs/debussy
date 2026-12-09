@@ -10,8 +10,9 @@ import inject
 import pytest
 from google.api_core.exceptions import AlreadyExists, Conflict, NotFound
 
-from debussy.core.pipelines import build_workflow, load_yaml_pipeline
-from debussy.core.tasks import RunContext
+from debussy.core.config.loading import load_yaml_pipeline
+from debussy.core.contracts.tasks import RunContext
+from debussy.core.contracts.workflow import build_workflow
 from debussy.orchestrator.local import LocalWorkflowService, actions, run_plan
 from debussy.orchestrator.local.actions import begin
 from debussy.provider.gcp import credentials as gcp_credentials

@@ -1,7 +1,7 @@
-from debussy.core import warehouse
-from debussy.core.entities.table import Table
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.tasks import TaskSpec
+from debussy.core.contracts.actions import warehouse
+from debussy.core.contracts.table import Table
+from debussy.core.contracts.tasks import TaskSpec
+from debussy.core.model.motif import MotifBase
 
 
 class CreateTableMotif(MotifBase):

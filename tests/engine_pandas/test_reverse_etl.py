@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from debussy.core.tasks import Capability
+from debussy.core.contracts.tasks import Capability
 from debussy.engine.pandas import reverse_etl
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.orchestrator.local import validate_plan
@@ -273,7 +273,8 @@ def test_the_local_orchestrator_runs_storage_to_rdbms():
 def test_the_mysql_example_is_valid_locally():
     import inject
 
-    from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+    from debussy.core.config.loading import load_yaml_pipeline
+    from debussy.core.contracts.workflow import build_workflow
     from debussy.orchestrator.local import LocalWorkflowService
 
     config, composition_cls = load_yaml_pipeline(
@@ -316,7 +317,7 @@ def test_unknown_destination_types_are_an_error():
 
 
 def test_the_1x_composition_type_names_its_new_name():
-    from debussy.core.pipelines import composition_classes
+    from debussy.core.config.loading import composition_classes
 
     with pytest.raises(ValueError, match="renamed to 'reverse_etl_warehouse_to_rdbms'"):
         composition_classes("reverse_etl_bigquery_to_mysql")
@@ -325,7 +326,8 @@ def test_the_1x_composition_type_names_its_new_name():
 def test_the_sqlite_example_loads_into_sqlite_locally():
     import inject
 
-    from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+    from debussy.core.config.loading import load_yaml_pipeline
+    from debussy.core.contracts.workflow import build_workflow
     from debussy.orchestrator.local import LocalWorkflowService
 
     config, composition_cls = load_yaml_pipeline(
@@ -416,8 +418,8 @@ def test_unknown_file_formats_are_an_error():
 def test_parquet_output_exports_parquet_and_loads_it():
     import inject
 
-    from debussy.core.config.config_composition import ConfigComposition
-    from debussy.core.service.workflow.protocol import PWorkflowService
+    from debussy.core.config.composition import ConfigComposition
+    from debussy.core.contracts.workflow import PWorkflowService
     from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
         output_factory,
     )
@@ -465,7 +467,8 @@ def test_parquet_output_exports_parquet_and_loads_it():
 def test_the_examples_load_parquet():
     import inject
 
-    from debussy.core.pipelines import build_workflow, load_yaml_pipeline
+    from debussy.core.config.loading import load_yaml_pipeline
+    from debussy.core.contracts.workflow import build_workflow
     from debussy.orchestrator.local import LocalWorkflowService
 
     for example in ("bigquery_to_sqlite", "bigquery_to_mysql"):

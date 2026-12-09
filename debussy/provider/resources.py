@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
 
-from debussy.core.config.config_environment import BUCKET_KEYS, ConfigEnvironment
+from debussy.core.config.environment import BUCKET_KEYS, ConfigEnvironment
 from debussy.provider import declared, nocloud, warehouses
 
 #: The environment keys that name a warehouse schema, in TRACER order.
@@ -267,18 +267,18 @@ def _expiry(environment, folder: str, suffix: str, keys: list[str]) -> list[Reso
 def spark_resources(environment: ConfigEnvironment) -> list[Resource]:
     """The Spark job files, the staged credentials' folder and its lifecycle
     rule, when the environment has a Spark engine."""
-    if environment.engines.spark is None:
+    if environment.engines.get("spark") is None:
         return []
-    from debussy.core.config.config_environment import spark_runners
+    from debussy.core.config.environment import engine_runners
     from debussy.engine import spark as spark_engine
     from debussy.provider.staged_credentials import CREDENTIALS_FOLDER
 
     try:
-        spark = environment.spark
+        spark = environment.engine("spark")
     except Exception as error:
         return [Resource("spark", "engines.spark", ["engines.spark"], error=str(error))]
     found = []
-    if not spark_runners()[spark.runner].get("packaged_files"):
+    if not engine_runners("spark")[spark.runner].get("packaged_files"):
         for name in spark_engine.ARTIFACTS:
             data = Path(spark_engine.packaged_file(name)).read_bytes()
             uri = spark_engine.artifact_uri(spark.artifact_bucket, name)

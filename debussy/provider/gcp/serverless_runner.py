@@ -1,7 +1,7 @@
 """The ``dataproc_serverless`` Spark runner: a Dataproc Serverless batch.
 
 ``spark.submit`` runs the PySpark job as a batch and waits for it
-(``debussy.core.spark``); there is no runtime to start or stop. ``request``
+(``debussy.core.contracts.actions.spark``); there is no runtime to start or stop. ``request``
 turns it into the ``dataproc.create_batch`` action and params, for the local
 function (``debussy.provider.gcp.dataproc``) and the Airflow operator alike.
 

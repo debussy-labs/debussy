@@ -1,5 +1,6 @@
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.tasks import TaskSpec
+from debussy.core.contracts.actions import dbt
+from debussy.core.contracts.tasks import TaskSpec
+from debussy.core.model.motif import MotifBase
 from debussy.pipeline.data_transformation.config.movement_parameters.dbt import (
     DbtParameters,
 )
@@ -20,7 +21,7 @@ class DbtRunMotif(MotifBase):
         return [
             TaskSpec(
                 name="dbt_run",
-                action="dbt.run",
+                action=dbt.RUN,
                 params={
                     "project_name": self.movement_name,
                     "connection_id": self.config.environment.warehouse_connection_id,

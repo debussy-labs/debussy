@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from debussy.core.tasks import ActionRegistry
+from debussy.core.contracts.tasks import ActionRegistry
 from debussy.orchestrator.local.actions import LOCAL_CAPABILITIES, actions
 from debussy.orchestrator.local.plan import Plan
 

@@ -1,4 +1,4 @@
-from debussy.core.entities.table import Table
+from debussy.core.contracts.table import Table
 
 
 def get_example_table():

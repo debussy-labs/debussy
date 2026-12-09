@@ -1,7 +1,7 @@
-from debussy.core import warehouse
-from debussy.core.motif.motif_base import MotifBase
-from debussy.core.phrase.protocols import PCreateExternalTableMotif
-from debussy.core.tasks import TaskSpec
+from debussy.core.contracts.actions import warehouse
+from debussy.core.contracts.tasks import TaskSpec
+from debussy.core.model.motif import MotifBase
+from debussy.pipeline.data_ingestion.protocols import PCreateExternalTableMotif
 
 
 class CreateExternalTableMotif(MotifBase, PCreateExternalTableMotif):

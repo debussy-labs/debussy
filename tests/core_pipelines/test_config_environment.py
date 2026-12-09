@@ -7,11 +7,11 @@ from unittest import mock
 import pytest
 import yaml
 
-from debussy.core.config.config_environment import (
+from debussy.core.config.environment import (
     ConfigEnvironment,
     EnvironmentConfigError,
-    flat_to_layered,
 )
+from debussy.core.config.environment.migration import flat_to_layered
 
 REPO_ROOT_ENV = str(Path(__file__).resolve().parents[2] / "examples/environment.yaml")
 
@@ -146,8 +146,8 @@ def test_the_spark_engine_is_optional_until_a_pipeline_uses_it():
     environment = ConfigEnvironment.load_from_dict(
         {"providers": {"main": GCP}, "layers": LAYERS}
     )
-    with pytest.raises(EnvironmentConfigError, match="uses the Spark engine"):
-        _ = environment.spark
+    with pytest.raises(EnvironmentConfigError, match="uses the spark engine"):
+        _ = environment.engine("spark")
     environment = ConfigEnvironment.load_from_dict(
         {
             "providers": {"main": GCP},
@@ -157,7 +157,7 @@ def test_the_spark_engine_is_optional_until_a_pipeline_uses_it():
             },
         }
     )
-    spark = environment.spark
+    spark = environment.engine("spark")
     assert (spark.project, spark.region) == ("my-project", "us-central1")
     assert spark.artifact_bucket == "gs://art"
     # Buckets are exported as URIs.
@@ -175,7 +175,7 @@ def test_the_flat_layout_prints_the_new_one(tmp_path):
     environment = ConfigEnvironment.load_from_dict(printed)
     assert environment.warehouse_connection_id == "google_cloud_debussy"
     assert environment.raw_dataset == "raw"
-    assert environment.spark.staging_bucket == "gs://lake-staging"
+    assert environment.engine("spark").staging_bucket == "gs://lake-staging"
 
 
 def test_flat_to_layered():
@@ -208,3 +208,17 @@ def test_flat_to_layered():
             }
         },
     }
+
+
+def test_engines_are_the_declared_ones():
+    with pytest.raises(EnvironmentConfigError, match="unknown keys beam"):
+        ConfigEnvironment.load_from_dict(
+            {"layers": LAYERS, "engines": {"beam": {"runner": "x"}}}
+        )
+
+
+def test_an_engine_needs_its_declared_keys():
+    with pytest.raises(EnvironmentConfigError, match="engines.spark: missing staging"):
+        ConfigEnvironment.load_from_dict(
+            {"layers": LAYERS, "engines": {"spark": {"runner": "local"}}}
+        )
