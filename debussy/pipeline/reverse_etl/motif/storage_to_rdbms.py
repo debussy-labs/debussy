@@ -10,7 +10,11 @@ class StorageToRdbmsQueryMotif(MotifBase):
 
     ``connection`` is a connection id (an Airflow connection on Airflow,
     ``DEBUSSY__CONNECTION__<ID>`` locally) or a secret URI. ``gcp_conn_id``
-    reads the file from Cloud Storage."""
+    reads the files from Cloud Storage. ``batch_size`` is the number of rows
+    read and written at a time (the engine's default when None).
+
+    The storage URI may name many files with ``*`` in the file name: the
+    warehouse's sharded export."""
 
     group_tasks = False
     destination_table = None
@@ -23,6 +27,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
         gcp_conn_id: str | None = None,
         file_format: str = "csv",
         field_delimiter: str = ",",
+        batch_size: int | None = None,
         name=None,
         **kwargs,
     ):
@@ -33,6 +38,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
         self.gcp_conn_id = gcp_conn_id
         self.file_format = file_format
         self.field_delimiter = field_delimiter
+        self.batch_size = batch_size
 
     def setup(self, storage_uri_prefix=None):
         self.storage_file_uri = storage_uri_prefix
@@ -51,6 +57,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
                     "gcp_conn_id": self.gcp_conn_id,
                     "file_format": self.file_format,
                     "field_delimiter": self.field_delimiter,
+                    "batch_size": self.batch_size,
                 },
                 templated={"storage_file_uri", "table_name"},
             )

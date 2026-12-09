@@ -1,5 +1,5 @@
-"""Cloud Storage: read, write and copy a file, and replace the files under a
-prefix."""
+"""Cloud Storage: read, write, list and copy files, and replace the files
+under a prefix."""
 
 import logging
 
@@ -28,6 +28,28 @@ def download(uri: str, gcp_conn_id: str | None = None) -> bytes:
         raise ValueError(f"{uri} names a bucket, not an object")
     log.info("Downloading %s", uri)
     return _client(gcp_conn_id).bucket(bucket_name).blob(name).download_as_bytes()
+
+
+def download_to_file(uri: str, local_path: str, gcp_conn_id: str | None = None) -> None:
+    """Download the object ``gs://<bucket>/<name>`` to ``local_path``, without
+    holding it in memory."""
+    bucket_name, name = _split(uri)
+    if not name:
+        raise ValueError(f"{uri} names a bucket, not an object")
+    log.info("Downloading %s", uri)
+    blob = _client(gcp_conn_id).bucket(bucket_name).blob(name)
+    blob.download_to_filename(local_path)
+
+
+def list_objects(pattern: str, gcp_conn_id: str | None = None) -> list[str]:
+    """The URIs of the objects matching ``gs://<bucket>/<glob>`` (Cloud
+    Storage's ``match_glob``: ``*`` does not cross ``/``), sorted."""
+    bucket_name, glob = _split(pattern)
+    if not glob:
+        raise ValueError(f"{pattern} names a bucket, not objects")
+    client = _client(gcp_conn_id)
+    blobs = client.list_blobs(client.bucket(bucket_name), match_glob=glob)
+    return sorted(f"gs://{bucket_name}/{blob.name}" for blob in blobs)
 
 
 def replace_prefix(

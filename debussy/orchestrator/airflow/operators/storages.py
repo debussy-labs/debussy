@@ -10,11 +10,13 @@ provider's hooks:
   conn_id)``, for ``StorageToStorageOperator``;
 * ``read(uri, conn_id) -> bytes`` and ``replace_directory(uri, file_name,
   data, conn_id) -> uri``, for the database operators;
+* ``list(pattern, conn_id) -> uris``, the files matching ``*`` in a file
+  name, for the reverse ETL's load of sharded exports;
 * ``delete_directory(uri, conn_id)``, for the staged credentials.
 
 The hook of a URI is picked by its scheme (``gs://`` -> Cloud Storage). A
-path without a scheme is ``local``. When a provider is missing, ``read`` and
-``replace_directory`` use Debussy's own storage functions
+path without a scheme is ``local``. When a provider is missing, ``read``,
+``list``, ``download`` and ``replace_directory`` use Debussy's own storage functions
 (``debussy.provider.storage``, with the client libraries and the Airflow
 connection's credentials), as the actions' fallback does.
 """
@@ -55,6 +57,12 @@ def _local_read(path, conn_id):
         return file.read()
 
 
+def _local_list(pattern, conn_id):
+    from debussy.provider.storage import list_files
+
+    return list_files(_path(pattern))
+
+
 def _local_replace_directory(path, file_name, data, conn_id):
     from debussy.provider.storage import replace_directory
 
@@ -73,6 +81,7 @@ LOCAL = {
     "download": _local_download,
     "upload": _local_upload,
     "read": _local_read,
+    "list": _local_list,
     "replace_directory": _local_replace_directory,
     "provider": None,
 }
@@ -139,6 +148,22 @@ def read(uri: str, conn_id: str | None = None, log_=log) -> bytes:
     from debussy.provider.storage import read_file
 
     return _with_fallback(uri, "read", read_file, log_)(uri, conn_id)
+
+
+def list_files(pattern: str, conn_id: str | None = None, log_=log) -> list[str]:
+    """The files matching ``pattern`` (``*`` in the file name), sorted, with
+    its provider's hook."""
+    from debussy.provider import storage
+
+    return _with_fallback(pattern, "list", storage.list_files, log_)(pattern, conn_id)
+
+
+def download(uri: str, local_path: str, conn_id: str | None = None, log_=log) -> None:
+    """Copy the file at ``uri`` to ``local_path``, with its provider's hook."""
+    from debussy.provider import storage
+
+    run = _with_fallback(uri, "download", storage.download_file, log_)
+    run(uri, local_path, conn_id)
 
 
 def replace_directory(

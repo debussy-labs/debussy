@@ -38,3 +38,6 @@ extraction_movements:
     destination_type: sqlite
     destination_uri: synthetic_example
     destination_connection_id: sqlite_reverse_etl
+    # Rows read and written at a time (default 50000). The export may be many
+    # files (<file_name>-*.parquet); each batch is committed on its own.
+    # batch_size: 50000

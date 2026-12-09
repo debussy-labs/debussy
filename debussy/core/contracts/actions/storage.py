@@ -10,11 +10,14 @@ Actions and their params:
     ``destination_connection_id`` its connection, and ``gcp_conn_id`` the
     connection that reads the source.
 ``storage.to_rdbms``
-    Upsert the file at ``storage_file_uri`` (``file_format`` ``csv`` with
+    Upsert the files matching ``storage_file_uri`` (a file, or ``*`` in the
+    file name for a sharded export; ``file_format`` ``csv`` with
     ``field_delimiter``, or ``parquet``) into ``table_name`` (``<schema>.
     <table>`` or ``<table>``) of the database of ``connection`` (a secret URI
-    or a connection id), of type ``rdbms_type``. ``gcp_conn_id`` reads the
-    file and the secrets kept in Google Cloud. Returns the rows written.
+    or a connection id), of type ``rdbms_type``, in batches of ``batch_size``
+    rows (an int, or None for the implementation's default), each committed
+    on its own. ``gcp_conn_id`` reads the files and the secrets kept in
+    Google Cloud. Returns the rows written.
 
 Each orchestrator implements them with what it has: the local orchestrator
 with ``debussy.provider.storage`` and the pandas engine, the Airflow
