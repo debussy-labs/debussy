@@ -225,3 +225,68 @@ def test_the_storage_example_is_valid_locally():
         assert validate_plan(plan) == []
     finally:
         inject.clear()
+
+
+def test_list_files_matches_the_file_name_and_sorts(tmp_path):
+    from debussy.provider.storage import list_files
+
+    for name in ("data-2.csv", "data-1.csv", "other.csv"):
+        (tmp_path / name).write_text("x")
+    assert list_files(str(tmp_path / "data-*.csv")) == [
+        str(tmp_path / "data-1.csv"),
+        str(tmp_path / "data-2.csv"),
+    ]
+    assert list_files(str(tmp_path / "other.csv")) == [str(tmp_path / "other.csv")]
+    assert list_files(str(tmp_path / "missing.csv")) == []
+
+
+def test_list_and_download_map_cloud_uris_to_the_storage_root(tmp_path, monkeypatch):
+    from debussy.provider.storage import download_file, list_files
+
+    root = tmp_path / "root"
+    (root / "bucket" / "retl").mkdir(parents=True)
+    (root / "bucket" / "retl" / "part-0.parquet").write_text("data")
+    monkeypatch.setenv("DEBUSSY__NOCLOUD__STORAGE_ROOT", str(root))
+    (found,) = list_files("gs://bucket/retl/part-*.parquet")
+    download_file("gs://bucket/retl/part-0.parquet", str(tmp_path / "copy"))
+    assert found.endswith("part-0.parquet")
+    assert (tmp_path / "copy").read_text() == "data"
+
+
+def test_gcs_lists_objects_with_match_glob(monkeypatch):
+    from debussy.provider.gcp import storage as gcs
+
+    calls = []
+
+    class Blob:
+        def __init__(self, name):
+            self.name = name
+
+        def download_to_filename(self, path):
+            calls.append(("download", self.name, path))
+
+    class Bucket:
+        def __init__(self, name):
+            self.name = name
+
+        def blob(self, name):
+            return Blob(name)
+
+    class Client:
+        def bucket(self, name):
+            return Bucket(name)
+
+        def list_blobs(self, bucket, match_glob=None):
+            calls.append(("list", bucket.name, match_glob))
+            return [Blob("retl/part-1.parquet"), Blob("retl/part-0.parquet")]
+
+    monkeypatch.setattr(gcs, "_client", lambda gcp_conn_id: Client())
+    assert storage.list_files("gs://exports/retl/part-*.parquet") == [
+        "gs://exports/retl/part-0.parquet",
+        "gs://exports/retl/part-1.parquet",
+    ]
+    storage.download_file("gs://exports/retl/part-0.parquet", "/tmp/x")
+    assert calls == [
+        ("list", "exports", "retl/part-*.parquet"),
+        ("download", "retl/part-0.parquet", "/tmp/x"),
+    ]

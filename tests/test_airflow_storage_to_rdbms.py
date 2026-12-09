@@ -90,33 +90,101 @@ def test_an_empty_file_loads_nothing(destination):
     assert not path.exists()
 
 
-def test_cloud_storage_files_are_read_with_the_google_provider(
+def test_cloud_storage_files_are_listed_and_read_with_the_google_provider(
     destination, monkeypatch
 ):
     gcs = pytest.importorskip("airflow.providers.google.cloud.hooks.gcs")
     path, csv = destination
     calls = []
+    parts = {"a/data-000.csv": CSV, "a/data-001.csv": "id,name\n7,seven\n"}
 
-    def download(self, bucket_name, object_name):
-        calls.append((self.gcp_conn_id, bucket_name, object_name))
-        return CSV.encode()
+    def list_(self, bucket_name, match_glob=None):
+        calls.append(("list", self.gcp_conn_id, bucket_name, match_glob))
+        return list(parts)
+
+    def download(self, bucket_name, object_name, filename=None):
+        calls.append(("download", self.gcp_conn_id, bucket_name, object_name))
+        with open(filename, "w") as file:
+            file.write(parts[object_name])
 
     monkeypatch.setattr(
         gcs.GCSHook,
         "__init__",
         lambda self, gcp_conn_id: setattr(self, "gcp_conn_id", gcp_conn_id),
     )
+    monkeypatch.setattr(gcs.GCSHook, "list", list_)
     monkeypatch.setattr(gcs.GCSHook, "download", download)
     task = StorageToRdbmsOperator(
         task_id="load",
-        storage_file_uri="gs://retl/a/data.csv",
+        storage_file_uri="gs://retl/a/data-*.csv",
         table_name="scores",
         connection="dest_db",
         gcp_conn_id="gcp",
     )
-    task.execute({})
-    assert calls == [("gcp", "retl", "a/data.csv")]
-    assert len(rows(path)) == 2
+    assert task.execute({}) == 3
+    assert calls == [
+        ("list", "gcp", "retl", "a/data-*.csv"),
+        ("download", "gcp", "retl", "a/data-000.csv"),
+        ("download", "gcp", "retl", "a/data-001.csv"),
+    ]
+    assert len(rows(path)) == 3
+
+
+def test_files_load_in_batches_with_a_commit_each(destination, monkeypatch):
+    from airflow.providers.common.sql.hooks.sql import DbApiHook
+
+    path, csv = destination
+    csv.with_name("data-2.csv").write_text("id,name\n7,seven\n8,\n")
+    csv.rename(csv.with_name("data-1.csv"))
+    batches = []
+    insert_rows = DbApiHook.insert_rows
+
+    def spy(self, table, rows, *args, **kwargs):
+        batches.append(len(rows))
+        return insert_rows(self, table, rows, *args, **kwargs)
+
+    monkeypatch.setattr(DbApiHook, "insert_rows", spy)
+    task = StorageToRdbmsOperator(
+        task_id="load",
+        storage_file_uri=str(csv.with_name("data-*.csv")),
+        table_name="scores",
+        connection="dest_db",
+        batch_size=1,
+    )
+    assert task.execute({}) == 4
+    # The first batch creates the table; each later one is its own insert.
+    assert batches == [1, 1, 1]
+    assert len(rows(path)) == 4
+
+
+def test_no_matching_files_load_nothing(destination):
+    path, csv = destination
+    task = StorageToRdbmsOperator(
+        task_id="load",
+        storage_file_uri=str(csv.with_name("missing-*.csv")),
+        table_name="scores",
+        connection="dest_db",
+    )
+    assert task.execute({}) == 0
+    assert not path.exists() or not rows_or_none(path)
+
+
+def rows_or_none(path):
+    try:
+        return rows(path)
+    except sqlite3.OperationalError:
+        return None
+
+
+def test_batch_size_must_be_positive():
+    with pytest.raises(ValueError, match="batch_size"):
+        StorageToRdbmsOperator(
+            task_id="load",
+            storage_file_uri="x.csv",
+            table_name="scores",
+            connection="dest_db",
+            batch_size=0,
+        )
 
 
 def test_bigquery_timestamps_load_as_datetimes(destination):

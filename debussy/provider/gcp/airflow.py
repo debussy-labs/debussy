@@ -395,6 +395,13 @@ def gcs_upload(local_path: str, uri: str, conn_id: str | None) -> None:
     _gcs_hook(conn_id).upload(bucket, name, filename=local_path)
 
 
+def gcs_list(pattern: str, conn_id: str | None) -> list[str]:
+    """The URIs of the objects matching ``gs://<bucket>/<glob>``, sorted."""
+    bucket, glob = split_gcs_uri(pattern)
+    names = _gcs_hook(conn_id).list(bucket, match_glob=glob)
+    return sorted(f"gs://{bucket}/{name}" for name in names)
+
+
 def gcs_read(uri: str, conn_id: str | None) -> bytes:
     """The bytes of ``gs://<bucket>/<name>``."""
     bucket, name = split_gcs_uri(uri)
@@ -433,6 +440,7 @@ STORAGES = {
         "download": gcs_download,
         "upload": gcs_upload,
         "read": gcs_read,
+        "list": gcs_list,
         "replace_directory": gcs_replace_directory,
         "delete_directory": gcs_delete_directory,
         "provider": PROVIDER_PACKAGE,

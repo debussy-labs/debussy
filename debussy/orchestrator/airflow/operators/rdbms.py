@@ -103,19 +103,23 @@ class RdbmsToStorageOperator(BaseOperator):
 
 
 class StorageToRdbmsOperator(BaseOperator):
-    """Load a CSV or Parquet file from Cloud Storage into a database table: the Airflow
-    implementation of the ``storage.to_rdbms`` action.
+    """Load CSV or Parquet files from storage into a database table: the
+    Airflow implementation of the ``storage.to_rdbms`` action.
 
-    The hook of the file's storage (the Google provider's ``GCSHook`` for
-    ``gs://``, see ``debussy.orchestrator.airflow.operators.storages``) reads the file,
-    and the destination's own
+    ``storage_file_uri`` names a file, or files with ``*`` in the file name
+    (the warehouse's sharded export, ``part-*.parquet``). The hook of their
+    storage (the Google provider's ``GCSHook`` for ``gs://``, see
+    ``debussy.orchestrator.airflow.operators.storages``) lists them and
+    downloads each one to a temporary folder, one at a time; each file is read
+    in batches of ``batch_size`` rows, as the local implementation reads it
+    (``debussy.engine.pandas.reverse_etl.iter_files``). The destination's own
     Airflow hook (``MySqlHook``, ``PostgresHook``, ``SqliteHook``...: the hook
-    of the connection's type, from its provider) writes the rows with
-    ``insert_rows(replace=True)``: ``REPLACE`` on MySQL and SQLite,
-    ``ON CONFLICT`` by primary key on PostgreSQL. A table without a primary key
-    gets plain inserts, and a table that does not exist is created from the
-    file's columns. The file is read as the local implementation reads it
-    (``debussy.engine.pandas.reverse_etl.read_frame``).
+    of the connection's type, from its provider) writes each batch with
+    ``insert_rows(replace=True)``, committed on its own: ``REPLACE`` on MySQL
+    and SQLite, ``ON CONFLICT`` by primary key on PostgreSQL. A table without
+    a primary key gets plain inserts, and a table that does not exist is
+    created from the first batch's columns. Memory holds one batch; a failed
+    run leaves the batches already committed.
 
     Without the provider of the connection's type (``debussy[airflow-mysql]``
     and so on), the operator logs a warning and writes with SQLAlchemy and the
@@ -141,31 +145,48 @@ class StorageToRdbmsOperator(BaseOperator):
         field_delimiter: str = ",",
         file_format: str = "csv",
         rdbms_type: str = "mysql",
+        batch_size: int | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
+        from debussy.engine.pandas.reverse_etl import (
+            check_batch_size,
+            check_file_format,
+        )
+
         self.storage_file_uri = storage_file_uri
         self.table_name = table_name
         self.connection = connection
         self.gcp_conn_id = gcp_conn_id
         self.field_delimiter = field_delimiter
-        self.file_format = file_format
+        self.file_format = check_file_format(file_format)
         # Used only when writing with SQLAlchemy; the connection's type decides.
         self.rdbms_type = rdbms_type
+        self.batch_size = check_batch_size(batch_size)
 
-    def read(self) -> bytes:
-        """The file's bytes, with the hook of its storage (``GCSHook`` for
-        ``gs://``)."""
-        return storages.read(self.storage_file_uri, self.gcp_conn_id, log_=self.log)
+    def files(self) -> list[str]:
+        """The files to load, with the hook of their storage."""
+        return storages.list_files(
+            self.storage_file_uri, self.gcp_conn_id, log_=self.log
+        )
+
+    def frames(self, files: list[str]):
+        """The batches of ``files``, as DataFrames."""
+        from debussy.engine.pandas.reverse_etl import iter_files
+
+        def download(uri, path):
+            storages.download(uri, path, self.gcp_conn_id, log_=self.log)
+
+        return iter_files(
+            files, download, self.file_format, self.field_delimiter, self.batch_size
+        )
 
     def execute(self, context):
-        from debussy.engine.pandas.reverse_etl import read_frame
-
-        self.log.info("Reading %s", self.storage_file_uri)
-        frame = read_frame(self.read(), self.file_format, self.field_delimiter)
-        if frame.empty:
-            self.log.info("No rows to load into %s", self.table_name)
+        files = self.files()
+        if not files:
+            self.log.info("No files match %s", self.storage_file_uri)
             return 0
+        frames = self.frames(files)
         schema = self.table_name.rpartition(".")[0]
         with connections.airflow_conn_id(
             self.connection, self.rdbms_type, schema, self.gcp_conn_id
@@ -180,41 +201,55 @@ class StorageToRdbmsOperator(BaseOperator):
                 # next to the database file, which the provider's hook cannot.
                 hook = None
             if hook is None:
-                from debussy.engine.pandas.reverse_etl import upsert_frame
+                from debussy.engine.pandas.reverse_etl import upsert_frames
 
                 settings = settings or connections.connection_settings(conn_id)
-                rows = upsert_frame(settings, self.table_name, frame, self.rdbms_type)
-                self.log.info("Loaded %d rows into %s", rows, self.table_name)
-                return rows
-            return self.write(hook, frame)
+                rows = upsert_frames(settings, self.table_name, frames, self.rdbms_type)
+            else:
+                rows = self.write(hook, frames)
+        self.log.info(
+            "Loaded %d rows into %s from %d files", rows, self.table_name, len(files)
+        )
+        return rows
 
-    def write(self, hook, frame) -> int:
-        """Write ``frame`` with the provider's ``hook``."""
+    def write(self, hook, frames) -> int:
+        """Write ``frames`` with the provider's ``hook``, one commit per frame."""
         from debussy.engine.pandas.reverse_etl import records
 
-        if not self._table_exists(hook):
-            self.log.info("Creating table %s", self.table_name)
-            schema, _, table = self.table_name.rpartition(".")
-            frame.to_sql(
-                table,
-                hook.get_sqlalchemy_engine(),
-                schema=schema or None,
-                index=False,
-                method="multi",
+        total = 0
+        keys = None
+        for frame in frames:
+            if frame.empty:
+                continue
+            if keys is None:
+                if not self._table_exists(hook):
+                    self.log.info("Creating table %s", self.table_name)
+                    schema, _, table = self.table_name.rpartition(".")
+                    frame.to_sql(
+                        table,
+                        hook.get_sqlalchemy_engine(),
+                        schema=schema or None,
+                        index=False,
+                        method="multi",
+                    )
+                    keys = []
+                    total += len(frame)
+                    continue
+                keys = self._primary_keys(hook)
+            rows = [tuple(row.values()) for row in records(frame)]
+            hook.insert_rows(
+                self.table_name,
+                rows,
+                target_fields=list(frame.columns),
+                replace=bool(keys),
+                replace_index=keys or None,
+                commit_every=0,
             )
-            return len(frame)
-        rows = [tuple(row.values()) for row in records(frame)]
-        keys = self._primary_keys(hook)
-        hook.insert_rows(
-            self.table_name,
-            rows,
-            target_fields=list(frame.columns),
-            replace=bool(keys),
-            replace_index=keys or None,
-            commit_every=0,
-        )
-        self.log.info("Loaded %d rows into %s", len(rows), self.table_name)
-        return len(rows)
+            total += len(rows)
+            self.log.info("Loaded rows=%d into %s so far", total, self.table_name)
+        if not total:
+            self.log.info("No rows to load into %s", self.table_name)
+        return total
 
     def _inspector(self, hook):
         from sqlalchemy import inspect

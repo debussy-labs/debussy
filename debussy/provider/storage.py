@@ -71,6 +71,33 @@ def read_file(uri: str, conn_id: str | None = None) -> bytes:
     return Path(uri).read_bytes()
 
 
+def list_files(pattern: str, conn_id: str | None = None) -> list[str]:
+    """The files matching ``pattern``, sorted: a path or URI whose file name
+    may hold ``*`` (``part-*.parquet``). A pattern without ``*`` lists the
+    file itself, if it exists. ``conn_id`` selects the provider's credentials,
+    for cloud storage."""
+    pattern = local_uri(pattern.strip())
+    if pattern.startswith("gs://"):
+        from debussy.provider.gcp import storage
+
+        return storage.list_objects(pattern, gcp_conn_id=conn_id)
+    path = _local_path(pattern)
+    return sorted(str(match) for match in path.parent.glob(path.name))
+
+
+def download_file(uri: str, local_path: str, conn_id: str | None = None) -> None:
+    """Copy the file at ``uri`` to ``local_path``, without holding it in
+    memory. ``conn_id`` selects the provider's credentials, for cloud
+    storage."""
+    uri = local_uri(uri.strip())
+    if uri.startswith("gs://"):
+        from debussy.provider.gcp import storage
+
+        storage.download_to_file(uri, local_path, gcp_conn_id=conn_id)
+        return
+    shutil.copyfile(_local_path(uri), local_path)
+
+
 def _local_path(uri: str) -> Path:
     if uri.startswith("file://"):
         uri = uri[len("file://") :]

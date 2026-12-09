@@ -50,7 +50,7 @@ def test_upsert_by_primary_key(destination):
 
     result = storage_to_rdbms(str(csv), "scores", "env:DEST_DB")
 
-    assert result == {"rows": 3, "table": "scores"}
+    assert result == {"rows": 3, "files": 1, "table": "scores"}
     assert rows(path) == [
         (1, "O'Brien, Pat", 10),
         (2, None, None),
@@ -485,3 +485,111 @@ def test_the_examples_load_parquet():
         ]
         assert task.spec.params["file_format"] == "parquet"
         assert task.spec.params["storage_file_uri"].endswith(".parquet")
+
+
+def test_sharded_files_load_in_batches(destination):
+    import pandas as pd
+
+    path, csv = destination
+    folder = csv.parent
+    csv.unlink()
+    for number in range(3):
+        frame = pd.DataFrame(
+            {"id": range(number * 5, number * 5 + 5), "name": [f"n{number}"] * 5}
+        )
+        frame.to_parquet(folder / f"data-{number:012d}.parquet")
+    (folder / "other.parquet").write_bytes(b"not read")
+
+    result = storage_to_rdbms(
+        str(folder / "data-*.parquet"),
+        "scores",
+        "env:DEST_DB",
+        rdbms_type="sqlite",
+        file_format="parquet",
+        batch_size=2,
+    )
+
+    assert result == {"rows": 15, "files": 3, "table": "scores"}
+    assert [row[0] for row in rows(path)] == list(range(15))
+
+
+def test_each_batch_is_its_own_transaction(destination, monkeypatch):
+    path, csv = destination
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "CREATE TABLE scores (id INTEGER PRIMARY KEY, name TEXT, score INT)"
+        )
+    calls = []
+    upsert_frame = reverse_etl._upsert_frame
+
+    def failing(engine, table, table_name, frame):
+        calls.append(len(frame))
+        if len(calls) == 2:
+            raise RuntimeError("connection lost")
+        return upsert_frame(engine, table, table_name, frame)
+
+    monkeypatch.setattr(reverse_etl, "_upsert_frame", failing)
+    with pytest.raises(RuntimeError):
+        storage_to_rdbms(str(csv), "scores", "env:DEST_DB", batch_size=2)
+    # The first batch was committed before the second failed.
+    assert [row[0] for row in rows(path)] == [1, 2]
+
+
+def test_csv_batches_keep_the_csv_rules(tmp_path):
+    csv = tmp_path / "data.csv"
+    csv.write_text(
+        "id,name,at\n"
+        "1,,2026-12-04 15:42:37 UTC\n"
+        "2,NULL,2026-12-04 15:42:38.5 UTC\n"
+        "3,c,2026-12-04 15:42:39 UTC\n"
+    )
+    frames = list(reverse_etl.iter_frames(str(csv), "csv", ",", batch_size=2))
+    assert [len(frame) for frame in frames] == [2, 1]
+    assert frames[0]["name"].isna().tolist() == [True, False]
+    assert str(frames[0]["at"].dtype).startswith("datetime64")
+
+
+def test_no_matching_files_load_nothing(destination):
+    path, csv = destination
+    result = storage_to_rdbms(
+        str(csv.parent / "missing-*.csv"), "scores", "env:DEST_DB"
+    )
+    assert result == {"rows": 0, "files": 0, "table": "scores"}
+
+
+@pytest.mark.parametrize("batch_size", [0, -1])
+def test_batch_size_must_be_positive(batch_size):
+    with pytest.raises(ValueError, match="batch_size"):
+        reverse_etl.check_batch_size(batch_size)
+
+
+@pytest.mark.parametrize(
+    ("file_name", "expected"),
+    [
+        ("data.parquet", "data-*.parquet"),
+        ("retl_data_{{ logical_date }}.csv", "retl_data_{{ logical_date }}-*.csv"),
+        ("part-*.parquet", "part-*.parquet"),
+        ("data", "data-*"),
+        ("data_{{ ds.replace('-', '') }}", "data_{{ ds.replace('-', '') }}-*"),
+    ],
+)
+def test_database_destinations_get_a_sharded_export(file_name, expected):
+    from debussy.pipeline.reverse_etl.movement import sharded_file_name
+
+    assert sharded_file_name(file_name) == expected
+
+
+def test_the_motif_passes_batch_size():
+    from tests.resource.workflow_for_testing import WorkflowServiceForTesting
+
+    motif = StorageToRdbmsQueryMotif(
+        name="to_db",
+        connection="mysql_dev",
+        destination_table="shop.scores",
+        batch_size=1000,
+        workflow_service=WorkflowServiceForTesting(),
+        config=None,
+    )
+    motif.setup(storage_uri_prefix="gs://bucket/data-*.parquet")
+    (spec,) = motif.tasks()
+    assert spec.params["batch_size"] == 1000

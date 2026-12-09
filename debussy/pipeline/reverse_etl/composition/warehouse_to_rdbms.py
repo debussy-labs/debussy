@@ -104,6 +104,7 @@ class ReverseEtlWarehouseToRdbmsComposition(CompositionBase):
             data_warehouse_reverse_etl_to_storage_phrase=data_warehouse_reverse_etl_to_storage_phrase,
             storage_to_destination_phrase=data_storage_to_rdbms_phrase,
             end_phrase=end_phrase,
+            sharded_export=True,
         )
         movement.setup(movement_parameters)
         return movement
@@ -159,6 +160,7 @@ class ReverseEtlWarehouseToRdbmsComposition(CompositionBase):
             gcp_conn_id=self.config.environment.warehouse_connection_id,
             file_format=output_config.format.lower(),
             field_delimiter=getattr(output_config, "field_delimiter", ","),
+            batch_size=movement_parameters.batch_size,
         )
 
         phrase = StorageToDestinationPhrase(

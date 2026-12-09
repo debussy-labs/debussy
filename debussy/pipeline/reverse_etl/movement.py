@@ -17,7 +17,12 @@ class ReverseEtlMovement(MovementBase):
         storage_to_destination_phrase,
         end_phrase: PEndPhrase,
         name=None,
+        sharded_export: bool = False,
     ) -> None:
+        # Database destinations read the export in batches, so the warehouse
+        # may write it as many files (``<stem>-*.<ext>``); a storage
+        # destination gets the one file the pipeline names.
+        self.sharded_export = sharded_export
 
         self.start_phrase = start_phrase
         self.data_warehouse_to_reverse_etl_phrase = data_warehouse_to_reverse_etl_phrase
@@ -45,10 +50,13 @@ class ReverseEtlMovement(MovementBase):
 
     @property
     def reverse_etl_bucket_uri_prefix(self):
+        file_name = self.movement_parameters.output_config.file_name
+        if self.sharded_export:
+            file_name = sharded_file_name(file_name)
         return (
             f"{self.config.environment.reverse_etl_bucket}/"
             f"{self.config.name}/{self.movement_parameters.name}/"
-            f"{self.movement_parameters.output_config.file_name}"
+            f"{file_name}"
         )
 
     @property
@@ -76,3 +84,15 @@ class ReverseEtlMovement(MovementBase):
             storage_uri_prefix=self.reverse_etl_bucket_uri_prefix
         )
         return self
+
+
+def sharded_file_name(file_name: str) -> str:
+    """``file_name`` with a ``*`` before its extension, so the warehouse may
+    write the export as many files (``data.parquet`` -> ``data-*.parquet``).
+    A name that has a ``*`` already is kept."""
+    if "*" in file_name:
+        return file_name
+    stem, dot, extension = file_name.rpartition(".")
+    if not dot or not stem or "/" in extension or "}" in extension:
+        return f"{file_name}-*"
+    return f"{stem}-*.{extension}"
