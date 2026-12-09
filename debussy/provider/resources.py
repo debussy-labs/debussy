@@ -6,11 +6,27 @@ buckets when set) and the warehouse schemas of its layers (raw, trusted,
 refined, reverse ETL, temp) are the resources. Only the bucket itself is a
 resource: a prefix inside it is a folder that a write creates.
 
+With a Spark engine, three more (``spark_resources``):
+
+* the Spark job files (``debussy.engine.spark.ARTIFACTS``), uploaded to
+  ``{artifact_bucket}/debussy/<version>/spark/``, unless the runner uses the
+  installed package's files (the local runner);
+* the folder of the staged credentials,
+  ``{staging_bucket}/debussy/credentials/`` (``debussy.provider.staged_credentials``);
+* a lifecycle rule of the staging bucket that deletes the credentials files
+  (``debussy/credentials/...json``) one day after they are written, in case a
+  run stops before its cleanup task. The folder's own marker does not end in
+  ``.json``, so the rule keeps it.
+
 Each provider says how to check and create them:
 
 * buckets: ``BUCKETS`` in the provider package, URI scheme -> a module with
   ``bucket_exists(bucket, connection_id)`` and
   ``create_bucket(bucket, connection_id, location, project)``;
+* files and lifecycle rules, in the same bucket module, optionally:
+  ``object_exists(uri, connection_id)``, ``upload(uri, data, gcp_conn_id)``,
+  ``expiry_days(bucket, prefix, suffix, connection_id)`` and
+  ``set_expiry(bucket, prefix, suffix, days, connection_id)``;
 * schemas: the warehouse module (``WAREHOUSES``) may define
   ``schema_exists(catalog, schema, connection_id, location)`` and
   ``create_schema(...)``.
@@ -19,7 +35,8 @@ A local path is a folder, created with its parents. With a storage root set
 (``debussy.provider.nocloud``), ``gs://`` URIs are folders under it.
 
 Nothing here changes or deletes what exists: creating is only for what is
-missing.
+missing. The one exception is Debussy's own lifecycle rule, replaced when
+its age differs.
 """
 
 from collections.abc import Callable
@@ -172,6 +189,114 @@ def schema_resources(environment: ConfigEnvironment) -> list[Resource]:
     return list(resources.values())
 
 
+#: Days after which the staging bucket's lifecycle deletes staged credentials.
+CREDENTIALS_EXPIRY_DAYS = 1
+
+
+def _is_local(uri: str) -> bool:
+    """Whether ``uri`` is a local path, or mapped to one by a storage root."""
+    return "://" not in uri or nocloud.storage_root() is not None
+
+
+def _split_uri(uri: str) -> tuple[str, str, str]:
+    """The scheme, bucket and object name of ``<scheme>://<bucket>/<name>``."""
+    scheme, _, rest = uri.partition("://")
+    bucket, _, name = rest.partition("/")
+    return scheme, bucket, name
+
+
+def _local_file(path: Path, data: bytes, keys: list[str]) -> Resource:
+    def create():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    return Resource("file", str(path), keys, exists=path.is_file, create=create)
+
+
+def _file(environment, uri: str, data: bytes, keys: list[str]) -> Resource:
+    """A file the environment needs, such as a Spark job."""
+    if _is_local(uri):
+        return _local_file(Path(nocloud.local_uri(uri)).expanduser(), data, keys)
+    module = _bucket_module(uri)
+    if module is None or not hasattr(module, "object_exists"):
+        return Resource("file", uri, keys, error="the provider cannot check files")
+    connection_id = environment.storage_connection_id(uri)
+    return Resource(
+        "file",
+        uri,
+        keys,
+        exists=lambda: module.object_exists(uri, connection_id=connection_id),
+        create=lambda: module.upload(uri, data, gcp_conn_id=connection_id),
+    )
+
+
+def _bucket_module(uri: str):
+    path = declared("BUCKETS").get(uri.partition("://")[0])
+    return import_module(path) if path else None
+
+
+def _expiry(environment, folder: str, suffix: str, keys: list[str]) -> list[Resource]:
+    """A lifecycle rule that deletes ``<folder>/...<suffix>`` files after
+    ``CREDENTIALS_EXPIRY_DAYS``; none for a local folder."""
+    if _is_local(folder):
+        return []
+    scheme, bucket, name = _split_uri(folder)
+    prefix = f"{name}/"
+    label = f"{scheme}://{bucket} deletes {prefix}*{suffix} after 1 day"
+    module = _bucket_module(folder)
+    if module is None or not hasattr(module, "expiry_days"):
+        return [Resource("rule", label, keys, error="the provider has no lifecycle")]
+    connection_id = environment.storage_connection_id(folder)
+    days = CREDENTIALS_EXPIRY_DAYS
+    return [
+        Resource(
+            "rule",
+            label,
+            keys,
+            exists=lambda: (
+                module.expiry_days(bucket, prefix, suffix, connection_id=connection_id)
+                == days
+            ),
+            create=lambda: module.set_expiry(
+                bucket, prefix, suffix, days, connection_id=connection_id
+            ),
+        )
+    ]
+
+
+def spark_resources(environment: ConfigEnvironment) -> list[Resource]:
+    """The Spark job files, the staged credentials' folder and its lifecycle
+    rule, when the environment has a Spark engine."""
+    if environment.engines.spark is None:
+        return []
+    from debussy.core.config.config_environment import spark_runners
+    from debussy.engine import spark as spark_engine
+    from debussy.provider.staged_credentials import CREDENTIALS_FOLDER
+
+    try:
+        spark = environment.spark
+    except Exception as error:
+        return [Resource("spark", "engines.spark", ["engines.spark"], error=str(error))]
+    found = []
+    if not spark_runners()[spark.runner].get("packaged_files"):
+        for name in spark_engine.ARTIFACTS:
+            data = Path(spark_engine.packaged_file(name)).read_bytes()
+            uri = spark_engine.artifact_uri(spark.artifact_bucket, name)
+            found.append(_file(environment, uri, data, ["artifact_bucket"]))
+    folder = f"{spark.staging_bucket}/{CREDENTIALS_FOLDER}"
+    if _is_local(folder):
+        found.append(_folder(Path(nocloud.local_uri(folder)), ["staging_bucket"]))
+    else:  # an empty object named like the folder, its marker
+        found.append(_file(environment, f"{folder}/", b"", ["staging_bucket"]))
+    found += _expiry(environment, folder, ".json", ["staging_bucket"])
+    return found
+
+
 def environment_resources(environment: ConfigEnvironment) -> list[Resource]:
-    """The buckets and schemas of the environment, not yet checked."""
-    return bucket_resources(environment) + schema_resources(environment)
+    """The buckets, the Spark engine's files and the schemas of the
+    environment, not yet checked, in the order they are created."""
+    return (
+        bucket_resources(environment)
+        + spark_resources(environment)
+        + schema_resources(environment)
+    )

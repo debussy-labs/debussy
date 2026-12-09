@@ -1,4 +1,6 @@
-from debussy.core.motif.motif_base import MotifBase, PClusterMotifMixin
+import json
+
+from debussy.core.motif.motif_base import MotifBase
 from debussy.core.phrase.protocols import PExportDataToStorageMotif
 from debussy.core.tasks import TaskSpec, result_of
 from debussy.core.tasks.functions import identity
@@ -39,310 +41,177 @@ class ExportBigQueryQueryToGcsMotif(WarehouseQueryMotif):
         return self
 
 
-class DataprocExportRdbmsTableToGcsMotif(
-    MotifBase,
-    PClusterMotifMixin,
-    PExportDataToStorageMotif,
-):
+class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
+    """Extract a query to the raw vault with the Spark engine: the job
+    ``debussy.engine.spark.rdbms_to_storage`` on the environment's Spark
+    runner (``debussy.core.spark``), with the source's credentials staged as a
+    temporary file (``debussy.provider.staged_credentials``).
+
+    Tasks: ``stage_credentials``, ``start_spark`` (runners that start a
+    runtime), ``jdbc_to_raw_vault``, ``stop_spark`` and ``delete_credentials``
+    (both whatever the job's outcome)."""
+
     config: ConfigRdbmsDataIngestion
-    cluster_tags = ["dataproc"]
-    gcs_connector_version = "2.2.0"
-    bigquery_connector_version = "1.2.0"
-    spark_bigquery_connector_version = "0.19.1"
-    service_account_scopes = ["https://www.googleapis.com/auth/cloud-platform"]
-    master_machine_type_uri = "n1-standard-4"
-    software_config_image_version = "1.4"
-    work_num_instances = 2
-    worker_disk_config = {
-        "boot_disk_type": "pd-standard",
-        "boot_disk_size_gb": 1000,
-    }
-    endpoint_enable_http_port_access = True
-    internal_ip_only = False
-    idle_seconds_delete_ttl = 8 * 60  # 8 minutes
 
     def __init__(
         self,
         movement_parameters: RdbmsDataIngestionMovementParameters,
         gcs_partition: str,
-        jdbc_driver,
-        jdbc_url,
-        main_python_file_uri,
+        jdbc_driver: str,
+        jdbc_url: str,
         name=None,
     ) -> None:
         super().__init__(name=name)
+        self.movement_parameters = movement_parameters
         self.gcs_partition = gcs_partition
         self.jdbc_driver = jdbc_driver
         self.jdbc_url = jdbc_url
-        self.main_python_file_uri = main_python_file_uri
-        self.movement_parameters = movement_parameters
-        self.pip_packages = self.config.dataproc_config.get("pip_packages", [])
-        self.spark_jars_packages = self.config.dataproc_config.get(
-            "spark_jars_packages", ""
-        )
-        self.service_account_scopes = self.config.dataproc_config.get(
-            "service_account_scopes", self.service_account_scopes
-        )
-        self.cluster_tags = self.config.dataproc_config.get(
-            "cluster_tags", self.cluster_tags
-        )
-        self.gcs_connector_version = self.config.dataproc_config.get(
-            "gcs_connector_version", self.gcs_connector_version
-        )
-        self.bigquery_connector_version = self.config.dataproc_config.get(
-            "bigquery_connector_version", self.bigquery_connector_version
-        )
-        self.spark_bigquery_connector_version = self.config.dataproc_config.get(
-            "spark_bigquery_connector_version", self.spark_bigquery_connector_version
-        )
-        self.master_machine_type_uri = self.config.dataproc_config.get(
-            "master_machine_type_uri", self.master_machine_type_uri
-        )
-        self.software_config_image_version = self.config.dataproc_config.get(
-            "software_config_image_version", self.software_config_image_version
-        )
-        self.endpoint_enable_http_port_access = self.config.dataproc_config.get(
-            "endpoint_enable_http_port_access", self.endpoint_enable_http_port_access
-        )
-        self.internal_ip_only = self.config.dataproc_config.get(
-            "internal_ip_only", self.internal_ip_only
-        )
 
     @property
     def config(self) -> ConfigRdbmsDataIngestion:
         return super().config
 
-    @property
-    def cluster_name(self):
-        # max number of characters for dataproc cluster names is 34
-        return (
-            f"dby{result_of('cluster_name_id')}"
-            f"{self.config.source_name.replace('_', '').lower()[:22]}"
-        )
-
-    @property
-    def cluster_config(self):
-        spark = self.config.environment.spark
-        project = spark.project
-        region = spark.region
-        zone = spark.zone
-        # Dataproc takes the bucket name, not a URI.
-        staging_bucket = spark.staging_bucket.removeprefix("gs://")
-
-        from google.protobuf.duration_pb2 import Duration
-
-        init_action_timeout = Duration()
-        init_action_timeout.FromSeconds(500)
-        cluster_config = {
-            "temp_bucket": staging_bucket,
-            "gce_cluster_config": {
-                "zone_uri": zone,
-                "subnetwork_uri": self.config.dataproc_config["subnet"],
-                "internal_ip_only": self.internal_ip_only,
-                "tags": self.cluster_tags,
-                "metadata": {
-                    "gcs-connector-version": self.gcs_connector_version,
-                    "bigquery-connector-version": self.bigquery_connector_version,
-                    "spark-bigquery-connector-version": self.spark_bigquery_connector_version,
-                    "PIP_PACKAGES": " ".join(self.pip_packages),
-                },
-                "service_account_scopes": self.service_account_scopes,
-            },
-            "master_config": {"machine_type_uri": self.master_machine_type_uri},
-            "software_config": {
-                "image_version": self.software_config_image_version,
-                "properties": {
-                    "spark:spark.default.parallelism": str(
-                        self.config.dataproc_config["parallelism"]
-                    ),
-                    "spark:spark.sql.shuffle.partitions": str(
-                        self.config.dataproc_config["parallelism"]
-                    ),
-                    "spark:spark.sql.legacy.parquet.int96RebaseModeInWrite": "CORRECTED",
-                    "spark:spark.jars.packages": self.spark_jars_packages,
-                    "spark:spark.jars.excludes": "net.sourceforge.f2j:arpack_combined_all",
-                    "dataproc:dataproc.conscrypt.provider.enable": "false",
-                },
-            },
-            "worker_config": {
-                "disk_config": self.worker_disk_config,
-                "machine_type_uri": self.config.dataproc_config["machine_type"],
-                "num_instances": self.work_num_instances,
-            },
-            "secondary_worker_config": {
-                "disk_config": self.worker_disk_config,
-                "machine_type_uri": self.config.dataproc_config["machine_type"],
-                "num_instances": self.config.dataproc_config["num_workers"],
-            },
-            "autoscaling_config": {
-                "policy_uri": f"projects/{project}/regions/{region}/autoscalingPolicies/ephemeral-clusters"
-            },
-            "initialization_actions": [
-                {
-                    "executable_file": f"gs://goog-dataproc-initialization-actions-{region}/python/pip-install.sh",
-                    "execution_timeout": init_action_timeout,
-                },
-                {
-                    "executable_file": f"gs://goog-dataproc-initialization-actions-{region}/connectors/connectors.sh",
-                    "execution_timeout": init_action_timeout,
-                },
-            ],
-            "endpoint_config": {
-                "enable_http_port_access": self.endpoint_enable_http_port_access
-            },
-            "lifecycle_config": {
-                "idle_delete_ttl": {"seconds": self.idle_seconds_delete_ttl}
-            },
-        }
-        return cluster_config
-
     def setup(self, destination_storage_uri: str):
         self.destination_storage_uri = destination_storage_uri
         return self
 
+    @property
+    def job_name(self) -> str:
+        """The job's name, unique to the run: lower case letters, digits and
+        ``-``, at most 33 characters."""
+
+        def short(value: str) -> str:
+            return "".join(c for c in value.lower() if c.isalnum())[:10]
+
+        return (
+            f"dby{result_of('spark_id')}-{short(self.config.source_name)}"
+            f"-{short(self.movement_parameters.name)}"
+        )
+
+    def main_file_uri(self, runner: str, artifact_bucket: str) -> str:
+        from debussy.engine import spark as spark_engine
+        from debussy.provider import spark as spark_runners
+
+        settings = self.config.spark_settings
+        if settings.get("main_file_uri"):
+            return settings["main_file_uri"]
+        if spark_runners.uses_packaged_files(runner):
+            return spark_engine.packaged_file(SPARK_JOB)
+        return spark_engine.artifact_uri(artifact_bucket, SPARK_JOB)
+
     def tasks(self):
-        spark = self.config.environment.spark
-        secret_uri = f"{self.config.secret_manager_uri}/versions/latest"
-        gcp_conn_id = spark.connection_id
-        cluster = {
-            "project_id": spark.project,
+        from debussy.provider import spark as spark_runners
+        from debussy.provider.staged_credentials import RUN_ID_TEMPLATE, folder_uri
+
+        environment = self.config.environment
+        spark = environment.spark
+        runner = self.config.spark_runner()
+        settings = self.config.spark_settings
+        folder = folder_uri(
+            spark.staging_bucket,
+            self.config.dag_parameters.dag_id,
+            RUN_ID_TEMPLATE,
+            self.movement_parameters.name,
+        )
+        common = {
+            "runner": runner,
+            "name": self.job_name,
+            "project": spark.project,
             "region": spark.region,
-            "cluster_name": self.cluster_name,
-            "gcp_conn_id": gcp_conn_id,
+            "zone": spark.zone,
+            "connection_id": spark.connection_id,
+            "staging_bucket": spark.staging_bucket,
+            "options": {**spark.options, **(settings.get("options") or {})},
         }
-        return [
+        packages = list(settings.get("packages") or ())
+        properties = dict(settings.get("properties") or {})
+        runtime = spark_runners.has_runtime(runner)
+        tasks = [
             begin_task(self.movement_parameters.name),
-            short_id_task("cluster_name_id"),
+            short_id_task("spark_id"),
             TaskSpec(
-                name="create_dataproc_cluster",
-                action="dataproc.create_cluster",
-                params={**cluster, "cluster_config": self.cluster_config},
-                templated={"cluster_name"},
+                name="stage_credentials",
+                action="credentials.stage",
+                params={
+                    "connection": self.config.source_connection,
+                    "folder_uri": folder,
+                    "database": self.config.source_name,
+                    "gcp_conn_id": environment.storage_connection_id(
+                        spark.staging_bucket
+                    ),
+                    "storage_conn_id": environment.storage_connection_id(
+                        spark.staging_bucket
+                    ),
+                },
+                templated={"folder_uri"},
             ),
+        ]
+        if runtime:
+            tasks.append(
+                TaskSpec(
+                    name="start_spark",
+                    action="spark.start",
+                    params={**common, "packages": packages, "properties": properties},
+                    templated={"name"},
+                )
+            )
+        tasks.append(
             TaskSpec(
                 name="jdbc_to_raw_vault",
-                action="dataproc.submit_job",
+                action="spark.submit",
                 params={
-                    "job": {
-                        "reference": {"project_id": spark.project},
-                        "placement": {"cluster_name": self.cluster_name},
-                        "pyspark_job": {
-                            "main_python_file_uri": self.main_python_file_uri,
-                            "args": [
-                                self.jdbc_driver,
-                                self.jdbc_url,
-                                secret_uri,
-                                self.config.source_name,
-                                self.movement_parameters.extraction_query,
-                                "{{ ts_nodash }}",
-                                f"{self.destination_storage_uri}/{self.gcs_partition}",
-                            ],
-                        },
-                    },
-                    "region": spark.region,
-                    "project_id": spark.project,
-                    "gcp_conn_id": gcp_conn_id,
+                    **common,
+                    "main_file_uri": self.main_file_uri(runner, spark.artifact_bucket),
+                    "py_file_uris": [],
+                    "args": [
+                        self.jdbc_driver,
+                        self.jdbc_url,
+                        result_of("stage_credentials"),
+                        self.movement_parameters.extraction_query,
+                        "{{ ts_nodash }}",
+                        f"{self.destination_storage_uri}/{self.gcs_partition}",
+                        json.dumps(column_types(self.movement_parameters)),
+                    ],
+                    "packages": packages,
+                    "jar_file_uris": list(settings.get("jar_file_uris") or ()),
+                    "properties": properties,
                 },
-                templated={"job"},
-            ),
+                templated={"name", "args"},
+            )
+        )
+        if runtime:
+            tasks.append(
+                TaskSpec(
+                    name="stop_spark",
+                    action="spark.stop",
+                    params=common,
+                    templated={"name"},
+                    always_run=True,
+                )
+            )
+        tasks.append(
             TaskSpec(
-                name="delete_dataproc_cluster",
-                action="dataproc.delete_cluster",
-                params=cluster,
-                templated={"cluster_name"},
+                name="delete_credentials",
+                action="credentials.delete",
+                params={
+                    "folder_uri": folder,
+                    "storage_conn_id": environment.storage_connection_id(
+                        spark.staging_bucket
+                    ),
+                },
+                templated={"folder_uri"},
                 always_run=True,
-            ),
-        ]
-
-
-class DataprocServerlessExportRdbmsTableToGcsMotif(
-    MotifBase, PExportDataToStorageMotif
-):
-    config: ConfigRdbmsDataIngestion
-
-    def __init__(
-        self,
-        movement_parameters: RdbmsDataIngestionMovementParameters,
-        gcs_partition: str,
-        jdbc_driver,
-        jdbc_url,
-        main_python_file_uri,
-        name=None,
-    ) -> None:
-        super().__init__(name=name)
-        self.gcs_partition = gcs_partition
-        self.jdbc_driver = jdbc_driver
-        self.jdbc_url = jdbc_url
-        self.main_python_file_uri = main_python_file_uri
-        self.movement_parameters = movement_parameters
-        self.pip_packages = self.config.dataproc_config.get("pip_packages", [])
-        self.spark_jars_packages = self.config.dataproc_config.get(
-            "spark_jars_packages", ""
+            )
         )
+        return tasks
 
-    @property
-    def config(self) -> ConfigRdbmsDataIngestion:
-        return super().config
 
-    @property
-    def batch_id(self):
-        # max number of characters for dataproc serverless names is 34
-        return (
-            f"dby{result_of('batch_job_id')}"
-            f"-{self.config.source_name.replace('_', '').lower()[:22]}"
-            f"-{self.movement_parameters.name.replace('_', '').lower()[:22]}"
-        )
+#: The job file of the Spark engine's RDBMS extraction (``debussy.engine.spark``).
+SPARK_JOB = "rdbms_to_storage.py"
 
-    @property
-    def batch_config(self):
-        secret_uri = f"{self.config.secret_manager_uri}/versions/latest"
-        run_ts = "{{ ts_nodash }}"
-
-        batch = {
-            "pyspark_batch": {
-                "main_python_file_uri": self.main_python_file_uri,
-                "args": [
-                    self.jdbc_driver,
-                    self.jdbc_url,
-                    secret_uri,
-                    self.config.source_name,
-                    self.movement_parameters.extraction_query,
-                    run_ts,
-                    f"{self.destination_storage_uri}/{self.gcs_partition}",
-                ],
-                "jar_file_uris": self.spark_jars_packages,
-            },
-            "environment_config": {
-                "execution_config": {
-                    "subnetwork_uri": self.config.dataproc_config["subnet"]
-                },
-            },
-        }
-
-        return batch
-
-    def setup(self, destination_storage_uri: str):
-        self.destination_storage_uri = destination_storage_uri
-        return self
-
-    def tasks(self):
-        spark = self.config.environment.spark
-        return [
-            begin_task(self.movement_parameters.name),
-            short_id_task("batch_job_id"),
-            TaskSpec(
-                name="create_dataproc_serverless",
-                action="dataproc.create_batch",
-                params={
-                    "project_id": spark.project,
-                    "batch": self.batch_config,
-                    "region": spark.region,
-                    "batch_id": self.batch_id,
-                    "gcp_conn_id": spark.connection_id,
-                },
-                templated={"batch", "batch_id"},
-            ),
-        ]
+#: Old names of the Spark motif, from when it ran on Dataproc only.
+DataprocExportRdbmsTableToGcsMotif = SparkExportRdbmsTableToStorageMotif
+DataprocServerlessExportRdbmsTableToGcsMotif = SparkExportRdbmsTableToStorageMotif
 
 
 #: The format of the raw vault's files: what its loads and external tables read.
@@ -356,7 +225,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
 
     ``file_format`` is the format of the file, passed to the action. It is
     ``parquet`` and not set from the YAML yet: the rest of the raw vault (the
-    BigQuery load job, the external tables, the Dataproc script) reads Parquet
+    BigQuery load job, the external tables, the Spark job) reads Parquet
     only, so another format needs those to follow first."""
 
     config: ConfigRdbmsDataIngestion
@@ -383,12 +252,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
 
     @property
     def column_types(self) -> dict[str, str]:
-        """The type of each column of the raw table, so the Parquet file carries
-        the types the table expects whatever the source returns."""
-        table = self.movement_parameters.raw_table_definition
-        if table is None or table.schema is None:
-            return {}
-        return {field.name: field.type for field in table.schema.fields}
+        return column_types(self.movement_parameters)
 
     def tasks(self):
         return [
@@ -398,7 +262,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                 action="rdbms.to_storage",
                 params={
                     "source_type": self.config.source_type,
-                    "connection": self.config.secret_manager_uri,
+                    "connection": self.config.source_connection,
                     "database": self.config.source_name,
                     "query": self.movement_parameters.extraction_query,
                     "output_uri": f"{self.destination_storage_uri}/{self.gcs_partition}",
@@ -411,6 +275,16 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                 templated={"query", "output_uri"},
             ),
         ]
+
+
+def column_types(movement_parameters) -> dict[str, str]:
+    """The type of each column of the raw table, so the Parquet files carry the
+    types the table expects whatever the source returns (both engines cast
+    to them)."""
+    table = movement_parameters.raw_table_definition
+    if table is None or table.schema is None:
+        return {}
+    return {field.name: field.type for field in table.schema.fields}
 
 
 def begin_task(phase: str) -> TaskSpec:

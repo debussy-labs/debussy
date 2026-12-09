@@ -88,6 +88,10 @@ airflow-azure = [
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse).
 nocloud = ["duckdb>=1.1"]
+# The local Spark runner (debussy run with engines.spark.runner: local):
+# PySpark runs the Spark jobs with spark-submit on this machine. Needs Java.
+# Clusters (Dataproc...) bring their own Spark and need nothing here.
+spark = ["pyspark>=3.5,<5"]
 # Reverse ETL to SFTP: sftp (paramiko) for local runs; airflow-sftp adds the
 # Airflow SFTP provider, which the Google provider's GCSToSFTPOperator needs.
 sftp = ["paramiko"]

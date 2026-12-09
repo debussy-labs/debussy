@@ -1,10 +1,9 @@
-# RDBMS ingestion with the pandas extraction engine: no dataproc_config, so the
+# RDBMS ingestion with the pandas extraction engine (no spark_config): the
 # extraction query runs in the task's own process. It runs on Airflow, or with
 # no cloud at all (see README.md in this folder):
 #
 #   debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml \
-#     --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
-#     --storage-root .debussy/lake --warehouse .debussy/warehouse.duckdb
+#     --logical-date 2006-02-15 --data-interval-end 2006-02-16 --local
 composition_type: rdbms_ingestion
 os_env_prefix: SQLITE_SAKILA
 name: sqlite_sakila_ingestion
@@ -12,7 +11,7 @@ source_name: sakila
 source_type: sqlite
 description: SQLite ingestion with pandas
 # A JSON object such as {"path": "sakila.db"}, in an environment variable.
-secret_manager_uri: env:SQLITE_SAKILA_CONNECTION
+source_connection: env:SQLITE_SAKILA_CONNECTION
 dag_parameters:
   dag_id: sqlite_sakila_ingestion
   description: SQLite ingestion for the sakila sample database, without Dataproc.

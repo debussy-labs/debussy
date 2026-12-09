@@ -7,8 +7,8 @@ from debussy.core.local import local_storage
 #: The warehouse the init proposes.
 WAREHOUSE = "duckdb"
 
-#: No engine needs a cluster here.
-ENGINES = ()
+#: The engines this provider runs (Spark with the local runner).
+ENGINES = ("spark",)
 
 #: Nothing to ask beyond the layers.
 QUESTIONS = ()

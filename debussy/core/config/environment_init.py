@@ -73,6 +73,36 @@ def _spark(answers: Answers) -> bool:
     return answers.get("spark") == "yes"
 
 
+def _runner_choices(answers: Answers) -> tuple[str, ...]:
+    """The Spark runners the chosen provider can use: a runner that needs a
+    provider only when there is one."""
+    from debussy.core.config.config_environment import spark_runners
+
+    has_provider = _chosen(answers).provider(answers) is not None
+    return tuple(
+        sorted(
+            name
+            for name, declaration in spark_runners().items()
+            if has_provider or not declaration.get("provider")
+        )
+    )
+
+
+def _default_runner(answers: Answers) -> str:
+    from debussy.core.config.config_environment import spark_default_runners
+
+    return spark_default_runners().get(answers["provider"], _runner_choices(answers)[0])
+
+
+def _needs_job_files(answers: Answers) -> bool:
+    """Whether the runner reads job files from the artifact bucket (a runner
+    with ``packaged_files`` reads the installed package's)."""
+    from debussy.core.config.config_environment import spark_runners
+
+    runner = spark_runners().get(answers.get("spark_runner", ""), {})
+    return _spark(answers) and not runner.get("packaged_files")
+
+
 LAYER_QUESTIONS = (
     Question(
         "landing_bucket", "Transient layer: landing bucket", _under_base("landing")
@@ -117,13 +147,19 @@ SPARK_QUESTIONS = (
         when=_runs_spark,
     ),
     Question(
+        "spark_runner",
+        "Spark: runner (where the jobs run)",
+        _default_runner,
+        when=_spark,
+    ),
+    Question(
         "staging_bucket", "Spark: staging bucket", _under_base("staging"), when=_spark
     ),
     Question(
         "artifact_bucket",
-        "Spark: artifact bucket",
+        "Spark: artifact bucket (the job files)",
         _under_base("artifacts"),
-        when=_spark,
+        when=_needs_job_files,
     ),
 )
 
@@ -174,6 +210,8 @@ def ask_all(
         if not question.when(answers):
             continue
         default = question.default(answers)
+        if question.key == "spark_runner":
+            question = replace(question, choices=_runner_choices(answers))
         answer = given.get(question.key) or ask(question, default) or default
         if question.choices and answer not in question.choices:
             raise ValueError(
@@ -208,13 +246,12 @@ def build_environment(answers: Answers) -> dict:
         },
     }
     if _spark(answers):
-        environment["engines"] = {
-            "spark": {
-                "provider": "main",
-                "staging_bucket": answers["staging_bucket"],
-                "artifact_bucket": answers["artifact_bucket"],
-            }
-        }
+        spark = {"provider": "main"} if provider is not None else {}
+        spark["runner"] = answers["spark_runner"]
+        spark["staging_bucket"] = answers["staging_bucket"]
+        if answers.get("artifact_bucket"):
+            spark["artifact_bucket"] = answers["artifact_bucket"]
+        environment["engines"] = {"spark": spark}
     return environment
 
 

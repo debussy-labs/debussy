@@ -2,8 +2,10 @@
 
 The cloud-neutral actions are registered here: Debussy's own operators
 (``debussy.noop``, ``debussy.begin``, ``dbt.run``, ``rdbms.to_storage``,
-``storage.to_rdbms``), and the ``warehouse.*`` actions, which run on the
-configured warehouse (``warehouse_action``). The cloud actions come from the Airflow side of each
+``storage.to_rdbms``, ``credentials.stage``, ``credentials.delete``), the
+``warehouse.*`` actions, which run on the configured warehouse
+(``warehouse_action``), and the ``spark.*`` actions, which run on the runner
+their params name (``spark_action``). The cloud actions come from the Airflow side of each
 provider (``CLOUD_ACTION_MODULES``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
 (action -> a function that builds the operator), and they are registered
@@ -20,6 +22,7 @@ implementation (``debussy.orchestrator.airflow.fallback``).
 import logging
 from importlib import import_module
 
+from debussy.core import spark as spark_actions
 from debussy.core import warehouse as warehouse_actions
 from debussy.orchestrator.airflow.fallback import (
     USE_PROVIDER_OPERATORS_VARIABLE,
@@ -39,6 +42,8 @@ OPERATOR_ACTIONS = {
     "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
     "rdbms.to_storage": "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
     "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
+    "credentials.stage": "debussy.orchestrator.airflow.operators:StageCredentialsOperator",
+    "credentials.delete": "debussy.orchestrator.airflow.operators:DeleteCredentialsOperator",
 }
 
 #: The modules with each provider's Airflow side (``debussy.provider``).
@@ -173,6 +178,48 @@ def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
 
 for _name in warehouse_actions.ACTIONS:
     actions.register(_name, warehouse_action)
+
+
+#: Spark runner -> action -> (operator factory, provider package), from each
+#: cloud's ``AIRFLOW_SPARK_RUNNERS``.
+AIRFLOW_SPARK_RUNNERS = {
+    runner: {
+        action: (factory, _module.PROVIDER_PACKAGE)
+        for action, factory in factories.items()
+    }
+    for _module in map(import_module, CLOUD_ACTION_MODULES)
+    for runner, factories in getattr(_module, "AIRFLOW_SPARK_RUNNERS", {}).items()
+}
+
+
+def spark_action(spec, *, dag, task_group, **operator_kwargs):
+    """A ``spark.*`` action (``debussy.core.spark``) on the runner its params
+    name: its provider's operators, or ``DebussyActionOperator`` running the
+    runner's function in the task when it declares none (the local runner)."""
+    from debussy.provider import spark
+
+    runner = spec.params["runner"]
+    spark.declaration(runner)  # an unknown runner fails here
+    factories = AIRFLOW_SPARK_RUNNERS.get(runner, {})
+    if spec.action in factories:
+        factory, package = factories[spec.action]
+        return with_fallback(factory, package)(
+            spec, dag=dag, task_group=task_group, **operator_kwargs
+        )
+    log.info("Task %s: the %s Spark runner runs in the task", spec.name, runner)
+    return DebussyActionOperator(
+        task_id=spec.name,
+        action=spec.action,
+        action_params=dict(spec.params),
+        templated=frozenset(spec.templated),
+        dag=dag,
+        task_group=task_group,
+        **operator_kwargs,
+    )
+
+
+for _name in spark_actions.ACTIONS:
+    actions.register(_name, spark_action)
 
 
 @actions.register("debussy.begin")

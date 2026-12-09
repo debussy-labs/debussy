@@ -138,5 +138,34 @@ Skip this section if your pipelines only use YAML or the config classes.
 | `GoogleCloudLakeHouseService` | removed: `Table.columns()` and `Table.partitioning_dict()` |
 | `DataLakehouseTransformationPhrase` | `debussy.pipeline.data_transformation.phrase.warehouse_transformation.WarehouseTransformationPhrase` |
 | `TablesService` | removed (it had no users) |
+| `DataprocExportRdbmsTableToGcsMotif`, `DataprocServerlessExportRdbmsTableToGcsMotif` | `debussy.pipeline.data_ingestion.motif.export_table.SparkExportRdbmsTableToStorageMotif` (the runner comes from the environment) |
+| `PClusterMotifMixin` | removed (it had no users) |
 
 Custom motifs that override `build()` and create Airflow operators keep working. New motifs can define `tasks()` instead and return orchestrator-neutral `TaskSpec` objects (see `debussy.core.tasks`). The Airflow orchestrator builds those as operators.
+
+## 7. RDBMS ingestion with Dataproc
+
+Pipelines with `dataproc_config` keep working, but the PySpark scripts of `examples/scripts/pyspark` are gone: the job ships in the package and `debussy env create` uploads it to `{artifact_bucket}/debussy/<version>/spark/`. Run `debussy env create` once per Debussy version. The new keys:
+
+```yaml
+# 1.x
+secret_manager_uri: projects/my-project/secrets/mysql_dev
+dataproc_config:
+  machine_type: n1-standard-2
+  num_workers: 0
+  subnet: subnet-cluster-services
+  parallelism: 60
+  pip_packages: [google-cloud-secret-manager]
+
+# 2.0
+source_connection: projects/my-project/secrets/mysql_dev
+extraction_engine: spark
+spark_config:
+  options:
+    machine_type: n1-standard-2
+    num_workers: 0
+    subnet: subnet-cluster-services
+    parallelism: 60
+```
+
+The cluster no longer needs `google-cloud-secret-manager`: a task stages the connection as a temporary file in the staging bucket (see [docs/local.md](local.md#rdbms-ingestion-with-spark)). `dataproc_serverless_config` becomes `spark_config: {runner: dataproc_serverless, options: {...}}`, or set `engines.spark.runner` in the environment.

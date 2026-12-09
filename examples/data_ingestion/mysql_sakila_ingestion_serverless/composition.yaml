@@ -4,16 +4,16 @@ name: mysql_sakila_ingestion_serverless
 source_name: sakila
 source_type: mysql
 description: mysql ingestion
-secret_manager_uri: projects/${DEBUSSY__PROJECT}/secrets/debussy_mysql_dev
-dataproc_serverless_config:
-  subnet: subnet-cluster-services
-  pip_packages:
-    - google-cloud-secret-manager
-  spark_jars_packages:
+source_connection: projects/${DEBUSSY__PROJECT}/secrets/debussy_mysql_dev
+extraction_engine: spark
+spark_config:
+  runner: dataproc_serverless  # pins this pipeline to Dataproc Serverless, whatever engines.spark.runner says
+  options:
+    subnet: subnet-cluster-services
+  jar_file_uris:
     - file:///usr/lib/spark/external/spark-avro.jar
     - https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.28/mysql-connector-java-8.0.28.jar
     - gs://spark-lib/bigquery/spark-bigquery-latest_2.12.jar
-  pyspark_script: ${DEBUSSY__ARTIFACT_BUCKET}/pyspark-scripts/jdbc-to-gcs/jdbc_to_gcs_hash_key_serverless.py
 dag_parameters:
   dag_id: mysql_sakila_ingestion_serverless
   description: Mysql ingestion for sakila sample relational database.

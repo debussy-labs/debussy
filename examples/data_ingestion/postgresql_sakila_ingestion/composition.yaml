@@ -4,16 +4,16 @@ name: postgresql_sakila_ingestion_daily
 source_name: sakila
 source_type: postgresql
 description: PostgreSQL ingestion
-secret_manager_uri: projects/${DEBUSSY__PROJECT}/secrets/debussy_postgresql_dev
-dataproc_config:
-  machine_type: n1-standard-2
-  num_workers: 0
-  subnet: subnet-cluster-services
-  parallelism: 60
-  pip_packages:
-    - google-cloud-secret-manager
-  software_config_image_version: "2.0"
-  spark_jars_packages: org.postgresql:postgresql:42.4.0
+source_connection: projects/${DEBUSSY__PROJECT}/secrets/debussy_postgresql_dev
+extraction_engine: spark
+spark_config:  # the job; engines.spark.runner in the environment picks where it runs
+  options:  # the dataproc runner's cluster settings
+    machine_type: n1-standard-2
+    num_workers: 0
+    subnet: subnet-cluster-services
+    parallelism: 60
+    software_config_image_version: "2.0"
+  packages: [org.postgresql:postgresql:42.4.0]
 dag_parameters:
   dag_id: postgresql_sakila_ingestion_daily
   description: Postgresql ingestion for sakila sample relational database.

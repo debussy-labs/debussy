@@ -46,7 +46,56 @@ def test_spark_adds_the_engine_section(tmp_path):
     path = tmp_path / "environment.yaml"
     init(tmp_path, str(path), "--no-input", "--set", "spark=yes")
     environment = ConfigEnvironment.load_from_file(str(path))
+    assert environment.spark.runner == "dataproc"
     assert environment.spark.artifact_bucket == "gs://my-gcp-project-debussy/artifacts"
+    assert environment.spark.staging_bucket == "gs://my-gcp-project-debussy/staging"
+
+
+def test_spark_runner_is_one_of_the_registered_runners(tmp_path):
+    path = tmp_path / "environment.yaml"
+    code, _ = init(
+        tmp_path,
+        str(path),
+        "--no-input",
+        "--set",
+        "spark=yes",
+        "--set",
+        "spark_runner=dataproc_serverless",
+    )
+    assert code == 0
+    assert ConfigEnvironment.load_from_file(str(path)).spark.runner == (
+        "dataproc_serverless"
+    )
+    with pytest.raises(ValueError, match="spark_runner: 'emr' is not one of"):
+        init(
+            tmp_path,
+            str(tmp_path / "other.yaml"),
+            "--no-input",
+            "--set",
+            "spark=yes",
+            "--set",
+            "spark_runner=emr",
+        )
+
+
+def test_spark_with_no_provider_runs_locally_without_job_files(tmp_path):
+    path = tmp_path / "environment.yaml"
+    init(
+        tmp_path,
+        str(path),
+        "--no-input",
+        "--set",
+        "provider=none",
+        "--set",
+        "spark=yes",
+    )
+    written = yaml.safe_load(path.read_text())
+    assert written["engines"]["spark"] == {
+        "runner": "local",
+        "staging_bucket": ".debussy/local/data/storage/staging",
+    }
+    environment = ConfigEnvironment.load_from_file(str(path))
+    assert environment.spark.runner == "local"
 
 
 def test_no_provider_writes_local_paths_and_duckdb(tmp_path):
@@ -127,4 +176,4 @@ def test_no_provider_asks_nothing_about_a_cloud():
 
     environment_init.ask_all(ask, {"provider": "none"})
     assert asked[0] == "warehouse"
-    assert not {"project", "region", "zone", "connection_id", "spark"} & set(asked)
+    assert not {"project", "region", "zone", "connection_id"} & set(asked)

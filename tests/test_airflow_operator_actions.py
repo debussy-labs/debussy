@@ -26,8 +26,7 @@ from debussy.pipeline.data_ingestion.motif.create_update_table_schema import (  
     CreateTableMotif,
 )
 from debussy.pipeline.data_ingestion.motif.export_table import (  # noqa: E402
-    DataprocExportRdbmsTableToGcsMotif,
-    DataprocServerlessExportRdbmsTableToGcsMotif,
+    SparkExportRdbmsTableToStorageMotif,
 )
 from debussy.pipeline.data_ingestion.motif.load_table import (  # noqa: E402
     LoadStorageToTableMotif,
@@ -57,8 +56,7 @@ TASK_MOTIFS = [
     DbtRunMotif,
     StorageToRdbmsQueryMotif,
     StorageToStorageMotif,
-    DataprocExportRdbmsTableToGcsMotif,
-    DataprocServerlessExportRdbmsTableToGcsMotif,
+    SparkExportRdbmsTableToStorageMotif,
 ]
 
 
@@ -88,7 +86,9 @@ def injected():
     inject.clear()
 
 
-def test_create_external_table_builds_an_external_bigquery_table(injected):
+def test_create_external_table_builds_an_external_bigquery_table(injected, monkeypatch):
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "bigquery")
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
     dag = DAG(dag_id="external", schedule=None, start_date=dt.datetime(2026, 1, 1))
     motif = CreateExternalTableMotif(connection_id="c", name="external")
     motif.setup(
@@ -197,3 +197,79 @@ def test_warehouse_actions_need_a_configured_warehouse(monkeypatch):
     spec = TaskSpec(name="query", action="warehouse.query", params={"sql": "select 1"})
     with pytest.raises(ValueError, match="one of: bigquery, duckdb"):
         build_task(spec, dag=dag)
+
+
+SPARK_PARAMS = {
+    "name": "dby{{ ti.xcom_pull(task_ids='spark_id') }}-sakila-actor",
+    "project": "p",
+    "region": "us-central1",
+    "zone": "us-central1-a",
+    "connection_id": "c",
+    "staging_bucket": "gs://staging/prefix",
+    "options": {
+        "subnet": "s",
+        "machine_type": "n1-standard-2",
+        "num_workers": 0,
+        "parallelism": 4,
+    },
+}
+
+
+def _spark_task(action, runner, **params):
+    spec = TaskSpec(
+        name=action.replace(".", "_"),
+        action=action,
+        params={"runner": runner, **SPARK_PARAMS, **params},
+        templated={"name"} | ({"args"} & set(params)),
+    )
+    return build_task(spec, dag=_dag())
+
+
+def test_spark_actions_on_dataproc_build_the_dataproc_operators():
+    start = _spark_task("spark.start", "dataproc")
+    assert type(start).__name__ == "DataprocCreateClusterOperator"
+    assert start.cluster_name == SPARK_PARAMS["name"]
+    assert start.cluster_config["temp_bucket"] == "staging"
+    submit = _spark_task(
+        "spark.submit", "dataproc", main_file_uri="gs://a/job.py", args=["x"]
+    )
+    assert type(submit).__name__ == "DataprocSubmitJobOperator"
+    assert submit.job["pyspark_job"] == {
+        "main_python_file_uri": "gs://a/job.py",
+        "args": ["x"],
+    }
+    assert submit.job["placement"]["cluster_name"] == SPARK_PARAMS["name"]
+    stop = _spark_task("spark.stop", "dataproc")
+    assert type(stop).__name__ == "DebussyDataprocDeleteClusterOperator"
+    assert (stop.project_id, stop.region, stop.gcp_conn_id) == (
+        "p",
+        "us-central1",
+        "c",
+    )
+
+
+def test_spark_submit_on_dataproc_serverless_builds_a_batch():
+    submit = _spark_task(
+        "spark.submit",
+        "dataproc_serverless",
+        main_file_uri="gs://a/job.py",
+        packages=["org.postgresql:postgresql:42.4.0"],
+    )
+    assert type(submit).__name__ == "DataprocServerlessSubmitJobOperator"
+    assert submit.batch_id == SPARK_PARAMS["name"]
+    assert submit.batch["runtime_config"]["properties"] == {
+        "spark.jars.packages": "org.postgresql:postgresql:42.4.0"
+    }
+
+
+def test_spark_submit_on_the_local_runner_runs_in_the_task():
+    submit = _spark_task("spark.submit", "local", main_file_uri="/tmp/job.py")
+    assert type(submit).__qualname__ == "DebussyActionOperator"
+    assert submit.action == "spark.submit"
+    assert submit.fixed_params["runner"] == "local"
+    assert submit.templated_params["name"] == SPARK_PARAMS["name"]
+
+
+def test_spark_actions_need_a_known_runner():
+    with pytest.raises(ValueError, match="Unknown Spark runner 'emr'"):
+        _spark_task("spark.submit", "emr", main_file_uri="s3://a/job.py")

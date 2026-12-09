@@ -29,6 +29,29 @@ INIT = {"gcp": "debussy.provider.gcp.init"}
 #: (``debussy.core.config.config_environment.flat_to_layered``).
 FLAT_LAYOUT = {"provider": "gcp", "warehouse": "bigquery"}
 
+#: The Spark runners of this provider (``debussy.provider.spark``): Dataproc
+#: clusters started for the job (``runtime``) and Dataproc Serverless batches.
+SPARK_RUNNERS = {
+    "dataproc": {
+        "module": "debussy.provider.gcp.dataproc_runner",
+        "runtime": True,
+        "provider": True,
+    },
+    "dataproc_serverless": {
+        "module": "debussy.provider.gcp.serverless_runner",
+        "runtime": False,
+        "provider": True,
+    },
+}
+
+#: Provider type -> the Spark runner used when the environment names none.
+SPARK_DEFAULT_RUNNERS = {"gcp": "dataproc"}
+
+#: URI scheme -> the module whose ``local_config(connection_id)`` gives a
+#: Spark job outside the cloud what it needs to read and write that scheme
+#: (the Cloud Storage connector, ``debussy.provider.gcp.spark``).
+SPARK_STORAGE = {"gs": "debussy.provider.gcp.spark"}
+
 #: The actions the local orchestrator runs with this provider.
 LOCAL_ACTIONS = {
     "bigquery.insert_job": "debussy.provider.gcp.bigquery:insert_job",

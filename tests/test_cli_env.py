@@ -146,3 +146,93 @@ def test_validate_reads_the_environment_file_variable(monkeypatch, capsys):
     pipeline = "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml"
     assert cli.main(["validate", pipeline]) == cli.EXIT_USAGE
     assert "/nonexistent/environment.yaml" in capsys.readouterr().err
+
+
+# Files and lifecycle rules of the fake provider.
+OBJECTS: dict[str, bytes] = {}
+EXPIRY: dict[tuple, int] = {}
+
+
+def object_exists(uri, connection_id=None):
+    return uri in OBJECTS
+
+
+def upload(uri, data, gcp_conn_id=None):
+    OBJECTS[uri] = data
+    return uri
+
+
+def expiry_days(bucket, prefix, suffix, connection_id=None):
+    return EXPIRY.get((bucket, prefix, suffix))
+
+
+def set_expiry(bucket, prefix, suffix, days, connection_id=None):
+    CALLS.append(("expiry", bucket, prefix, suffix, days, connection_id))
+    EXPIRY[(bucket, prefix, suffix)] = days
+
+
+SPARK = """\
+engines:
+  spark: {staging_bucket: gs://proj-debussy/staging, artifact_bucket: gs://proj-debussy/artifacts}
+"""
+
+
+def test_spark_files_folder_and_lifecycle_rule(fake_gcp):
+    from debussy import __version__
+
+    OBJECTS.clear()
+    EXPIRY.clear()
+    fake_gcp.write_text(GCP_ENV + SPARK)
+    BUCKETS.update({"lake", "out", "proj-debussy"})
+    SCHEMAS.update(f"proj.{s}" for s in ("raw", "trusted", "retl", "temp"))
+    job = f"gs://proj-debussy/artifacts/debussy/{__version__}/spark/rdbms_to_storage.py"
+    rule = "gs://proj-debussy deletes staging/debussy/credentials/*.json after 1 day"
+    code, out = env("check")
+    assert code == cli.EXIT_FAILED
+    assert f"missing  file    {job}  (artifact_bucket)" in out
+    assert (
+        "missing  file    gs://proj-debussy/staging/debussy/credentials/"
+        "  (staging_bucket)" in out
+    )
+    assert f"missing  rule    {rule}  (staging_bucket)" in out
+
+    EXPIRY[("proj-debussy", "staging/debussy/credentials/", ".json")] = 7
+    assert f"missing  rule    {rule}" in env("check")[1]  # another age
+
+    assert env("create", "--yes")[0] == cli.EXIT_OK
+    assert OBJECTS[job].startswith(b'"""Extract a relational database query')
+    assert OBJECTS["gs://proj-debussy/staging/debussy/credentials/"] == b""
+    assert (
+        "expiry",
+        "proj-debussy",
+        "staging/debussy/credentials/",
+        ".json",
+        1,
+        "conn",
+    ) in CALLS
+    assert env("check")[0] == cli.EXIT_OK
+
+
+def test_the_local_spark_runner_needs_no_job_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__STORAGE_ROOT", raising=False)
+    monkeypatch.setenv("DEBUSSY__NOCLOUD__WAREHOUSE", str(tmp_path / "dw.duckdb"))
+    (tmp_path / "environment.yaml").write_text(
+        f"""\
+warehouse: {{type: duckdb}}
+layers:
+  raw: {{raw_vault_bucket: {tmp_path}/s/raw_vault, raw_dataset: raw}}
+  clean: {{trusted_dataset: trusted}}
+  reverse_etl: {{reverse_etl_dataset: retl, temp_dataset: temp, reverse_etl_bucket: {tmp_path}/s/out}}
+engines:
+  spark: {{staging_bucket: {tmp_path}/s/staging, artifact_bucket: {tmp_path}/s/artifacts}}
+"""
+    )
+    from debussy.core.config.config_environment import ConfigEnvironment
+
+    environment = ConfigEnvironment.load_from_file(str(tmp_path / "environment.yaml"))
+    assert environment.spark.runner == "local"
+    found = resources.spark_resources(environment)
+    assert [(r.kind, r.name) for r in found] == [
+        ("folder", f"{tmp_path}/s/staging/debussy/credentials")
+    ]

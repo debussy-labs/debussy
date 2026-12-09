@@ -79,6 +79,7 @@ def test_templates_render_like_airflow():
         "ds_nodash": logical_date.strftime("%Y%m%d"),
         "ts": logical_date.isoformat(),
         "ts_nodash": logical_date.strftime("%Y%m%dT%H%M%S"),
+        "run_id": "scheduled__2026-03-04T05:06:07+00:00",
         "dag_run": SimpleNamespace(start_date=start),
         "macros": macros,
         # No task ran, so every xcom_pull returns None on both sides.
@@ -92,6 +93,7 @@ def test_templates_render_like_airflow():
             data_interval_end=logical_date,
             run_start=start,
             dag_id=dag_id,
+            run_id="scheduled__2026-03-04T05:06:07+00:00",
         )
         local_variables = local.template_variables("task")
         # ti.id is random on Airflow: use the same one on both sides.

@@ -65,29 +65,58 @@ def test_engine_defaults_to_pandas_without_dataproc_config(monkeypatch):
     assert config.dataproc_config is None
 
 
-def test_engine_defaults_to_dataproc_with_dataproc_config(monkeypatch):
+def test_serverless_example_runs_on_the_serverless_runner(monkeypatch):
     monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(REPO_ROOT))
     config, _ = load_yaml_pipeline(
         REPO_ROOT / "examples/data_ingestion/mysql_sakila_ingestion_serverless"
         "/composition.yaml",
         ENVIRONMENT,
     )
-    assert config.extraction_engine == "dataproc"
-    assert config.dataproc_config["type"] == "serverless"
-    assert config.dataproc_config["pyspark_script"].endswith(".py")
+    assert config.extraction_engine == "spark"
+    assert config.spark_runner() == "dataproc_serverless"
 
 
 def test_engine_choice_is_checked(monkeypatch):
     config, _ = load_pipeline(monkeypatch)
-    fields = {**config.__dict__, "extraction_engine": "spark"}
-    with pytest.raises(ValueError, match="Invalid extraction_engine 'spark'"):
+    fields = {**config.__dict__, "extraction_engine": "beam"}
+    with pytest.raises(ValueError, match="Invalid extraction_engine 'beam'"):
         ConfigRdbmsDataIngestion(**fields)
+    # dataproc is the old name of the spark engine.
     fields["extraction_engine"] = "dataproc"
-    with pytest.raises(ValueError, match="needs dataproc_config"):
-        ConfigRdbmsDataIngestion(**fields)
-    # pandas may be chosen even when a Dataproc config is present.
-    fields.update(extraction_engine="pandas", dataproc_config={"subnet": "s"})
+    assert ConfigRdbmsDataIngestion(**fields).extraction_engine == "spark"
+    # pandas may be chosen even when Spark settings are present.
+    fields.update(extraction_engine="pandas", spark_config={"options": {}})
     assert ConfigRdbmsDataIngestion(**fields).extraction_engine == "pandas"
+    fields.update(spark_config={"cluster": "x"})
+    with pytest.raises(ValueError, match="spark_config: unknown keys cluster"):
+        ConfigRdbmsDataIngestion(**fields)
+
+
+def test_old_dataproc_config_and_secret_manager_uri_still_work(monkeypatch):
+    config, _ = load_pipeline(monkeypatch)
+    fields = {
+        **config.__dict__,
+        "source_connection": None,
+        "secret_manager_uri": "projects/p/secrets/s",
+        "extraction_engine": None,
+        "dataproc_config": {
+            "type": "serverless",
+            "pyspark_script": "gs://b/s.py",
+            "subnet": "s",
+        },
+    }
+    old = ConfigRdbmsDataIngestion(**fields)
+    assert old.source_connection == "projects/p/secrets/s"
+    assert old.extraction_engine == "spark"
+    assert old.spark_runner() == "dataproc_serverless"
+    assert old.spark_settings == {
+        "options": {"subnet": "s"},
+        "main_file_uri": "gs://b/s.py",
+    }
+    with pytest.raises(ValueError, match="secret_manager_uri is its old name"):
+        ConfigRdbmsDataIngestion(**{**fields, "source_connection": "env:X"})
+    with pytest.raises(ValueError, match="dataproc_config is its old form"):
+        ConfigRdbmsDataIngestion(**{**fields, "spark_config": {}})
 
 
 def plan_with(monkeypatch, **fields):
@@ -109,23 +138,19 @@ def test_every_source_type_runs_with_pandas(monkeypatch):
         assert extract_task(plan).spec.action == "rdbms.to_storage"
 
 
-def test_dataproc_uses_the_jdbc_driver_of_the_source(monkeypatch):
-    dataproc = {
-        "extraction_engine": "dataproc",
-        "dataproc_config": {
-            "type": "serverless",
-            "pyspark_script": "gs://b/s.py",
-            "subnet": "s",
-        },
+def test_spark_uses_the_jdbc_driver_of_the_source(monkeypatch):
+    spark = {
+        "extraction_engine": "spark",
+        "spark_config": {"runner": "dataproc_serverless", "options": {"subnet": "s"}},
     }
-    plan = plan_with(monkeypatch, source_type="MSSQL", **dataproc)
+    plan = plan_with(monkeypatch, source_type="MSSQL", **spark)
     rendered = json.dumps(
         [task.spec.params for task in plan.tasks.values()], default=str
     )
     assert "com.microsoft.sqlserver.jdbc.SQLServerDriver" in rendered
     assert "jdbc:sqlserver://{host}:{port};databaseName=sakila" in rendered
-    with pytest.raises(ValueError, match="does not support source_type 'sqlite'"):
-        plan_with(monkeypatch, **dataproc)
+    with pytest.raises(ValueError, match="does not support source_type 'oracle'"):
+        plan_with(monkeypatch, source_type="oracle", **spark)
 
 
 # ---------------------------------------------------------------------------
