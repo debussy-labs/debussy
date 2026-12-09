@@ -10,8 +10,8 @@ pytest.importorskip("airflow.providers.google")
 
 from airflow.sdk import DAG  # noqa: E402
 
-from debussy.orchestrator.airflow.tasks import build_task  # noqa: E402
-from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (  # noqa: E402
+from debussy.orchestrator.airflow.tasks.build import build_task  # noqa: E402
+from debussy.pipeline.reverse_etl.motif.storage_to_storage import (  # noqa: E402
     StorageToStorageMotif,
 )
 
@@ -118,7 +118,7 @@ def test_azure_blob_destinations_use_gcs_to_azure_blob():
 
 
 def test_adls_destinations_use_the_generic_operator_on_provider_hooks():
-    from debussy.orchestrator.airflow.operators import StorageToStorageOperator
+    from debussy.orchestrator.airflow.operators.storage import StorageToStorageOperator
 
     task = operator(
         "adls", "abfss://lake@partner.dfs.core.windows.net/in", connection="adls_p"
@@ -131,7 +131,7 @@ def test_adls_destinations_use_the_generic_operator_on_provider_hooks():
 
 
 def generic(**kwargs):
-    from debussy.orchestrator.airflow.operators import StorageToStorageOperator
+    from debussy.orchestrator.airflow.operators.storage import StorageToStorageOperator
 
     return StorageToStorageOperator(task_id="copy", **kwargs)
 

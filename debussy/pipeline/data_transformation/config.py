@@ -4,7 +4,7 @@ from debussy.core.config.composition import ConfigComposition
 from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.loading import drop_loader_keys
-from debussy.pipeline.data_transformation.config.movement_parameters.dbt import (
+from debussy.pipeline.data_transformation.movement_parameters import (
     DbtMovementParameters,
     DbtParameters,
 )

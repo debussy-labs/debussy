@@ -20,9 +20,9 @@ from debussy.core.contracts.tasks import (  # noqa: E402
     result_of,
 )
 from debussy.core.model.motif import MotifBase  # noqa: E402
-from debussy.orchestrator.airflow import tasks as airflow_tasks  # noqa: E402
-from debussy.orchestrator.airflow.service import AirflowService  # noqa: E402
-from debussy.orchestrator.airflow.tasks import (  # noqa: E402
+from debussy.orchestrator.airflow.dag.service import AirflowService  # noqa: E402
+from debussy.orchestrator.airflow.tasks import build as airflow_tasks  # noqa: E402
+from debussy.orchestrator.airflow.tasks.build import (  # noqa: E402
     build_task,
     resolve_task_results,
 )

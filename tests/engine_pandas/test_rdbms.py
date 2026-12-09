@@ -17,7 +17,7 @@ from debussy.core.contracts.tasks import RunContext
 from debussy.core.contracts.workflow import build_workflow
 from debussy.engine.pandas import rdbms
 from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_plan
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
 from debussy.provider.gcp import storage as gcp_storage

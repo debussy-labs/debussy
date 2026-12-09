@@ -1,0 +1,114 @@
+"""The connection to the DuckDB warehouse file and the SQL helpers the
+warehouse actions share: the catalog the file is attached under, quoting,
+table names, and local paths for storage URIs.
+
+A table ``<catalog>.<schema>.<table>`` is the DuckDB table
+``<schema>.<table>`` of the file, attached under the environment's catalog.
+The file is ``DEBUSSY__NOCLOUD__WAREHOUSE``; storage URIs go through the
+storage root (``debussy.provider.nocloud.local_uri``).
+"""
+
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+from debussy.core.contracts.actions import warehouse as actions
+from debussy.provider.nocloud import (
+    STORAGE_ROOT_VARIABLE,
+    default_warehouse_path,
+    local_uri,
+    warehouse_path,
+)
+
+#: Table metadata DuckDB has no place for: the time partitioning.
+METADATA_TABLE = "main._debussy_tables"
+
+
+#: The variable with the environment's catalog, the first level of table names
+#: (``debussy.core.config.environment``).
+CATALOG_VARIABLE = "DEBUSSY__CATALOG"
+#: The catalog when the environment gives none.
+DEFAULT_CATALOG = "local"
+#: Catalog names DuckDB keeps for itself.
+RESERVED_CATALOGS = frozenset({"memory", "system", "temp", "main"})
+
+
+def attached_catalog() -> str:
+    """The name the warehouse file is attached under: the environment's
+    catalog, so a query can name a table ``<catalog>.<schema>.<table>`` as the
+    pipeline builds it (``{reverse_etl_table_uri}``)."""
+    name = os.environ.get(CATALOG_VARIABLE) or DEFAULT_CATALOG
+    return DEFAULT_CATALOG if name.lower() in RESERVED_CATALOGS else name
+
+
+@contextmanager
+def connect() -> Iterator:
+    """A connection to the warehouse file, in UTC."""
+    try:
+        import duckdb
+    except ImportError:
+        raise ImportError(
+            'The DuckDB warehouse needs duckdb: pip install "debussy[nocloud]"'
+        ) from None
+    path = warehouse_path() or default_warehouse_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Attached under the environment's catalog, so table names are qualified
+    # with it: a schema called "temp" would otherwise clash with DuckDB's temp
+    # catalog, and three-part names built by the pipeline resolve.
+    connection = duckdb.connect(":memory:")
+    try:
+        connection.execute(
+            f"ATTACH {literal(str(path))} AS {quote(attached_catalog())}"
+        )
+        connection.execute(f"USE {quote(attached_catalog())}")
+        connection.execute("SET TimeZone = 'UTC'")
+        connection.execute(
+            f"CREATE TABLE IF NOT EXISTS {METADATA_TABLE} "
+            "(dataset VARCHAR, name VARCHAR, partition_type VARCHAR, "
+            "partition_field VARCHAR, PRIMARY KEY (dataset, name))"
+        )
+        yield connection
+    finally:
+        connection.close()
+
+
+def without_none(value: Any) -> Any:
+    """``value`` without the ``None`` values of its dicts, at any depth."""
+    if isinstance(value, dict):
+        return {k: without_none(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [without_none(v) for v in value]
+    return value
+
+
+def local_path(uri: str) -> str:
+    path = local_uri(uri)
+    if "://" in path:
+        raise ValueError(
+            f"{uri} is not local: set {STORAGE_ROOT_VARIABLE} (debussy run "
+            "--storage-root) to read Cloud Storage URIs from a directory"
+        )
+    return path
+
+
+def quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def table_name(dataset_id: str, table_id: str) -> str:
+    return f"{quote(attached_catalog())}.{quote(dataset_id)}.{quote(table_id)}"
+
+
+def split(table: str) -> tuple[str, str]:
+    """The schema and table of ``<catalog>.<schema>.<table>`` (or
+    ``<schema>.<table>``)."""
+    parts = table.split(".")
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    _, schema, table_id = actions.split_table(table)
+    return schema, table_id

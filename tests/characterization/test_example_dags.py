@@ -24,7 +24,7 @@ pytest.importorskip("airflow")
 from airflow.configuration import conf  # noqa: E402
 from airflow.sdk import DAG  # noqa: E402
 
-from debussy.orchestrator.airflow import loader  # noqa: E402
+from debussy.orchestrator.airflow.dag import loader  # noqa: E402
 from tests.characterization.dag_snapshot import dag_to_snapshot, dump  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

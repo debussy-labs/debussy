@@ -33,12 +33,12 @@ FLAT_LAYOUT = {"provider": "gcp", "warehouse": "bigquery"}
 #: clusters started for the job (``runtime``) and Dataproc Serverless batches.
 SPARK_RUNNERS = {
     "dataproc": {
-        "module": "debussy.provider.gcp.dataproc_runner",
+        "module": "debussy.provider.gcp.dataproc.cluster_runner",
         "runtime": True,
         "provider": True,
     },
     "dataproc_serverless": {
-        "module": "debussy.provider.gcp.serverless_runner",
+        "module": "debussy.provider.gcp.dataproc.serverless_runner",
         "runtime": False,
         "provider": True,
     },
@@ -49,18 +49,18 @@ SPARK_DEFAULT_RUNNERS = {"gcp": "dataproc"}
 
 #: URI scheme -> the module whose ``local_config(connection_id)`` gives a
 #: Spark job outside the cloud what it needs to read and write that scheme
-#: (the Cloud Storage connector, ``debussy.provider.gcp.spark``).
-SPARK_STORAGE = {"gs": "debussy.provider.gcp.spark"}
+#: (the Cloud Storage connector, ``debussy.provider.gcp.dataproc.connector``).
+SPARK_STORAGE = {"gs": "debussy.provider.gcp.dataproc.connector"}
 
 #: The actions the local orchestrator runs with this provider.
 LOCAL_ACTIONS = {
     "bigquery.insert_job": "debussy.provider.gcp.bigquery:insert_job",
     "bigquery.create_table": "debussy.provider.gcp.bigquery:create_table",
     "bigquery.update_table": "debussy.provider.gcp.bigquery:update_table",
-    "dataproc.create_cluster": "debussy.provider.gcp.dataproc:create_cluster",
-    "dataproc.submit_job": "debussy.provider.gcp.dataproc:submit_job",
-    "dataproc.delete_cluster": "debussy.provider.gcp.dataproc:delete_cluster",
-    "dataproc.create_batch": "debussy.provider.gcp.dataproc:create_batch",
+    "dataproc.create_cluster": "debussy.provider.gcp.dataproc.client:create_cluster",
+    "dataproc.submit_job": "debussy.provider.gcp.dataproc.client:submit_job",
+    "dataproc.delete_cluster": "debussy.provider.gcp.dataproc.client:delete_cluster",
+    "dataproc.create_batch": "debussy.provider.gcp.dataproc.client:create_batch",
 }
 
 #: Top-level module -> the extra that installs it, for the message when it is

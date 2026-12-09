@@ -190,7 +190,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.begin_film_actor": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -199,7 +199,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.delete_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.DeleteCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.DeleteCredentialsOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/sqlite_sakila_ingestion_spark/{{ run_id | replace(':', '-') | replace('+', '-') }}/film_actor"
@@ -210,7 +210,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
-      "operator": "debussy.orchestrator.airflow.fallback.DebussyActionOperator",
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "templated_params": {
@@ -248,7 +248,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials": {
-      "operator": "debussy.orchestrator.airflow.operators.StageCredentialsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.credentials.StageCredentialsOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "folder_uri": "gs://my-staging-bucket/debussy/credentials/sqlite_sakila_ingestion_spark/{{ run_id | replace(':', '-') | replace('+', '-') }}/film_actor"
@@ -338,7 +338,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "DataIngestionMovement_film_actor.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

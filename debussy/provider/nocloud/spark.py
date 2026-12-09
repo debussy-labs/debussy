@@ -7,7 +7,7 @@ root (``--local``, ``--storage-root``), ``gs://``... URIs are read under it
 (``debussy.provider.nocloud``). Without one, the job reads and writes the
 buckets themselves: the provider of each scheme it names declares what Spark
 needs for it in ``SPARK_STORAGE`` (for ``gs://``, the Cloud Storage
-connector, ``debussy.provider.gcp.spark``), with the credentials of the
+connector, ``debussy.provider.gcp.dataproc.connector``), with the credentials of the
 params' ``connection_id``. The job files are the installed package's.
 
 The runner's ``options``: ``master`` (default ``local[*]``) and

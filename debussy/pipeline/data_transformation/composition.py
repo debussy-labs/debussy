@@ -1,16 +1,16 @@
 from debussy.core.lifecycle import EndPhrase, StartPhrase
 from debussy.core.model.composition import CompositionBase
-from debussy.pipeline.data_transformation.config.movement_parameters.dbt import (
+from debussy.pipeline.data_transformation.motif import (
+    DbtRunMotif,
+)
+from debussy.pipeline.data_transformation.movement import (
+    TransformationMovement,
+)
+from debussy.pipeline.data_transformation.movement_parameters import (
     DbtMovementParameters,
     DbtParameters,
 )
-from debussy.pipeline.data_transformation.motif.run_transformation import (
-    DbtRunMotif,
-)
-from debussy.pipeline.data_transformation.movement.transform import (
-    TransformationMovement,
-)
-from debussy.pipeline.data_transformation.phrase.warehouse_transformation import (
+from debussy.pipeline.data_transformation.phrase import (
     WarehouseTransformationPhrase,
 )
 

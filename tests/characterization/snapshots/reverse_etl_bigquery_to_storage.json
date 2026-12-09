@@ -139,7 +139,7 @@
       ]
     },
     "ReverseEtlMovement_synthetic_example.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",

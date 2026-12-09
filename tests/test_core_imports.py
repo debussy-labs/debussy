@@ -53,12 +53,12 @@ def _module_names():
 def test_core_modules_import_without_airflow_or_google_cloud():
     modules = list(_module_names())
     assert "debussy.core.model.composition" in modules
-    assert "debussy.pipeline.reverse_etl.config.reverse_etl" in modules
+    assert "debussy.pipeline.reverse_etl.config" in modules
     assert "debussy.core.contracts.tasks.context" in modules
     assert "debussy.core.config.loading" in modules
     assert "debussy.cli" in modules
     assert "debussy.orchestrator.local.service" in modules
-    assert "debussy.orchestrator.airflow.service" not in modules
+    assert "debussy.orchestrator.airflow.dag.service" not in modules
     assert "debussy.provider.gcp.airflow" not in modules
     assert "debussy.provider.gcp.bigquery.jobs" in modules
     assert "debussy.pipeline.data_ingestion.composition.rdbms_ingestion" in modules

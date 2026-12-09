@@ -41,7 +41,7 @@ How it works
 * ``connection_credentials`` gives the local functions the credentials of an
   Airflow connection, when they run inside an Airflow task.
 
-The Airflow orchestrator (``debussy.orchestrator.airflow.operator_actions``)
+The Airflow orchestrator (``debussy.orchestrator.airflow.tasks.actions``)
 imports this module when it registers its actions and registers its tables
 next to the cloud-neutral ones. The subclasses are defined only when the
 Google provider is installed (``HAS_GOOGLE_PROVIDER``), so this module imports
@@ -56,7 +56,7 @@ OpenLineage. When a DAG is built and the provider operator of an action cannot
 be imported (``apache-airflow-providers-google`` is not installed, that is,
 ``debussy[airflow]`` without ``airflow-gcp``), Debussy logs a warning naming
 the package and builds a ``DebussyActionOperator`` instead
-(``debussy.orchestrator.airflow.fallback``): it runs the action's local
+(``debussy.orchestrator.airflow.tasks.fallback``): it runs the action's local
 function (``debussy.provider.gcp.bigquery.client.insert_job`` and so on) inside the
 task, with the credentials of the task's Airflow connection
 (``gcp_conn_id``, through ``connection_credentials``). That needs the client
@@ -277,7 +277,9 @@ def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
             **common,
         )
     if destination_type == "adls":
-        from debussy.orchestrator.airflow.operators import StorageToStorageOperator
+        from debussy.orchestrator.airflow.operators.storage import (
+            StorageToStorageOperator,
+        )
 
         return StorageToStorageOperator(
             source_uri=params["source_uri"],
@@ -307,7 +309,7 @@ def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
     (``debussy.provider.gcp.bigquery.warehouse.bigquery_request``)."""
     import dataclasses
 
-    from debussy.orchestrator.airflow.operator_actions import operator_factory
+    from debussy.orchestrator.airflow.tasks.actions import operator_factory
     from debussy.provider.gcp.bigquery.warehouse import bigquery_request
 
     action, params = bigquery_request(spec.action, dict(spec.params))
@@ -336,7 +338,7 @@ def spark_runner(runner_module: str):
         import dataclasses
         from importlib import import_module
 
-        from debussy.orchestrator.airflow.operator_actions import operator_factory
+        from debussy.orchestrator.airflow.tasks.actions import operator_factory
 
         params = dict(spec.params)
         params.pop("runner", None)
@@ -356,7 +358,7 @@ def spark_runner(runner_module: str):
     return build
 
 
-_DATAPROC_RUNNER = spark_runner("debussy.provider.gcp.dataproc_runner")
+_DATAPROC_RUNNER = spark_runner("debussy.provider.gcp.dataproc.cluster_runner")
 
 #: Spark runner -> ``spark.*`` action -> the factory of its operator
 #: (``debussy.provider.spark``).
@@ -367,7 +369,7 @@ AIRFLOW_SPARK_RUNNERS = {
         "spark.stop": _DATAPROC_RUNNER,
     },
     "dataproc_serverless": {
-        "spark.submit": spark_runner("debussy.provider.gcp.serverless_runner"),
+        "spark.submit": spark_runner("debussy.provider.gcp.dataproc.serverless_runner"),
     },
 }
 
@@ -424,7 +426,7 @@ def gcs_delete_directory(uri: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.storages``).
+#: ``debussy.orchestrator.airflow.operators.storages``).
 STORAGES = {
     "gcs": {
         "schemes": ("gs",),

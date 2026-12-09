@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("airflow")
 pytest.importorskip("airflow.providers.sqlite")
 
-from debussy.orchestrator.airflow.operators import StorageToRdbmsOperator  # noqa: E402
+from debussy.orchestrator.airflow.operators.rdbms import StorageToRdbmsOperator  # noqa: E402
 
 CSV = 'id,name\n1,"O\'Brien, Pat"\n2,\n'
 

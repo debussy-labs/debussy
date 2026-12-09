@@ -1,3 +1,6 @@
+"""The movement parameters of the data ingestion pipelines: one movement
+per table, with its partitioning and raw table definition."""
+
 from dataclasses import dataclass
 
 from debussy.core.config.composition import MovementParametersBase
@@ -33,3 +36,21 @@ class TimePartitionedDataIngestionMovementParameters(MovementParametersBase):
         else:
             raise TypeError("Invalid type for raw_table_definition.")
         object.__setattr__(self, "raw_table_definition", raw_table_definition)
+
+
+@dataclass(frozen=True)
+class BigQueryDataIngestionMovementParameters(
+    TimePartitionedDataIngestionMovementParameters
+):
+    extraction_query: str
+
+
+@dataclass(frozen=True)
+class RdbmsDataIngestionMovementParameters(
+    TimePartitionedDataIngestionMovementParameters
+):
+    extraction_query: str
+
+    @classmethod
+    def load_from_dict(cls, movement_data):
+        return cls(**movement_data)

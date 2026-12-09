@@ -10,7 +10,7 @@ from debussy.core.contracts.tasks import Capability
 from debussy.engine.pandas import reverse_etl
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.orchestrator.local import validate_plan
-from debussy.pipeline.reverse_etl.motif.storage_to_rdbms_motif import (
+from debussy.pipeline.reverse_etl.motif.storage_to_rdbms import (
     StorageToRdbmsQueryMotif,
 )
 
@@ -420,10 +420,10 @@ def test_parquet_output_exports_parquet_and_loads_it():
 
     from debussy.core.config.composition import ConfigComposition
     from debussy.core.contracts.workflow import PWorkflowService
-    from debussy.pipeline.reverse_etl.config.movement_parameters.reverse_etl import (
+    from debussy.pipeline.reverse_etl.motif.warehouse_extract import extract_motif
+    from debussy.pipeline.reverse_etl.movement_parameters import (
         output_factory,
     )
-    from debussy.pipeline.reverse_etl.motif.warehouse_extract import extract_motif
     from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
     inject.clear_and_configure(

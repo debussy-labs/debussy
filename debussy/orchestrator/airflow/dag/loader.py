@@ -32,7 +32,7 @@ from debussy.core.config.loading import (
     python_pipeline,
 )
 from debussy.core.contracts.workflow import PWorkflowService, build_workflow
-from debussy.orchestrator.airflow.service import AirflowService
+from debussy.orchestrator.airflow.dag.service import AirflowService
 
 log = logging.getLogger(__name__)
 

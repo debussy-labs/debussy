@@ -4,7 +4,7 @@ every pipeline, which in turn import this package."""
 
 def __getattr__(name):
     if name in ("load_dags", "build_dag"):
-        from debussy.orchestrator.airflow import loader
+        from debussy.orchestrator.airflow.dag import loader
 
         return getattr(loader, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

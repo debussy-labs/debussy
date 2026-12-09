@@ -3,7 +3,7 @@
 import pytest
 
 from debussy.core.contracts.tasks import Capability
-from debussy.pipeline.reverse_etl.motif.storage_to_storage_motif import (
+from debussy.pipeline.reverse_etl.motif.storage_to_storage import (
     StorageToStorageMotif,
 )
 from debussy.provider import storage

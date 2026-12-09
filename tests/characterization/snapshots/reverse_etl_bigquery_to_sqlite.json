@@ -138,7 +138,7 @@
       ]
     },
     "ReverseEtlMovement_synthetic_example.StartPhrase.StartMotif.begin_dag": {
-      "operator": "debussy.orchestrator.airflow.motifs.StartOperator",
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.StartPhrase.StartMotif",
       "templated_fields": {},
       "trigger_rule": "all_success",
@@ -161,7 +161,7 @@
       ]
     },
     "ReverseEtlMovement_synthetic_example.StorageToRdbmsDestinationPhrase.storage_to_rdbms": {
-      "operator": "debussy.orchestrator.airflow.operators.StorageToRdbmsOperator",
+      "operator": "debussy.orchestrator.airflow.operators.rdbms.StorageToRdbmsOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.StorageToRdbmsDestinationPhrase",
       "templated_fields": {
         "storage_file_uri": "gs://my-reverse-etl-bucket/reverse_etl_bigquery_to_sqlite/synthetic_example/retl_data_{{ logical_date }}.parquet",

@@ -173,10 +173,10 @@ import datetime as dt
 from debussy.orchestrator.airflow import load_dags
 from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import ConfigEnvironment
-from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
 )
-from debussy.pipeline.data_ingestion.config.rdbms_data_ingestion import (
+from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
 
