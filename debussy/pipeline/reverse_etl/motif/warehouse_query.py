@@ -2,7 +2,7 @@ from debussy.core.contracts.actions import warehouse
 from debussy.core.contracts.table import TimePartitioning
 from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.model.motif import MotifBase
-from debussy.core.model.phrase import PExecuteQueryMotif
+from debussy.pipeline.reverse_etl.protocols import PExecuteQueryMotif
 
 
 class WarehouseQueryMotif(MotifBase, PExecuteQueryMotif):

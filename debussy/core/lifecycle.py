@@ -8,10 +8,11 @@ task's result) and ``debussy.noop`` (does nothing; a join point).
 """
 
 import logging
+from typing import Protocol
 
 from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.model.motif import MotifBase
-from debussy.core.model.phrase import PhraseBase
+from debussy.core.model.phrase import PhraseBase, PPhrase
 
 #: The first task of a phase: returns the run's dates.
 BEGIN = "debussy.begin"
@@ -46,6 +47,14 @@ class EndMotif(MotifBase):
 
     def tasks(self):
         return [TaskSpec(name=self.name, action=NOOP)]
+
+
+class PStartPhrase(PPhrase, Protocol):
+    pass
+
+
+class PEndPhrase(PPhrase, Protocol):
+    pass
 
 
 class StartPhrase(PhraseBase):

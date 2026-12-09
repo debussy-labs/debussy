@@ -3,7 +3,7 @@ from typing import Protocol
 
 import inject
 
-from debussy.core.config.composition import ConfigComposition, MovementParametersType
+from debussy.core.config.composition import ConfigComposition
 from debussy.core.contracts.workflow import PMovementGroup, PWorkflowService
 from debussy.core.model.phrase import PPhrase
 
@@ -49,26 +49,3 @@ class MovementBase(PMovement):
             self.workflow_service.chain_tasks(current_task_group, phrase_task_group)
             current_task_group = phrase_task_group
         return movement_group
-
-
-class PStartPhrase(PPhrase, Protocol):
-    pass
-
-
-class PIngestionSourceToRawVaultStoragePhrase(PPhrase, Protocol):
-    def setup(self, destination_storage_uri):
-        pass
-
-
-class PRawVaultStorageToDataWarehouseRawPhrase(PPhrase, Protocol):
-    def setup(
-        self,
-        movement_parameters: MovementParametersType,
-        source_storage_uri_prefix,
-        datawarehouse_raw_uri,
-    ):
-        pass
-
-
-class PEndPhrase(PPhrase, Protocol):
-    pass

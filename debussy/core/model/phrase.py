@@ -46,31 +46,3 @@ class PhraseBase(PPhrase):
             self.workflow_service.chain_tasks(current_task, motif_task)
             current_task = motif_task
         return phrase_group
-
-
-class PExportDataToStorageMotif(PMotif, Protocol):
-    destination_storage_uri: str
-
-    def setup(self, destination_storage_uri: str):
-        pass
-
-
-class PExecuteQueryMotif(PMotif, Protocol):
-    sql_query: str
-
-    def setup(self, sql_query: str):
-        pass
-
-
-class PCreateExternalTableMotif(PMotif, Protocol):
-    source_storage_uri_prefix: str
-    destination_table_uri: str
-
-    def setup(
-        self, source_bucket_uri_prefix: str, destination_project_dataset_table: str
-    ):
-        pass
-
-
-class PRawToTrustedMotif(PMotif, Protocol):
-    pass

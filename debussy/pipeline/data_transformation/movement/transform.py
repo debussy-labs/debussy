@@ -1,4 +1,5 @@
-from debussy.core.model.movement import MovementBase, PEndPhrase, PStartPhrase
+from debussy.core.lifecycle import PEndPhrase, PStartPhrase
+from debussy.core.model.movement import MovementBase
 
 
 class TransformationMovement(MovementBase):

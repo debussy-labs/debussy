@@ -1,7 +1,7 @@
-from debussy.core.model.movement import (
+from debussy.core.model.phrase import PhraseBase
+from debussy.pipeline.data_ingestion.protocols import (
     PRawVaultStorageToDataWarehouseRawPhrase,
 )
-from debussy.core.model.phrase import PhraseBase
 
 
 class RawVaultStorageLoadToDataWarehouseRawPhrase(
