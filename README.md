@@ -171,8 +171,8 @@ The Python API works the same way: build the config objects and pass them to `lo
 import datetime as dt
 
 from debussy.orchestrator.airflow import load_dags
-from debussy.core.config.config_dag_parameters import ConfigDagParameters
-from debussy.core.config.config_environment import ConfigEnvironment
+from debussy.core.config.dag_parameters import ConfigDagParameters
+from debussy.core.config.environment.environment import ConfigEnvironment
 from debussy.pipeline.data_ingestion.config.movement_parameters.rdbms_data_ingestion import (
     RdbmsDataIngestionMovementParameters,
 )
@@ -254,9 +254,9 @@ Debussy keeps three things apart: the orchestrator that schedules and runs the t
 
 ```
 debussy/
-├── cli.py          # the debussy command: init, env, validate, plan and run
-├── core/           # semantic model, task contract, warehouse contract; no orchestrator,
-│                   # engine or cloud code
+├── cli/            # the debussy command: init, env, validate, plan and run
+├── core/           # semantic model, contracts (tasks, actions, tables, workflow),
+│                   # config; no orchestrator, engine or cloud code
 ├── engine/         # processing inside a task (pandas, spark)
 ├── orchestrator/   # airflow (DAGs) and local (in-process runs)
 ├── pipeline/       # the shipped pipelines: data_ingestion, data_transformation, reverse_etl
