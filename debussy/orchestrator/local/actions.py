@@ -3,7 +3,9 @@
 import logging
 from datetime import UTC, datetime
 
+from debussy.core import lifecycle
 from debussy.core.config.loading import import_object
+from debussy.core.contracts.actions import credentials, rdbms, storage, warehouse
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
@@ -29,7 +31,7 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
-@actions.register("debussy.begin")
+@actions.register(lifecycle.BEGIN)
 def begin(phase: str = "dag", run_context: RunContext | None = None) -> dict:
     """Marks the start of a pipeline or phase and returns the run's dates,
     like the Airflow orchestrator's ``StartOperator``."""
@@ -45,7 +47,7 @@ def begin(phase: str = "dag", run_context: RunContext | None = None) -> dict:
     return dates
 
 
-@actions.register("debussy.noop")
+@actions.register(lifecycle.NOOP)
 def noop(**_) -> None:
     """Does nothing; marks a point in the pipeline."""
 
@@ -66,16 +68,16 @@ def _warehouse(name: str):
 # The warehouse actions and the pandas engine. The client libraries and DuckDB
 # are imported only when an action runs, so registering them needs no extra.
 for _name, _action in (
-    ("warehouse.create_table", _warehouse("create_table")),
-    ("warehouse.update_table", _warehouse("update_table")),
-    ("warehouse.load", _warehouse("load")),
-    ("warehouse.query", _warehouse("query")),
-    ("warehouse.extract", _warehouse("extract")),
-    ("rdbms.to_storage", rdbms_to_storage),
-    ("storage.to_rdbms", storage_to_rdbms),
-    ("storage.to_storage", copy_file),
-    ("credentials.stage", staged_credentials.stage),
-    ("credentials.delete", staged_credentials.delete),
+    (warehouse.CREATE_TABLE, _warehouse("create_table")),
+    (warehouse.UPDATE_TABLE, _warehouse("update_table")),
+    (warehouse.LOAD, _warehouse("load")),
+    (warehouse.QUERY, _warehouse("query")),
+    (warehouse.EXTRACT, _warehouse("extract")),
+    (rdbms.TO_STORAGE, rdbms_to_storage),
+    (storage.TO_RDBMS, storage_to_rdbms),
+    (storage.TO_STORAGE, copy_file),
+    (credentials.STAGE, staged_credentials.stage),
+    (credentials.DELETE, staged_credentials.delete),
 ):
     actions.register(_name, _action)
 

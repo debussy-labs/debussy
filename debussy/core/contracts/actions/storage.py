@@ -1,0 +1,28 @@
+"""The storage actions: copy a file between storages, or load one into a
+database, without naming a storage.
+
+Actions and their params:
+
+``storage.to_storage``
+    Copy the file at ``source_uri`` to ``destination_uri`` and return where it
+    went. ``destination_type`` names the kind of destination (a cloud storage
+    of the source's provider, ``sftp``, ``local``...),
+    ``destination_connection_id`` its connection, and ``gcp_conn_id`` the
+    connection that reads the source.
+``storage.to_rdbms``
+    Upsert the file at ``storage_file_uri`` (``file_format`` ``csv`` with
+    ``field_delimiter``, or ``parquet``) into ``table_name`` (``<schema>.
+    <table>`` or ``<table>``) of the database of ``connection`` (a secret URI
+    or a connection id), of type ``rdbms_type``. ``gcp_conn_id`` reads the
+    file and the secrets kept in Google Cloud. Returns the rows written.
+
+Each orchestrator implements them with what it has: the local orchestrator
+with ``debussy.provider.storage`` and the pandas engine, the Airflow
+orchestrator with the providers' transfer operators where one exists.
+"""
+
+TO_STORAGE = "storage.to_storage"
+TO_RDBMS = "storage.to_rdbms"
+
+#: Every storage action.
+ACTIONS = (TO_STORAGE, TO_RDBMS)

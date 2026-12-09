@@ -1,3 +1,4 @@
+from debussy.core.contracts.actions import storage
 from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.model.motif import MotifBase
 
@@ -41,7 +42,7 @@ class StorageToRdbmsQueryMotif(MotifBase):
         return [
             TaskSpec(
                 name=self.name,
-                action="storage.to_rdbms",
+                action=storage.TO_RDBMS,
                 params={
                     "storage_file_uri": self.storage_file_uri,
                     "table_name": self.destination_table,

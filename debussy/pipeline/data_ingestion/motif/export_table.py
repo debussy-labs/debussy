@@ -1,5 +1,8 @@
 import json
 
+from debussy.core import lifecycle
+from debussy.core.contracts.actions import credentials, rdbms
+from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import TaskSpec, result_of
 from debussy.core.contracts.tasks.registry import identity
 from debussy.core.model.motif import MotifBase
@@ -131,7 +134,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
             short_id_task("spark_id"),
             TaskSpec(
                 name="stage_credentials",
-                action="credentials.stage",
+                action=credentials.STAGE,
                 params={
                     "connection": self.config.source_connection,
                     "folder_uri": folder,
@@ -150,7 +153,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
             tasks.append(
                 TaskSpec(
                     name="start_spark",
-                    action="spark.start",
+                    action=spark_actions.START,
                     params={**common, "packages": packages, "properties": properties},
                     templated={"name"},
                 )
@@ -158,7 +161,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
         tasks.append(
             TaskSpec(
                 name="jdbc_to_raw_vault",
-                action="spark.submit",
+                action=spark_actions.SUBMIT,
                 params={
                     **common,
                     "main_file_uri": self.main_file_uri(runner, spark.artifact_bucket),
@@ -183,7 +186,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
             tasks.append(
                 TaskSpec(
                     name="stop_spark",
-                    action="spark.stop",
+                    action=spark_actions.STOP,
                     params=common,
                     templated={"name"},
                     always_run=True,
@@ -192,7 +195,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
         tasks.append(
             TaskSpec(
                 name="delete_credentials",
-                action="credentials.delete",
+                action=credentials.DELETE,
                 params={
                     "folder_uri": folder,
                     "storage_conn_id": environment.storage_connection_id(
@@ -259,7 +262,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
             begin_task(self.movement_parameters.name),
             TaskSpec(
                 name="rdbms_to_raw_vault",
-                action="rdbms.to_storage",
+                action=rdbms.TO_STORAGE,
                 params={
                     "source_type": self.config.source_type,
                     "connection": self.config.source_connection,
@@ -290,7 +293,7 @@ def column_types(movement_parameters) -> dict[str, str]:
 def begin_task(phase: str) -> TaskSpec:
     """The first task of a phase, which returns the run's dates."""
     return TaskSpec(
-        name=f"begin_{phase}", action="debussy.begin", params={"phase": phase}
+        name=f"begin_{phase}", action=lifecycle.BEGIN, params={"phase": phase}
     )
 
 

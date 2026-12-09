@@ -22,6 +22,8 @@ implementation (``debussy.orchestrator.airflow.fallback``).
 import logging
 from importlib import import_module
 
+from debussy.core import lifecycle
+from debussy.core.contracts.actions import credentials, dbt, rdbms, storage
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.actions import warehouse as warehouse_actions
 from debussy.orchestrator.airflow.fallback import (
@@ -38,12 +40,12 @@ log = logging.getLogger(__name__)
 #: Cloud-neutral actions -> "module:OperatorClass". The spec's params are
 #: passed to the operator as keyword arguments.
 OPERATOR_ACTIONS = {
-    "debussy.noop": "airflow.providers.standard.operators.empty:EmptyOperator",
-    "dbt.run": "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
-    "rdbms.to_storage": "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
-    "storage.to_rdbms": "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
-    "credentials.stage": "debussy.orchestrator.airflow.operators:StageCredentialsOperator",
-    "credentials.delete": "debussy.orchestrator.airflow.operators:DeleteCredentialsOperator",
+    lifecycle.NOOP: "airflow.providers.standard.operators.empty:EmptyOperator",
+    dbt.RUN: "debussy.orchestrator.airflow.dbt:DebussyDbtRunOperator",
+    rdbms.TO_STORAGE: "debussy.orchestrator.airflow.operators:RdbmsToStorageOperator",
+    storage.TO_RDBMS: "debussy.orchestrator.airflow.operators:StorageToRdbmsOperator",
+    credentials.STAGE: "debussy.orchestrator.airflow.operators:StageCredentialsOperator",
+    credentials.DELETE: "debussy.orchestrator.airflow.operators:DeleteCredentialsOperator",
 }
 
 #: The modules with each provider's Airflow side (``debussy.provider``).
@@ -222,7 +224,7 @@ for _name in spark_actions.ACTIONS:
     actions.register(_name, spark_action)
 
 
-@actions.register("debussy.begin")
+@actions.register(lifecycle.BEGIN)
 def begin(spec, *, dag, task_group, **operator_kwargs):
     """The first task of a phase (``StartOperator``), which returns the run's
     dates. Its name must be ``begin_<phase>``."""

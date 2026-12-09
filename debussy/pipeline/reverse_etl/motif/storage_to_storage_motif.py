@@ -1,3 +1,4 @@
+from debussy.core.contracts.actions import storage
 from debussy.core.contracts.tasks import Capability, TaskSpec
 from debussy.core.model.motif import MotifBase
 
@@ -70,7 +71,7 @@ class StorageToStorageMotif(MotifBase):
         return [
             TaskSpec(
                 name=self.name,
-                action="storage.to_storage",
+                action=storage.TO_STORAGE,
                 params={
                     "source_uri": self.source_uri,
                     "destination_uri": self.destination_uri,
