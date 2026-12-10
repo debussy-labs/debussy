@@ -19,30 +19,13 @@ from debussy.pipeline.data_ingestion.phrase.ingestion_to_raw_vault import (
     IngestionSourceToRawVaultStoragePhrase,
 )
 
-#: JDBC driver and URL of each source type the Spark engine supports. The
-#: job fills ``{host}``, ``{port}`` and ``{path}`` from the staged
-#: credentials. The driver's jar comes with the job's ``packages`` (or the
-#: cluster's libraries).
-JDBC = {
-    "mysql": ("com.mysql.cj.jdbc.Driver", "jdbc:mysql://{host}:{port}/{database}"),
-    "mssql": (
-        "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-        "jdbc:sqlserver://{host}:{port};databaseName={database}",
-    ),
-    "postgresql": (
-        "org.postgresql.Driver",
-        "jdbc:postgresql://{host}:{port}/{database}",
-    ),
-    "sqlite": ("org.sqlite.JDBC", "jdbc:sqlite:{path}"),
-}
-
 
 class RdbmsIngestionComposition(DataIngestionBase):
     """RDBMS ingestion: one movement per table, whatever the source type.
 
     Each extraction engine has a motif builder (``extraction_motif_builders``).
     What depends on the source type stays with the engine: the JDBC driver for
-    Spark (``JDBC``), the SQLAlchemy driver for pandas
+    Spark (``debussy.engine.spark.jdbc``), the SQLAlchemy driver for pandas
     (``debussy.engine.pandas.rdbms.connection_url``).
     """
 
@@ -84,15 +67,11 @@ class RdbmsIngestionComposition(DataIngestionBase):
 
     def jdbc(self) -> tuple[str, str]:
         """The JDBC driver and URL of the source, for the Spark engine."""
-        source_type = self.config.source_type.lower()
-        try:
-            driver, url = JDBC[source_type]
-        except KeyError:
-            raise ValueError(
-                f"extraction_engine spark does not support source_type "
-                f"{source_type!r}; expected one of {sorted(JDBC)}, or use "
-                "extraction_engine pandas"
-            ) from None
+        from debussy.engine.spark.jdbc import jdbc
+
+        driver, url = jdbc(
+            self.config.source_type.lower(), ", or use extraction_engine pandas"
+        )
         return driver, url.replace("{database}", self.config.source_name)
 
     def spark_export_rdbms_table_to_storage(

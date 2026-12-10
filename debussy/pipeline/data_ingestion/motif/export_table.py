@@ -1,10 +1,10 @@
 import json
 
-from debussy.core import lifecycle
 from debussy.core.contracts.actions import credentials, rdbms
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import TaskSpec, result_of
-from debussy.core.contracts.tasks.registry import identity
+from debussy.core.contracts.tasks.registry import short_id_task
+from debussy.core.lifecycle import begin_task
 from debussy.core.model.motif import MotifBase
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
@@ -288,21 +288,3 @@ def column_types(movement_parameters) -> dict[str, str]:
     if table is None or table.schema is None:
         return {}
     return {field.name: field.type for field in table.schema.fields}
-
-
-def begin_task(phase: str) -> TaskSpec:
-    """The first task of a phase, which returns the run's dates."""
-    return TaskSpec(
-        name=f"begin_{phase}", action=lifecycle.BEGIN, params={"phase": phase}
-    )
-
-
-def short_id_task(name: str) -> TaskSpec:
-    """A task whose result is a short id unique to the task instance, used to
-    name cloud resources."""
-    return TaskSpec(
-        name=name,
-        action=identity,
-        params={"value": "{{ ti.id.hex[:8] }}"},
-        templated={"value"},
-    )

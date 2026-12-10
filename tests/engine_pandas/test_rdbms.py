@@ -150,7 +150,7 @@ def test_spark_uses_the_jdbc_driver_of_the_source(monkeypatch):
     )
     assert "com.microsoft.sqlserver.jdbc.SQLServerDriver" in rendered
     assert "jdbc:sqlserver://{host}:{port};databaseName=sakila" in rendered
-    with pytest.raises(ValueError, match="does not support source_type 'oracle'"):
+    with pytest.raises(ValueError, match="no JDBC driver for 'oracle'"):
         plan_with(monkeypatch, source_type="oracle", **spark)
 
 

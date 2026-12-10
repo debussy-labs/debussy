@@ -79,7 +79,7 @@ def test_find_yaml_pipelines_skips_other_yaml_files():
     found = list(find_yaml_pipelines(EXAMPLES_DIR, ENVIRONMENT_FILE))
     sources = [Path(item.source) for item in found]
 
-    assert len(sources) == 16
+    assert len(sources) == 17
     assert sources == sorted(sources)
     assert all(path.name.startswith("composition") for path in sources)
 

@@ -26,7 +26,7 @@ ENVIRONMENT = {
 INIT = {"spark": "debussy.engine.spark.init"}
 
 #: The job files, relative to this package.
-ARTIFACTS = ("rdbms_to_storage.py",)
+ARTIFACTS = ("rdbms_to_storage.py", "storage_to_rdbms.py")
 
 #: Where the job files are uploaded, under the environment's artifact bucket.
 ARTIFACT_FOLDER = "debussy/{version}/spark"

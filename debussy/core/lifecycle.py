@@ -23,6 +23,11 @@ NOOP = "debussy.noop"
 ACTIONS = (BEGIN, NOOP)
 
 
+def begin_task(phase: str) -> TaskSpec:
+    """The first task of a phase, which returns the run's dates (``BEGIN``)."""
+    return TaskSpec(name=f"begin_{phase}", action=BEGIN, params={"phase": phase})
+
+
 def log_input(**kwargs):
     """Log the pipeline's input (its composition config)."""
     logging.info(kwargs)
