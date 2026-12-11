@@ -189,13 +189,13 @@ class ReverseEtlWarehouseToRdbmsComposition(CompositionBase):
 
         if movement_parameters.output_config.format.lower() != "parquet":
             raise ValueError(
-                f"Movement {movement_parameters.name}: load_engine spark loads "
+                f"Movement {movement_parameters.name}: the spark engine loads "
                 "Parquet files; set output_config.format to PARQUET"
             )
         rdbms_type = destination_database(movement_parameters.destination_type)
         # The job fills {database} from the staged credentials, whose
         # database defaults to the table's schema, as the pandas engine's.
-        driver, url = jdbc(rdbms_type, ", or use load_engine pandas")
+        driver, url = jdbc(rdbms_type, ", or use engine: pandas")
         return SparkStorageToRdbmsMotif(
             name="storage_to_rdbms",
             movement_name=movement_parameters.name,

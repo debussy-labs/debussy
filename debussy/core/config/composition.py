@@ -20,7 +20,10 @@ MovementParametersType = TypeVar("MovementParametersType", bound=MovementParamet
 
 class _ConfigMeta(ABCMeta):
     """Takes the deprecated ``dag_parameters=`` keyword of every config
-    class as ``pipeline=``."""
+    class as ``pipeline=``, the YAML's shared names (``movements=``,
+    ``engine=``, ``source=``, see ``debussy.core.config.shape``) as the
+    class's own fields, and the description from ``pipeline`` when none is
+    given."""
 
     def __call__(cls, *args, **kwargs):
         if "dag_parameters" in kwargs:
@@ -33,7 +36,40 @@ class _ConfigMeta(ABCMeta):
             kwargs["pipeline"] = kwargs.pop("dag_parameters")
         if "pipeline" in kwargs:
             kwargs["pipeline"] = as_pipeline(kwargs["pipeline"])
+        shape = getattr(cls, "yaml_shape", None)
+        if shape is not None:
+            _shared_keywords(cls.__name__, shape, kwargs)
+        if "description" not in kwargs and not args and kwargs.get("pipeline"):
+            kwargs["description"] = kwargs["pipeline"].description or ""
         return super().__call__(*args, **kwargs)
+
+
+def _shared_keywords(class_name: str, shape, kwargs: dict) -> None:
+    """Take the YAML's shared names as keywords: ``movements=``,
+    ``engine=`` and ``source=``."""
+    from debussy.core.config import shape as shapes
+
+    def one(new: str, old: str) -> None:
+        if old in kwargs:
+            raise TypeError(f"{class_name}: pass {new} or {old}, not both")
+
+    if shapes.MOVEMENTS_KEY in kwargs:
+        one(shapes.MOVEMENTS_KEY, shape.python_movements_key)
+        kwargs[shape.python_movements_key] = kwargs.pop(shapes.MOVEMENTS_KEY)
+    if shapes.ENGINE_KEY in kwargs:
+        if shape.engine_key is None:
+            raise TypeError(f"{class_name} has no engine")
+        fields = shapes.engine_fields(kwargs.pop(shapes.ENGINE_KEY), shape)
+        for field in (shape.engine_key, *fields):
+            one(shapes.ENGINE_KEY, field)
+        kwargs.update(fields)
+    if shapes.SOURCE_KEY in kwargs:
+        if not shape.source_keys:
+            raise TypeError(f"{class_name} has no source")
+        fields = shapes.source_fields(kwargs.pop(shapes.SOURCE_KEY), shape.source_keys)
+        for field in fields:
+            one(shapes.SOURCE_KEY, field)
+        kwargs.update(fields)
 
 
 @dataclass(frozen=True)

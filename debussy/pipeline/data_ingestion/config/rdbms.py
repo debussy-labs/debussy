@@ -1,10 +1,6 @@
 from dataclasses import dataclass
 
-from yaml_env_var_parser import load as yaml_load
-
-from debussy.core.config.environment import ConfigEnvironment
-from debussy.core.config.loading import drop_loader_keys
-from debussy.core.config.pipeline import pipeline_from_config
+from debussy.core.config.shape import YamlShape, load_yaml
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
@@ -30,6 +26,14 @@ SPARK_CONFIG_KEYS = (
 
 @dataclass(frozen=True)
 class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
+    yaml_shape = YamlShape(
+        movements_key="ingestion_parameters",
+        engine_key="extraction_engine",
+        engines_with_settings=("spark",),
+        old_engine_keys=("dataproc_config", "dataproc_serverless_config"),
+        source_keys=("type", "name", "connection"),
+    )
+
     #: The source database's connection: an Airflow connection id (locally
     #: ``DEBUSSY__CONNECTION__<ID>``), ``env:<VARIABLE>``, ``file:<path>`` or
     #: a Secret Manager secret (``projects/<project>/secrets/<name>``). See
@@ -69,7 +73,7 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
         object.__setattr__(self, "secret_manager_uri", connection)
 
         if self.spark_config is not None and self.dataproc_config is not None:
-            raise ValueError("Set spark_config only: dataproc_config is its old form")
+            raise ValueError("Set engine only: dataproc_config is its old form")
         engine = self.extraction_engine or (
             "spark"
             if self.spark_config is not None or self.dataproc_config is not None
@@ -78,15 +82,14 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
         engine = ENGINE_ALIASES.get(engine, engine)
         if engine not in EXTRACTION_ENGINES:
             raise ValueError(
-                f"Invalid extraction_engine {engine!r}; "
-                f"expected one of {list(EXTRACTION_ENGINES)}"
+                f"Invalid engine {engine!r}; expected one of {list(EXTRACTION_ENGINES)}"
             )
         object.__setattr__(self, "extraction_engine", engine)
         if self.spark_config is not None:
             unknown = sorted(set(self.spark_config) - set(SPARK_CONFIG_KEYS))
             if unknown:
                 raise ValueError(
-                    f"spark_config: unknown keys {', '.join(unknown)} "
+                    f"engine: unknown spark keys {', '.join(unknown)} "
                     f"(valid keys: {', '.join(SPARK_CONFIG_KEYS)})"
                 )
 
@@ -122,34 +125,21 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
 
     @classmethod
     def load_from_file(cls, composition_config_file_path, env_file_path):
-
-        env_config = ConfigEnvironment.load_from_file(env_file_path)
-
-        with open(composition_config_file_path) as file:
-            config = yaml_load(file)
-        drop_loader_keys(config)
-        config["environment"] = env_config
-
-        extract_movements = [
-            RdbmsDataIngestionMovementParameters.load_from_dict(parameters)
-            for parameters in config["ingestion_parameters"]
-        ]
-        del config["ingestion_parameters"]
-        config["movements_parameters"] = extract_movements
-        config["pipeline"] = pipeline_from_config(
-            config, str(composition_config_file_path)
+        config, movements = load_yaml(
+            composition_config_file_path, env_file_path, cls.yaml_shape
         )
-
-        # config dataproc (serverless or managed)
+        config["movements_parameters"] = [
+            RdbmsDataIngestionMovementParameters.load_from_dict(parameters)
+            for parameters in movements
+        ]
+        # The old Dataproc settings (managed or serverless).
         if all(
             key in config for key in ("dataproc_config", "dataproc_serverless_config")
         ):
             raise ValueError(
                 "Use either dataproc_config or dataproc_serverless_config, not both!"
             )
-
         if config.get("dataproc_serverless_config") is not None:
             config["dataproc_config"] = config.pop("dataproc_serverless_config")
             config["dataproc_config"]["type"] = "serverless"
-
         return cls(**config)

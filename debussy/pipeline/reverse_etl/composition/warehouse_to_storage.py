@@ -36,7 +36,7 @@ class ReverseEtlWarehouseToStorageComposition(CompositionBase):
         if self.config.load_engine != "pandas" or self.config.spark_config:
             raise ValueError(
                 "reverse_etl_warehouse_to_storage copies the exported file: "
-                "load_engine and spark_config apply to database destinations "
+                "engine applies to database destinations "
                 "(reverse_etl_warehouse_to_rdbms)"
             )
         return self.play(self.warehouse_to_storage_movement_builder)
