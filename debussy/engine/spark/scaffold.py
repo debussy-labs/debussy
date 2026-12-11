@@ -1,11 +1,11 @@
-"""The Spark engine's questions in ``debussy init``
-(``debussy.core.config.environment.init`` explains the interface)."""
+"""The Spark engine's part of a new environment file (``debussy init``)
+(``debussy.core.config.environment.scaffold`` explains the interface)."""
 
 from debussy.core.config.environment import (
     engine_default_runners,
     engine_runners,
 )
-from debussy.core.config.environment.init import (
+from debussy.core.config.environment.scaffold import (
     Answers,
     Question,
     chosen_provider,

@@ -38,8 +38,9 @@ core and the orchestrators read those declarations, so they name no provider
 * ``STORAGE_SCHEMES``: provider type -> the scheme of its storage URIs
   (``ConfigEnvironment.storage_uri``); ``none`` gives the scheme used when no
   provider has storage.
-* ``INIT``: provider type -> the module with its ``debussy init`` questions
-  (``debussy.core.config.environment.init``).
+* ``SCAFFOLD``: provider type -> the module with its part of a new environment
+  file (defaults and the questions that change them, ``debussy init``)
+  (``debussy.core.config.environment.scaffold``).
 * ``WAREHOUSE_VARIABLES``: a variable that, when set, picks a warehouse
   (``debussy.provider.routing.warehouse.configured_warehouse``).
 * ``FLAT_LAYOUT``: the provider and warehouse of the flat environment layout

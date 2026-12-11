@@ -22,8 +22,8 @@ ENVIRONMENT = {
     }
 }
 
-#: Its questions in ``debussy init``.
-INIT = {"spark": "debussy.engine.spark.init"}
+#: Its part of a new environment file, the engines.spark section (``debussy init``).
+SCAFFOLD = {"spark": "debussy.engine.spark.scaffold"}
 
 #: The job files, relative to this package.
 ARTIFACTS = ("rdbms_to_storage.py", "storage_to_rdbms.py")

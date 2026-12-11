@@ -1,9 +1,10 @@
-"""``debussy init`` on Google Cloud: the project, region and connection, and
-buckets in Cloud Storage (``debussy.core.config.environment.init``)."""
+"""The Google Cloud part of a new environment file (``debussy init``): the
+project, region and connection, and buckets in Cloud Storage
+(``debussy.core.config.environment.scaffold``)."""
 
-from debussy.core.config.environment.init import Answers, Question
+from debussy.core.config.environment.scaffold import Answers, Question
 
-#: The warehouse the init proposes.
+#: The warehouse the scaffold proposes.
 WAREHOUSE = "bigquery"
 
 #: The engines this provider runs (Spark on Dataproc).

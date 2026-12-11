@@ -9,8 +9,9 @@ engine:
 
 * ``ENVIRONMENT``: engine name -> what the section needs
   (``debussy.core.config.environment.engine_declarations``).
-* ``INIT``: engine name -> the module with its ``debussy init`` questions
-  (``debussy.core.config.environment.init``).
+* ``SCAFFOLD``: engine name -> the module with its part of a new environment
+  file (defaults and the questions that change them, ``debussy init``)
+  (``debussy.core.config.environment.scaffold``).
 
 Engines that run in the task's process, such as pandas, declare nothing.
 """

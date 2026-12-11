@@ -1,4 +1,9 @@
-"""A new environment file from a few answers: what ``debussy init`` writes.
+"""The scaffold of a new environment file: what ``debussy init`` writes.
+
+Each provider and engine package contributes its part of the file (its
+``providers`` entry, the default location of the buckets, its ``engines``
+section) with default values; the questions only let the user change them,
+and ``--no-input`` takes them all.
 
 The questions come with defaults derived from the earlier answers (the
 buckets from one base location, the datasets from the TRACER layer names), so
@@ -6,7 +11,7 @@ pressing Enter all the way gives a file that loads. ``build_environment`` turns
 the answers into the environment's dict, and ``render_environment`` into the
 YAML text, which ``ConfigEnvironment`` loads as any other environment file.
 
-Each provider declares its part in ``INIT`` (provider type -> module), so
+Each provider declares its part in ``SCAFFOLD`` (provider type -> module), so
 this module names none. The module has:
 
 * ``QUESTIONS``: what to ask about the provider (project, region...), asked
@@ -17,7 +22,7 @@ this module names none. The module has:
 * ``provider(answers)``: its entry in ``providers``, or ``None`` for none.
 
 Each engine with an ``engines`` section declares its part the same way, in
-``INIT`` of its package (engine name -> module, ``debussy.engine``), with:
+``SCAFFOLD`` of its package (engine name -> module, ``debussy.engine``), with:
 
 * ``QUESTIONS``: what to ask about the engine, after the layers.
 * ``section(answers, provider)``: its ``engines.<name>`` entry, or ``None``
@@ -48,19 +53,23 @@ class Question:
     choices_from: Callable[[Answers], tuple[str, ...]] | None = None
 
 
-def provider_inits() -> dict[str, ModuleType]:
-    """Provider type -> its init module, in the order of
+def provider_scaffolds() -> dict[str, ModuleType]:
+    """Provider type -> its scaffold module, in the order of
     ``debussy.provider.PROVIDER_PACKAGES``: the first is the default."""
     from debussy.provider import declared
 
-    return {kind: import_module(module) for kind, module in declared("INIT").items()}
+    return {
+        kind: import_module(module) for kind, module in declared("SCAFFOLD").items()
+    }
 
 
-def engine_inits() -> dict[str, ModuleType]:
-    """Engine name -> its init module (``INIT`` of the engine packages)."""
+def engine_scaffolds() -> dict[str, ModuleType]:
+    """Engine name -> its scaffold module (``SCAFFOLD`` of the engine packages)."""
     from debussy.engine import declared
 
-    return {name: import_module(module) for name, module in declared("INIT").items()}
+    return {
+        name: import_module(module) for name, module in declared("SCAFFOLD").items()
+    }
 
 
 def _warehouses() -> tuple[str, ...]:
@@ -70,8 +79,8 @@ def _warehouses() -> tuple[str, ...]:
 
 
 def chosen_provider(answers: Answers) -> ModuleType:
-    """The init module of the provider the answers chose."""
-    return provider_inits()[answers["provider"]]
+    """The scaffold module of the provider the answers chose."""
+    return provider_scaffolds()[answers["provider"]]
 
 
 def _is(kind: str) -> Callable[[Answers], bool]:
@@ -122,12 +131,12 @@ LAYER_QUESTIONS = (
 def questions() -> tuple[Question, ...]:
     """Every question, in order: the provider and its own questions, the
     warehouse, the base location, the layers, then the engines'."""
-    inits = provider_inits()
-    kinds = tuple(inits)
+    scaffolds = provider_scaffolds()
+    kinds = tuple(scaffolds)
     provider_questions = tuple(
         replace(question, when=_is(kind))
-        for kind, init in inits.items()
-        for question in init.QUESTIONS
+        for kind, scaffold in scaffolds.items()
+        for question in scaffold.QUESTIONS
     )
     return (
         Question(
@@ -149,7 +158,11 @@ def questions() -> tuple[Question, ...]:
             lambda answers: chosen_provider(answers).base(answers),
         ),
         *LAYER_QUESTIONS,
-        *(question for init in engine_inits().values() for question in init.QUESTIONS),
+        *(
+            question
+            for scaffold in engine_scaffolds().values()
+            for question in scaffold.QUESTIONS
+        ),
     )
 
 
@@ -202,8 +215,8 @@ def build_environment(answers: Answers) -> dict:
     }
     engines = {
         name: section
-        for name, init in engine_inits().items()
-        if (section := init.section(answers, provider)) is not None
+        for name, scaffold in engine_scaffolds().items()
+        if (section := scaffold.section(answers, provider)) is not None
     }
     if engines:
         environment["engines"] = engines

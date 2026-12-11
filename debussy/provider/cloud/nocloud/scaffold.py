@@ -1,10 +1,11 @@
-"""``debussy init`` with no cloud: buckets are folders in the local home and
-the warehouse is a DuckDB file (``debussy.core.config.environment.init``)."""
+"""The no-cloud part of a new environment file (``debussy init``): buckets
+are folders in the local home and the warehouse is a DuckDB file
+(``debussy.core.config.environment.scaffold``)."""
 
-from debussy.core.config.environment.init import Answers
+from debussy.core.config.environment.scaffold import Answers
 from debussy.core.local import local_storage
 
-#: The warehouse the init proposes.
+#: The warehouse the scaffold proposes.
 WAREHOUSE = "duckdb"
 
 #: The engines this provider runs (Spark with the local runner).

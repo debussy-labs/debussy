@@ -32,9 +32,9 @@ SECRET_STORES = {"projects/": "debussy.provider.cloud.gcp.secret_manager:read"}
 #: one gets it (``ConfigEnvironment.storage_uri``).
 STORAGE_SCHEMES = {"gcp": "gs"}
 
-#: Provider type -> the module with its ``debussy init`` questions
-#: (``debussy.core.config.environment.init``).
-INIT = {"gcp": "debussy.provider.cloud.gcp.init"}
+#: Provider type -> its part of a new environment file (``debussy init``)
+#: (``debussy.core.config.environment.scaffold``).
+SCAFFOLD = {"gcp": "debussy.provider.cloud.gcp.scaffold"}
 
 #: The provider and warehouse of the flat environment layout of earlier
 #: versions, which only ran on Google Cloud

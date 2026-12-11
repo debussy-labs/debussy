@@ -34,8 +34,8 @@ WAREHOUSES = {"duckdb": "debussy.provider.cloud.nocloud.duckdb.warehouse"}
 STORAGE_SCHEMES = {"none": "gs"}
 
 #: ``debussy init`` with provider ``none``: local paths and DuckDB
-#: (``debussy.core.config.environment.init``).
-INIT = {"none": "debussy.provider.cloud.nocloud.init"}
+#: (``debussy.core.config.environment.scaffold``).
+SCAFFOLD = {"none": "debussy.provider.cloud.nocloud.scaffold"}
 
 #: The local Spark runner: ``spark-submit`` on this machine, with the job
 #: files of the installed package (``packaged_files``). Needs the ``spark``
