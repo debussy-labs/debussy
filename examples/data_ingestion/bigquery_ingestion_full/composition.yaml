@@ -3,10 +3,9 @@ name: bigquery_ingestion_full
 source_name: example
 source_type: bigquery
 description: BigQuery ingestion
-dag_parameters:
-  dag_id: bigquery_ingestion_full
+pipeline:
+  id: bigquery_ingestion_full
   description: BigQuery full ingestion example. Fixing a partition and always overwriting it. Versioning on storage
-  catchup: false
   schedule: "*/30 * * * *" # At every minute.
   start_date: !!timestamp 2022-01-01 00:00:00
   tags:
@@ -16,8 +15,10 @@ dag_parameters:
     - type:ingestion
     - load:full
     - tier:2
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: false
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: sintetico_full
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_full.yaml

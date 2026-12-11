@@ -121,7 +121,7 @@ norecursedirs = ["tests/resource"]
 [tool.ruff]
 target-version = "py311"
 line-length = 88
-extend-exclude = ["build", "dist", "*.egg-info"]
+extend-exclude = ["build", "dist", "*.egg-info", "tests/migrate/fixtures"]
 
 [tool.ruff.lint]
 select = [

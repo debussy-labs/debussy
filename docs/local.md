@@ -25,6 +25,7 @@ debussy plan pipelines/sales.yaml [--json]
 debussy validate pipelines/sales.yaml
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 debussy run pipelines/sales.yaml --local
+debussy migrate dags/ [--write] [--check] [--diff]
 ```
 
 - `init` writes a new environment file. It asks for the provider (`gcp`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
@@ -32,6 +33,7 @@ debussy run pipelines/sales.yaml --local
 - `plan` prints the tasks in the order they run, with their actions and dependencies.
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
+- `migrate` rewrites a Debussy 1.x project, or files of a 2.0 pre-release, for 2.0: pipeline YAML files (`composition_type` from their DAG file, `dag_parameters` to `pipeline`, Airflow 3 template names, `DEBUSSY__` variables, `dataproc_config` to `spark_config`), environment files in the flat layout, and the `airflow_easy_setup` DAG files, replaced by one `load_dags` file (`debussy_dags.py`). It edits the YAML as text, so comments stay. Without `--write` it changes nothing and prints what it would do, `--diff` adds a diff, and `--check` exits with 1 when something would change. It lists what is left by hand (custom code that imports `debussy_concert`, template names with no exact replacement). `--dags-folder` is the folder that `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for, by default the folder given. See the [migration guide](migration.md).
 
 A pipeline is a YAML file with a `composition_type` key, or a pipeline defined in Python: `path/to/file.py:name` or `package.module:name`, where `name` is a config object or a `(config, composition class)` pair.
 

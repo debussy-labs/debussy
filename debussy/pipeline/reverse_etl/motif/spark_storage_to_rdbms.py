@@ -99,7 +99,7 @@ class SparkStorageToRdbmsMotif(MotifBase, PStorageToRdbmsMotif):
         storage_conn_id = environment.storage_connection_id(spark.staging_bucket)
         folder = folder_uri(
             spark.staging_bucket,
-            self.config.dag_parameters.dag_id,
+            self.config.pipeline.id,
             RUN_ID_TEMPLATE,
             self.movement_name,
         )

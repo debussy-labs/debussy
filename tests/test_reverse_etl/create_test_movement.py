@@ -21,8 +21,7 @@ def csv_reverse_etl_movement_dummy_phrases():
     )
     retl_mov_param = movement.config.movements_parameters[0]
     movement.setup(movement_parameters=retl_mov_param)
-    dag_params = movement.config.dag_parameters
-    dag = DummyDag(**dag_params)
+    dag = DummyDag(dag_id=movement.config.pipeline.id)
     movement.build(dag)
     return movement
 
@@ -67,7 +66,6 @@ def csv_reverse_etl_movement():
     )
     retl_mov_param = movement.config.movements_parameters[0]
     movement.setup(movement_parameters=retl_mov_param)
-    dag_params = movement.config.dag_parameters
-    dag = DummyDag(**dag_params)
+    dag = DummyDag(dag_id=movement.config.pipeline.id)
     movement.build(dag)
     return movement

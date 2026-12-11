@@ -1,0 +1,24 @@
+composition_type: dbt_transformation
+name: sakila_transformation
+description: BigQuery transformation
+pipeline:
+    id: sakila_transformation
+    description: Sakila transformation example using Dbt
+    schedule: '*/30 * * * *' # At every minute.
+    start_date: !!timestamp 2022-01-01 00:00:00
+    tags:
+      - framework:debussy_concert
+      - project:example
+      - source:bigquery
+      - type:transformation
+      - load:full
+      - tier:2
+    airflow:
+        catchup: false
+        default_args:
+          owner: debussy
+transformation_parameters:
+  - name: sakila
+    dbt_run_parameters:
+      dir: ${DEBUSSY__DAGS_FOLDER}/examples/sakila_transformation/sakila_dbt
+      profiles_dir: ${DEBUSSY__DAGS_FOLDER}/examples/sakila_transformation/sakila_dbt

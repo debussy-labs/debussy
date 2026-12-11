@@ -1,0 +1,14 @@
+project: my-gcp-project
+region: us-central1
+zone: us-central1-a
+artifact_bucket: my-artifact-bucket
+staging_bucket: my-staging-bucket
+landing_bucket: my-landing-bucket
+raw_vault_bucket: my-raw-vault-bucket
+reverse_etl_bucket: my-reverse-etl-bucket
+raw_vault_dataset: raw_vault
+raw_dataset: raw
+trusted_dataset: trusted
+reverse_etl_dataset: reverse_etl
+temp_dataset: temp
+data_lakehouse_connection_id: google_cloud_debussy

@@ -2,9 +2,9 @@ from dataclasses import dataclass
 
 from yaml_env_var_parser import load as yaml_load
 
-from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.loading import drop_loader_keys
+from debussy.core.config.pipeline import pipeline_from_config
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     BigQueryDataIngestionMovementParameters,
@@ -28,7 +28,7 @@ class ConfigBigQueryDataIngestion(ConfigDataIngestionBase):
         ]
         del config["ingestion_parameters"]
         config["movements_parameters"] = extract_movements
-        config["dag_parameters"] = ConfigDagParameters.create_from_dict(
-            config["dag_parameters"]
+        config["pipeline"] = pipeline_from_config(
+            config, str(composition_config_file_path)
         )
         return cls(**config)

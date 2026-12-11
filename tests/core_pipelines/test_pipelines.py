@@ -132,7 +132,7 @@ def test_build_a_yaml_pipeline_without_airflow(dags_folder):
     workflow = build_workflow(config, composition_cls, service)
 
     assert isinstance(workflow, DummyDag)
-    assert workflow.dag_id == config.dag_parameters.dag_id
+    assert workflow.dag_id == config.pipeline.id
     assert service.edges
 
 

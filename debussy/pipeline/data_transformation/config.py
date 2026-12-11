@@ -1,9 +1,9 @@
 from yaml_env_var_parser import load as yaml_load
 
 from debussy.core.config.composition import ConfigComposition
-from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.loading import drop_loader_keys
+from debussy.core.config.pipeline import pipeline_from_config
 from debussy.pipeline.data_transformation.movement_parameters import (
     DbtMovementParameters,
     DbtParameters,
@@ -31,7 +31,7 @@ class ConfigTransformComposition(ConfigComposition):
             movements_parameters.append(movement_parameter)
         del config["transformation_parameters"]
         config["movements_parameters"] = movements_parameters
-        config["dag_parameters"] = ConfigDagParameters.create_from_dict(
-            config["dag_parameters"]
+        config["pipeline"] = pipeline_from_config(
+            config, str(composition_config_file_path)
         )
         return cls(**config)

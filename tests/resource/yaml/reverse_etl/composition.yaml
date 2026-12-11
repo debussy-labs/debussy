@@ -1,17 +1,19 @@
+composition_type: reverse_etl_warehouse_to_rdbms
 name: composition_name_test
 description: description_test
-dag_parameters:
-    dag_id: dag_id_test
+pipeline:
+    id: dag_id_test
     schedule: null
     start_date:
       year: 1970
       month: 1
       day: 1
     description: description_test
-    default_args:
-      owner: owner_test
     tags:
       - test
+    airflow:
+        default_args:
+          owner: owner_test
 extraction_movements:
   - name: extraction_name_test
     reverse_etl_query:  reverse_etl_query_test

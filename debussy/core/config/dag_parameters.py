@@ -1,7 +1,15 @@
+"""Deprecated: the ``dag_parameters`` section is now ``pipeline``
+(``debussy.core.config.pipeline``). ``ConfigDagParameters`` still builds a
+pipeline's old DAG arguments until Debussy 3.0."""
+
 import datetime as dt
 
 
 class ConfigDagParameters:
+    """The old ``dag_parameters`` mapping (``dag_id`` and the Airflow DAG
+    arguments). Pass a ``ConfigPipeline`` instead; a config built with this
+    one converts it, with a ``DebussyDeprecationWarning``."""
+
     dag_id: str
     start_date: dt.datetime
 
@@ -10,16 +18,10 @@ class ConfigDagParameters:
 
     @classmethod
     def create_from_dict(cls, dag_parameters_dict):
-        start_date = dag_parameters_dict["start_date"]
-        if isinstance(start_date, dict):  # backward compatibility
-            start_date = dt.datetime(**start_date)
-            dag_parameters_dict["start_date"] = start_date
-        elif not isinstance(start_date, dt.datetime):
-            raise TypeError(f"Invalid type for start_date: type {type(start_date)}")
-        end_date = dag_parameters_dict.get("end_date")
-        if isinstance(end_date, dict):  # backward compatibility
-            end_date = dt.datetime(**end_date)
-            dag_parameters_dict["end_date"] = end_date
+        for key in ("start_date", "end_date"):
+            value = dag_parameters_dict.get(key)
+            if isinstance(value, dict):
+                dag_parameters_dict[key] = dt.datetime(**value)
         return cls(**dag_parameters_dict)
 
     def keys(self):

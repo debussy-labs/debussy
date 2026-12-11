@@ -15,12 +15,13 @@ spark_config:
   runner: local  # spark-submit on this machine; a cluster runner needs no change but this line
   packages: [org.xerial:sqlite-jdbc:3.47.1.0]  # the JDBC driver
   # write_partitions: 8  # parallel JDBC connections (SQLite always gets one)
-dag_parameters:
-  dag_id: reverse_etl_duckdb_to_sqlite_spark
+pipeline:
+  id: reverse_etl_duckdb_to_sqlite_spark
   schedule: null
   max_active_runs: 1
   start_date: {year: 2022, month: 1, day: 1}
-  default_args: {owner: debussy}
+  airflow:
+    default_args: {owner: debussy}
 extraction_movements:
   - name: films_per_actor
     reverse_etl_query: >
