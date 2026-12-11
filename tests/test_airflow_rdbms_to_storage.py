@@ -177,8 +177,8 @@ def test_secrets_map_to_airflow_connections(source_type, settings, expected):
 
 
 def test_unknown_database_types_are_an_error():
-    with pytest.raises(ValueError, match="Unsupported database type 'oracle'"):
-        airflow_connection("oracle", {}, "x")
+    with pytest.raises(ValueError, match="Unsupported database type 'nosuchdb'"):
+        airflow_connection("nosuchdb", {}, "x")
 
 
 def test_unknown_file_formats_fail_when_the_dag_is_parsed():

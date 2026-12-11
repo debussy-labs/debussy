@@ -155,4 +155,4 @@ def test_tables_without_a_key_get_insert_select():
 def test_merges_into_other_databases_are_not_supported():
     source, target = tables()
     with pytest.raises(NotImplementedError):
-        staging.merge_statement("oracle", source, target, ["id", "name"])
+        staging.merge_statement("nosuchdb", source, target, ["id", "name"])

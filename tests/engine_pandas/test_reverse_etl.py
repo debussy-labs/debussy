@@ -180,8 +180,8 @@ def test_database_type(settings, expected):
 
 
 def test_unknown_database_types_are_an_error():
-    with pytest.raises(ValueError, match="Unsupported database type 'oracle'"):
-        reverse_etl.database_type({"type": "oracle"}, "mysql")
+    with pytest.raises(ValueError, match="Unsupported database type 'nosuchdb'"):
+        reverse_etl.database_type({"type": "nosuchdb"}, "mysql")
 
 
 def _table(primary_key=True):
@@ -241,8 +241,8 @@ def test_sql_server_tables_without_a_key_get_inserts():
 
 
 def test_upserts_into_other_databases_are_not_supported():
-    with pytest.raises(NotImplementedError, match="oracle"):
-        reverse_etl.upsert_statement("oracle", _table(), ["id", "name"])
+    with pytest.raises(NotImplementedError, match="nosuchdb"):
+        reverse_etl.upsert_statement("nosuchdb", _table(), ["id", "name"])
 
 
 def test_the_motif_is_a_named_action_with_plain_params():
@@ -310,8 +310,8 @@ def test_unknown_destination_types_are_an_error():
         destination_database,
     )
 
-    with pytest.raises(ValueError, match="Unsupported destination_type 'oracle'"):
-        destination_database("oracle")
+    with pytest.raises(ValueError, match="Unsupported destination_type 'nosuchdb'"):
+        destination_database("nosuchdb")
     with pytest.raises(ValueError, match="'rdbms' was MySQL in Debussy 1.x"):
         destination_database("rdbms")
 

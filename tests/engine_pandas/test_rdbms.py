@@ -150,8 +150,8 @@ def test_spark_uses_the_jdbc_driver_of_the_source(monkeypatch):
     )
     assert "com.microsoft.sqlserver.jdbc.SQLServerDriver" in rendered
     assert "jdbc:sqlserver://{host}:{port};databaseName=sakila" in rendered
-    with pytest.raises(ValueError, match="no JDBC driver for 'oracle'"):
-        plan_with(monkeypatch, source_type="oracle", **spark)
+    with pytest.raises(ValueError, match="no JDBC driver for 'nosuchdb'"):
+        plan_with(monkeypatch, source_type="nosuchdb", **spark)
 
 
 # ---------------------------------------------------------------------------
@@ -181,8 +181,10 @@ def test_connection_url():
     assert str(url) == "sqlite:////data/s.db"
     url = rdbms.connection_url("oracle", {"url": "sqlite://"}, "sakila")
     assert str(url) == "sqlite://"
-    with pytest.raises(ValueError, match="No default driver for source_type 'db2'"):
-        rdbms.connection_url("db2", {}, "sakila")
+    with pytest.raises(
+        ValueError, match="No default driver for source_type 'nosuchdb'"
+    ):
+        rdbms.connection_url("nosuchdb", {}, "sakila")
 
 
 # ---------------------------------------------------------------------------
