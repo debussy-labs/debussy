@@ -1,4 +1,4 @@
-"""Running pipelines with no cloud (debussy.provider.nocloud): a local
+"""Running pipelines with no cloud (debussy.provider.cloud.nocloud): a local
 directory for Cloud Storage and DuckDB for BigQuery."""
 
 import json
@@ -10,9 +10,10 @@ import pytest
 from debussy.cli import main
 from debussy.core.contracts.actions import warehouse as core_warehouse
 from debussy.orchestrator.local import actions
-from debussy.provider import nocloud, warehouses
-from debussy.provider.gcp import bigquery
-from debussy.provider.nocloud.duckdb import warehouse
+from debussy.provider.cloud import nocloud
+from debussy.provider.cloud.gcp import bigquery
+from debussy.provider.cloud.nocloud.duckdb import warehouse
+from debussy.provider.routing import warehouse as warehouses
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -82,7 +83,7 @@ def test_a_local_run_without_a_warehouse_uses_duckdb(tmp_path, monkeypatch, capl
     monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, "")  # restored after the test
     monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
     monkeypatch.setattr(warehouses, "_warned", False)
-    with caplog.at_level("WARNING", logger="debussy.provider.warehouses"):
+    with caplog.at_level("WARNING", logger="debussy.provider.routing.warehouse"):
         assert warehouses.local_warehouse() == "duckdb"
         assert warehouses.local_warehouse() == "duckdb"
     (record,) = caplog.records  # once per process
@@ -112,8 +113,8 @@ def test_airflow_needs_a_configured_warehouse(monkeypatch):
 
 def test_the_providers_declare_their_warehouses():
     assert warehouses.registered() == {
-        "bigquery": "debussy.provider.gcp.bigquery.warehouse",
-        "duckdb": "debussy.provider.nocloud.duckdb.warehouse",
+        "bigquery": "debussy.provider.cloud.gcp.bigquery.warehouse",
+        "duckdb": "debussy.provider.cloud.nocloud.duckdb.warehouse",
     }
     for name in warehouses.registered():
         module = warehouses.implementation(name)

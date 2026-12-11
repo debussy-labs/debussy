@@ -447,7 +447,7 @@ def test_parquet_output_exports_parquet_and_loads_it():
         (csv_spec,) = csv.tasks()
     finally:
         inject.clear()
-    from debussy.provider.gcp.bigquery.warehouse import bigquery_request
+    from debussy.provider.cloud.gcp.bigquery.warehouse import bigquery_request
 
     assert spec.action == "warehouse.extract"
     _, request = bigquery_request(spec.action, dict(spec.params))

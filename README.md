@@ -278,7 +278,8 @@ debussy/
 ├── engine/         # processing inside a task (pandas, spark)
 ├── orchestrator/   # airflow (DAGs) and local (in-process runs)
 ├── pipeline/       # the shipped pipelines: data_ingestion, data_transformation, reverse_etl
-└── provider/       # where the data and credentials are: gcp, aws, azure, sftp, nocloud
+└── provider/       # where the data and credentials are: cloud/ (gcp, aws, azure, nocloud),
+                    # platform/ (actian), transfer/ (sftp), and the neutral routing/ and connections/
 ```
 
 The [Architecture section of the wiki](https://github.com/debussy-labs/debussy/wiki#architecture) has the detailed tree and where to add a pipeline, an action, a cloud, an engine or a warehouse.

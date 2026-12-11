@@ -482,7 +482,7 @@
       ]
     },
     "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
-      "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-city",
@@ -497,7 +497,7 @@
       ]
     },
     "DataIngestionMovement_city.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_city.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -925,7 +925,7 @@
       ]
     },
     "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
-      "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-country",
@@ -940,7 +940,7 @@
       ]
     },
     "DataIngestionMovement_country.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_country.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -1368,7 +1368,7 @@
       ]
     },
     "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
-      "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-inventory",
@@ -1383,7 +1383,7 @@
       ]
     },
     "DataIngestionMovement_inventory.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_inventory.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -1891,7 +1891,7 @@
       ]
     },
     "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
-      "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-staff",
@@ -1906,7 +1906,7 @@
       ]
     },
     "DataIngestionMovement_staff.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_staff.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -2414,7 +2414,7 @@
       ]
     },
     "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
-      "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-store",
@@ -2429,7 +2429,7 @@
       ]
     },
     "DataIngestionMovement_store.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_store.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {

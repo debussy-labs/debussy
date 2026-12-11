@@ -29,7 +29,7 @@ class StorageToStorageOperator(BaseOperator):
     ``local`` (a path on the worker). Each needs its Airflow provider. The
     connection ids are the hooks' (``gcp_conn_id``, ``aws_conn_id``...). The
     hooks come from the Airflow side of each provider
-    (``debussy.provider.<name>.airflow``, collected by
+    (``debussy.provider.<kind>.<name>.airflow``, collected by
     ``debussy.orchestrator.airflow.operators.storages``).
 
     With ``keep_file_name``, ``destination_uri`` is a folder and the file

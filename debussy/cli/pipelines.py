@@ -36,7 +36,8 @@ from debussy.orchestrator.local import (
     run_plan,
     validate_plan,
 )
-from debussy.provider import nocloud, warehouses
+from debussy.provider.cloud import nocloud
+from debussy.provider.routing import warehouse as warehouses
 
 
 def _is_yaml(target: str) -> bool:

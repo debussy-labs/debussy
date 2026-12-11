@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 
-from debussy.provider.actian.connection import connect
+from debussy.provider.platform.actian.connection import connect
 
 settings = json.loads(os.environ["INGRES_SAKILA_CONNECTION"])
 script = (Path(__file__).parent / "sakila.sql").read_text()

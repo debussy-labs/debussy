@@ -1,4 +1,4 @@
-"""Where secrets and files are: debussy.provider.secrets and storage, and the
+"""Where secrets and files are: debussy.provider.connections.secrets and storage, and the
 Google Cloud credentials."""
 
 from pathlib import Path
@@ -6,10 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from debussy.provider import secrets, storage
-from debussy.provider.gcp import credentials as gcp_credentials
-from debussy.provider.gcp import secret_manager
-from debussy.provider.gcp import storage as gcp_storage
+from debussy.provider.cloud.gcp import credentials as gcp_credentials
+from debussy.provider.cloud.gcp import secret_manager
+from debussy.provider.cloud.gcp import storage as gcp_storage
+from debussy.provider.connections import secrets
+from debussy.provider.routing import storage
 
 
 def test_read_secret_from_env_and_file(tmp_path, monkeypatch):

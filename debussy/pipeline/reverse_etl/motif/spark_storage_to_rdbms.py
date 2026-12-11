@@ -21,7 +21,7 @@ class SparkStorageToRdbmsMotif(MotifBase, PStorageToRdbmsMotif):
     writes them into a staging table in parallel, then ``rdbms.merge`` moves
     its rows into the destination in one transaction and ``rdbms.drop_table``
     drops it. The destination's credentials are staged as a temporary file
-    (``debussy.provider.staged_credentials``).
+    (``debussy.provider.connections.staged``).
 
     Tasks: ``begin_<movement>``, ``spark_id``, ``stage_credentials``,
     ``start_spark`` (runners that start a runtime), ``files_to_staging``,
@@ -79,7 +79,7 @@ class SparkStorageToRdbmsMotif(MotifBase, PStorageToRdbmsMotif):
 
     def main_file_uri(self, runner: str, artifact_bucket: str) -> str:
         from debussy.engine import spark as spark_engine
-        from debussy.provider import spark as spark_runners
+        from debussy.provider.routing import spark as spark_runners
 
         settings = self.config.spark_settings
         if settings.get("main_file_uri"):
@@ -89,8 +89,8 @@ class SparkStorageToRdbmsMotif(MotifBase, PStorageToRdbmsMotif):
         return spark_engine.artifact_uri(artifact_bucket, SPARK_JOB)
 
     def tasks(self):
-        from debussy.provider import spark as spark_runners
-        from debussy.provider.staged_credentials import RUN_ID_TEMPLATE, folder_uri
+        from debussy.provider.connections.staged import RUN_ID_TEMPLATE, folder_uri
+        from debussy.provider.routing import spark as spark_runners
 
         environment = self.config.environment
         spark = environment.engine("spark")

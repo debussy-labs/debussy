@@ -27,11 +27,20 @@ MAX_LEVELS = 4
 MAX_LINES = 600
 
 
+def _has_code(path: Path) -> bool:
+    """Whether the directory holds a module: a folder left with only
+    ``__pycache__`` after a branch switch is not part of the layout."""
+    return any(
+        "__pycache__" not in module.relative_to(path).parts
+        for module in path.rglob("*.py")
+    )
+
+
 def _packages() -> list[Path]:
     return sorted(
         path
         for path in [PACKAGE, *PACKAGE.rglob("*")]
-        if path.is_dir() and path.name != "__pycache__"
+        if path.is_dir() and path.name != "__pycache__" and _has_code(path)
     )
 
 
@@ -44,7 +53,7 @@ def _items(package: Path) -> list[str]:
         child.name
         for child in package.iterdir()
         if child.name not in ("__pycache__", "__init__.py")
-        and (child.is_dir() or child.suffix == ".py")
+        and ((child.is_dir() and _has_code(child)) or child.suffix == ".py")
     )
 
 
@@ -106,3 +115,27 @@ def test_no_name_repeats_a_name_in_its_import_path():
         "Modules or packages that repeat a name of their import path (name "
         f"them for what they add to their package): {offenders}"
     )
+
+
+#: The neutral packages next to the provider kinds (``debussy.provider``).
+PROVIDER_NEUTRAL = {"connections", "routing"}
+
+
+def test_the_provider_package_holds_kinds_of_providers():
+    """``debussy/provider`` holds its registry, the neutral packages and one
+    package per kind of provider (cloud, platform, transfer...); each kind
+    holds only provider packages, each listed in ``PROVIDER_PACKAGES``."""
+    from debussy.provider import PROVIDER_PACKAGES
+
+    root = PACKAGE / "provider"
+    loose = [name for name in _items(root) if not (root / name).is_dir()]
+    assert loose == [], f"Modules loose in debussy/provider: {loose}"
+    kinds = [name for name in _items(root) if name not in PROVIDER_NEUTRAL]
+    found = []
+    for kind in kinds:
+        for name in _items(root / kind):
+            assert (root / kind / name).is_dir(), (
+                f"debussy/provider/{kind}/{name}: a kind holds only provider packages"
+            )
+            found.append(f"debussy.provider.{kind}.{name}")
+    assert sorted(found) == sorted(PROVIDER_PACKAGES)

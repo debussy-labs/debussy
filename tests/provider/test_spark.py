@@ -1,4 +1,4 @@
-"""The Spark runners (debussy.provider.spark) and the Spark motif."""
+"""The Spark runners (debussy.provider.routing.spark) and the Spark motif."""
 
 import json
 import os
@@ -16,8 +16,9 @@ from debussy.core.contracts.tasks import RunContext
 from debussy.core.contracts.workflow import build_workflow
 from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_plan
 from debussy.orchestrator.local.actions import actions as local_actions
-from debussy.provider import nocloud, spark
-from debussy.provider.nocloud import spark as local_runner
+from debussy.provider.cloud import nocloud
+from debussy.provider.cloud.nocloud import spark as local_runner
+from debussy.provider.routing import spark
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"
@@ -68,7 +69,7 @@ def test_run_calls_the_runner_function(monkeypatch):
 # ---------------------------------------------------------------------------
 def test_dataproc_start_creates_a_cluster_with_the_staging_bucket_name():
     pytest.importorskip("google.protobuf")
-    from debussy.provider.gcp.dataproc import cluster_runner as dataproc_runner
+    from debussy.provider.cloud.gcp.dataproc import cluster_runner as dataproc_runner
 
     action, params, templated = dataproc_runner.request(
         "spark.start",
@@ -87,7 +88,7 @@ def test_dataproc_start_creates_a_cluster_with_the_staging_bucket_name():
 
 
 def test_dataproc_takes_a_whole_cluster_config_as_it_is():
-    from debussy.provider.gcp.dataproc import cluster_runner as dataproc_runner
+    from debussy.provider.cloud.gcp.dataproc import cluster_runner as dataproc_runner
 
     whole = {"master_config": {"machine_type_uri": "e2-standard-4"}}
     _, params, _ = dataproc_runner.request(
@@ -97,7 +98,7 @@ def test_dataproc_takes_a_whole_cluster_config_as_it_is():
 
 
 def test_dataproc_submit_and_stop_name_the_cluster():
-    from debussy.provider.gcp.dataproc import cluster_runner as dataproc_runner
+    from debussy.provider.cloud.gcp.dataproc import cluster_runner as dataproc_runner
 
     action, params, templated = dataproc_runner.request(
         "spark.submit",
@@ -116,7 +117,7 @@ def test_dataproc_submit_and_stop_name_the_cluster():
 
 
 def test_dataproc_cuts_a_plain_name_but_not_a_template():
-    from debussy.provider.gcp.dataproc import cluster_runner as dataproc_runner
+    from debussy.provider.cloud.gcp.dataproc import cluster_runner as dataproc_runner
 
     long_name = "x" * 50
     assert dataproc_runner.cluster_name(long_name) == "x" * 34
@@ -128,7 +129,7 @@ def test_dataproc_cuts_a_plain_name_but_not_a_template():
 # dataproc_serverless
 # ---------------------------------------------------------------------------
 def test_serverless_submit_creates_a_batch():
-    from debussy.provider.gcp.dataproc import serverless_runner
+    from debussy.provider.cloud.gcp.dataproc import serverless_runner
 
     action, params, templated = serverless_runner.request(
         "spark.submit",
@@ -342,7 +343,7 @@ def test_run_the_spark_pipeline_locally(tmp_path, monkeypatch):
 # The local runner and cloud storage
 # ---------------------------------------------------------------------------
 def test_local_jobs_get_the_storage_connector_without_a_storage_root(monkeypatch):
-    from debussy.provider.gcp.dataproc import connector as gcp_spark
+    from debussy.provider.cloud.gcp.dataproc import connector as gcp_spark
 
     monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE, raising=False)
     monkeypatch.setattr(gcp_spark, "connector_jar", lambda: "/cache/gcs.jar")
@@ -371,7 +372,7 @@ def test_local_jobs_get_the_storage_connector_without_a_storage_root(monkeypatch
 
 
 def test_local_jobs_use_adc_without_a_key_file(monkeypatch):
-    from debussy.provider.gcp.dataproc import connector as gcp_spark
+    from debussy.provider.cloud.gcp.dataproc import connector as gcp_spark
 
     monkeypatch.delenv("DEBUSSY__GCP__OTHER", raising=False)
     properties = gcp_spark.hadoop_properties("other")
@@ -389,7 +390,7 @@ def test_a_storage_root_or_no_cloud_uri_needs_no_connector(tmp_path, monkeypatch
 
 
 def test_the_connector_is_downloaded_once(tmp_path, monkeypatch):
-    from debussy.provider.gcp.dataproc import connector as gcp_spark
+    from debussy.provider.cloud.gcp.dataproc import connector as gcp_spark
 
     monkeypatch.setenv("DEBUSSY__LOCAL__HOME", str(tmp_path))
     monkeypatch.delenv(gcp_spark.CONNECTOR_JAR_VARIABLE, raising=False)

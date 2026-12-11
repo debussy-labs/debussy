@@ -5,8 +5,7 @@ import os
 from pathlib import Path
 
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
-from debussy.core.config.environment import ConfigEnvironment
-from debussy.core.config.environment import init as environment_init
+from debussy.core.config.environment import ConfigEnvironment, scaffold
 
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 #: The environment file to use when ``--env`` is not given.
@@ -49,7 +48,7 @@ def cmd_init(args, out, ask_input=input) -> int:
     if path.exists() and not args.force:
         raise CliError(f"{path} exists: pass --force to overwrite it")
     given = dict(args.values)
-    keys = list(dict.fromkeys(q.key for q in environment_init.questions()))
+    keys = list(dict.fromkeys(q.key for q in scaffold.questions()))
     unknown = sorted(set(given) - set(keys))
     if unknown:
         raise CliError(
@@ -65,13 +64,11 @@ def cmd_init(args, out, ask_input=input) -> int:
         except EOFError:  # input ended: keep the defaults
             return default
 
-    environment = environment_init.build_environment(
-        environment_init.ask_all(ask, given)
-    )
+    environment = scaffold.build_environment(scaffold.ask_all(ask, given))
     # Write only an environment that loads.
     ConfigEnvironment.load_from_dict(environment, source=str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(environment_init.render_environment(environment))
+    path.write_text(scaffold.render_environment(environment))
     ConfigEnvironment.load_from_file(str(path))
     print(
         f"Wrote {path}. Check it, then: debussy validate <pipeline> --env {path}",
@@ -101,7 +98,7 @@ def _print_resources(found, out) -> None:
 
 
 def cmd_env(args, out, ask_input=input) -> int:
-    from debussy.provider import resources
+    from debussy.provider.routing import resources
 
     found = resources.environment_resources(_environment_for_env_command(args, out))
     for resource in found:

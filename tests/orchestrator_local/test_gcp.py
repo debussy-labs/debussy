@@ -1,4 +1,4 @@
-"""The Google Cloud actions (debussy.provider.gcp) on the local orchestrator,
+"""The Google Cloud actions (debussy.provider.cloud.gcp) on the local orchestrator,
 with fake clients."""
 
 import json
@@ -15,9 +15,9 @@ from debussy.core.contracts.tasks import RunContext
 from debussy.core.contracts.workflow import build_workflow
 from debussy.orchestrator.local import LocalWorkflowService, actions, run_plan
 from debussy.orchestrator.local.actions import begin
-from debussy.provider.gcp import credentials as gcp_credentials
-from debussy.provider.gcp.bigquery import client as gcp_bigquery
-from debussy.provider.gcp.dataproc import client as gcp_dataproc
+from debussy.provider.cloud.gcp import credentials as gcp_credentials
+from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
+from debussy.provider.cloud.gcp.dataproc import client as gcp_dataproc
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

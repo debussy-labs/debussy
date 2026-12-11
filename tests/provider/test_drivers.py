@@ -1,4 +1,4 @@
-"""Choosing a database driver with a fallback (``debussy.provider.drivers``),
+"""Choosing a database driver with a fallback (``debussy.provider.connections.drivers``),
 and the Actian drivers that use it."""
 
 import logging
@@ -7,8 +7,8 @@ import types
 
 import pytest
 
-from debussy.provider.actian import connection as actian
-from debussy.provider.drivers import Driver, DriverUnavailable, connect
+from debussy.provider.connections.drivers import Driver, DriverUnavailable, connect
+from debussy.provider.platform.actian import connection as actian
 
 
 def ok(settings):
@@ -36,7 +36,7 @@ def test_the_named_driver_is_used_without_checks(caplog):
         Driver("odbc", missing("no odbc"), opens("odbc", calls)),
         Driver("jdbc", missing("no java"), opens("jdbc", calls)),
     )
-    caplog.set_level(logging.INFO, "debussy.provider.drivers")
+    caplog.set_level(logging.INFO, "debussy.provider.connections.drivers")
     assert connect("Db", drivers, {"driver": "JDBC"}, "d") == "jdbc"
     assert calls == [("jdbc", "d")]
     assert "using the jdbc driver" in caplog.text
@@ -50,7 +50,7 @@ def test_without_a_named_driver_the_first_available_one_wins(caplog):
         Driver("odbc", missing("pyodbc does not load"), opens("odbc", calls)),
         Driver("jdbc", ok, opens("jdbc", calls)),
     )
-    caplog.set_level(logging.INFO, "debussy.provider.drivers")
+    caplog.set_level(logging.INFO, "debussy.provider.connections.drivers")
     assert connect("Db", drivers, {}, "d") == "jdbc"
     assert calls == [("jdbc", "d")]
     assert "odbc driver is not available (pyodbc does not load)" in caplog.text
