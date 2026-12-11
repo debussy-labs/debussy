@@ -1,9 +1,9 @@
 from yaml_env_var_parser import load as yaml_load
 
 from debussy.core.config.composition import ConfigComposition
-from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.loading import drop_loader_keys
+from debussy.core.config.pipeline import as_pipeline, pipeline_from_config
 from debussy.pipeline.reverse_etl.movement_parameters import (
     ReverseEtlMovementParameters,
 )
@@ -29,7 +29,7 @@ class ConfigReverseEtl(ConfigComposition):
         self,
         name,
         description,
-        dag_parameters,
+        pipeline,
         extraction_movements: list[ReverseEtlMovementParameters],
         environment: ConfigEnvironment,
         load_engine: str | None = None,
@@ -40,7 +40,7 @@ class ConfigReverseEtl(ConfigComposition):
             description=description,
             movements_parameters=extraction_movements,
             environment=environment,
-            dag_parameters=dag_parameters,
+            pipeline=as_pipeline(pipeline),
         )
         engine = load_engine or ("spark" if spark_config is not None else "pandas")
         if engine not in LOAD_ENGINES:
@@ -92,8 +92,8 @@ class ConfigReverseEtl(ConfigComposition):
             for parameters in config["extraction_movements"]
         ]
         config["extraction_movements"] = extract_movements
-        config["dag_parameters"] = ConfigDagParameters.create_from_dict(
-            config["dag_parameters"]
+        config["pipeline"] = pipeline_from_config(
+            config, str(composition_config_file_path)
         )
 
         return cls(**config)

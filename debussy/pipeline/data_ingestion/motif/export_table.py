@@ -112,7 +112,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
         settings = self.config.spark_settings
         folder = folder_uri(
             spark.staging_bucket,
-            self.config.dag_parameters.dag_id,
+            self.config.pipeline.id,
             RUN_ID_TEMPLATE,
             self.movement_parameters.name,
         )

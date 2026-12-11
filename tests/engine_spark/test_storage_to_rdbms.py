@@ -62,7 +62,7 @@ def _plan(monkeypatch, **changes):
         config = ConfigReverseEtl(
             name=config.name,
             description=config.description,
-            dag_parameters=config.dag_parameters,
+            pipeline=config.pipeline,
             extraction_movements=config.movements_parameters,
             environment=config.environment,
             load_engine=changes.get("load_engine", config.load_engine),
