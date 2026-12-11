@@ -61,7 +61,7 @@ TASK_MOTIFS = [
 
 
 def _all_operator_actions():
-    from debussy.provider.gcp.airflow import OPERATOR_ACTIONS as GCP_ACTIONS
+    from debussy.provider.cloud.gcp.airflow import OPERATOR_ACTIONS as GCP_ACTIONS
 
     return {**OPERATOR_ACTIONS, **GCP_ACTIONS}
 
@@ -123,7 +123,7 @@ def test_factory_builds_the_operator_with_the_params():
     )
     operator = build_task(spec, dag=dag, task_group=group)
     assert type(operator).__qualname__ == "BigQueryInsertJobOperator"
-    assert type(operator).__module__ == "debussy.provider.gcp.airflow"
+    assert type(operator).__module__ == "debussy.provider.cloud.gcp.airflow"
     assert operator.task_id == "Motif.query"
     assert operator.configuration == {"query": {"query": "select 1"}}
     assert operator.gcp_conn_id == "c"

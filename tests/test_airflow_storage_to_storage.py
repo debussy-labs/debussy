@@ -137,8 +137,8 @@ def generic(**kwargs):
 
 
 def test_the_generic_operator_downloads_then_uploads(monkeypatch):
-    from debussy.provider.azure import airflow as azure
-    from debussy.provider.gcp import airflow as gcp
+    from debussy.provider.cloud.azure import airflow as azure
+    from debussy.provider.cloud.gcp import airflow as gcp
 
     calls = []
 
@@ -189,7 +189,7 @@ def test_the_generic_operator_refuses_unknown_storages():
 
 
 def test_azure_uris_name_a_container_and_a_path():
-    from debussy.provider.azure.airflow import container_and_path
+    from debussy.provider.cloud.azure.airflow import container_and_path
 
     assert container_and_path("abfss://lake@acct.dfs.core.windows.net/a/b.csv") == (
         "lake",

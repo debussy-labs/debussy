@@ -11,8 +11,11 @@ from debussy.core.contracts.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.engine.pandas.staging import drop_table, merge_table
-from debussy.provider import declared, spark, staged_credentials, warehouses
-from debussy.provider.storage import copy_file
+from debussy.provider import declared
+from debussy.provider.connections import staged
+from debussy.provider.routing import spark
+from debussy.provider.routing import warehouse as warehouses
+from debussy.provider.routing.storage import copy_file
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +58,7 @@ def noop(**_) -> None:
 
 def _warehouse(name: str):
     """The ``warehouse.<name>`` action (``debussy.core.contracts.actions.warehouse``), run by
-    the configured warehouse's provider (``debussy.provider.warehouses``)."""
+    the configured warehouse's provider (``debussy.provider.routing.warehouse``)."""
 
     def action(**params):
         implementation = warehouses.implementation(warehouses.local_warehouse())
@@ -79,15 +82,15 @@ for _name, _action in (
     (rdbms.DROP_TABLE, drop_table),
     (storage.TO_RDBMS, storage_to_rdbms),
     (storage.TO_STORAGE, copy_file),
-    (credentials.STAGE, staged_credentials.stage),
-    (credentials.DELETE, staged_credentials.delete),
+    (credentials.STAGE, staged.stage),
+    (credentials.DELETE, staged.delete),
 ):
     actions.register(_name, _action)
 
 
 def _spark(name: str):
     """The ``spark.*`` action ``name`` (``debussy.core.contracts.actions.spark``), run by the
-    runner its params name (``debussy.provider.spark``)."""
+    runner its params name (``debussy.provider.routing.spark``)."""
 
     def action(runner: str, **params):
         return spark.run(name, runner, **params)

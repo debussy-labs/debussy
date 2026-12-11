@@ -197,7 +197,7 @@ def test_unknown_file_formats_fail_when_the_dag_is_parsed():
 def test_ingres_reads_without_a_hook(source, tmp_path, monkeypatch):
     """No Airflow provider has an Ingres hook: the operator reads as local
     runs do, with the Airflow connection's fields and extra, or a secret."""
-    from debussy.provider.actian import connection as actian
+    from debussy.provider.platform.actian import connection as actian
 
     seen = []
 

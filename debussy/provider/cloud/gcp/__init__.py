@@ -1,0 +1,83 @@
+"""Google Cloud, with the client libraries (``pip install "debussy[gcp]"``).
+
+* ``credentials``: which credentials and project a connection id uses.
+* ``bigquery`` (a package: ``client``, ``jobs``, ``warehouse``) and
+  ``dataproc``: the BigQuery and Dataproc actions, with the same params as the
+  Airflow operators the motifs use on Airflow, so a motif describes its work
+  once. The local orchestrator registers them as its ``bigquery.*`` and
+  ``dataproc.*`` actions. ``bigquery.warehouse`` implements the
+  ``warehouse.*`` actions (``debussy.core.contracts.actions.warehouse``) on BigQuery.
+"""
+
+#: The warehouses this provider implements (``debussy.provider.routing.warehouse``).
+WAREHOUSES = {"bigquery": "debussy.provider.cloud.gcp.bigquery.warehouse"}
+
+#: Storage URI scheme -> the module with ``bucket_exists`` and
+#: ``create_bucket`` (``debussy.provider.routing.resources``).
+BUCKETS = {"gs": "debussy.provider.cloud.gcp.storage"}
+
+#: Storage URI scheme -> the module that reads and writes its files
+#: (``debussy.provider.routing.storage``).
+FILE_SYSTEMS = {"gs": "debussy.provider.cloud.gcp.storage"}
+
+#: ``storage.to_storage`` destination type -> the function that copies a file
+#: there on local runs (``debussy.provider.routing.storage.copy_file``).
+STORAGE_DESTINATIONS = {"gcs": "debussy.provider.cloud.gcp.storage:copy_to"}
+
+#: Secret URI prefix -> the function that reads such a secret
+#: (``debussy.provider.connections.secrets``).
+SECRET_STORES = {"projects/": "debussy.provider.cloud.gcp.secret_manager:read"}
+
+#: Provider type -> the scheme of its storage URIs; a bucket written without
+#: one gets it (``ConfigEnvironment.storage_uri``).
+STORAGE_SCHEMES = {"gcp": "gs"}
+
+#: Provider type -> the module with its ``debussy init`` questions
+#: (``debussy.core.config.environment.init``).
+INIT = {"gcp": "debussy.provider.cloud.gcp.init"}
+
+#: The provider and warehouse of the flat environment layout of earlier
+#: versions, which only ran on Google Cloud
+#: (``debussy.core.config.environment.migration.flat_to_layered``).
+FLAT_LAYOUT = {"provider": "gcp", "warehouse": "bigquery"}
+
+#: The Spark runners of this provider (``debussy.provider.routing.spark``): Dataproc
+#: clusters started for the job (``runtime``) and Dataproc Serverless batches.
+SPARK_RUNNERS = {
+    "dataproc": {
+        "module": "debussy.provider.cloud.gcp.dataproc.cluster_runner",
+        "runtime": True,
+        "provider": True,
+    },
+    "dataproc_serverless": {
+        "module": "debussy.provider.cloud.gcp.dataproc.serverless_runner",
+        "runtime": False,
+        "provider": True,
+    },
+}
+
+#: Provider type -> the Spark runner used when the environment names none.
+SPARK_DEFAULT_RUNNERS = {"gcp": "dataproc"}
+
+#: URI scheme -> the module whose ``local_config(connection_id)`` gives a
+#: Spark job outside the cloud what it needs to read and write that scheme
+#: (the Cloud Storage connector, ``debussy.provider.cloud.gcp.dataproc.connector``).
+SPARK_STORAGE = {"gs": "debussy.provider.cloud.gcp.dataproc.connector"}
+
+#: The actions the local orchestrator runs with this provider.
+LOCAL_ACTIONS = {
+    "bigquery.insert_job": "debussy.provider.cloud.gcp.bigquery:insert_job",
+    "bigquery.create_table": "debussy.provider.cloud.gcp.bigquery:create_table",
+    "bigquery.update_table": "debussy.provider.cloud.gcp.bigquery:update_table",
+    "dataproc.create_cluster": "debussy.provider.cloud.gcp.dataproc.client:create_cluster",
+    "dataproc.submit_job": "debussy.provider.cloud.gcp.dataproc.client:submit_job",
+    "dataproc.delete_cluster": "debussy.provider.cloud.gcp.dataproc.client:delete_cluster",
+    "dataproc.create_batch": "debussy.provider.cloud.gcp.dataproc.client:create_batch",
+}
+
+#: Top-level module -> the extra that installs it, for the message when it is
+#: missing (``debussy.provider.missing_extra``).
+EXTRAS = {"google": "gcp"}
+
+#: The provider's Airflow side (``debussy.orchestrator.airflow``).
+AIRFLOW = "debussy.provider.cloud.gcp.airflow"

@@ -3,7 +3,7 @@
 A motif that runs a Spark job describes it with these named actions and
 plain params. This module is the contract: the actions and what their params
 mean. It names no runner. The providers implement it, each runner its own way
-(``debussy.provider.spark`` lists them and explains how to add one), and the
+(``debussy.provider.routing.spark`` lists them and explains how to add one), and the
 environment picks the runner (``engines.spark.runner``), so the same pipeline
 runs on a cluster in one environment and on a laptop in another.
 

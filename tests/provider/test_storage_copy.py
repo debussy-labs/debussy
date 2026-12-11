@@ -1,4 +1,4 @@
-"""storage.to_storage locally: debussy.provider.storage.copy_file."""
+"""storage.to_storage locally: debussy.provider.routing.storage.copy_file."""
 
 import pytest
 
@@ -6,8 +6,8 @@ from debussy.core.contracts.tasks import Capability
 from debussy.pipeline.reverse_etl.motif.storage_to_storage import (
     StorageToStorageMotif,
 )
-from debussy.provider import storage
-from debussy.provider.nocloud import STORAGE_ROOT_VARIABLE
+from debussy.provider.cloud.nocloud import STORAGE_ROOT_VARIABLE
+from debussy.provider.routing import storage
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
 
@@ -29,7 +29,7 @@ def test_gcs_copies_under_the_storage_root(root):
 
 
 def test_gcs_copies_in_cloud_storage_with_the_destination_connection(monkeypatch):
-    from debussy.provider.gcp import storage as gcs
+    from debussy.provider.cloud.gcp import storage as gcs
 
     calls = []
     monkeypatch.setattr(
@@ -51,7 +51,7 @@ def test_local_destinations_are_written_with_their_folders(root):
 
 
 def test_sftp_destinations_upload_with_the_connection(root, monkeypatch):
-    from debussy.provider import sftp
+    from debussy.provider.transfer import sftp
 
     monkeypatch.setenv(
         "DEBUSSY__CONNECTION__PARTNER_SFTP", '{"host": "sftp.example.com"}'
@@ -118,7 +118,7 @@ class FakeSftp:
 
 
 def test_sftp_upload_creates_the_folders(monkeypatch):
-    from debussy.provider import sftp
+    from debussy.provider.transfer import sftp
 
     fake = FakeSftp()
 
@@ -141,7 +141,7 @@ def test_sftp_upload_creates_the_folders(monkeypatch):
 
 def test_sftp_connects_with_the_ssh_connection_settings(monkeypatch):
     paramiko = pytest.importorskip("paramiko")
-    from debussy.provider import sftp
+    from debussy.provider.transfer import sftp
 
     seen = {}
 
@@ -228,7 +228,7 @@ def test_the_storage_example_is_valid_locally():
 
 
 def test_list_files_matches_the_file_name_and_sorts(tmp_path):
-    from debussy.provider.storage import list_files
+    from debussy.provider.routing.storage import list_files
 
     for name in ("data-2.csv", "data-1.csv", "other.csv"):
         (tmp_path / name).write_text("x")
@@ -241,7 +241,7 @@ def test_list_files_matches_the_file_name_and_sorts(tmp_path):
 
 
 def test_list_and_download_map_cloud_uris_to_the_storage_root(tmp_path, monkeypatch):
-    from debussy.provider.storage import download_file, list_files
+    from debussy.provider.routing.storage import download_file, list_files
 
     root = tmp_path / "root"
     (root / "bucket" / "retl").mkdir(parents=True)
@@ -254,7 +254,7 @@ def test_list_and_download_map_cloud_uris_to_the_storage_root(tmp_path, monkeypa
 
 
 def test_gcs_lists_objects_with_match_glob(monkeypatch):
-    from debussy.provider.gcp import storage as gcs
+    from debussy.provider.cloud.gcp import storage as gcs
 
     calls = []
 

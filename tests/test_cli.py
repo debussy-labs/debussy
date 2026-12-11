@@ -312,7 +312,7 @@ def test_no_command_shows_the_commands():
 def test_local_runs_in_the_local_home(tmp_path, monkeypatch):
     """--local points storage and the warehouse at the local home, which
     DEBUSSY__LOCAL__HOME moves; the summary goes to its runs folder."""
-    from debussy.provider import nocloud
+    from debussy.provider.cloud import nocloud
 
     home = tmp_path / "home"
     monkeypatch.setenv("DEBUSSY__LOCAL__HOME", str(home))
@@ -337,7 +337,7 @@ def test_local_runs_in_the_local_home(tmp_path, monkeypatch):
 
 
 def test_explicit_paths_win_over_local(tmp_path, monkeypatch):
-    from debussy.provider import nocloud
+    from debussy.provider.cloud import nocloud
 
     monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, "")
     monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, "")

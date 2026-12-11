@@ -25,7 +25,7 @@ The image runs on amd64; Docker Desktop on Apple Silicon emulates it.
 
 ## The connection
 
-A JSON object in `INGRES_SAKILA_CONNECTION` (`debussy.provider.actian.connection`
+A JSON object in `INGRES_SAKILA_CONNECTION` (`debussy.provider.platform.actian.connection`
 lists its keys). Two drivers can read it:
 
 - ODBC needs `pip install -e ".[actian]"` (pyodbc) and the Actian Client's ODBC

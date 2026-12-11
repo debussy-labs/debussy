@@ -1,6 +1,6 @@
 """``StageCredentialsOperator`` and ``DeleteCredentialsOperator``: a
 connection written for a job that runs elsewhere, and its removal
-(``debussy.provider.staged_credentials``).
+(``debussy.provider.connections.staged``).
 """
 
 from airflow.sdk import BaseOperator
@@ -10,7 +10,7 @@ from debussy.orchestrator.airflow.operators import connections, storages
 
 class StageCredentialsOperator(BaseOperator):
     """Write a connection under ``folder_uri`` for a job that runs elsewhere,
-    such as a Spark job (``debussy.provider.staged_credentials``). Returns the
+    such as a Spark job (``debussy.provider.connections.staged``). Returns the
     file's URI, which the job gets instead of the secret.
 
     ``connection`` is an Airflow connection id (Airflow's secrets backends
@@ -38,8 +38,8 @@ class StageCredentialsOperator(BaseOperator):
 
     def execute(self, context):
         from debussy.provider.connections import is_secret_uri
-        from debussy.provider.secrets import read_secret
-        from debussy.provider.staged_credentials import credentials_file
+        from debussy.provider.connections.secrets import read_secret
+        from debussy.provider.connections.staged import credentials_file
 
         if is_secret_uri(self.connection):
             settings = read_secret(self.connection, conn_id=self.gcp_conn_id)

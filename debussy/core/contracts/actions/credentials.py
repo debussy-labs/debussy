@@ -10,7 +10,7 @@ runs outside the orchestrator (a Spark job), then remove them.
     Delete the files under ``folder_uri`` (``storage_conn_id``). Motifs run
     it whatever the job's outcome (``always_run``).
 
-``debussy.provider.staged_credentials`` explains where the files go and how
+``debussy.provider.connections.staged`` explains where the files go and how
 long they live.
 """
 

@@ -10,7 +10,7 @@ provider (``CLOUD_ACTION_MODULES``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
 (action -> a function that builds the operator), and they are registered
 next to the neutral ones. Grouping by cloud keeps everything about Google
-Cloud in ``debussy.provider.gcp``; this package holds no cloud-specific code.
+Cloud in ``debussy.provider.cloud.gcp``; this package holds no cloud-specific code.
 
 Operator classes are imported when an action is built, so a provider package
 is only needed by pipelines that use it. When a cloud action's provider
@@ -159,7 +159,7 @@ def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
     warehouse: its provider's operators, or ``DebussyActionOperator`` running
     its functions in the task when it declares none (DuckDB). Without a
     configured warehouse the DAG fails to build."""
-    from debussy.provider import warehouses
+    from debussy.provider.routing import warehouse as warehouses
 
     name = warehouses.airflow_warehouse()
     if name in AIRFLOW_WAREHOUSES:
@@ -200,7 +200,7 @@ def spark_action(spec, *, dag, task_group, **operator_kwargs):
     """A ``spark.*`` action (``debussy.core.contracts.actions.spark``) on the runner its params
     name: its provider's operators, or ``DebussyActionOperator`` running the
     runner's function in the task when it declares none (the local runner)."""
-    from debussy.provider import spark
+    from debussy.provider.routing import spark
 
     runner = spec.params["runner"]
     spark.declaration(runner)  # an unknown runner fails here

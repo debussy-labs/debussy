@@ -47,7 +47,7 @@ from debussy.cli.pipelines import (
 )
 from debussy.core.deprecation import DebussyDeprecationWarning
 from debussy.core.local import LOCAL_HOME_VARIABLE
-from debussy.provider import nocloud
+from debussy.provider.cloud import nocloud
 
 
 def _add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:

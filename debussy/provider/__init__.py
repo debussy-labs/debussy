@@ -1,23 +1,47 @@
-"""Integrations with where the data and the credentials are: one package per
-cloud (``gcp``), plus ``nocloud`` for runs without any. Each needs its extra
-(``pip install "debussy[gcp]"``); the code imports the client libraries only
-when it uses them.
+"""Integrations with where the data and the credentials are.
+
+One package per provider, grouped by kind:
+
+* ``cloud/``: where pipelines run and keep their files (storage, credentials,
+  Spark runners, the cloud's warehouse): ``gcp``, ``aws``, ``azure``, and
+  ``nocloud``, this machine standing in for a cloud (environment type
+  ``none``: local folders, DuckDB, local Spark).
+* ``platform/``: data platforms that run on any cloud: ``actian``.
+* ``transfer/``: ways to move files that are no cloud's storage: ``sftp``.
+
+Next to them, two neutral packages that name no provider:
+
+* ``routing/``: one router per contract, which reads the declarations below
+  and calls the provider that implements it (warehouse, Spark, storage,
+  ``debussy env`` resources).
+* ``connections/``: a connection's settings and secrets, credentials staged
+  for remote jobs, and the choice of a database driver.
+
+Each provider needs its extra (``pip install "debussy[gcp]"``); the code
+imports the client libraries only when it uses them.
 
 Each provider package declares what it offers, in its ``__init__``, and the
 core and the orchestrators read those declarations, so they name no provider
 (``tests/test_provider_registry.py`` checks it):
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
-  functions (``debussy.provider.warehouses``).
+  functions (``debussy.provider.routing.warehouse``).
 * ``BUCKETS``: storage URI scheme -> the module with ``bucket_exists`` and
-  ``create_bucket`` (``debussy.provider.resources``, ``debussy env``).
+  ``create_bucket`` (``debussy.provider.routing.resources``, ``debussy env``).
+* ``SECRET_STORES``: secret URI prefix -> ``"module:function"`` reading such
+  a secret's text (``debussy.provider.connections.secrets``).
+* ``FILE_SYSTEMS``: storage URI scheme -> the module that reads and writes
+  its files (``debussy.provider.routing.storage``).
+* ``STORAGE_DESTINATIONS``: ``storage.to_storage`` destination type ->
+  ``"module:function"`` that copies a file there, locally
+  (``debussy.provider.routing.storage.copy_file``).
 * ``STORAGE_SCHEMES``: provider type -> the scheme of its storage URIs
   (``ConfigEnvironment.storage_uri``); ``none`` gives the scheme used when no
   provider has storage.
 * ``INIT``: provider type -> the module with its ``debussy init`` questions
   (``debussy.core.config.environment.init``).
 * ``WAREHOUSE_VARIABLES``: a variable that, when set, picks a warehouse
-  (``debussy.provider.warehouses.configured_warehouse``).
+  (``debussy.provider.routing.warehouse.configured_warehouse``).
 * ``FLAT_LAYOUT``: the provider and warehouse of the flat environment layout
   of earlier versions, declared by the provider it ran on.
 * ``LOCAL_ACTIONS``: action name -> ``"module:function"`` the local
@@ -29,21 +53,28 @@ core and the orchestrators read those declarations, so they name no provider
   ``OPERATOR_ACTIONS``, ``FACTORIES``, ``AIRFLOW_WAREHOUSES`` and ``STORAGES``
   (``debussy.orchestrator.airflow``). Only the orchestrator imports it.
 
-Adding a provider: create ``debussy/provider/<name>/``, declare what it
-offers, and add the package to ``PROVIDER_PACKAGES``.
+Adding a provider: create ``debussy/provider/<kind>/<name>/``, declare what
+it offers, and add the package to ``PROVIDER_PACKAGES``. A provider of a new
+kind (such as ``api/`` for sources that are web APIs) adds the kind's
+package too; ``tests/test_code_layout.py`` checks the layout.
 """
 
 from importlib import import_module
 
 #: Every provider package.
 PROVIDER_PACKAGES = (
-    "debussy.provider.gcp",
-    "debussy.provider.aws",
-    "debussy.provider.azure",
-    "debussy.provider.sftp",
-    "debussy.provider.nocloud",
-    "debussy.provider.actian",
+    "debussy.provider.cloud.gcp",
+    "debussy.provider.cloud.aws",
+    "debussy.provider.cloud.azure",
+    "debussy.provider.transfer.sftp",
+    "debussy.provider.cloud.nocloud",
+    "debussy.provider.platform.actian",
 )
+
+#: The provider of runs with nothing configured: local folders stand in for
+#: buckets (the storage root) and a DuckDB file for the warehouse. The
+#: neutral packages reach it through ``local()``, so they name no provider.
+LOCAL_PROVIDER = "debussy.provider.cloud.nocloud"
 
 
 def declared(name: str) -> dict:
@@ -61,6 +92,12 @@ def airflow_modules() -> tuple[str, ...]:
         for package in PROVIDER_PACKAGES
         if (module := getattr(import_module(package), "AIRFLOW", None))
     )
+
+
+def local():
+    """The local provider's package (``LOCAL_PROVIDER``): ``storage_root()``,
+    ``local_uri()``, the default DuckDB and storage paths."""
+    return import_module(LOCAL_PROVIDER)
 
 
 def missing_extra(error: BaseException) -> str | None:

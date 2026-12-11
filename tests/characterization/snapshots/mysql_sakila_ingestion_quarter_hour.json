@@ -404,7 +404,7 @@
       ]
     },
     "DataIngestionMovement_rental.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stop_spark": {
-      "operator": "debussy.provider.gcp.airflow.DebussyDataprocDeleteClusterOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DebussyDataprocDeleteClusterOperator",
       "task_group": "DataIngestionMovement_rental.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "cluster_name": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_quarter_hour', task_ids='DataIngestionMovement_rental.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-rental",
@@ -419,7 +419,7 @@
       ]
     },
     "DataIngestionMovement_rental.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_rental.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {

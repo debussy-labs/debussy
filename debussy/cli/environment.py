@@ -101,7 +101,7 @@ def _print_resources(found, out) -> None:
 
 
 def cmd_env(args, out, ask_input=input) -> int:
-    from debussy.provider import resources
+    from debussy.provider.routing import resources
 
     found = resources.environment_resources(_environment_for_env_command(args, out))
     for resource in found:

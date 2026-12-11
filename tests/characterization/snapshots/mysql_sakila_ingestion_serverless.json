@@ -365,7 +365,7 @@
       ]
     },
     "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
-      "operator": "debussy.provider.gcp.airflow.DataprocServerlessSubmitJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DataprocServerlessSubmitJobOperator",
       "task_group": "DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "batch": {
@@ -430,7 +430,7 @@
       ]
     },
     "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -794,7 +794,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
-      "operator": "debussy.provider.gcp.airflow.DataprocServerlessSubmitJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DataprocServerlessSubmitJobOperator",
       "task_group": "DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "batch": {
@@ -859,7 +859,7 @@
       ]
     },
     "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_actor.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {
@@ -1123,7 +1123,7 @@
       ]
     },
     "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.jdbc_to_raw_vault": {
-      "operator": "debussy.provider.gcp.airflow.DataprocServerlessSubmitJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.DataprocServerlessSubmitJobOperator",
       "task_group": "DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif",
       "templated_fields": {
         "batch": {
@@ -1188,7 +1188,7 @@
       ]
     },
     "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
-      "operator": "debussy.provider.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
       "task_group": "DataIngestionMovement_film_category.RawVaultStorageLoadToDataWarehouseRawPhrase",
       "templated_fields": {
         "configuration": {

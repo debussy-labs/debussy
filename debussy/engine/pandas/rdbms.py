@@ -42,12 +42,12 @@ For SQLite, ``{"url": "sqlite:///path/to/file.db"}`` or ``{"path": ...}``.
 
 Ingres (``ingres``: Ingres, Actian X, Vector, the Actian Data Platform) is
 read without SQLAlchemy, through a DB-API connection over ODBC or JDBC
-(``debussy.provider.actian.connection``, which documents its keys; extras
+(``debussy.provider.platform.actian.connection``, which documents its keys; extras
 ``actian`` and ``actian-jdbc``). ``DBAPI_SOURCES`` lists such sources.
 
 ``output_uri`` is a ``gs://`` URI or a local directory
-(``debussy.provider.storage``). Writing to Cloud Storage uses the credentials
-of ``gcp_conn_id`` (``debussy.provider.gcp.credentials``).
+(``debussy.provider.routing.storage``). Writing to Cloud Storage uses the credentials
+of ``gcp_conn_id`` (``debussy.provider.cloud.gcp.credentials``).
 
 ``column_types`` maps column names to BigQuery types (``TIMESTAMP``, ``INT64``
 and so on, the types of the raw table definition). The Parquet file must carry
@@ -65,7 +65,7 @@ import logging
 from typing import Any
 
 from debussy.provider.connections import resolve_connection
-from debussy.provider.storage import replace_directory
+from debussy.provider.routing.storage import replace_directory
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ HASH_KEY_COLUMN = "_hash_key"
 
 #: Sources read with a DB-API reader of their own instead of SQLAlchemy:
 #: source type -> ``"module:function"`` taking (settings, database, query).
-DBAPI_SOURCES = {"ingres": "debussy.provider.actian.connection:read_query"}
+DBAPI_SOURCES = {"ingres": "debussy.provider.platform.actian.connection:read_query"}
 
 DEFAULT_DRIVERS = {
     "mysql": "mysql+pymysql",

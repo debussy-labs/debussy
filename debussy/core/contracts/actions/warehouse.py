@@ -3,7 +3,7 @@
 Motifs describe tables, loads, queries and extracts as named actions with
 plain params. This module is the contract: the actions and what their params
 mean. It names no warehouse. The providers implement it, each warehouse its
-own way (``debussy.provider.warehouses`` lists them, explains how to add one,
+own way (``debussy.provider.routing.warehouse`` lists them, explains how to add one,
 and decides which one runs). The environment's ``warehouse`` (``warehouse:
 <name>`` in the YAML) is read here (``configured_warehouse``); a provider
 setting may pick another, and a run with none is up to the orchestrator.
@@ -104,6 +104,6 @@ WAREHOUSE_TYPE_VARIABLE = "DEBUSSY__WAREHOUSE"
 def configured_warehouse() -> str | None:
     """The name of the environment's warehouse, else ``None``. The providers
     say which names exist, which settings pick one, and what a run with none
-    uses (``debussy.provider.warehouses``)."""
+    uses (``debussy.provider.routing.warehouse``)."""
     name = os.environ.get(WAREHOUSE_TYPE_VARIABLE)
     return name.lower() if name else None

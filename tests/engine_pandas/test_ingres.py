@@ -16,7 +16,7 @@ from debussy.engine.spark import rdbms_to_storage as spark_job
 from debussy.engine.spark import storage_to_rdbms as load_job
 from debussy.engine.spark.jdbc import DRIVER_ARTIFACTS, JDBC, jdbc
 from debussy.provider import missing_extra
-from debussy.provider.actian import connection as actian
+from debussy.provider.platform.actian import connection as actian
 
 QUERY = "SELECT * FROM film_actor ORDER BY actor_id"
 TYPES = {"last_update": "TIMESTAMP", "actor_id": "INT64"}

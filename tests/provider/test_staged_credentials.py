@@ -1,13 +1,13 @@
 """Credentials staged for a job that runs elsewhere
-(debussy.provider.staged_credentials), locally and on Airflow."""
+(debussy.provider.connections.staged), locally and on Airflow."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from debussy.provider import staged_credentials
-from debussy.provider.staged_credentials import (
+from debussy.provider.connections import staged
+from debussy.provider.connections.staged import (
     RUN_ID_TEMPLATE,
     folder_uri,
     job_settings,
@@ -64,23 +64,23 @@ def test_stage_and_delete(tmp_path, monkeypatch, form):
         "id": "mysql_dev",
     }
     folder = str(tmp_path / "staging/debussy/credentials/dag/run/film_actor")
-    first = staged_credentials.stage(connection[form], folder, database="sakila")
-    second = staged_credentials.stage(connection[form], folder, database="sakila")
+    first = staged.stage(connection[form], folder, database="sakila")
+    second = staged.stage(connection[form], folder, database="sakila")
     assert first != second  # a new token per try
     assert not Path(first).exists()  # the earlier try's file is replaced
     assert json.loads(Path(second).read_text()) == {**SETTINGS, "database": "sakila"}
     assert len(Path(second).stem) == 32
-    staged_credentials.delete(folder)
+    staged.delete(folder)
     assert not Path(folder).exists()
-    staged_credentials.delete(folder)  # nothing left: not an error
+    staged.delete(folder)  # nothing left: not an error
 
 
 def test_staging_under_a_storage_root(tmp_path, monkeypatch):
     monkeypatch.setenv("DEBUSSY__NOCLOUD__STORAGE_ROOT", str(tmp_path))
     monkeypatch.setenv("SOURCE_SECRET", json.dumps(SETTINGS))
-    uri = staged_credentials.stage("env:SOURCE_SECRET", "gs://b/staging/x")
+    uri = staged.stage("env:SOURCE_SECRET", "gs://b/staging/x")
     assert uri.startswith(str(tmp_path / "b/staging/x"))
-    staged_credentials.delete("gs://b/staging/x")
+    staged.delete("gs://b/staging/x")
     assert not (tmp_path / "b/staging/x").exists()
 
 

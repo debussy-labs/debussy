@@ -48,7 +48,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
     """Extract a query to the raw vault with the Spark engine: the job
     ``debussy.engine.spark.rdbms_to_storage`` on the environment's Spark
     runner (``debussy.core.contracts.actions.spark``), with the source's credentials staged as a
-    temporary file (``debussy.provider.staged_credentials``).
+    temporary file (``debussy.provider.connections.staged``).
 
     Tasks: ``stage_credentials``, ``start_spark`` (runners that start a
     runtime), ``jdbc_to_raw_vault``, ``stop_spark`` and ``delete_credentials``
@@ -93,7 +93,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
 
     def main_file_uri(self, runner: str, artifact_bucket: str) -> str:
         from debussy.engine import spark as spark_engine
-        from debussy.provider import spark as spark_runners
+        from debussy.provider.routing import spark as spark_runners
 
         settings = self.config.spark_settings
         if settings.get("main_file_uri"):
@@ -103,8 +103,8 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
         return spark_engine.artifact_uri(artifact_bucket, SPARK_JOB)
 
     def tasks(self):
-        from debussy.provider import spark as spark_runners
-        from debussy.provider.staged_credentials import RUN_ID_TEMPLATE, folder_uri
+        from debussy.provider.connections.staged import RUN_ID_TEMPLATE, folder_uri
+        from debussy.provider.routing import spark as spark_runners
 
         environment = self.config.environment
         spark = environment.engine("spark")

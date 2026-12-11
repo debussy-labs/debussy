@@ -17,7 +17,7 @@ The pipeline:
 Run it with the `debussy` command, from the repository root, with an
 environment YAML that points to your project, datasets and bucket (see
 `examples/environment.yaml`) and Google Cloud credentials
-(`debussy.provider.gcp.credentials`):
+(`debussy.provider.cloud.gcp.credentials`):
 
 ```bash
 pip install -e ".[gcp]"

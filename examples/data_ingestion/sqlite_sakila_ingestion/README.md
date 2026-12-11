@@ -39,7 +39,7 @@ python -c "import duckdb; print(duckdb.connect('.debussy/local/data/warehouse.du
 
 Without `--local`, the same command runs on the environment's warehouse: on
 GCP it writes to Cloud Storage and loads into BigQuery, with the credentials
-described in `debussy.provider.gcp.credentials`. That needs the `gcp` extra as
+described in `debussy.provider.cloud.gcp.credentials`. That needs the `gcp` extra as
 well.
 
 ## The same pipeline with Spark

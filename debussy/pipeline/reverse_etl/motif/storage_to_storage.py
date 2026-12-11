@@ -5,7 +5,7 @@ from debussy.core.model.motif import MotifBase
 #: Destination types of ``storage.to_storage``.
 DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
 #: Destination types with no local implementation yet (no
-#: ``debussy.provider.aws`` or ``debussy.provider.azure``): Airflow only.
+#: ``debussy.provider.cloud.aws`` or ``debussy.provider.cloud.azure``): Airflow only.
 AIRFLOW_ONLY = frozenset({"s3", "azure_blob", "adls"})
 
 
@@ -35,7 +35,7 @@ class StorageToStorageMotif(MotifBase):
 
     On Airflow each type is a provider transfer operator, or
     ``StorageToStorageOperator`` on the providers' hooks where there is none
-    (``adls``). Locally it is ``debussy.provider.storage.copy_file``, for
+    (``adls``). Locally it is ``debussy.provider.routing.storage.copy_file``, for
     ``gcs``, ``sftp`` and ``local``; ``s3``, ``azure_blob`` and ``adls`` run
     on Airflow only for now.
     """

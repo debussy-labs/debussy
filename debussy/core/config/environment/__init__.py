@@ -7,7 +7,7 @@ outbound layer (Reverse ETL). The environment names every layer, also the
 ones that no shipped pipeline writes yet, so that template pipelines and your
 own pipelines share the same places::
 
-    providers:                     # by a name you choose; type = debussy.provider.<type>
+    providers:                     # by a name you choose; type: a provider's (gcp, none...)
       main:
         type: gcp
         connection_id: google_cloud_debussy
@@ -62,7 +62,7 @@ NO_CATALOG = "local"
 
 def storage_schemes() -> dict[str, str]:
     """Provider type -> the scheme of its storage URIs, as the providers
-    declare them (``STORAGE_SCHEMES`` in ``debussy.provider.<package>``)."""
+    declare them (``STORAGE_SCHEMES`` in each provider package)."""
     from debussy.provider import declared
 
     return declared("STORAGE_SCHEMES")
@@ -111,8 +111,8 @@ class EnvironmentConfigError(ValueError):
 @dataclass(frozen=True)
 class Provider:
     """A provider the pipelines use: a cloud such as ``gcp``, or a service
-    such as a cloud-agnostic warehouse. ``type`` names its package,
-    ``debussy.provider.<type>``. Keys a provider needs beyond these go in
+    such as a cloud-agnostic warehouse. ``type`` is one its provider package
+    declares (``debussy.provider``). Keys a provider needs beyond these go in
     ``options``."""
 
     type: str
@@ -126,7 +126,7 @@ class Provider:
 @dataclass(frozen=True)
 class Warehouse:
     """The warehouse the ``warehouse.*`` actions run on
-    (``debussy.provider.warehouses``), and the provider whose credentials it
+    (``debussy.provider.routing.warehouse``), and the provider whose credentials it
     uses. ``provider`` may be left out when there is one provider.
     ``catalog`` is the first level of table names
     (``<catalog>.<schema>.<table>``): a Snowflake database, a Databricks

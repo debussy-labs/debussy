@@ -138,7 +138,7 @@ def test_the_airflow_core_builds_cloud_actions_without_the_google_provider():
         "from airflow.sdk import DAG\n"
         "from debussy.core.contracts.tasks import TaskSpec\n"
         "from debussy.orchestrator.airflow.tasks.build import build_task\n"
-        "from debussy.provider.gcp import airflow as gcp\n"
+        "from debussy.provider.cloud.gcp import airflow as gcp\n"
         "assert not gcp.HAS_GOOGLE_PROVIDER\n"
         "dag = DAG(dag_id='d', schedule=None, start_date=dt.datetime(2026, 1, 1))\n"
         "spec = TaskSpec(name='q', action='bigquery.insert_job',\n"
@@ -189,8 +189,8 @@ def test_unknown_schemes_are_an_error():
 def test_reads_fall_back_to_the_client_libraries_without_the_provider(
     monkeypatch, caplog
 ):
-    from debussy.provider import storage
-    from debussy.provider.gcp import airflow as gcp
+    from debussy.provider.cloud.gcp import airflow as gcp
+    from debussy.provider.routing import storage
 
     def missing(uri, conn_id):
         raise ModuleNotFoundError(
@@ -217,7 +217,7 @@ def test_local_files_are_read_and_replaced(tmp_path):
 def test_credentials_without_the_provider_come_from_the_connection(monkeypatch):
     from google.oauth2 import service_account
 
-    from debussy.provider.gcp import airflow as gcp
+    from debussy.provider.cloud.gcp import airflow as gcp
 
     class Connection:
         extra_dejson = {
@@ -245,7 +245,7 @@ def test_credentials_without_the_provider_come_from_the_connection(monkeypatch):
 def test_credentials_without_a_key_use_application_default(monkeypatch):
     import google.auth
 
-    from debussy.provider.gcp import airflow as gcp
+    from debussy.provider.cloud.gcp import airflow as gcp
 
     class Connection:
         extra_dejson = {"extra__google_cloud_platform__project": "legacy"}

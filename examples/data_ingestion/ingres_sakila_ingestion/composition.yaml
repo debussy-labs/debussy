@@ -12,7 +12,7 @@ source:
   name: sakila
   # A JSON object such as {"host": "localhost", "port": 21064, "jdbc_port": 21071,
   # "user": "...", "password": "...", "driver": "jdbc"}, in an environment
-  # variable (debussy.provider.actian.connection lists the keys).
+  # variable (debussy.provider.platform.actian.connection lists the keys).
   connection: env:INGRES_SAKILA_CONNECTION
 pipeline:
   id: ingres_sakila_ingestion

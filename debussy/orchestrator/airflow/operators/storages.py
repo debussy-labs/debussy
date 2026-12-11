@@ -1,7 +1,7 @@
 """The storages Debussy's own Airflow operators read and write, collected from
 the Airflow side of each provider.
 
-Each ``debussy.provider.<name>.airflow`` module (``CLOUD_STORAGE_MODULES``)
+Each ``debussy.provider.<kind>.<name>.airflow`` module (``CLOUD_STORAGE_MODULES``)
 declares its storages in a ``STORAGES`` dict: storage type -> its URI
 schemes, the provider package, and the operations it supports, built on the
 provider's hooks:
@@ -17,7 +17,7 @@ provider's hooks:
 The hook of a URI is picked by its scheme (``gs://`` -> Cloud Storage). A
 path without a scheme is ``local``. When a provider is missing, ``read``,
 ``list``, ``download`` and ``replace_directory`` use Debussy's own storage functions
-(``debussy.provider.storage``, with the client libraries and the Airflow
+(``debussy.provider.routing.storage``, with the client libraries and the Airflow
 connection's credentials), as the actions' fallback does.
 """
 
@@ -58,19 +58,19 @@ def _local_read(path, conn_id):
 
 
 def _local_list(pattern, conn_id):
-    from debussy.provider.storage import list_files
+    from debussy.provider.routing.storage import list_files
 
     return list_files(_path(pattern))
 
 
 def _local_replace_directory(path, file_name, data, conn_id):
-    from debussy.provider.storage import replace_directory
+    from debussy.provider.routing.storage import replace_directory
 
     return replace_directory(path, file_name, data)
 
 
 def _local_delete_directory(path, conn_id):
-    from debussy.provider.storage import delete_directory
+    from debussy.provider.routing.storage import delete_directory
 
     delete_directory(path)
 
@@ -134,7 +134,7 @@ def _with_fallback(uri: str, name: str, fallback, log_):
             package = storages()[storage]["provider"]
             log_.warning(
                 "%s is not installed: using Debussy's own %s storage functions "
-                "(debussy.provider.storage) instead.",
+                "(debussy.provider.routing.storage) instead.",
                 package,
                 storage,
             )
@@ -145,7 +145,7 @@ def _with_fallback(uri: str, name: str, fallback, log_):
 
 def read(uri: str, conn_id: str | None = None, log_=log) -> bytes:
     """The bytes of the file at ``uri``, with its provider's hook."""
-    from debussy.provider.storage import read_file
+    from debussy.provider.routing.storage import read_file
 
     return _with_fallback(uri, "read", read_file, log_)(uri, conn_id)
 
@@ -153,14 +153,14 @@ def read(uri: str, conn_id: str | None = None, log_=log) -> bytes:
 def list_files(pattern: str, conn_id: str | None = None, log_=log) -> list[str]:
     """The files matching ``pattern`` (``*`` in the file name), sorted, with
     its provider's hook."""
-    from debussy.provider import storage
+    from debussy.provider.routing import storage
 
     return _with_fallback(pattern, "list", storage.list_files, log_)(pattern, conn_id)
 
 
 def download(uri: str, local_path: str, conn_id: str | None = None, log_=log) -> None:
     """Copy the file at ``uri`` to ``local_path``, with its provider's hook."""
-    from debussy.provider import storage
+    from debussy.provider.routing import storage
 
     run = _with_fallback(uri, "download", storage.download_file, log_)
     run(uri, local_path, conn_id)
@@ -171,7 +171,7 @@ def replace_directory(
 ) -> str:
     """Replace the files under ``uri`` with one file, with its provider's
     hook. Returns the file's URI."""
-    from debussy.provider import storage
+    from debussy.provider.routing import storage
 
     uri = uri.strip().rstrip("/")
     run = _with_fallback(uri, "replace_directory", storage.replace_directory, log_)
@@ -180,7 +180,7 @@ def replace_directory(
 
 def delete_directory(uri: str, conn_id: str | None = None, log_=log) -> None:
     """Delete the files under ``uri``, with its provider's hook."""
-    from debussy.provider import storage
+    from debussy.provider.routing import storage
 
     uri = uri.strip().rstrip("/")
     run = _with_fallback(uri, "delete_directory", storage.delete_directory, log_)

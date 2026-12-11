@@ -2,14 +2,14 @@
 
 A cloud action (``bigquery.insert_job``, ``dataproc.create_batch``,
 ``storage.to_storage``...) runs on Airflow with its provider's operator
-(``debussy.provider.<cloud>.airflow``). When that operator cannot be imported,
+(``debussy.provider.<kind>.<name>.airflow``). When that operator cannot be imported,
 because the provider package is not installed, or when
 ``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`` forces it, the DAG gets a
 ``DebussyActionOperator`` instead: it runs the action's local implementation
 (the function the local orchestrator registers, from
 ``debussy.orchestrator.local.actions``) inside the task. The local functions
 read the credentials of the task's Airflow connection
-(``debussy.provider.gcp.credentials.connection_credentials``), and need the
+(``debussy.provider.cloud.gcp.credentials.connection_credentials``), and need the
 cloud's client libraries (``debussy[gcp]``).
 
 The fallback loses what only the provider operators bring: deferrable mode,

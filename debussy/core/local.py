@@ -6,7 +6,7 @@ By default it is ``.debussy/local`` in the current directory; the
     .debussy/local/
     ├── data/               # the data of local runs
     │   ├── storage/        # cloud storage with no cloud (debussy run --local)
-    │   ├── warehouse.duckdb  # the local warehouse (debussy.provider.nocloud)
+    │   ├── warehouse.duckdb  # the local warehouse (debussy.provider.cloud.nocloud)
     │   └── sources/        # source databases of the examples (sakila.db)
     └── runs/               # the JSON summary of each debussy run
 

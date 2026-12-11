@@ -12,7 +12,7 @@ from pathlib import Path
 
 #: The ``engines.spark`` section (``debussy.engine`` explains the keys). The
 #: runners are the ones the providers declare in ``SPARK_RUNNERS``
-#: (``debussy.provider.spark``).
+#: (``debussy.provider.routing.spark``).
 ENVIRONMENT = {
     "spark": {
         "required": ("staging_bucket",),

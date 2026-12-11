@@ -70,7 +70,7 @@ def source_settings(connection: str, gcp_conn_id) -> dict:
     """The settings of a source read without an Airflow hook: from the secret
     ``connection`` names, or from the Airflow connection of that id."""
     from debussy.provider.connections import is_secret_uri
-    from debussy.provider.secrets import read_secret
+    from debussy.provider.connections.secrets import read_secret
 
     if is_secret_uri(connection):
         return read_secret(connection, conn_id=gcp_conn_id)
@@ -140,7 +140,7 @@ def airflow_conn_id(connection: str, db_type: str, database: str, gcp_conn_id):
     ``AIRFLOW_CONN_<ID>`` variable of the task's own process, so the
     provider's hook can use it; nothing is stored in Airflow."""
     from debussy.provider.connections import is_secret_uri
-    from debussy.provider.secrets import read_secret
+    from debussy.provider.connections.secrets import read_secret
 
     if not is_secret_uri(connection):
         yield connection, None
