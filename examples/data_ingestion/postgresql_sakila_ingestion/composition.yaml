@@ -14,10 +14,9 @@ spark_config:  # the job; engines.spark.runner in the environment picks where it
     parallelism: 60
     software_config_image_version: "2.0"
   packages: [org.postgresql:postgresql:42.4.0]
-dag_parameters:
-  dag_id: postgresql_sakila_ingestion_daily
+pipeline:
+  id: postgresql_sakila_ingestion_daily
   description: Postgresql ingestion for sakila sample relational database.
-  catchup: true
   schedule: "0 5 * * *"
   max_active_runs: 1
   start_date:
@@ -35,8 +34,10 @@ dag_parameters:
     - type:ingestion
     - load:incremental
     - tier:5
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: actor
     extraction_query: >

@@ -3,10 +3,9 @@ name: bigquery_ingestion_policy_tags
 source_name: example
 source_type: bigquery
 description: BigQuery policy tags example
-dag_parameters:
-  dag_id: bigquery_ingestion_policy_tags
+pipeline:
+  id: bigquery_ingestion_policy_tags
   description: BigQuery policy tags example
-  catchup: false
   schedule: null
   start_date: !!timestamp 2022-01-01 00:00:00
   tags:
@@ -16,8 +15,10 @@ dag_parameters:
     - type:ingestion
     - load:full
     - tier:2
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: false
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: policy_tags
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_policy_tags.yaml

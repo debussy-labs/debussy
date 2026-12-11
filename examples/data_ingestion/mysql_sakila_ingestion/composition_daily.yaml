@@ -12,10 +12,9 @@ spark_config:  # the job; engines.spark.runner in the environment picks where it
     num_workers: 0
     subnet: subnet-cluster-services
     parallelism: 60
-dag_parameters:
-  dag_id: mysql_sakila_ingestion_daily
+pipeline:
+  id: mysql_sakila_ingestion_daily
   description: Mysql ingestion for sakila sample relational database.
-  catchup: true
   schedule: "@daily"
   max_active_runs: 1
   start_date:
@@ -33,8 +32,10 @@ dag_parameters:
     - type:ingestion
     - load:incremental
     - tier:5
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: film_actor
     extraction_query: >

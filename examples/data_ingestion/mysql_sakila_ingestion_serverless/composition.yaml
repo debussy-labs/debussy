@@ -14,10 +14,9 @@ spark_config:
     - file:///usr/lib/spark/external/spark-avro.jar
     - https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.28/mysql-connector-java-8.0.28.jar
     - gs://spark-lib/bigquery/spark-bigquery-latest_2.12.jar
-dag_parameters:
-  dag_id: mysql_sakila_ingestion_serverless
+pipeline:
+  id: mysql_sakila_ingestion_serverless
   description: Mysql ingestion for sakila sample relational database.
-  catchup: true
   schedule: "@daily"
   max_active_runs: 1
   start_date:
@@ -36,8 +35,10 @@ dag_parameters:
     - load:incremental
     - tier:5
     - granularity:daily
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: film_actor
     extraction_query: >
