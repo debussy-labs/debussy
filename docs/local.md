@@ -192,6 +192,8 @@ The old keys still work: `extraction_engine: dataproc` is `spark`, and `dataproc
 
 The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`) loads the exported file into the destination table. The file is Parquet (`output_config: {format: PARQUET}`, recommended: it keeps the column types and NULLs) or CSV. On Airflow it is `StorageToRdbmsOperator`, which writes with the Airflow hook of the destination connection (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`); without that provider it logs a warning and writes as local runs do, with the Airflow connection's credentials. Locally it runs with pandas (`debussy.engine.pandas.reverse_etl`). It reads the file from Cloud Storage, or from the storage root with no cloud, and upserts the rows by the table's primary key with SQLAlchemy (`MERGE` on SQL Server). The movement's `destination_type` names the database: `mysql`, `postgresql`, `sqlite` or `mssql` (or `sqlserver`); [`examples/reverse_etl/bigquery_to_sqlite`](../examples/reverse_etl/bigquery_to_sqlite) writes to a SQLite file. `destination_uri` is `<table>` or `<schema>.<table>`; SQLite has no schemas, so there `<schema>` is the file `<schema>.db` next to the database file, attached under that name and created on first use ([`examples/reverse_etl/duckdb_to_sqlite`](../examples/reverse_etl/duckdb_to_sqlite) writes `reverse_etl.films_per_actor`). A table without a primary key gets plain inserts, and a table that does not exist is created from the file's columns. In a CSV file, empty fields are NULL and BigQuery timestamps (`... UTC`) become datetimes.
 
+**Large tables.** The warehouse may export the result as many files (`<file_name>-*.<ext>`), and the load reads them one at a time, in batches of the movement's `batch_size` rows (50,000 by default), each upserted and committed on its own: memory holds one batch. A run that fails halfway leaves the batches already committed; a rerun upserts them again, but a table without a primary key gets them twice, so give the destination one. For atomic loads and parallel writes, use [the Spark load engine](#reverse-etl-to-a-database-with-spark).
+
 `destination_connection_id` names the destination, as `source_connection` does (`debussy.provider.connections`):
 
 | Value | Read from |
@@ -204,6 +206,22 @@ The JSON object has the keys of the source secrets: `url`, or `type` (default: t
 ```bash
 export DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "localhost", "user": "app", "password": "...", "database": "test"}'
 ```
+
+## Reverse ETL to a database with Spark
+
+With `load_engine: spark` (or a `spark_config`), the load runs as a Spark job on the environment's Spark runner, as [the RDBMS ingestion with Spark](#rdbms-ingestion-with-spark) does: `debussy/engine/spark/storage_to_rdbms.py` reads the exported Parquet files and writes them over JDBC into a staging table, `<table>__dby_<id>` next to the destination, with parallel connections. Then `rdbms.merge` moves the staging rows into the destination in one transaction, by its primary key (`INSERT ... SELECT ... ON DUPLICATE KEY UPDATE` on MySQL, `ON CONFLICT` on PostgreSQL and SQLite, `MERGE` on SQL Server; plain inserts without a key; a missing destination is created with the staging table's columns), and `rdbms.drop_table` drops the staging table, whatever the outcome. A failed run leaves the destination as it was.
+
+```yaml
+composition_type: reverse_etl_warehouse_to_rdbms
+load_engine: spark
+spark_config:
+  packages: [com.mysql:mysql-connector-j:9.1.0]
+  write_partitions: 8
+```
+
+`spark_config` takes the ingestion's keys (`runner`, `options`, `packages`, `jar_file_uris`, `properties`, `main_file_uri`) and `write_partitions`, the number of parallel JDBC connections (SQLite always gets one). The movement's `batch_size` is the rows per JDBC insert round trip. The Spark load reads Parquet only (`output_config: {format: PARQUET}`). The destination's credentials are staged for the job as the ingestion's source credentials are (`credentials.stage`, `credentials.delete`). On Airflow, `rdbms.merge` and `rdbms.drop_table` are `MergeTableOperator` and `DropTableOperator`, with the destination's Airflow hook. On a cluster runner (Dataproc), the database must be reachable from the cluster's network.
+
+[`examples/reverse_etl/duckdb_to_sqlite_spark`](../examples/reverse_etl/duckdb_to_sqlite_spark) runs with the local runner and no cloud; CI runs it on every change.
 
 ## Reverse ETL to storage
 

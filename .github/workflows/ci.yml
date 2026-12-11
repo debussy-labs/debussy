@@ -169,7 +169,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.ivy2.5.2
-          key: spark-ivy-${{ hashFiles('examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml') }}
+          key: spark-ivy-${{ hashFiles('examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml', 'examples/reverse_etl/duckdb_to_sqlite_spark/composition.yaml') }}
 
       - name: Install the core with DuckDB and PySpark
         run: |
@@ -194,6 +194,23 @@ jobs:
             --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
             --summary "$SLICE/run.json"
           python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM debussy_raw.sqlite_sakila_film_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 5)" "$SLICE/warehouse.duckdb"
+
+      # The round trip back with the Spark load engine: DuckDB -> Parquet ->
+      # Spark (local runner) -> a staging table -> one MERGE into SQLite. Run
+      # twice: the second run upserts into the table the first one created.
+      - name: Run the reverse ETL example with the Spark load engine
+        env:
+          EXAMPLE: examples/reverse_etl/duckdb_to_sqlite_spark
+          SLICE: ${{ runner.temp }}/no-cloud-spark
+        run: |
+          export DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL="{\"type\": \"sqlite\", \"path\": \"$SLICE/sakila.db\"}"
+          debussy validate "$EXAMPLE/composition.yaml"
+          for attempt in 1 2; do
+            debussy run "$EXAMPLE/composition.yaml" --logical-date 2022-01-01 \
+              --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
+              --summary "$SLICE/reverse_etl.json"
+          done
+          python -c "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); rows = c.execute('SELECT count(*) FROM films_per_actor_spark').fetchone()[0]; tables = [r[0] for r in c.execute('SELECT name FROM sqlite_master')]; print(rows, 'rows', tables); sys.exit(rows == 0 or tables != ['films_per_actor_spark'])" "$SLICE/reverse_etl.db"
 
   # Keep this job's name stable: the main branch ruleset requires it as a status
   # check. It passes only when every job above passed.

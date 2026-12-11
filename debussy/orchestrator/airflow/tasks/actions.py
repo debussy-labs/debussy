@@ -44,6 +44,8 @@ OPERATOR_ACTIONS = {
     dbt.RUN: "debussy.orchestrator.airflow.operators.dbt:DebussyDbtRunOperator",
     rdbms.TO_STORAGE: "debussy.orchestrator.airflow.operators.rdbms:RdbmsToStorageOperator",
     storage.TO_RDBMS: "debussy.orchestrator.airflow.operators.rdbms:StorageToRdbmsOperator",
+    rdbms.MERGE: "debussy.orchestrator.airflow.operators.staging:MergeTableOperator",
+    rdbms.DROP_TABLE: "debussy.orchestrator.airflow.operators.staging:DropTableOperator",
     credentials.STAGE: "debussy.orchestrator.airflow.operators.credentials:StageCredentialsOperator",
     credentials.DELETE: "debussy.orchestrator.airflow.operators.credentials:DeleteCredentialsOperator",
 }

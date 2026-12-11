@@ -10,6 +10,7 @@ from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
+from debussy.engine.pandas.staging import drop_table, merge_table
 from debussy.provider import declared, spark, staged_credentials, warehouses
 from debussy.provider.storage import copy_file
 
@@ -74,6 +75,8 @@ for _name, _action in (
     (warehouse.QUERY, _warehouse("query")),
     (warehouse.EXTRACT, _warehouse("extract")),
     (rdbms.TO_STORAGE, rdbms_to_storage),
+    (rdbms.MERGE, merge_table),
+    (rdbms.DROP_TABLE, drop_table),
     (storage.TO_RDBMS, storage_to_rdbms),
     (storage.TO_STORAGE, copy_file),
     (credentials.STAGE, staged_credentials.stage),

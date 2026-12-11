@@ -1,9 +1,10 @@
 from debussy.core.contracts.actions import storage
 from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.model.motif import MotifBase
+from debussy.pipeline.reverse_etl.protocols import PStorageToRdbmsMotif
 
 
-class StorageToRdbmsQueryMotif(MotifBase):
+class StorageToRdbmsQueryMotif(MotifBase, PStorageToRdbmsMotif):
     """Load the file the reverse ETL exported into a database table: the
     ``storage.to_rdbms`` action. On Airflow it is ``StorageToRdbmsOperator``
     (provider hooks); locally ``debussy.engine.pandas.reverse_etl``.

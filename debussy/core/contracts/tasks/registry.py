@@ -86,3 +86,14 @@ def identity(value):
     """Return ``value``: makes a rendered template a task result that later
     tasks can read with ``result_of``."""
     return value
+
+
+def short_id_task(name: str) -> TaskSpec:
+    """A task whose result is a short id unique to the task instance, used to
+    name resources a run creates (a Spark job, a staging table)."""
+    return TaskSpec(
+        name=name,
+        action=identity,
+        params={"value": "{{ ti.id.hex[:8] }}"},
+        templated={"value"},
+    )

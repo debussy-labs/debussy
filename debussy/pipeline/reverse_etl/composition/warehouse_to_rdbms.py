@@ -2,6 +2,9 @@ from debussy.core.contracts.table import TimePartitioning
 from debussy.core.lifecycle import EndPhrase, StartPhrase
 from debussy.core.model.composition import CompositionBase
 from debussy.pipeline.reverse_etl.config import ConfigReverseEtl
+from debussy.pipeline.reverse_etl.motif.spark_storage_to_rdbms import (
+    SparkStorageToRdbmsMotif,
+)
 from debussy.pipeline.reverse_etl.motif.storage_to_rdbms import (
     StorageToRdbmsQueryMotif,
 )
@@ -151,8 +154,24 @@ class ReverseEtlWarehouseToRdbmsComposition(CompositionBase):
     def data_storage_to_rdbms_phrase(
         self, movement_parameters: ReverseEtlMovementParameters
     ):
+        build_motif = self.load_motif_builders()[self.config.load_engine]
+        return StorageToDestinationPhrase(
+            name="StorageToRdbmsDestinationPhrase",
+            storage_to_destination_motif=build_motif(movement_parameters),
+        )
+
+    def load_motif_builders(self):
+        """Load engine -> the builder of its motif (``LOAD_ENGINES``)."""
+        return {
+            "pandas": self.pandas_storage_to_rdbms,
+            "spark": self.spark_storage_to_rdbms,
+        }
+
+    def pandas_storage_to_rdbms(
+        self, movement_parameters: ReverseEtlMovementParameters
+    ) -> StorageToRdbmsQueryMotif:
         output_config: OutputConfig = movement_parameters.output_config
-        storage_to_rdbms_destination = StorageToRdbmsQueryMotif(
+        return StorageToRdbmsQueryMotif(
             name="storage_to_rdbms",
             connection=movement_parameters.destination_connection_id,
             destination_table=movement_parameters.destination_uri,
@@ -163,11 +182,31 @@ class ReverseEtlWarehouseToRdbmsComposition(CompositionBase):
             batch_size=movement_parameters.batch_size,
         )
 
-        phrase = StorageToDestinationPhrase(
-            name="StorageToRdbmsDestinationPhrase",
-            storage_to_destination_motif=storage_to_rdbms_destination,
+    def spark_storage_to_rdbms(
+        self, movement_parameters: ReverseEtlMovementParameters
+    ) -> SparkStorageToRdbmsMotif:
+        from debussy.engine.spark.jdbc import jdbc
+
+        if movement_parameters.output_config.format.lower() != "parquet":
+            raise ValueError(
+                f"Movement {movement_parameters.name}: load_engine spark loads "
+                "Parquet files; set output_config.format to PARQUET"
+            )
+        rdbms_type = destination_database(movement_parameters.destination_type)
+        # The job fills {database} from the staged credentials, whose
+        # database defaults to the table's schema, as the pandas engine's.
+        driver, url = jdbc(rdbms_type, ", or use load_engine pandas")
+        return SparkStorageToRdbmsMotif(
+            name="storage_to_rdbms",
+            movement_name=movement_parameters.name,
+            connection=movement_parameters.destination_connection_id,
+            destination_table=movement_parameters.destination_uri,
+            rdbms_type=rdbms_type,
+            jdbc_driver=driver,
+            jdbc_url=url,
+            gcp_conn_id=self.config.environment.warehouse_connection_id,
+            batch_size=movement_parameters.batch_size,
         )
-        return phrase
 
     @classmethod
     def create_from_yaml(

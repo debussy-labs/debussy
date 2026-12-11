@@ -1,0 +1,44 @@
+# Reverse ETL with the Spark load engine: the same round trip as
+# ../duckdb_to_sqlite, loaded by the Spark job (debussy.engine.spark) with the
+# local runner. Spark writes the exported files into a staging table, then one
+# transaction moves the rows into the destination (rdbms.merge). Needs the
+# spark extra and Java, and the ingestion of
+# examples/data_ingestion/sqlite_sakila_ingestion first:
+#
+#   debussy run examples/reverse_etl/duckdb_to_sqlite_spark/composition.yaml \
+#     --logical-date 2022-01-01 --local
+composition_type: reverse_etl_warehouse_to_rdbms
+name: reverse_etl_duckdb_to_sqlite_spark
+description: Round trip with no cloud and the Spark load engine, the films per actor from DuckDB back to SQLite
+load_engine: spark
+spark_config:
+  runner: local  # spark-submit on this machine; a cluster runner needs no change but this line
+  packages: [org.xerial:sqlite-jdbc:3.47.1.0]  # the JDBC driver
+  # write_partitions: 8  # parallel JDBC connections (SQLite always gets one)
+dag_parameters:
+  dag_id: reverse_etl_duckdb_to_sqlite_spark
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2022, month: 1, day: 1}
+  default_args: {owner: debussy}
+extraction_movements:
+  - name: films_per_actor
+    reverse_etl_query: >
+      SELECT actor_id, count(*) AS films,
+      CAST('{{ logical_date }}' AS TIMESTAMP) AS execution_date,
+      now() AS load_ts
+      FROM ${DEBUSSY__RAW_DATASET}.sqlite_sakila_film_actor GROUP BY actor_id
+    reverse_etl_dataset_partition_type: DAY
+    reverse_etl_dataset_partition_field: execution_date
+    extraction_query_from_temp: >
+      SELECT actor_id, films, execution_date
+      FROM ${DEBUSSY__REVERSE_ETL_DATASET}.reverse_etl_duckdb_to_sqlite_spark_films_per_actor
+      WHERE execution_date = CAST('{{{{ logical_date }}}}' AS TIMESTAMP)
+    output_config:
+      format: PARQUET
+      file_name: films_per_actor_{{ ds_nodash }}.parquet
+    destination_type: sqlite
+    destination_uri: reverse_etl.films_per_actor_spark
+    destination_connection_id: sqlite_reverse_etl
+    # Rows per JDBC insert round trip (the Spark job's batchsize).
+    # batch_size: 50000
