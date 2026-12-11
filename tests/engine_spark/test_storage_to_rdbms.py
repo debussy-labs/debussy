@@ -146,9 +146,9 @@ def test_spark_config_alone_means_the_spark_engine():
     config = ConfigReverseEtl("n", "d", None, [], None, spark_config={})
     assert config.load_engine == "spark"
     assert ConfigReverseEtl("n", "d", None, [], None).load_engine == "pandas"
-    with pytest.raises(ValueError, match="Invalid load_engine 'beam'"):
+    with pytest.raises(ValueError, match="Invalid engine 'beam'"):
         ConfigReverseEtl("n", "d", None, [], None, load_engine="beam")
-    with pytest.raises(ValueError, match="unknown keys partitions"):
+    with pytest.raises(ValueError, match="unknown spark keys partitions"):
         ConfigReverseEtl("n", "d", None, [], None, spark_config={"partitions": 2})
 
 
@@ -161,7 +161,7 @@ def test_the_spark_load_needs_parquet(monkeypatch, tmp_path):
     monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(REPO_ROOT))
     config, composition_cls = load_yaml_pipeline(pipeline, ENVIRONMENT)
     try:
-        with pytest.raises(ValueError, match="load_engine spark loads Parquet files"):
+        with pytest.raises(ValueError, match="the spark engine loads Parquet files"):
             build_workflow(config, composition_cls, LocalWorkflowService())
     finally:
         inject.clear()
@@ -174,7 +174,7 @@ def test_storage_destinations_refuse_a_load_engine(monkeypatch, tmp_path):
     monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(REPO_ROOT))
     config, composition_cls = load_yaml_pipeline(pipeline, ENVIRONMENT)
     try:
-        with pytest.raises(ValueError, match="apply to database destinations"):
+        with pytest.raises(ValueError, match="applies to database destinations"):
             build_workflow(config, composition_cls, LocalWorkflowService())
     finally:
         inject.clear()

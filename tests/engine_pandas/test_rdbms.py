@@ -80,7 +80,7 @@ def test_serverless_example_runs_on_the_serverless_runner(monkeypatch):
 def test_engine_choice_is_checked(monkeypatch):
     config, _ = load_pipeline(monkeypatch)
     fields = {**config.__dict__, "extraction_engine": "beam"}
-    with pytest.raises(ValueError, match="Invalid extraction_engine 'beam'"):
+    with pytest.raises(ValueError, match="Invalid engine 'beam'"):
         ConfigRdbmsDataIngestion(**fields)
     # dataproc is the old name of the spark engine.
     fields["extraction_engine"] = "dataproc"
@@ -89,7 +89,7 @@ def test_engine_choice_is_checked(monkeypatch):
     fields.update(extraction_engine="pandas", spark_config={"options": {}})
     assert ConfigRdbmsDataIngestion(**fields).extraction_engine == "pandas"
     fields.update(spark_config={"cluster": "x"})
-    with pytest.raises(ValueError, match="spark_config: unknown keys cluster"):
+    with pytest.raises(ValueError, match="engine: unknown spark keys cluster"):
         ConfigRdbmsDataIngestion(**fields)
 
 
