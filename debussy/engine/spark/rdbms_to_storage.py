@@ -91,7 +91,13 @@ def extract(
         reader = reader.option("user", user)
     if password is not None:
         reader = reader.option("password", password)
-    frame = reader.load()
+    try:
+        frame = reader.load()
+    except Exception as error:
+        clear = missing_driver(error, driver)
+        if clear is None:
+            raise
+        raise clear from error
     frame = frame.withColumn("_hash_key", F.md5(F.concat_ws("", *frame.columns)))
     frame = cast_columns(frame, column_types or {})
     frame.write.format("parquet").mode("overwrite").save(output_uri)
@@ -142,10 +148,31 @@ def main(argv: list[str]) -> None:
 
 
 class _Missing(dict):
-    """A mapping that leaves a placeholder it cannot fill as it is."""
+    """A mapping that leaves a placeholder it cannot fill as it is, after
+    the defaults of the optional ones (``URL_DEFAULTS``)."""
 
     def __missing__(self, key):
+        if key in URL_DEFAULTS:
+            return URL_DEFAULTS[key]
         return "{" + key + "}"
+
+
+#: Optional URL placeholders and their defaults (``debussy.engine.spark.jdbc``).
+URL_DEFAULTS = {"jdbc_port": "27839", "jdbc_options": ""}
+
+
+def missing_driver(error: Exception, driver: str) -> Exception | None:
+    """A clear error when ``error`` says the JDBC ``driver`` is not on the
+    classpath, else None."""
+    text = str(error)
+    if "ClassNotFoundException" in text or "No suitable driver" in text:
+        return RuntimeError(
+            f"The JDBC driver {driver} is not on Spark's classpath: add its Maven "
+            "coordinate (group:artifact:version) to the pipeline's engine.packages, "
+            "for example com.ingres.jdbc:iijdbc:12.1-4.6.5 for Ingres "
+            "(debussy.engine.spark.jdbc.DRIVER_ARTIFACTS lists them)"
+        )
+    return None
 
 
 if __name__ == "__main__":

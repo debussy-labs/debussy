@@ -73,6 +73,12 @@ class RdbmsToStorageOperator(BaseOperator):
         implementation reads it."""
         from debussy.engine.pandas import rdbms
 
+        if self.source_type.lower() in rdbms.DBAPI_SOURCES:
+            # No Airflow provider has a hook for these: read as locally.
+            settings = connections.source_settings(self.connection, self.gcp_conn_id)
+            return rdbms.read_frame(
+                self.source_type, settings, self.database, self.query
+            )
         with connections.airflow_conn_id(
             self.connection, self.source_type, self.database, self.gcp_conn_id
         ) as (conn_id, settings):

@@ -42,6 +42,7 @@ PROVIDER_PACKAGES = (
     "debussy.provider.azure",
     "debussy.provider.sftp",
     "debussy.provider.nocloud",
+    "debussy.provider.actian",
 )
 
 

@@ -40,6 +40,11 @@ sqlite         ``sqlite``             none
 
 For SQLite, ``{"url": "sqlite:///path/to/file.db"}`` or ``{"path": ...}``.
 
+Ingres (``ingres``: Ingres, Actian X, Vector, the Actian Data Platform) is
+read without SQLAlchemy, through a DB-API connection over ODBC or JDBC
+(``debussy.provider.actian.connection``, which documents its keys; extras
+``actian`` and ``actian-jdbc``). ``DBAPI_SOURCES`` lists such sources.
+
 ``output_uri`` is a ``gs://`` URI or a local directory
 (``debussy.provider.storage``). Writing to Cloud Storage uses the credentials
 of ``gcp_conn_id`` (``debussy.provider.gcp.credentials``).
@@ -68,6 +73,10 @@ PARQUET_FILE_NAME = "part-00000.parquet"
 DEFAULT_FILE_FORMAT = "parquet"
 HASH_KEY_COLUMN = "_hash_key"
 
+#: Sources read with a DB-API reader of their own instead of SQLAlchemy:
+#: source type -> ``"module:function"`` taking (settings, database, query).
+DBAPI_SOURCES = {"ingres": "debussy.provider.actian.connection:read_query"}
+
 DEFAULT_DRIVERS = {
     "mysql": "mysql+pymysql",
     "postgresql": "postgresql+psycopg",
@@ -90,8 +99,9 @@ def rdbms_to_storage(
     Returns the number of rows and the file written."""
     file_name, serialize = file_writer(file_format)
     settings = resolve_connection(connection, gcp_conn_id=gcp_conn_id)
-    url = connection_url(source_type, settings, database)
-    frame = prepare_frame(read_query(url, query), column_types)
+    frame = prepare_frame(
+        read_frame(source_type, settings, database, query), column_types
+    )
     path = replace_directory(
         output_uri, file_name, serialize(frame), conn_id=gcp_conn_id
     )
@@ -103,6 +113,18 @@ def prepare_frame(frame, column_types: dict[str, str] | None = None):
     """The query result ``frame`` as it is written: with ``_hash_key``, then
     with the columns of ``column_types`` cast."""
     return cast_columns(with_hash_key(frame), column_types or {})
+
+
+def read_frame(source_type: str, settings: dict, database: str, query: str):
+    """The result of ``query`` on the source ``settings`` describe: with its
+    DB-API reader (``DBAPI_SOURCES``), else with SQLAlchemy."""
+    reader = DBAPI_SOURCES.get(source_type.lower())
+    if reader is not None:
+        from importlib import import_module
+
+        module, _, function = reader.partition(":")
+        return getattr(import_module(module), function)(settings, database, query)
+    return read_query(connection_url(source_type, settings, database), query)
 
 
 def connection_url(source_type: str, connection: dict, database: str):

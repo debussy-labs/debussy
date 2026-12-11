@@ -71,6 +71,12 @@ airflow-postgresql = [
     "apache-airflow-providers-postgres",
 ]
 mssql = ["pymssql"]
+# Actian (Ingres, Actian X, Vector, Actian Data Platform) sources, read in
+# process: actian over ODBC (pyodbc; needs the Actian Client's ODBC driver),
+# actian-jdbc over JDBC (JPype; needs Java 17+, the driver jar is downloaded
+# from Maven Central). The Spark engine needs neither (engine.packages).
+actian = ["pyodbc>=5"]
+actian-jdbc = ["JPype1>=1.5"]
 airflow-mssql = [
     "debussy[airflow,mssql]",
     "apache-airflow-providers-microsoft-mssql",
