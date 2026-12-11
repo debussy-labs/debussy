@@ -20,10 +20,12 @@ error.
 import argparse
 import os
 import sys
+import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
 from debussy import __version__
+from debussy.cli import migrate
 from debussy.cli.environment import (
     ENVIRONMENT_FILE_NAMES,
     ENVIRONMENT_FILE_VARIABLE,
@@ -43,6 +45,7 @@ from debussy.cli.pipelines import (
     parse_setting,
     render_plan,
 )
+from debussy.core.deprecation import DebussyDeprecationWarning
 from debussy.core.local import LOCAL_HOME_VARIABLE
 from debussy.provider import nocloud
 
@@ -70,7 +73,8 @@ def make_parser() -> argparse.ArgumentParser:
         prog="debussy",
         add_help=False,
         description="Write an environment file and check its buckets and datasets, "
-        "then plan, validate and run Debussy pipelines locally, without Airflow.",
+        "then plan, validate and run Debussy pipelines locally, without Airflow. "
+        "`debussy migrate` rewrites a 1.x project for 2.0.",
     )
     parser.add_argument(
         "-h", "--help", action="help", help="show the commands and exit"
@@ -239,6 +243,7 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
     )
+    migrate.add_parser(commands)
     return parser
 
 
@@ -248,7 +253,21 @@ COMMANDS = {
     "run": cmd_run,
     "init": cmd_init,
     "env": cmd_env,
+    "migrate": migrate.cmd_migrate,
 }
+
+
+def _show_warning(show):
+    """Prints Debussy's deprecation warnings as one ``debussy: warning:``
+    line, and other warnings as Python does."""
+
+    def show_warning(message, category, filename, lineno, file=None, line=None):
+        if issubclass(category, DebussyDeprecationWarning):
+            print(f"debussy: warning: {message}", file=sys.stderr)
+        else:
+            show(message, category, filename, lineno, file, line)
+
+    return show_warning
 
 
 def main(argv: Sequence[str] | None = None, out=None) -> int:
@@ -265,7 +284,11 @@ def main(argv: Sequence[str] | None = None, out=None) -> int:
     )
     os.environ["DEBUSSY__DAGS_FOLDER"] = str(Path(root).resolve())
     try:
-        return COMMANDS[args.command](args, out)
+        with warnings.catch_warnings():
+            # Python hides DeprecationWarnings raised by library code.
+            warnings.simplefilter("default", DebussyDeprecationWarning)
+            warnings.showwarning = _show_warning(warnings.showwarning)
+            return COMMANDS[args.command](args, out)
     except (CliError, FileNotFoundError, ValueError, ImportError) as error:
         print(f"debussy: error: {error}", file=sys.stderr)
         return EXIT_USAGE

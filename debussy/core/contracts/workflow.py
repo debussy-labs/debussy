@@ -46,8 +46,11 @@ class PWorkflowService(Protocol):
     def movement_group(self, group_id, workflow_dag) -> PMovementGroup:
         pass
 
-    def workflow_dag(self, dag_id, **kwargs) -> PWorkflowDag:
-        pass
+    def workflow_dag(self, dag_id, pipeline=None, **kwargs) -> PWorkflowDag:
+        """The workflow of one pipeline. ``pipeline`` is its
+        ``ConfigPipeline``: each orchestrator turns the neutral keys and its
+        own settings (``pipeline.options(<name>)``) into its arguments.
+        ``kwargs`` are orchestrator arguments given directly."""
 
     def chain_tasks(self, *tasks):
         pass

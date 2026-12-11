@@ -16,10 +16,9 @@ extraction_engine: spark
 spark_config:
   runner: local  # spark-submit on this machine; a cluster runner needs no change but this line
   packages: [org.xerial:sqlite-jdbc:3.47.1.0]  # the JDBC driver
-dag_parameters:
-  dag_id: sqlite_sakila_ingestion_spark
+pipeline:
+  id: sqlite_sakila_ingestion_spark
   description: SQLite ingestion for the sakila sample database, with the local Spark runner.
-  catchup: true
   schedule: "@daily"
   max_active_runs: 1
   start_date:
@@ -37,8 +36,10 @@ dag_parameters:
     - type:ingestion
     - load:incremental
     - tier:5
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: film_actor
     extraction_query: >

@@ -12,10 +12,9 @@ source_type: sqlite
 description: SQLite ingestion with pandas
 # A JSON object such as {"path": "sakila.db"}, in an environment variable.
 source_connection: env:SQLITE_SAKILA_CONNECTION
-dag_parameters:
-  dag_id: sqlite_sakila_ingestion
+pipeline:
+  id: sqlite_sakila_ingestion
   description: SQLite ingestion for the sakila sample database, without Dataproc.
-  catchup: true
   schedule: "@daily"
   max_active_runs: 1
   start_date:
@@ -33,8 +32,10 @@ dag_parameters:
     - type:ingestion
     - load:incremental
     - tier:5
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: film_actor
     extraction_query: >

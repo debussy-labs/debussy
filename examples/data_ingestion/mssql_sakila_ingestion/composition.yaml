@@ -12,10 +12,9 @@ spark_config:  # the job; engines.spark.runner in the environment picks where it
     num_workers: 0
     subnet: subnet-cluster-services
     parallelism: 60
-dag_parameters:
-  dag_id: mssql_sakila_ingestion_daily
+pipeline:
+  id: mssql_sakila_ingestion_daily
   description: Mssql ingestion for sakila sample relational database.
-  catchup: true
   schedule: "0 5 * * *"
   start_date:
     year: 2006
@@ -32,8 +31,10 @@ dag_parameters:
     - type:ingestion
     - load:incremental
     - tier:5
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: country
     extraction_query: >

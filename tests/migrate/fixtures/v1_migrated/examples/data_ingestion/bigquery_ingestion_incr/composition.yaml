@@ -1,0 +1,37 @@
+composition_type: bigquery_ingestion
+name: bigquery_ingestion_incr
+source_name: example
+source_type: bigquery
+description: BigQuery ingestion
+pipeline:
+  id: bigquery_ingestion_incr
+  description: BigQuery incremental ingestion. Overwriting logical partitions and versioning on storage
+  schedule: "*/30 * * * *" # At every minute.
+  start_date:
+    year: 2022
+    month: 1
+    day: 1
+  tags:
+    - framework:debussy_concert
+    - project:example
+    - source:bigquery
+    - type:ingestion
+    - load:incremental
+    - tier:1
+  airflow:
+    catchup: false
+    default_args:
+      owner: debussy
+ingestion_parameters:
+  - name: sintetico_incr
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_incr.yaml
+    extraction_query: >
+      SELECT 'dado' as data,
+      TIMESTAMP '{{ logical_date }}' as airflow_logical_date,
+      '${PWD}' as pwd_env_var,
+      '${DEBUSSY__PROJECT}' as debussy_concert_env_project,
+      '${NOT_DEFINED_ENV|default_value}' as env_default_value_example
+    extract_connection_id: google_cloud_debussy
+    data_partitioning:
+      gcs_partition_schema: _load_flag=incr/_logical_ts={{ logical_date }}/_ingestion_ts={{ run_start }}
+      destination_partition: "{{ logical_date.strftime('%Y%m%d%H') }}"

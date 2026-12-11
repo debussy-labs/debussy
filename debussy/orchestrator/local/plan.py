@@ -71,7 +71,8 @@ class Plan:
     """A pipeline as the local orchestrator runs it."""
 
     dag_id: str
-    #: The DAG arguments from the YAML (schedule, start_date, ...).
+    #: The pipeline's neutral settings (schedule, start_date, retries...) and
+    #: its ``pipeline.local`` ones.
     dag_kwargs: dict[str, Any] = field(default_factory=dict)
     groups: dict[str, Group] = field(default_factory=dict)
     #: Tasks by id, in build order.

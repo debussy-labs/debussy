@@ -48,10 +48,10 @@ class CompositionBase(PComposition):
     ) -> list[PWorkflowDag]:
         dags = list()
         for movement_parameter in self.config.movements_parameters:
-            name = self.config.dag_parameters.dag_id + "." + movement_parameter.name
-            kwargs = {**self.config.dag_parameters}
-            del kwargs["dag_id"]
-            workflow_dag = self.workflow_service.workflow_dag(dag_id=name, **kwargs)
+            pipeline = self.config.pipeline
+            workflow_dag = self.workflow_service.workflow_dag(
+                dag_id=pipeline.id + "." + movement_parameter.name, pipeline=pipeline
+            )
             movement_builder(movement_parameter).play(workflow_dag=workflow_dag)
             dags.append(workflow_dag)
         return dags
@@ -59,10 +59,10 @@ class CompositionBase(PComposition):
     def build(
         self, movement_builder: Callable[[MovementParametersType], PMovement]
     ) -> PWorkflowDag:
-        name = self.config.dag_parameters.dag_id
-        kwargs = {**self.config.dag_parameters}
-        del kwargs["dag_id"]
-        workflow_dag = self.workflow_service.workflow_dag(dag_id=name, **kwargs)
+        pipeline = self.config.pipeline
+        workflow_dag = self.workflow_service.workflow_dag(
+            dag_id=pipeline.id, pipeline=pipeline
+        )
 
         for movement_parameter in self.config.movements_parameters:
             movement = movement_builder(movement_parameter)

@@ -186,7 +186,8 @@ def run_plan(
     ``context``, plus ``run_context`` if its callable has that parameter. Its return value is passed on to later tasks:
     ``ti.xcom_pull(task_ids="<task id>")`` reads it by task id, and
     ``task_result('<name>')`` (see ``result_of``) by its name within the motif.
-    A failed task is run again ``retries`` times. After the first failure no
+    A failed task is run again ``retries`` times (its own, else the pipeline's
+    ``pipeline.retries``). After the first failure no
     other task runs, except the ``always_run`` ones (for example, cleanup).
 
     A partial run (``select``, task ids) runs only those tasks. The others
@@ -234,7 +235,14 @@ def run_plan(
             log.info("task skipped task_id=%s state=%s", task.id, state.value)
             continue
 
-        task_run = _run_task(task, context, results, registry, retry_delay)
+        task_run = _run_task(
+            task,
+            context,
+            results,
+            registry,
+            retry_delay,
+            plan.dag_kwargs.get("retries"),
+        )
         states[task.id] = task_run.state
         run.tasks.append(task_run)
         if task_run.state is TaskState.SUCCESS:
@@ -267,11 +275,13 @@ def _run_task(
     results: dict[str, Any],
     registry: ActionRegistry,
     retry_delay: float,
+    default_retries: int | None = None,
 ) -> TaskRun:
     spec = task.spec
     implementation = registry.resolve_spec(spec)
     task_run = TaskRun(task.id, TaskState.FAILED, started_at=_now())
-    max_attempts = 1 + (spec.retries or 0)
+    retries = spec.retries if spec.retries is not None else default_retries
+    max_attempts = 1 + (retries or 0)
     while task_run.attempts < max_attempts:
         task_run.attempts += 1
         log.info("task started task_id=%s attempt=%d", task.id, task_run.attempts)
