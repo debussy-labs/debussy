@@ -192,3 +192,44 @@ def test_unknown_file_formats_fail_when_the_dag_is_parsed():
             output_uri="gs://bucket/prefix",
             file_format="avro",
         )
+
+
+def test_ingres_reads_without_a_hook(source, tmp_path, monkeypatch):
+    """No Airflow provider has an Ingres hook: the operator reads as local
+    runs do, with the Airflow connection's fields and extra, or a secret."""
+    from debussy.provider.actian import connection as actian
+
+    seen = []
+
+    def connect(settings, database):
+        seen.append(settings)
+        return sqlite3.connect(source)
+
+    monkeypatch.setattr(actian, "connect", connect)
+    monkeypatch.setenv(
+        "AIRFLOW_CONN_INGRES",
+        json.dumps(
+            {
+                "conn_type": "generic",
+                "host": "h",
+                "login": "u",
+                "schema": "db",
+                "extra": {"driver": "jdbc", "jdbc_port": 1234},
+            }
+        ),
+    )
+    monkeypatch.setenv("INGRES_SECRET", json.dumps({"host": "h2", "driver": "jdbc"}))
+    for connection in ("ingres", "env:INGRES_SECRET"):
+        task = operator(tmp_path / connection.replace(":", "_"), connection)
+        task.source_type = "ingres"
+        table = pq.read_table(task.execute({})["path"])
+        assert table.to_pydict() == local_result(tmp_path).to_pydict()
+    assert seen[0] == {
+        "type": "generic",
+        "host": "h",
+        "user": "u",
+        "database": "db",
+        "driver": "jdbc",
+        "jdbc_port": 1234,
+    }
+    assert seen[1] == {"host": "h2", "driver": "jdbc"}

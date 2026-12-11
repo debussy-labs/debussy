@@ -1,0 +1,59 @@
+# The same pipeline as composition.yaml, extracted by the Spark job over JDBC
+# with the local runner. Needs the spark extra and Java (see README.md):
+#
+#   debussy run examples/data_ingestion/ingres_sakila_ingestion/composition_spark.yaml \
+#     --logical-date 2006-02-15 --data-interval-end 2006-02-16 --local
+composition_type: rdbms_ingestion
+os_env_prefix: INGRES_SAKILA_SPARK
+name: ingres_sakila_ingestion_spark
+source:
+  type: ingres
+  name: sakila
+  # A JSON object such as {"host": "localhost", "port": 21064, "jdbc_port": 21071,
+  # "user": "...", "password": "...", "driver": "jdbc"}, in an environment
+  # variable (debussy.provider.actian.connection lists the keys).
+  connection: env:INGRES_SAKILA_CONNECTION
+engine:
+  type: spark
+  runner: local  # spark-submit on this machine; a cluster runner needs no change but this line
+  packages: [com.ingres.jdbc:iijdbc:12.1-4.6.5]  # the JDBC driver
+pipeline:
+  id: ingres_sakila_ingestion_spark
+  description: Ingres ingestion for the sakila sample database, with the local Spark runner.
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date:
+    year: 2006
+    month: 2
+    day: 15
+  end_date:
+    year: 2006
+    month: 2
+    day: 16
+  tags:
+    - framework:debussy
+    - project:example
+    - source:ingres
+    - type:ingestion
+    - load:incremental
+    - tier:5
+  airflow:
+    catchup: true
+    default_args:
+      owner: debussy
+movements:
+  - name: film_actor
+    extraction_query: >
+      SELECT actor_id, film_id, last_update
+      FROM film_actor
+      WHERE last_update >= TIMESTAMP '{{ ${INGRES_SAKILA_SPARK_WINDOW_START} }}'
+        AND last_update <  TIMESTAMP '{{ ${INGRES_SAKILA_SPARK_WINDOW_END} }}'
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/ingres_sakila_film_actor.yaml
+    data_partitioning:
+      gcs_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${INGRES_SAKILA_SPARK_WINDOW_START}
+        }}/_ts_window_end={{ ${INGRES_SAKILA_SPARK_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
