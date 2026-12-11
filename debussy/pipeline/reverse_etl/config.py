@@ -1,9 +1,7 @@
-from yaml_env_var_parser import load as yaml_load
-
 from debussy.core.config.composition import ConfigComposition
 from debussy.core.config.environment import ConfigEnvironment
-from debussy.core.config.loading import drop_loader_keys
-from debussy.core.config.pipeline import as_pipeline, pipeline_from_config
+from debussy.core.config.pipeline import as_pipeline
+from debussy.core.config.shape import YamlShape, load_yaml
 from debussy.pipeline.reverse_etl.movement_parameters import (
     ReverseEtlMovementParameters,
 )
@@ -25,6 +23,13 @@ SPARK_CONFIG_KEYS = (
 
 
 class ConfigReverseEtl(ConfigComposition):
+    yaml_shape = YamlShape(
+        movements_key="extraction_movements",
+        engine_key="load_engine",
+        engines_with_settings=("spark",),
+        python_movements_key="extraction_movements",
+    )
+
     def __init__(
         self,
         name,
@@ -45,13 +50,13 @@ class ConfigReverseEtl(ConfigComposition):
         engine = load_engine or ("spark" if spark_config is not None else "pandas")
         if engine not in LOAD_ENGINES:
             raise ValueError(
-                f"Invalid load_engine {engine!r}; expected one of {list(LOAD_ENGINES)}"
+                f"Invalid engine {engine!r}; expected one of {list(LOAD_ENGINES)}"
             )
         if spark_config is not None:
             unknown = sorted(set(spark_config) - set(SPARK_CONFIG_KEYS))
             if unknown:
                 raise ValueError(
-                    f"spark_config: unknown keys {', '.join(unknown)} "
+                    f"engine: unknown spark keys {', '.join(unknown)} "
                     f"(valid keys: {', '.join(SPARK_CONFIG_KEYS)})"
                 )
         #: ``pandas`` (the default) or ``spark``; a ``spark_config`` alone
@@ -80,20 +85,11 @@ class ConfigReverseEtl(ConfigComposition):
 
     @classmethod
     def load_from_file(cls, composition_config_file_path, env_file_path):
-
-        env_config = ConfigEnvironment.load_from_file(env_file_path)
-
-        with open(composition_config_file_path) as file:
-            config = yaml_load(file)
-        drop_loader_keys(config)
-        config["environment"] = env_config
-        extract_movements = [
-            ReverseEtlMovementParameters.load_from_dict(parameters)
-            for parameters in config["extraction_movements"]
-        ]
-        config["extraction_movements"] = extract_movements
-        config["pipeline"] = pipeline_from_config(
-            config, str(composition_config_file_path)
+        config, movements = load_yaml(
+            composition_config_file_path, env_file_path, cls.yaml_shape
         )
-
+        config["extraction_movements"] = [
+            ReverseEtlMovementParameters.load_from_dict(parameters)
+            for parameters in movements
+        ]
         return cls(**config)

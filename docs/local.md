@@ -33,7 +33,7 @@ debussy migrate dags/ [--write] [--check] [--diff]
 - `plan` prints the tasks in the order they run, with their actions and dependencies.
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
-- `migrate` rewrites a Debussy 1.x project, or files of a 2.0 pre-release, for 2.0: pipeline YAML files (`composition_type` from their DAG file, `dag_parameters` to `pipeline`, Airflow 3 template names, `DEBUSSY__` variables, `dataproc_config` to `spark_config`), environment files in the flat layout, and the `airflow_easy_setup` DAG files, replaced by one `load_dags` file (`debussy_dags.py`). It edits the YAML as text, so comments stay. Without `--write` it changes nothing and prints what it would do, `--diff` adds a diff, and `--check` exits with 1 when something would change. It lists what is left by hand (custom code that imports `debussy_concert`, template names with no exact replacement). `--dags-folder` is the folder that `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for, by default the folder given. See the [migration guide](migration.md).
+- `migrate` rewrites a Debussy 1.x project, or files of a 2.0 pre-release, for 2.0: pipeline YAML files (`composition_type` from their DAG file, `dag_parameters` to `pipeline`, Airflow 3 template names, `DEBUSSY__` variables, the movements key to `movements`, the engine keys (and `dataproc_config`) to `engine`, the source keys to `source`, the top-level `description` into `pipeline`), environment files in the flat layout, and the `airflow_easy_setup` DAG files, replaced by one `load_dags` file (`debussy_dags.py`). It edits the YAML as text, so comments stay. Without `--write` it changes nothing and prints what it would do, `--diff` adds a diff, and `--check` exits with 1 when something would change. It lists what is left by hand (custom code that imports `debussy_concert`, template names with no exact replacement). `--dags-folder` is the folder that `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for, by default the folder given. See the [migration guide](migration.md).
 
 A pipeline is a YAML file with a `composition_type` key, or a pipeline defined in Python: `path/to/file.py:name` or `package.module:name`, where `name` is a config object or a `(config, composition class)` pair.
 
@@ -130,9 +130,9 @@ The SQL of a pipeline is written in its warehouse's dialect: a reverse ETL `extr
 
 ## RDBMS ingestion with pandas
 
-An `rdbms_ingestion` pipeline without Spark settings uses the pandas extraction engine (`debussy.engine.pandas`; `extraction_engine: pandas`, the default then). The extraction query runs in the task's own process, gets the same `_hash_key` column as the Spark job, and is written to the raw vault as one file (the `rdbms.to_storage` action; its `file_format` is `parquet`, the only format the raw vault loads today). Locally it runs with SQLAlchemy (`debussy.engine.pandas.rdbms`). On Airflow it is `RdbmsToStorageOperator`, which reads with the Airflow hook of the source's type (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`, or `apache-airflow-providers-sqlite`) and writes with the Google provider's `GCSHook`; without that provider it logs a warning and reads with SQLAlchemy, as local runs do. Both write the same file. Pipelines with `spark_config` (or the old `dataproc_config`) use [the Spark engine](#rdbms-ingestion-with-spark).
+An `rdbms_ingestion` pipeline without Spark settings uses the pandas extraction engine (`debussy.engine.pandas`; `engine: pandas`, the default). The extraction query runs in the task's own process, gets the same `_hash_key` column as the Spark job, and is written to the raw vault as one file (the `rdbms.to_storage` action; its `file_format` is `parquet`, the only format the raw vault loads today). Locally it runs with SQLAlchemy (`debussy.engine.pandas.rdbms`). On Airflow it is `RdbmsToStorageOperator`, which reads with the Airflow hook of the source's type (`debussy[airflow-mysql]`, `airflow-postgresql`, `airflow-mssql`, or `apache-airflow-providers-sqlite`) and writes with the Google provider's `GCSHook`; without that provider it logs a warning and reads with SQLAlchemy, as local runs do. Both write the same file. Pipelines with `engine: spark` use [the Spark engine](#rdbms-ingestion-with-spark).
 
-`source_connection` (formerly `secret_manager_uri`, which still works) says where the source connection is, as a JSON object (`debussy.provider.connections`):
+`source.connection` (formerly `source_connection` or `secret_manager_uri`, which still work) says where the source connection is, as a JSON object (`debussy.provider.connections`):
 
 | Value | Read from |
 | --- | --- |
@@ -143,11 +143,11 @@ An `rdbms_ingestion` pipeline without Spark settings uses the pandas extraction 
 
 On Airflow, a secret becomes an Airflow connection for the duration of the task (an `AIRFLOW_CONN_<ID>` variable of the task's own process), so the provider's hook can read it; nothing is stored in Airflow.
 
-The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source_name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
+The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source.name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
 
 ## RDBMS ingestion with Spark
 
-With `extraction_engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine, casts the columns to the raw table's types (as the pandas engine does: SQLite returns timestamps as text, which BigQuery would refuse) and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
+With `engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine, casts the columns to the raw table's types (as the pandas engine does: SQLite returns timestamps as text, which BigQuery would refuse) and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
 
 ```yaml
 # environment.yaml
@@ -162,9 +162,12 @@ engines:
 
 ```yaml
 # the pipeline
-source_connection: projects/my-gcp-project/secrets/debussy_mysql_dev
-extraction_engine: spark
-spark_config:
+source:
+  type: mysql
+  name: sakila
+  connection: projects/my-gcp-project/secrets/debussy_mysql_dev
+engine:
+  type: spark
   options:                      # the runner's settings for this pipeline
     machine_type: n1-standard-2
     num_workers: 0
@@ -178,15 +181,15 @@ spark_config:
 | `dataproc_serverless` | as a Dataproc Serverless batch | the `gcp` provider; option `subnet`, optionally `service_account` and `runtime_version` |
 | `local` | with `spark-submit --master local[*]` on the machine that runs the task | `pip install "debussy[spark]"` and Java 17 or 21; reads the job file of the installed package; reads and writes the buckets themselves, or the storage root with `--local` |
 
-`spark_config` keys: `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.contracts.actions.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
+`engine` keys with `type: spark` (`engine: spark` alone takes the defaults): `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.contracts.actions.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
 
-**Cloud storage from a laptop.** With a storage root (`--local`, `--storage-root`), the local runner reads and writes `gs://...` under it. Without one, the job reads and writes the buckets themselves: Dataproc ships the Cloud Storage connector, the PySpark of `pip` does not, so the runner adds it (the provider declares it in `SPARK_STORAGE`, `debussy.provider.gcp.dataproc.connector`). The connector's shaded JAR is downloaded once from Maven Central into `<local home>/cache/jars/` (`DEBUSSY__GCP__SPARK_CONNECTOR_JAR` names a JAR of your own instead), and the job uses the credentials of the environment's `connection_id`: the `key_path` of `DEBUSSY__GCP__<CONN_ID>`, else Application Default Credentials. `spark_config.properties` override the connector's settings. So `composition_spark.yaml` with a GCP environment writes the raw vault in Cloud Storage and loads BigQuery from a laptop.
+**Cloud storage from a laptop.** With a storage root (`--local`, `--storage-root`), the local runner reads and writes `gs://...` under it. Without one, the job reads and writes the buckets themselves: Dataproc ships the Cloud Storage connector, the PySpark of `pip` does not, so the runner adds it (the provider declares it in `SPARK_STORAGE`, `debussy.provider.gcp.dataproc.connector`). The connector's shaded JAR is downloaded once from Maven Central into `<local home>/cache/jars/` (`DEBUSSY__GCP__SPARK_CONNECTOR_JAR` names a JAR of your own instead), and the job uses the credentials of the environment's `connection_id`: the `key_path` of `DEBUSSY__GCP__<CONN_ID>`, else Application Default Credentials. `engine.properties` override the connector's settings. So `composition_spark.yaml` with a GCP environment writes the raw vault in Cloud Storage and loads BigQuery from a laptop.
 
 **The job files.** `debussy env create` uploads the job files to `{artifact_bucket}/debussy/<version>/spark/`, and pipelines run the copy of the installed version. The local runner needs no copy (its `artifact_bucket` is optional).
 
-**The source credentials.** The job never calls Secret Manager or any other service: a `stage_credentials` task reads `source_connection` (Secret Manager, `env:`, `file:` or a connection id, as for pandas) and writes the connection to a temporary file, `{staging_bucket}/debussy/credentials/<dag id>/<run id>/<movement>/<token>.json`; the job reads it, and `delete_credentials` deletes it after the job, even when the job failed. `debussy env create` also adds a lifecycle rule to the staging bucket that deletes files under `debussy/credentials/` after one day, in case a deletion did not run, keeping the bucket's other rules; `debussy env check` checks the folder and the rule.
+**The source credentials.** The job never calls Secret Manager or any other service: a `stage_credentials` task reads `source.connection` (Secret Manager, `env:`, `file:` or a connection id, as for pandas) and writes the connection to a temporary file, `{staging_bucket}/debussy/credentials/<dag id>/<run id>/<movement>/<token>.json`; the job reads it, and `delete_credentials` deletes it after the job, even when the job failed. `debussy env create` also adds a lifecycle rule to the staging bucket that deletes files under `debussy/credentials/` after one day, in case a deletion did not run, keeping the bucket's other rules; `debussy env check` checks the folder and the rule.
 
-The old keys still work: `extraction_engine: dataproc` is `spark`, and `dataproc_config` (or `dataproc_serverless_config`) is the `dataproc` (or `dataproc_serverless`, with `type: serverless`) runner's options, with `pyspark_script` as `main_file_uri`.
+The old keys still work, with a deprecation warning, until 3.0: `extraction_engine` and `spark_config` are `engine`, `extraction_engine: dataproc` is `spark`, and `dataproc_config` (or `dataproc_serverless_config`) is the `dataproc` (or `dataproc_serverless`, with `type: serverless`) runner's options, with `pyspark_script` as `main_file_uri`.
 
 [`examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml`](../examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml) runs with the local runner and no cloud; CI runs it on every change.
 
@@ -196,12 +199,12 @@ The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`
 
 **Large tables.** The warehouse may export the result as many files (`<file_name>-*.<ext>`), and the load reads them one at a time, in batches of the movement's `batch_size` rows (50,000 by default), each upserted and committed on its own: memory holds one batch. A run that fails halfway leaves the batches already committed; a rerun upserts them again, but a table without a primary key gets them twice, so give the destination one. For atomic loads and parallel writes, use [the Spark load engine](#reverse-etl-to-a-database-with-spark).
 
-`destination_connection_id` names the destination, as `source_connection` does (`debussy.provider.connections`):
+`destination_connection_id` names the destination, as `source.connection` does (`debussy.provider.connections`):
 
 | Value | Read from |
 | --- | --- |
 | a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object; on Airflow, an Airflow connection |
-| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `source_connection`; on Airflow it becomes a connection for the duration of the task |
+| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `source.connection`; on Airflow it becomes a connection for the duration of the task |
 
 The JSON object has the keys of the source secrets: `url`, or `type` (default: the `destination_type`), `host`, `port`, `user`, `password` and `database`. For example:
 
@@ -211,17 +214,17 @@ export DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "localhost", "u
 
 ## Reverse ETL to a database with Spark
 
-With `load_engine: spark` (or a `spark_config`), the load runs as a Spark job on the environment's Spark runner, as [the RDBMS ingestion with Spark](#rdbms-ingestion-with-spark) does: `debussy/engine/spark/storage_to_rdbms.py` reads the exported Parquet files and writes them over JDBC into a staging table, `<table>__dby_<id>` next to the destination, with parallel connections. Then `rdbms.merge` moves the staging rows into the destination in one transaction, by its primary key (`INSERT ... SELECT ... ON DUPLICATE KEY UPDATE` on MySQL, `ON CONFLICT` on PostgreSQL and SQLite, `MERGE` on SQL Server; plain inserts without a key; a missing destination is created with the staging table's columns), and `rdbms.drop_table` drops the staging table, whatever the outcome. A failed run leaves the destination as it was.
+With `engine: spark`, the load runs as a Spark job on the environment's Spark runner, as [the RDBMS ingestion with Spark](#rdbms-ingestion-with-spark) does: `debussy/engine/spark/storage_to_rdbms.py` reads the exported Parquet files and writes them over JDBC into a staging table, `<table>__dby_<id>` next to the destination, with parallel connections. Then `rdbms.merge` moves the staging rows into the destination in one transaction, by its primary key (`INSERT ... SELECT ... ON DUPLICATE KEY UPDATE` on MySQL, `ON CONFLICT` on PostgreSQL and SQLite, `MERGE` on SQL Server; plain inserts without a key; a missing destination is created with the staging table's columns), and `rdbms.drop_table` drops the staging table, whatever the outcome. A failed run leaves the destination as it was.
 
 ```yaml
 composition_type: reverse_etl_warehouse_to_rdbms
-load_engine: spark
-spark_config:
+engine:
+  type: spark
   packages: [com.mysql:mysql-connector-j:9.1.0]
   write_partitions: 8
 ```
 
-`spark_config` takes the ingestion's keys (`runner`, `options`, `packages`, `jar_file_uris`, `properties`, `main_file_uri`) and `write_partitions`, the number of parallel JDBC connections (SQLite always gets one). The movement's `batch_size` is the rows per JDBC insert round trip. The Spark load reads Parquet only (`output_config: {format: PARQUET}`). The destination's credentials are staged for the job as the ingestion's source credentials are (`credentials.stage`, `credentials.delete`). On Airflow, `rdbms.merge` and `rdbms.drop_table` are `MergeTableOperator` and `DropTableOperator`, with the destination's Airflow hook. On a cluster runner (Dataproc), the database must be reachable from the cluster's network.
+`engine` takes the ingestion's keys (`runner`, `options`, `packages`, `jar_file_uris`, `properties`, `main_file_uri`) and `write_partitions`, the number of parallel JDBC connections (SQLite always gets one). The movement's `batch_size` is the rows per JDBC insert round trip. The Spark load reads Parquet only (`output_config: {format: PARQUET}`). The destination's credentials are staged for the job as the ingestion's source credentials are (`credentials.stage`, `credentials.delete`). On Airflow, `rdbms.merge` and `rdbms.drop_table` are `MergeTableOperator` and `DropTableOperator`, with the destination's Airflow hook. On a cluster runner (Dataproc), the database must be reachable from the cluster's network.
 
 [`examples/reverse_etl/duckdb_to_sqlite_spark`](../examples/reverse_etl/duckdb_to_sqlite_spark) runs with the local runner and no cloud; CI runs it on every change.
 

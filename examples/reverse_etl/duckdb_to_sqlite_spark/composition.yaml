@@ -9,20 +9,20 @@
 #     --logical-date 2022-01-01 --local
 composition_type: reverse_etl_warehouse_to_rdbms
 name: reverse_etl_duckdb_to_sqlite_spark
-description: Round trip with no cloud and the Spark load engine, the films per actor from DuckDB back to SQLite
-load_engine: spark
-spark_config:
+engine:
+  type: spark
   runner: local  # spark-submit on this machine; a cluster runner needs no change but this line
   packages: [org.xerial:sqlite-jdbc:3.47.1.0]  # the JDBC driver
   # write_partitions: 8  # parallel JDBC connections (SQLite always gets one)
 pipeline:
   id: reverse_etl_duckdb_to_sqlite_spark
+  description: Round trip with no cloud and the Spark load engine, the films per actor from DuckDB back to SQLite
   schedule: null
   max_active_runs: 1
   start_date: {year: 2022, month: 1, day: 1}
   airflow:
     default_args: {owner: debussy}
-extraction_movements:
+movements:
   - name: films_per_actor
     reverse_etl_query: >
       SELECT actor_id, count(*) AS films,

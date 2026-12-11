@@ -1,8 +1,8 @@
 composition_type: bigquery_ingestion
 name: bigquery_ingestion_incr
-source_name: example
-source_type: bigquery
-description: BigQuery ingestion
+source:
+  type: bigquery
+  name: example
 pipeline:
   id: bigquery_ingestion_incr
   description: BigQuery incremental ingestion. Overwriting logical partitions and versioning on storage
@@ -22,7 +22,7 @@ pipeline:
     catchup: false
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: sintetico_incr
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_incr.yaml
     extraction_query: >

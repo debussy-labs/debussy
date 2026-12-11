@@ -1,4 +1,4 @@
-# RDBMS ingestion with the pandas extraction engine (no spark_config): the
+# RDBMS ingestion with the pandas extraction engine (no engine key): the
 # extraction query runs in the task's own process. It runs on Airflow, or with
 # no cloud at all (see README.md in this folder):
 #
@@ -7,11 +7,11 @@
 composition_type: rdbms_ingestion
 os_env_prefix: SQLITE_SAKILA
 name: sqlite_sakila_ingestion
-source_name: sakila
-source_type: sqlite
-description: SQLite ingestion with pandas
-# A JSON object such as {"path": "sakila.db"}, in an environment variable.
-source_connection: env:SQLITE_SAKILA_CONNECTION
+source:
+  type: sqlite
+  name: sakila
+  # A JSON object such as {"path": "sakila.db"}, in an environment variable.
+  connection: env:SQLITE_SAKILA_CONNECTION
 pipeline:
   id: sqlite_sakila_ingestion
   description: SQLite ingestion for the sakila sample database, without Dataproc.
@@ -36,7 +36,7 @@ pipeline:
     catchup: true
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: film_actor
     extraction_query: >
       SELECT actor_id, film_id, last_update

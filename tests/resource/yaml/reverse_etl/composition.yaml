@@ -1,6 +1,5 @@
 composition_type: reverse_etl_warehouse_to_rdbms
 name: composition_name_test
-description: description_test
 pipeline:
     id: dag_id_test
     schedule: null
@@ -14,7 +13,7 @@ pipeline:
     airflow:
         default_args:
           owner: owner_test
-extraction_movements:
+movements:
   - name: extraction_name_test
     reverse_etl_query:  reverse_etl_query_test
     reverse_etl_dataset_partition_type: reverse_etl_dataset_partition_type_test

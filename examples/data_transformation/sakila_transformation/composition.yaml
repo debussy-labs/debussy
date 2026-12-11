@@ -1,6 +1,5 @@
 composition_type: dbt_transformation
 name: sakila_transformation
-description: BigQuery transformation
 pipeline:
     id: sakila_transformation
     description: Sakila transformation example using Dbt
@@ -17,7 +16,7 @@ pipeline:
         catchup: false
         default_args:
           owner: debussy
-transformation_parameters:
+movements:
   - name: sakila
     dbt_run_parameters:
       dir: ${DEBUSSY__PIPELINE_FOLDER}/sakila_dbt

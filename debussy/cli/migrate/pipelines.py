@@ -31,6 +31,20 @@ DATAPROC_NOT_OPTIONS = ("type", "pip_packages", "spark_jars_packages", "pyspark_
 OLD_JOB_FILE = re.compile(r"jdbc_to_gcs[\w-]*\.py$")
 #: ``${<PREFIX>_WINDOW_START}`` / ``_END`` variables (set by os_env_prefix).
 WINDOW_VARIABLE = re.compile(r"\$\{([A-Z0-9_]+)_WINDOW_(?:START|END)\}")
+#: The old movements keys of each pipeline type, now ``movements``.
+OLD_MOVEMENTS_KEYS = (
+    "ingestion_parameters",
+    "transformation_parameters",
+    "extraction_movements",
+)
+#: The old engine keys, now ``engine``.
+OLD_ENGINE_KEYS = ("extraction_engine", "load_engine")
+#: The old source keys and their names inside ``source``.
+OLD_SOURCE_KEYS = {
+    "source_type": "type",
+    "source_name": "name",
+    "source_connection": "connection",
+}
 #: Destination types of reverse ETL to storage (the rest are databases).
 STORAGE_DESTINATIONS = ("gcs", "s3", "azure", "sftp", "storage", "local")
 
@@ -176,11 +190,11 @@ def _lift_retries(body: list[str], indent: int):
 
 
 def _dataproc(lines: list[str], migrated: Migrated) -> list[str]:
-    """``dataproc_config``/``dataproc_serverless_config`` ->
-    ``extraction_engine: spark`` and ``spark_config``."""
+    """``dataproc_config``/``dataproc_serverless_config`` -> ``engine``
+    with ``type: spark``."""
     keys = _top_keys(lines)
     found = [k for k in ("dataproc_config", "dataproc_serverless_config") if k in keys]
-    if not found or "spark_config" in keys:
+    if not found or "spark_config" in keys or "engine" in keys:
         return lines
     if len(found) > 1:
         migrated.manual.append(
@@ -210,27 +224,156 @@ def _dataproc(lines: list[str], migrated: Migrated) -> list[str]:
     if script and not OLD_JOB_FILE.search(str(script)):
         spark["main_file_uri"] = script
         migrated.manual.append(
-            f"pyspark_script {script} became spark_config.main_file_uri: the job "
+            f"pyspark_script {script} became engine.main_file_uri: the job "
             "receives the 2.0 arguments (see debussy/engine/spark/rdbms_to_storage.py)"
         )
     dropped = [k for k in ("pip_packages", "pyspark_script") if k in old]
     dropped = [
         k for k in dropped if not (k == "pyspark_script" and "main_file_uri" in spark)
     ]
-    block = ["extraction_engine: spark"] if "extraction_engine" not in keys else []
     if spark:
-        block.append("spark_config:")
+        block = ["engine:", "  type: spark"]
         dumped = yaml.safe_dump(spark, sort_keys=False, default_flow_style=False)
         block.extend("  " + line for line in dumped.splitlines())
     else:
-        block.append("spark_config: {}")
-    note = f"{key} -> extraction_engine: spark + spark_config"
+        block = ["engine: spark"]
+    note = f"{key} -> engine (type: spark)"
     if dropped:
         note += f" ({', '.join(dropped)} dropped: the job ships in the package)"
     migrated.changes.append(note)
     if any(_is_content(line) and "#" in line for line in lines[start:end]):
         migrated.manual.append(f"the comments inside {key} were not kept")
-    return lines[:start] + block + lines[end:]
+    lines = lines[:start] + block + lines[end:]
+    if "extraction_engine" in keys:
+        index = keys["extraction_engine"]
+        del lines[index if index < start else index + len(block) - (end - start)]
+    return lines
+
+
+def _unit(lines: list[str], start: int) -> tuple[int, int]:
+    """The lines of the top-level key at ``start`` with the comment lines
+    right above it: ``(first, end)``."""
+    first = start
+    # Comments above the first key are the file's header: they stay.
+    top = min(_top_keys(lines).values())
+    while first > top and lines[first - 1].lstrip().startswith("#"):
+        first -= 1
+    return first, _block_end(lines, start)
+
+
+def _child_indent(lines: list[str], start: int, end: int) -> int:
+    content = [i for i in range(start + 1, end) if _is_content(lines[i])]
+    return _indent(lines[content[0]]) if content else 2
+
+
+def _value(line: str) -> str:
+    return TOP_KEY.match(line).group(2)
+
+
+def _movements_key(lines: list[str], migrated: Migrated) -> list[str]:
+    keys = _top_keys(lines)
+    if "movements" in keys:
+        return lines
+    for key in OLD_MOVEMENTS_KEYS:
+        if key in keys:
+            lines[keys[key]] = _rename_key(lines[keys[key]], "movements")
+            migrated.changes.append(f"{key} -> movements")
+    return lines
+
+
+def _engine_key(lines: list[str], migrated: Migrated) -> list[str]:
+    """``extraction_engine``/``load_engine`` + ``spark_config`` -> ``engine``."""
+    keys = _top_keys(lines)
+    old = [key for key in OLD_ENGINE_KEYS if key in keys]
+    if "engine" in keys or (not old and "spark_config" not in keys):
+        return lines
+    engine = None
+    if old:
+        engine = _value(lines[keys[old[0]]]).split("#")[0].strip() or None
+    if "spark_config" not in keys:
+        lines[keys[old[0]]] = _rename_key(lines[keys[old[0]]], "engine")
+        migrated.changes.append(f"{old[0]} -> engine")
+        return lines
+    if engine not in (None, "spark"):
+        migrated.manual.append(
+            f"{old[0]}: {engine} with a spark_config: keep one, as engine"
+        )
+        return lines
+    start = keys["spark_config"]
+    end = _block_end(lines, start)
+    value = _value(lines[start])
+    inline = value.split("#")[0].strip()
+    if inline in ("{}", "null", "~"):
+        block = [f"engine: spark{value[value.index(inline) + len(inline) :]}"]
+    elif inline.startswith("{"):
+        block = [f"engine: {{type: spark, {value.strip()[1:].lstrip()}"]
+    elif inline:
+        migrated.manual.append("spark_config is not a mapping: rewrite it as engine")
+        return lines
+    else:
+        unit = " " * _child_indent(lines, start, end)
+        block = [f"engine:{value}", f"{unit}type: spark"] + lines[start + 1 : end]
+    lines = lines[:start] + block + lines[end:]
+    if old:
+        index = keys[old[0]]
+        del lines[index if index < start else index + len(block) - (end - start)]
+    migrated.changes.append(
+        (f"{old[0]} + " if old else "") + "spark_config -> engine (type: spark)"
+    )
+    return lines
+
+
+def _source_key(lines: list[str], migrated: Migrated) -> list[str]:
+    """``source_type``, ``source_name``, ``source_connection`` -> ``source``."""
+    keys = _top_keys(lines)
+    present = [key for key in OLD_SOURCE_KEYS if key in keys]
+    if "source" in keys or not present:
+        return lines
+    units = {key: _unit(lines, keys[key]) for key in present}
+    block = ["source:"]
+    for key in present:
+        first, end = units[key]
+        for index in range(first, end):
+            line = lines[index]
+            if index == keys[key]:
+                line = _rename_key(line, OLD_SOURCE_KEYS[key])
+            block.append("  " + line if line.strip() else line)
+    at = min(first for first, _ in units.values())
+    removed = {i for first, end in units.values() for i in range(first, end)}
+    kept = [line for index, line in enumerate(lines) if index not in removed]
+    at -= sum(1 for index in removed if index < at)
+    migrated.changes.append(f"{', '.join(present)} -> source")
+    return kept[:at] + block + kept[at:]
+
+
+def _description_key(lines: list[str], migrated: Migrated) -> list[str]:
+    """The top-level ``description`` moves into ``pipeline`` when that has
+    none, else goes."""
+    keys = _top_keys(lines)
+    if "description" not in keys:
+        return lines
+    first, end = _unit(lines, keys["description"])
+    moved = lines[first:end]
+    lines = lines[:first] + lines[end:]
+    keys = _top_keys(lines)
+    if "pipeline" not in keys or _is_content(_value(lines[keys["pipeline"]])):
+        migrated.manual.append(
+            "the top-level description goes: move it into pipeline.description"
+        )
+        return lines[:first] + moved + lines[first:]
+    start = keys["pipeline"]
+    end = _block_end(lines, start)
+    indent, entries = _entries(lines, start + 1, end)
+    if any(key == "description" for key, _, _ in entries):
+        migrated.changes.append(
+            "top-level description dropped (pipeline.description is the one shown)"
+        )
+        return lines
+    unit = " " * (indent or 2)
+    after = next((last for key, _, last in entries if key == "id"), start + 1)
+    moved = [unit + line if line.strip() else line for line in moved]
+    migrated.changes.append("description -> pipeline.description")
+    return lines[:after] + moved + lines[after:]
 
 
 def guess_composition_type(text: str) -> str | None:
@@ -324,6 +467,10 @@ def migrate_pipeline(
             lines[index] = line.replace("dataproc", "spark", 1)
             migrated.changes.append("extraction_engine: dataproc -> spark")
     lines = _dataproc(lines, migrated)
+    lines = _movements_key(lines, migrated)
+    lines = _engine_key(lines, migrated)
+    lines = _source_key(lines, migrated)
+    lines = _description_key(lines, migrated)
     if old_type in ("reverse_etl_bigquery_to_mysql", "reverse_etl_bigquery_to_rdbms"):
         for index, line in enumerate(lines):
             match = re.match(

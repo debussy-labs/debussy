@@ -4,7 +4,7 @@
   "default_args": {
     "owner": "debussy"
   },
-  "description": null,
+  "description": "Round trip with no cloud and the Spark load engine, the films per actor from DuckDB back to SQLite",
   "end_date": null,
   "max_active_runs": 1,
   "schedule": null,

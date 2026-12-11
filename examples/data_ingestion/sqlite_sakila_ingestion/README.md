@@ -1,7 +1,7 @@
 # SQLite ingestion, with no cloud
 
 An RDBMS ingestion pipeline that uses the pandas extraction engine (it has no
-`spark_config`; `composition_spark.yaml` is the same pipeline with Spark). On Airflow it is a regular DAG. With the `debussy` command
+`engine`, so pandas; `composition_spark.yaml` is the same pipeline with Spark). On Airflow it is a regular DAG. With the `debussy` command
 it also runs on a laptop or in CI with no cloud at all: a local folder stands
 in for cloud storage and a DuckDB file for the warehouse.
 
@@ -57,11 +57,11 @@ debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.ya
 ```
 
 The first run downloads the SQLite JDBC driver from Maven Central
-(`spark_config.packages`). The run stages the source connection as a temporary
+(`engine.packages`). The run stages the source connection as a temporary
 file under `.debussy/local/data/storage/<staging bucket>/debussy/credentials/`,
 which the Spark job reads and a last task deletes. Without `--local`, with a GCP
 environment, the same command writes to Cloud Storage and loads BigQuery: the
 runner adds the Cloud Storage connector (downloaded once into
 `.debussy/local/cache/jars/`) with the environment's credentials. On a
-cluster, the pipeline needs no change but `spark_config.runner` (or the environment's
+cluster, the pipeline needs no change but `engine.runner` (or the environment's
 `engines.spark.runner`): see [docs/local.md](../../../docs/local.md#rdbms-ingestion-with-spark).

@@ -69,9 +69,7 @@ class RdbmsIngestionComposition(DataIngestionBase):
         """The JDBC driver and URL of the source, for the Spark engine."""
         from debussy.engine.spark.jdbc import jdbc
 
-        driver, url = jdbc(
-            self.config.source_type.lower(), ", or use extraction_engine pandas"
-        )
+        driver, url = jdbc(self.config.source_type.lower(), ", or use engine: pandas")
         return driver, url.replace("{database}", self.config.source_name)
 
     def spark_export_rdbms_table_to_storage(

@@ -1,8 +1,8 @@
 composition_type: bigquery_ingestion
 name: bigquery_ingestion_policy_tags
-source_name: example
-source_type: bigquery
-description: BigQuery policy tags example
+source:
+  type: bigquery
+  name: example
 pipeline:
   id: bigquery_ingestion_policy_tags
   description: BigQuery policy tags example
@@ -19,7 +19,7 @@ pipeline:
     catchup: false
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: policy_tags
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_policy_tags.yaml
     extraction_query: SELECT 'visible_data' as visible_data, 'tagged_data' as tagged_data
