@@ -13,10 +13,11 @@ Key                Meaning
 ``database``       the database (default: the pipeline's ``source.name``)
 ``user``           the user
 ``password``       the password
-``driver``         ``odbc`` (default) or ``jdbc``
+``driver``         ``odbc`` or ``jdbc``; without it, ODBC when it is
+                   installed here, else JDBC (``debussy.provider.drivers``)
 ``odbc_driver``    the ODBC driver's name (default ``Ingres``; the macOS client
-                   names it ``Actian <instance id>``); also
-                   ``DEBUSSY__ACTIAN__ODBC_DRIVER``
+                   names it ``Actian <instance id>``) or the path of its
+                   library; also ``DEBUSSY__ACTIAN__ODBC_DRIVER``
 ``odbc_options``   more ``key=value`` pairs for the ODBC connection string,
                    such as ``{"encrypt": "on"}``
 ``jdbc_options``   attributes appended to the JDBC URL, such as
@@ -43,13 +44,15 @@ import urllib.request
 from pathlib import Path
 
 from debussy.core.local import local_home
+from debussy.provider.drivers import Driver, DriverUnavailable
+from debussy.provider.drivers import chosen as chosen_driver
+from debussy.provider.drivers import connect as connect_with
 
 log = logging.getLogger(__name__)
 
 DEFAULT_PORT = 27832
 DEFAULT_JDBC_PORT = 27839
 DEFAULT_ODBC_DRIVER = "Ingres"
-DRIVERS = ("odbc", "jdbc")
 JDBC_CLASS = "com.ingres.jdbc.IngresDriver"
 #: The ``iijdbc`` release ``driver: jdbc`` downloads when no jar is given.
 IIJDBC_VERSION = "12.1-4.6.5"
@@ -59,16 +62,6 @@ IIJDBC_URL = (
 )
 ODBC_DRIVER_VARIABLE = "DEBUSSY__ACTIAN__ODBC_DRIVER"
 JDBC_JAR_VARIABLE = "DEBUSSY__ACTIAN__JDBC_JAR"
-
-
-def driver_of(settings: dict) -> str:
-    driver = str(settings.get("driver") or "odbc").lower()
-    if driver not in DRIVERS:
-        raise ValueError(
-            f"Actian connection: unknown driver {driver!r}; expected one of "
-            f"{list(DRIVERS)}"
-        )
-    return driver
 
 
 def _database(settings: dict, database: str | None) -> str:
@@ -84,14 +77,18 @@ def _required(settings: dict, key: str):
     return settings[key]
 
 
-def odbc_string(settings: dict, database: str | None = None) -> str:
-    """The ODBC connection string of ``settings``: a direct connection to
-    ``host``'s Ingres Net port, with no vnode."""
-    name = (
+def odbc_driver_name(settings: dict) -> str:
+    return (
         settings.get("odbc_driver")
         or os.environ.get(ODBC_DRIVER_VARIABLE)
         or DEFAULT_ODBC_DRIVER
     )
+
+
+def odbc_string(settings: dict, database: str | None = None) -> str:
+    """The ODBC connection string of ``settings``: a direct connection to
+    ``host``'s Ingres Net port, with no vnode."""
+    name = odbc_driver_name(settings)
     host = _required(settings, "host")
     port = settings.get("port") or DEFAULT_PORT
     parts = {
@@ -133,13 +130,53 @@ def jdbc_jar(settings: dict) -> str:
     return str(path)
 
 
-def connect(settings: dict, database: str | None = None):
-    """A DB-API connection to the database of ``settings``."""
-    if driver_of(settings) == "jdbc":
-        return _jdbc_connect(settings, database)
+def _odbc_available(settings: dict) -> None:
+    try:
+        import pyodbc
+    except ImportError as error:
+        raise DriverUnavailable(
+            f'pyodbc does not load ({error}): pip install "debussy[actian]"'
+        ) from None
+    name = odbc_driver_name(settings)
+    if "/" not in name and name not in pyodbc.drivers():
+        raise DriverUnavailable(
+            f"no ODBC driver named {name!r} is installed (installed: "
+            f"{pyodbc.drivers()}); install the Actian Client, or set "
+            f'"odbc_driver" or {ODBC_DRIVER_VARIABLE}'
+        )
+
+
+#: SQLSTATEs of an ODBC driver that is registered but does not load.
+ODBC_LOAD_ERRORS = ("IM002", "IM003", "IM004")
+
+
+def _odbc_connect(settings: dict, database: str | None):
     import pyodbc
 
-    return pyodbc.connect(odbc_string(settings, database), autocommit=False)
+    try:
+        return pyodbc.connect(odbc_string(settings, database), autocommit=False)
+    except pyodbc.Error as error:
+        state = str(error.args[0]) if error.args else ""
+        if state in ODBC_LOAD_ERRORS or "Can't open lib" in str(error):
+            raise DriverUnavailable(f"the ODBC driver does not load: {error}") from None
+        raise
+
+
+def _jdbc_available(settings: dict) -> None:
+    try:
+        import jpype
+    except ImportError as error:
+        raise DriverUnavailable(
+            f'JPype does not load ({error}): pip install "debussy[actian-jdbc]"'
+        ) from None
+    if jpype.isJVMStarted():
+        return
+    try:
+        jpype.getDefaultJVMPath()
+    except Exception as error:  # JVMNotFoundException and others
+        raise DriverUnavailable(
+            f"no Java runtime found ({error}): install Java 17 or 21, or set JAVA_HOME"
+        ) from None
 
 
 def _jdbc_connect(settings: dict, database: str | None):
@@ -158,6 +195,25 @@ def _jdbc_connect(settings: dict, database: str | None):
     return jpype.dbapi2.connect(
         jdbc_url(settings, database), driver=JDBC_CLASS, driver_args=driver_args
     )
+
+
+#: The drivers in order of preference, for connections that name none.
+DRIVERS = (
+    Driver("odbc", _odbc_available, _odbc_connect),
+    Driver("jdbc", _jdbc_available, _jdbc_connect),
+)
+
+
+def driver_of(settings: dict) -> str | None:
+    """The driver the connection names, or ``None`` (the fallback picks)."""
+    driver = chosen_driver("Actian", DRIVERS, settings)
+    return driver.name if driver else None
+
+
+def connect(settings: dict, database: str | None = None):
+    """A DB-API connection to the database of ``settings``, with its
+    ``driver``, else ODBC when it is installed here, else JDBC."""
+    return connect_with("Actian", DRIVERS, settings, database)
 
 
 def read_query(settings: dict, database: str | None, query: str):

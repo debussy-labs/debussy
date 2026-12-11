@@ -26,17 +26,21 @@ The image runs on amd64; Docker Desktop on Apple Silicon emulates it.
 ## The connection
 
 A JSON object in `INGRES_SAKILA_CONNECTION` (`debussy.provider.actian.connection`
-lists its keys). Pick the driver:
+lists its keys). Two drivers can read it:
 
-- `"driver": "jdbc"` needs Java 17 or 21 and `pip install -e ".[actian-jdbc]"`
-  (JPype). The first run downloads the `iijdbc` jar from Maven Central. Nothing
-  else to install, on any machine.
-- `"driver": "odbc"` (the default) needs `pip install -e ".[actian]"` (pyodbc)
-  and the Actian Client's ODBC driver. On macOS the client is x86_64 only, so on
-  Apple Silicon it needs an x86_64 Python under Rosetta; use JDBC there.
+- ODBC needs `pip install -e ".[actian]"` (pyodbc) and the Actian Client's ODBC
+  driver. On macOS the client is x86_64 only, so on Apple Silicon it needs an
+  x86_64 Python under Rosetta.
+- JDBC needs Java 17 or 21 and `pip install -e ".[actian-jdbc]"` (JPype). The
+  first run downloads the `iijdbc` jar from Maven Central. Nothing else to
+  install, on any machine.
+
+Without a `driver` key, the run uses ODBC when it is installed here, else JDBC,
+and logs a warning saying why ODBC was skipped. `"driver": "odbc"` or
+`"driver": "jdbc"` forces one.
 
 ```bash
-export INGRES_SAKILA_CONNECTION='{"host": "localhost", "port": 21064, "jdbc_port": 21071, "user": "ingres", "password": "...", "database": "sakila", "driver": "jdbc"}'
+export INGRES_SAKILA_CONNECTION='{"host": "localhost", "port": 21064, "jdbc_port": 21071, "user": "ingres", "password": "...", "database": "sakila"}'
 python examples/data_ingestion/ingres_sakila_ingestion/create_source.py
 ```
 
