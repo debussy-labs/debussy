@@ -1,8 +1,16 @@
 """The JDBC driver and URL of each database the Spark engine reads (the RDBMS
-ingestion) and writes (the reverse ETL). The jobs fill ``{host}``,
-``{port}``, ``{database}``, ``{path}`` and, for Ingres, ``{jdbc_port}``
-(default 27839) and ``{jdbc_options}`` (default empty) from the staged
-credentials.
+ingestion) and writes (the reverse ETL). The jobs fill the placeholders from
+the staged credentials (the connection's keys); ``{a|b}`` takes ``a``, else
+``b``, and a last part that is no key name is the default:
+
+* ``{host}``, ``{database}`` and, for SQLite, ``{path}``;
+* ``{jdbc_port|port}``: the connection's ``jdbc_port``, else its ``port``.
+  They differ only when the database serves JDBC on another port: Ingres'
+  Data Access Server (default 27839), not the Ingres Net port of ODBC;
+* ``{jdbc_options|}`` (not SQLite): the connection's ``jdbc_options``, appended to the
+  URL as written, so with the database's own separator (``?useSSL=true``
+  for MySQL, ``;encrypt=true`` for SQL Server, ``?sslmode=require`` for
+  PostgreSQL, ``;encryption=on`` for Ingres). Default: none.
 
 The driver's jar comes with the pipeline's ``engine.packages`` (its Maven
 coordinate, ``DRIVER_ARTIFACTS`` lists them) or the cluster's libraries;
@@ -11,21 +19,25 @@ driver is missing fails with a message that says so.
 """
 
 JDBC = {
-    "mysql": ("com.mysql.cj.jdbc.Driver", "jdbc:mysql://{host}:{port}/{database}"),
+    "mysql": (
+        "com.mysql.cj.jdbc.Driver",
+        "jdbc:mysql://{host}:{jdbc_port|port}/{database}{jdbc_options|}",
+    ),
     "mssql": (
         "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-        "jdbc:sqlserver://{host}:{port};databaseName={database}",
+        "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName={database}"
+        "{jdbc_options|}",
     ),
     "postgresql": (
         "org.postgresql.Driver",
-        "jdbc:postgresql://{host}:{port}/{database}",
+        "jdbc:postgresql://{host}:{jdbc_port|port}/{database}{jdbc_options|}",
     ),
     "sqlite": ("org.sqlite.JDBC", "jdbc:sqlite:{path}"),
     # Ingres, Actian X, Vector and the Actian Data Platform: the Data Access
-    # Server's port, not the Ingres Net port of ODBC.
+    # Server's port (``jdbc_port``), not the Ingres Net port of ODBC (``port``).
     "ingres": (
         "com.ingres.jdbc.IngresDriver",
-        "jdbc:ingres://{host}:{jdbc_port}/{database}{jdbc_options}",
+        "jdbc:ingres://{host}:{jdbc_port|27839}/{database}{jdbc_options|}",
     ),
 }
 

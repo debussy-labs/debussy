@@ -222,7 +222,7 @@
           "pyspark_job": {
             "args": [
               "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
+              "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_yamless', task_ids='DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT category_id, name, last_update FROM sakila.category WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}' ",
               "{{ ts_nodash }}",

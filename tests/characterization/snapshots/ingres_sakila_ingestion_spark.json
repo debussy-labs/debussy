@@ -216,7 +216,7 @@
         "templated_params": {
           "args": [
             "com.ingres.jdbc.IngresDriver",
-            "jdbc:ingres://{host}:{jdbc_port}/sakila{jdbc_options}",
+            "jdbc:ingres://{host}:{jdbc_port|27839}/sakila{jdbc_options|}",
             "{{ ti.xcom_pull(dag_id='ingres_sakila_ingestion_spark', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
             "SELECT actor_id, film_id, last_update FROM film_actor WHERE last_update >= TIMESTAMP '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  TIMESTAMP '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
             "{{ ts_nodash }}",

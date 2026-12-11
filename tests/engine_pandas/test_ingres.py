@@ -13,6 +13,7 @@ import pytest
 
 from debussy.engine.pandas import rdbms
 from debussy.engine.spark import rdbms_to_storage as spark_job
+from debussy.engine.spark import storage_to_rdbms as load_job
 from debussy.engine.spark.jdbc import DRIVER_ARTIFACTS, JDBC, jdbc
 from debussy.provider import missing_extra
 from debussy.provider.actian import connection as actian
@@ -122,6 +123,21 @@ def test_the_pandas_engine_reads_ingres_like_any_source(sakila, tmp_path, monkey
     assert opened == [("jdbc", "sakila")]
     assert ingres["rows"] == 2
     assert pq.read_table(ingres["path"]).equals(pq.read_table(sqlite["path"]))
+
+
+def test_spark_urls_take_the_jdbc_port_else_the_port():
+    _, url = jdbc("mysql")
+    fill = spark_job._Missing
+    assert url.format_map(fill({"host": "h", "port": 3306, "database": "d"})) == (
+        "jdbc:mysql://h:3306/d"
+    )
+    own = fill({"host": "h", "port": 1, "jdbc_port": 2, "database": "d"})
+    own["jdbc_options"] = "?useSSL=true"
+    assert url.format_map(own) == "jdbc:mysql://h:2/d?useSSL=true"
+    assert url.format_map(fill({"host": "h", "database": "d"})) == (
+        "jdbc:mysql://h:{jdbc_port|port}/d"
+    )
+    assert load_job._Missing({"port": 5}).__missing__("jdbc_port|port") == 5
 
 
 def test_the_spark_engine_url():

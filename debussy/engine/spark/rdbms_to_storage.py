@@ -13,7 +13,7 @@ Arguments, in order::
 
 * ``driver``: the JDBC driver class (``com.mysql.cj.jdbc.Driver``...). Its
   jar comes with the job's ``packages`` or the cluster's libraries.
-* ``jdbc_url``: the JDBC URL, with ``{host}``, ``{port}``, ``{database}`` or
+* ``jdbc_url``: the JDBC URL, with ``{host}``, ``{jdbc_port|port}``, ``{database}`` or
   ``{path}`` filled from the credentials.
 * ``credentials_uri``: a JSON file with the connection (``host``, ``port``,
   ``user``, ``password``, ``database``, ``path``...). The orchestrator writes
@@ -148,17 +148,20 @@ def main(argv: list[str]) -> None:
 
 
 class _Missing(dict):
-    """A mapping that leaves a placeholder it cannot fill as it is, after
-    the defaults of the optional ones (``URL_DEFAULTS``)."""
+    """A mapping that fills the URL's placeholders from the credentials
+    (``debussy.engine.spark.jdbc``). ``{a|b|c}`` takes the first of the keys
+    ``a``, ``b``... that the credentials have; when none, a last part that is
+    not a key name is the default (``{jdbc_port|27839}``, ``{jdbc_options|}``).
+    A placeholder it cannot fill stays as it is."""
 
     def __missing__(self, key):
-        if key in URL_DEFAULTS:
-            return URL_DEFAULTS[key]
+        parts = key.split("|")
+        for part in parts:
+            if part in self and self[part] not in (None, ""):
+                return self[part]
+        if len(parts) > 1 and not parts[-1].isidentifier():
+            return parts[-1]
         return "{" + key + "}"
-
-
-#: Optional URL placeholders and their defaults (``debussy.engine.spark.jdbc``).
-URL_DEFAULTS = {"jdbc_port": "27839", "jdbc_options": ""}
 
 
 def missing_driver(error: Exception, driver: str) -> Exception | None:

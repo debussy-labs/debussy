@@ -193,7 +193,9 @@ engine:
 | PostgreSQL | `org.postgresql:postgresql` |
 | SQL Server | `com.microsoft.sqlserver:mssql-jdbc` |
 | SQLite | `org.xerial:sqlite-jdbc` |
-| Ingres, Actian X, Vector, Actian Data Platform | `com.ingres.jdbc:iijdbc` (the job reads `host`, `jdbc_port` and `jdbc_options`, such as `;encryption=on`) |
+| Ingres, Actian X, Vector, Actian Data Platform | `com.ingres.jdbc:iijdbc` |
+
+**The JDBC URL** comes from the connection: `host`, `database` and the port, which is `jdbc_port` when the connection has one, else `port` (`debussy.engine.spark.jdbc`). They differ only where the database serves JDBC on another port: Ingres' Data Access Server, `jdbc_port` (default 27839), while `port` is the Ingres Net port of ODBC. `jdbc_options` is appended to the URL as written, with the database's own separator: `?useSSL=true` (MySQL), `?sslmode=require` (PostgreSQL), `;encrypt=true` (SQL Server), `;encryption=on` (Ingres).
 
 **Cloud storage from a laptop.** With a storage root (`--local`, `--storage-root`), the local runner reads and writes `gs://...` under it. Without one, the job reads and writes the buckets themselves: Dataproc ships the Cloud Storage connector, the PySpark of `pip` does not, so the runner adds it (the provider declares it in `SPARK_STORAGE`, `debussy.provider.gcp.dataproc.connector`). The connector's shaded JAR is downloaded once from Maven Central into `<local home>/cache/jars/` (`DEBUSSY__GCP__SPARK_CONNECTOR_JAR` names a JAR of your own instead), and the job uses the credentials of the environment's `connection_id`: the `key_path` of `DEBUSSY__GCP__<CONN_ID>`, else Application Default Credentials. `engine.properties` override the connector's settings. So `composition_spark.yaml` with a GCP environment writes the raw vault in Cloud Storage and loads BigQuery from a laptop.
 

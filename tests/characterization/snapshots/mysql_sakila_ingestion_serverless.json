@@ -377,7 +377,7 @@
           "pyspark_batch": {
             "args": [
               "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
+              "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_serverless', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT\n    film_id\n  , title\n  , description\n  , release_year\n  , language_id\n  , original_language_id\n  , rental_duration\n  , rental_rate\n  , `length`\n  , replacement_cost\n  , rating\n  , special_features\n  , last_update\nFROM sakila.film WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -806,7 +806,7 @@
           "pyspark_batch": {
             "args": [
               "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
+              "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_serverless', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT actor_id, film_id, last_update FROM sakila.film_actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -1135,7 +1135,7 @@
           "pyspark_batch": {
             "args": [
               "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
+              "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_serverless', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT film_id, category_id, last_update FROM sakila.film_category WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",

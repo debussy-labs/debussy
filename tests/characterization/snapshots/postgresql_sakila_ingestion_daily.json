@@ -286,7 +286,7 @@
           "pyspark_job": {
             "args": [
               "org.postgresql.Driver",
-              "jdbc:postgresql://{host}:{port}/sakila",
+              "jdbc:postgresql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='postgresql_sakila_ingestion_daily', task_ids='DataIngestionMovement_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT actor_id, first_name, last_name, last_update FROM public.actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -729,7 +729,7 @@
           "pyspark_job": {
             "args": [
               "org.postgresql.Driver",
-              "jdbc:postgresql://{host}:{port}/sakila",
+              "jdbc:postgresql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='postgresql_sakila_ingestion_daily', task_ids='DataIngestionMovement_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT category_id, \"name\", last_update FROM public.category WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -1162,7 +1162,7 @@
           "pyspark_job": {
             "args": [
               "org.postgresql.Driver",
-              "jdbc:postgresql://{host}:{port}/sakila",
+              "jdbc:postgresql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='postgresql_sakila_ingestion_daily', task_ids='DataIngestionMovement_language.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT language_id, \"name\", last_update FROM public.\"language\" WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",

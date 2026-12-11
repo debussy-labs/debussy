@@ -173,7 +173,7 @@ def test_local_command_maps_storage_uris_under_the_storage_root(tmp_path, monkey
             "packages": ["org.xerial:sqlite-jdbc:3.47.1.0"],
             "properties": {"spark.ui.enabled": "false"},
             "args": [
-                "jdbc:mysql://{host}:{port}/sakila",
+                "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
                 "gs://staging/debussy/credentials/x.json",
                 "gs://raw/t/_ts_window_start=2006-02-15 00:00:00",
             ],
@@ -190,7 +190,7 @@ def test_local_command_maps_storage_uris_under_the_storage_root(tmp_path, monkey
         "--conf",
         "spark.ui.enabled=false",
         "/pkg/rdbms_to_storage.py",
-        "jdbc:mysql://{host}:{port}/sakila",
+        "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
         str(tmp_path / "staging/debussy/credentials/x.json"),
         str(tmp_path / "raw/t/_ts_window_start=2006-02-15 00:00:00"),
     ]

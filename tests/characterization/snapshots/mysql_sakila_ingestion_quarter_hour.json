@@ -262,7 +262,7 @@
           "pyspark_job": {
             "args": [
               "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
+              "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_quarter_hour', task_ids='DataIngestionMovement_rental.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT rental_id, rental_date, inventory_id, customer_id, return_date, staff_id, last_update FROM sakila.rental WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
