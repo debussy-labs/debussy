@@ -1,14 +1,14 @@
 composition_type: reverse_etl_warehouse_to_rdbms
 name: reverse_etl_duckdb_to_sqlite
-description: Round trip with no cloud, the films per actor from DuckDB back to the SQLite sakila database
 pipeline:
   id: reverse_etl_duckdb_to_sqlite
+  description: Round trip with no cloud, the films per actor from DuckDB back to the SQLite sakila database
   schedule: null
   max_active_runs: 1
   start_date: {year: 2022, month: 1, day: 1}
   airflow:
     default_args: {owner: debussy}
-extraction_movements:
+movements:
   - name: films_per_actor
     reverse_etl_query: >
       SELECT actor_id, count(*) AS films,

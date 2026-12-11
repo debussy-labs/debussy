@@ -77,12 +77,15 @@ config_pipeline = ConfigPipeline(
 
 config_composition = ConfigRdbmsDataIngestion(
     name="mysql_sakila_ingestion_yamless",
-    description="mysql ingestion yamless",
-    source_type="mysql",
-    source_name="sakila",
-    source_connection=f"projects/{config_environment.project}/secrets/debussy_mysql_dev",
-    extraction_engine="spark",
-    spark_config={
+    pipeline=config_pipeline,
+    environment=config_environment,
+    source={
+        "type": "mysql",
+        "name": "sakila",
+        "connection": f"projects/{config_environment.project}/secrets/debussy_mysql_dev",
+    },
+    engine={
+        "type": "spark",
         "options": {
             "machine_type": "n1-standard-2",
             "num_workers": 0,
@@ -90,9 +93,7 @@ config_composition = ConfigRdbmsDataIngestion(
             "parallelism": 60,
         },
     },
-    environment=config_environment,
-    pipeline=config_pipeline,
-    movements_parameters=[
+    movements=[
         RdbmsDataIngestionMovementParameters(
             name="category",
             extract_connection_id="google_cloud_debussy",

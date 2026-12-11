@@ -1,12 +1,12 @@
 composition_type: rdbms_ingestion
 os_env_prefix: MYSQL_SAKILA_DAILY
 name: mysql_sakila_ingestion_daily
-source_name: sakila
-source_type: mysql
-description: mysql ingestion
-source_connection: projects/my-gcp-project/secrets/debussy_mysql_dev
-extraction_engine: spark
-spark_config:
+source:
+  type: mysql
+  name: sakila
+  connection: projects/my-gcp-project/secrets/debussy_mysql_dev
+engine:
+  type: spark
   options:
     machine_type: n1-standard-2
     num_workers: 0
@@ -36,7 +36,7 @@ pipeline:
     catchup: true
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: film_actor
     extraction_query: >
       SELECT actor_id, film_id, last_update

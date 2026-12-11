@@ -7,13 +7,13 @@
 composition_type: rdbms_ingestion
 os_env_prefix: SQLITE_SAKILA_SPARK
 name: sqlite_sakila_ingestion_spark
-source_name: sakila
-source_type: sqlite
-description: SQLite ingestion with Spark
-# A JSON object such as {"path": "sakila.db"}, in an environment variable.
-source_connection: env:SQLITE_SAKILA_CONNECTION
-extraction_engine: spark
-spark_config:
+source:
+  type: sqlite
+  name: sakila
+  # A JSON object such as {"path": "sakila.db"}, in an environment variable.
+  connection: env:SQLITE_SAKILA_CONNECTION
+engine:
+  type: spark
   runner: local  # spark-submit on this machine; a cluster runner needs no change but this line
   packages: [org.xerial:sqlite-jdbc:3.47.1.0]  # the JDBC driver
 pipeline:
@@ -40,7 +40,7 @@ pipeline:
     catchup: true
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: film_actor
     extraction_query: >
       SELECT actor_id, film_id, last_update

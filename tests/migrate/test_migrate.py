@@ -185,7 +185,7 @@ def test_the_pipeline_section_keeps_comments_and_moves_airflow_keys():
         "    dagrun_timeout: 60\n"
         "    default_args:\n"
         "      owner: me\n"
-        "ingestion_parameters: []\n"
+        "movements: []\n"
     )
 
 
@@ -199,7 +199,7 @@ def test_default_args_with_only_retries_disappears():
     assert "airflow" not in migrated.new
 
 
-def test_dataproc_settings_become_spark_config():
+def test_dataproc_settings_become_the_spark_engine():
     text = (
         "composition_type: rdbms_ingestion\n"
         "secret_manager_uri: projects/p/secrets/s\n"
@@ -216,9 +216,10 @@ def test_dataproc_settings_become_spark_config():
     migrated = migrate_text(text)
     assert migrated.new == (
         "composition_type: rdbms_ingestion\n"
-        "source_connection: projects/p/secrets/s\n"
-        "extraction_engine: spark\n"
-        "spark_config:\n"
+        "source:\n"
+        "  connection: projects/p/secrets/s\n"
+        "engine:\n"
+        "  type: spark\n"
         "  runner: dataproc_serverless\n"
         "  options:\n"
         "    subnet: s\n"

@@ -1,8 +1,8 @@
 composition_type: bigquery_ingestion
 name: bigquery_ingestion_full
-source_name: example
-source_type: bigquery
-description: BigQuery ingestion
+source:
+  type: bigquery
+  name: example
 pipeline:
   id: bigquery_ingestion_full
   description: BigQuery full ingestion example. Fixing a partition and always overwriting it. Versioning on storage
@@ -19,7 +19,7 @@ pipeline:
     catchup: false
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: sintetico_full
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_full.yaml
     extraction_query: SELECT 'dado' as data, TIMESTAMP '{{ logical_date }}' as airflow_logical_date
