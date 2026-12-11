@@ -13,7 +13,7 @@ debussy migrate dags/ --write    # apply it
 debussy migrate dags/ --check    # in CI: exit 1 while something would change
 ```
 
-It does the YAML steps of sections 3 to 5 and 7 for you, keeping comments: `composition_type` and `os_env_prefix` from each `airflow_easy_setup` DAG file, `dag_parameters` to `pipeline`, `schedule_interval`, the Airflow 3 template names, `DEBUSSY_CONCERT__` variables (in table schemas and dbt files too), `gs://${DEBUSSY__..._BUCKET}`, `secret_manager_uri` and `dataproc_config`, the old reverse ETL types, and the environment file in the flat layout (whose comments are lost). It deletes the `airflow_easy_setup` DAG files and writes one loader, `debussy_dags.py`. Pass `--dags-folder` if the folder you give is not the one `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for.
+It does the YAML steps of sections 3 to 5 and 7 for you, keeping comments: `composition_type` and `os_env_prefix` from each `airflow_easy_setup` DAG file, `dag_parameters` to `pipeline`, `schedule_interval`, the shared keys of section 5 (`movements`, `engine`, `source`, `pipeline.description`), the Airflow 3 template names, `DEBUSSY_CONCERT__` variables (in table schemas and dbt files too), `gs://${DEBUSSY__..._BUCKET}`, `secret_manager_uri` and `dataproc_config`, the old reverse ETL types, and the environment file in the flat layout (whose comments are lost). It deletes the `airflow_easy_setup` DAG files and writes one loader, `debussy_dags.py`. Pass `--dags-folder` if the folder you give is not the one `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for.
 
 What it leaves by hand, and lists: Python code that imports `debussy_concert` (section 6), Airflow 2 template names with no exact replacement, and partitions named after `logical_date` (section 5). Commit before running it with `--write`, so that `git diff` shows the result.
 
@@ -139,6 +139,27 @@ A pipeline that fails to build is logged and skipped, so the other DAGs of the f
   ```
 
   `dag_parameters` still works until 3.0, with a deprecation warning.
+- Every pipeline type reads the same keys: the movements list is `movements` (was `ingestion_parameters`, `transformation_parameters` or `extraction_movements`), the engine is `engine` (was `extraction_engine` or `load_engine`, with `spark_config`), the ingestion's source is `source` (was `source_type`, `source_name` and `source_connection`), and the description is `pipeline.description` (the top-level `description` was not shown anywhere):
+
+  ```yaml
+  # 1.x
+  source_name: sakila
+  source_type: mysql
+  description: mysql ingestion
+  secret_manager_uri: projects/my-project/secrets/mysql_dev
+  ingestion_parameters:
+    - name: film
+
+  # 2.0
+  source:
+    type: mysql
+    name: sakila
+    connection: projects/my-project/secrets/mysql_dev
+  movements:
+    - name: film
+  ```
+
+  The old keys still work until 3.0, with a deprecation warning.
 - Airflow 3 removed `execution_date`, `next_execution_date` and their relatives. Use `logical_date` and `data_interval_end`:
 
   | 1.x template | 2.0 template |
@@ -192,9 +213,10 @@ dataproc_config:
   pip_packages: [google-cloud-secret-manager]
 
 # 2.0
-source_connection: projects/my-project/secrets/mysql_dev
-extraction_engine: spark
-spark_config:
+source:
+  connection: projects/my-project/secrets/mysql_dev   # with type and name
+engine:
+  type: spark
   options:
     machine_type: n1-standard-2
     num_workers: 0
@@ -202,4 +224,4 @@ spark_config:
     parallelism: 60
 ```
 
-The cluster no longer needs `google-cloud-secret-manager`: a task stages the connection as a temporary file in the staging bucket (see [docs/local.md](local.md#rdbms-ingestion-with-spark)). `dataproc_serverless_config` becomes `spark_config: {runner: dataproc_serverless, options: {...}}`, or set `engines.spark.runner` in the environment.
+The cluster no longer needs `google-cloud-secret-manager`: a task stages the connection as a temporary file in the staging bucket (see [docs/local.md](local.md#rdbms-ingestion-with-spark)). `dataproc_serverless_config` becomes `engine: {type: spark, runner: dataproc_serverless, options: {...}}`, or set `engines.spark.runner` in the environment.

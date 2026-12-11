@@ -121,9 +121,9 @@ A pipeline file such as `pipelines/example.yaml` becomes a DAG when it has a top
 ```yaml
 composition_type: bigquery_ingestion
 name: bigquery_ingestion_full
-source_name: example
-source_type: bigquery
-description: BigQuery ingestion
+source:
+  type: bigquery
+  name: example
 pipeline:
   id: bigquery_ingestion_full
   description: BigQuery full ingestion example. Fixing a partition and always overwriting it. Versioning on storage
@@ -140,7 +140,7 @@ pipeline:
     catchup: false
     default_args:
       owner: debussy
-ingestion_parameters:
+movements:
   - name: sintetico_full
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_full.yaml
     extraction_query: SELECT 'dado' as data, TIMESTAMP '{{ logical_date }}' as airflow_logical_date
@@ -149,6 +149,16 @@ ingestion_parameters:
       gcs_partition_schema: _load_flag=full/_ts_window_start=0001-01-01 00:00:00/_ts_window_end=9999-01-01 00:00:00/_logical_ts=1970-01-01/_ingestion_ts={{ run_start }}
       destination_partition: 1970
 ```
+
+Every pipeline is a composition of movements, and every pipeline type reads the same top-level keys:
+
+- `name` names the pipeline's tables and paths.
+- `pipeline` says how it is scheduled (below).
+- `movements` lists its movements; each type has its own movement fields.
+- `engine` (the types that have one: `rdbms_ingestion` extracts and the reverse ETL to a database loads with it) is `pandas`, the default, or `spark`, as a name or a mapping with the engine's settings: `engine: {type: spark, runner: local, packages: [...]}` (see [docs/local.md](docs/local.md)).
+- `source` (ingestion only) says where the data comes from: `type`, `name` and, for `rdbms_ingestion`, `connection`.
+
+The 1.x keys (`ingestion_parameters`, `transformation_parameters` and `extraction_movements`; `extraction_engine`, `load_engine` and `spark_config`; `source_type`, `source_name` and `source_connection`; a top-level `description`) still work, with a deprecation warning, until 3.0; `debussy migrate` rewrites them.
 
 `pipeline` holds the keys every orchestrator understands: `id`, `description`, `tags`, `schedule`, `timezone`, `start_date`, `end_date`, `max_active_runs`, `retries` and `retry_delay` (seconds). Settings of one orchestrator go under its name, such as `pipeline.airflow` (`catchup`, `default_args` or any other DAG argument). The old `dag_parameters` section (with `dag_id`) still works, with a deprecation warning, until 3.0; `debussy migrate` rewrites it.
 
@@ -193,15 +203,18 @@ pipeline = ConfigPipeline(
 )
 composition = ConfigRdbmsDataIngestion(
     name="mysql_sakila_ingestion_yamless",
-    description="MySQL ingestion without YAML",
-    source_type="mysql",
-    source_name="sakila",
-    source_connection=f"projects/{environment.project}/secrets/debussy_mysql_dev",
-    extraction_engine="spark",
-    spark_config={"options": {"machine_type": "n1-standard-2", "num_workers": 0}},
-    environment=environment,
     pipeline=pipeline,
-    movements_parameters=[
+    environment=environment,
+    source={
+        "type": "mysql",
+        "name": "sakila",
+        "connection": f"projects/{environment.project}/secrets/debussy_mysql_dev",
+    },
+    engine={
+        "type": "spark",
+        "options": {"machine_type": "n1-standard-2", "num_workers": 0},
+    },
+    movements=[
         RdbmsDataIngestionMovementParameters(
             name="category",
             extract_connection_id="google_cloud_debussy",
@@ -227,7 +240,7 @@ load_dags(globals(), pipelines=[composition])
 <details>
 <summary>Migrating from debussy_concert 1.x</summary>
 
-The package is now `debussy` and Airflow is no longer a mandatory dependency. Run `debussy migrate <dags folder>` to see what changes, then again with `--write` to apply it: it adds `composition_type` (and `os_env_prefix`) to each composition YAML, renames `dag_parameters` to `pipeline` and the Airflow 2 template names, converts the environment file, and replaces the `airflow_easy_setup` files with one `load_dags` file. It lists what is left by hand, such as custom code that imports `debussy_concert`. The `debussy_airflow` package is no longer needed. Airflow 2 users should stay on `debussy_concert<2`.
+The package is now `debussy` and Airflow is no longer a mandatory dependency. Run `debussy migrate <dags folder>` to see what changes, then again with `--write` to apply it: it adds `composition_type` (and `os_env_prefix`) to each composition YAML, renames `dag_parameters` to `pipeline`, groups the source and engine keys into `source` and `engine`, renames the movements key to `movements`, renames the Airflow 2 template names, converts the environment file, and replaces the `airflow_easy_setup` files with one `load_dags` file. It lists what is left by hand, such as custom code that imports `debussy_concert`. The `debussy_airflow` package is no longer needed. Airflow 2 users should stay on `debussy_concert<2`.
 
 </details>
 
