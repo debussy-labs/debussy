@@ -197,7 +197,7 @@ jsonschema-specifications==2025.9.1
 lazy-object-proxy==1.13.0
 libcst==1.9.0
 linkify-it-py==2.2.0
-litellm==1.85.7
+litellm==1.109.0
 lockfile==0.12.2
 looker-sdk==26.22.0
 lxml==6.1.3
