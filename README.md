@@ -22,7 +22,7 @@
 
 <div align="center">
 
-[Description](#description) · [Key Features](#key-features) · [Key Benefits](#key-benefits) · [Quick Start](#quick-start) · [Integrations](#integrations) · [Full Documentation](#full-documentation) · [Communication](#communication) · [Contributions](#contributions) · [Changelog](#changelog) · [License](#license)
+[Description](#description) · [Key Features](#key-features) · [Key Benefits](#key-benefits) · [Quick Start](#quick-start) · [Integrations](#integrations) · [Full Documentation](#full-documentation) · [Communication](#communication) · [Contributions](#contributions) · [Security](#security) · [Changelog](#changelog) · [License](#license)
 
 </div>
 
@@ -309,9 +309,13 @@ See the [Wiki](https://github.com/debussy-labs/debussy/wiki) for full documentat
 
 We welcome all community contributions!
 
-To keep the community open and welcoming, Debussy adheres to a [code of conduct](https://github.com/debussy-labs/debussy/wiki/Code-of-Conduct) adapted from the Contributor Covenant.
+To keep the community open and welcoming, Debussy adheres to a [code of conduct](CODE_OF_CONDUCT.md) adapted from the Contributor Covenant.
 
-Please read the [contributing guidelines](https://github.com/debussy-labs/debussy/wiki/Contributing-Guide) before opening an issue or a pull request. They cover issue reporting, coding standards and development setup.
+Please read the [contributing guidelines](CONTRIBUTING.md) before opening an issue or a pull request. They cover issue reporting and pull requests, and point to the wiki's [Contributing Guide](https://github.com/debussy-labs/debussy/wiki/Contributing-Guide) for the development setup and coding standards.
+
+## Security
+
+Please report vulnerabilities privately, not in public issues: see the [security policy](SECURITY.md), which also explains how Debussy handles credentials (no secrets in pipeline or environment files, temporary connections on Airflow, short-lived credential files for Spark jobs) and what that asks of you.
 
 ## Changelog
 
