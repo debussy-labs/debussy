@@ -13,7 +13,7 @@ Arguments, in order::
 
 * ``driver``: the JDBC driver class (``com.mysql.cj.jdbc.Driver``...). Its
   jar comes with the job's ``packages`` or the cluster's libraries.
-* ``jdbc_url``: the JDBC URL, with ``{host}``, ``{port}``, ``{database}`` or
+* ``jdbc_url``: the JDBC URL, with ``{host}``, ``{jdbc_port|port}``, ``{database}`` or
   ``{path}`` filled from the credentials.
 * ``credentials_uri``: a JSON file with the connection (``host``, ``port``,
   ``user``, ``password``, ``database``, ``path``...). The orchestrator writes
@@ -91,7 +91,13 @@ def extract(
         reader = reader.option("user", user)
     if password is not None:
         reader = reader.option("password", password)
-    frame = reader.load()
+    try:
+        frame = reader.load()
+    except Exception as error:
+        clear = missing_driver(error, driver)
+        if clear is None:
+            raise
+        raise clear from error
     frame = frame.withColumn("_hash_key", F.md5(F.concat_ws("", *frame.columns)))
     frame = cast_columns(frame, column_types or {})
     frame.write.format("parquet").mode("overwrite").save(output_uri)
@@ -142,10 +148,34 @@ def main(argv: list[str]) -> None:
 
 
 class _Missing(dict):
-    """A mapping that leaves a placeholder it cannot fill as it is."""
+    """A mapping that fills the URL's placeholders from the credentials
+    (``debussy.engine.spark.jdbc``). ``{a|b|c}`` takes the first of the keys
+    ``a``, ``b``... that the credentials have; when none, a last part that is
+    not a key name is the default (``{jdbc_port|27839}``, ``{jdbc_options|}``).
+    A placeholder it cannot fill stays as it is."""
 
     def __missing__(self, key):
+        parts = key.split("|")
+        for part in parts:
+            if part in self and self[part] not in (None, ""):
+                return self[part]
+        if len(parts) > 1 and not parts[-1].isidentifier():
+            return parts[-1]
         return "{" + key + "}"
+
+
+def missing_driver(error: Exception, driver: str) -> Exception | None:
+    """A clear error when ``error`` says the JDBC ``driver`` is not on the
+    classpath, else None."""
+    text = str(error)
+    if "ClassNotFoundException" in text or "No suitable driver" in text:
+        return RuntimeError(
+            f"The JDBC driver {driver} is not on Spark's classpath: add its Maven "
+            "coordinate (group:artifact:version) to the pipeline's engine.packages, "
+            "for example com.ingres.jdbc:iijdbc:12.1-4.6.5 for Ingres "
+            "(debussy.engine.spark.jdbc.DRIVER_ARTIFACTS lists them)"
+        )
+    return None
 
 
 if __name__ == "__main__":

@@ -282,7 +282,7 @@
           "pyspark_job": {
             "args": [
               "com.mysql.cj.jdbc.Driver",
-              "jdbc:mysql://{host}:{port}/sakila",
+              "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_hourly', task_ids='DataIngestionMovement_address.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT address_id, address, address2, district, city_id, postal_code, phone, location, last_update FROM sakila.address WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND last_update <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",

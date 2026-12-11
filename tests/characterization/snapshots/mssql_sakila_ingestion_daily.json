@@ -340,7 +340,7 @@
           "pyspark_job": {
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-              "jdbc:sqlserver://{host}:{port};databaseName=sakila",
+              "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName=sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_city.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT city_id, city, country_id, last_update FROM sakila.dbo.city WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -783,7 +783,7 @@
           "pyspark_job": {
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-              "jdbc:sqlserver://{host}:{port};databaseName=sakila",
+              "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName=sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_country.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT country_id, country, last_update FROM sakila.dbo.country WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -1226,7 +1226,7 @@
           "pyspark_job": {
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-              "jdbc:sqlserver://{host}:{port};databaseName=sakila",
+              "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName=sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_inventory.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT inventory_id, film_id, store_id, last_update FROM sakila.dbo.inventory WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -1749,7 +1749,7 @@
           "pyspark_job": {
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-              "jdbc:sqlserver://{host}:{port};databaseName=sakila",
+              "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName=sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_staff.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update FROM sakila.dbo.staff WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
@@ -2272,7 +2272,7 @@
           "pyspark_job": {
             "args": [
               "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-              "jdbc:sqlserver://{host}:{port};databaseName=sakila",
+              "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName=sakila{jdbc_options|}",
               "{{ ti.xcom_pull(dag_id='mssql_sakila_ingestion_daily', task_ids='DataIngestionMovement_store.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.stage_credentials') }}",
               "SELECT store_id, manager_staff_id, address_id, last_update FROM sakila.dbo.store WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",

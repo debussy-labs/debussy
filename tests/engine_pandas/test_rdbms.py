@@ -149,7 +149,10 @@ def test_spark_uses_the_jdbc_driver_of_the_source(monkeypatch):
         [task.spec.params for task in plan.tasks.values()], default=str
     )
     assert "com.microsoft.sqlserver.jdbc.SQLServerDriver" in rendered
-    assert "jdbc:sqlserver://{host}:{port};databaseName=sakila" in rendered
+    assert (
+        "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName=sakila{jdbc_options|}"
+        in rendered
+    )
     with pytest.raises(ValueError, match="no JDBC driver for 'nosuchdb'"):
         plan_with(monkeypatch, source_type="nosuchdb", **spark)
 

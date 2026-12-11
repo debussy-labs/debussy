@@ -105,6 +105,8 @@ The base package (`pip install debussy`) contains the orchestrator-neutral core,
 | `airflow-postgresql` | `airflow`, `postgresql` and the Airflow PostgreSQL provider | Reverse ETL to PostgreSQL on Airflow |
 | `mssql` | `pymssql` | SQL Server sources ingested with pandas, and reverse ETL to SQL Server run locally |
 | `airflow-mssql` | `airflow`, `mssql` and the Airflow Microsoft SQL Server provider | Reverse ETL to SQL Server on Airflow |
+| `actian` | `pyodbc` (also needs the Actian Client's ODBC driver) | Ingres sources (Ingres, Actian X, Vector, Actian Data Platform) ingested with pandas over ODBC |
+| `actian-jdbc` | `JPype1` (also needs Java) | The same over JDBC, with nothing else to install |
 | `nocloud` | `duckdb` | Running with no cloud: DuckDB as the warehouse |
 | `spark` | `pyspark` (also needs Java) | The Spark engine's `local` runner: Spark jobs on this machine, with no cluster |
 | `sftp` | `paramiko` | Reverse ETL to SFTP run locally |

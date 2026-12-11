@@ -145,6 +145,8 @@ On Airflow, a secret becomes an Airflow connection for the duration of the task 
 
 The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source.name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
 
+**Ingres** (`source.type: ingres`: Ingres, Actian X, Vector and the Actian Data Platform) is read without SQLAlchemy, through a DB-API connection (`debussy.provider.actian.connection`, which lists the keys). It reads over ODBC (`debussy[actian]`, pyodbc, with the Actian Client's ODBC driver installed) or JDBC (`debussy[actian-jdbc]`, JPype, with Java 17 or 21; the `iijdbc` jar is downloaded once from Maven Central, or named by `jar`). Without a `driver` key in the connection, it uses ODBC when it is installed here, else JDBC, with a warning saying why ODBC was skipped (`debussy.provider.drivers`); `"driver": "odbc"` or `"jdbc"` forces one. A login or network error never falls back to the other driver. The macOS client's ODBC driver is x86_64 only, so on Apple Silicon Python the fallback picks JDBC. `port` is the Ingres Net port (ODBC) and `jdbc_port` the Data Access Server's (JDBC and Spark); the defaults, 27832 and 27839, are the Actian Data Platform's and Vector's, an Ingres instance `II` listens on 21064 and 21071. On Airflow no provider has an Ingres hook, so the operator reads as local runs do, with the Airflow connection's fields and its extra (`jdbc_port`, `driver`...). See [`examples/data_ingestion/ingres_sakila_ingestion`](../examples/data_ingestion/ingres_sakila_ingestion).
+
 ## RDBMS ingestion with Spark
 
 With `engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine, casts the columns to the raw table's types (as the pandas engine does: SQLite returns timestamps as text, which BigQuery would refuse) and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
@@ -182,6 +184,18 @@ engine:
 | `local` | with `spark-submit --master local[*]` on the machine that runs the task | `pip install "debussy[spark]"` and Java 17 or 21; reads the job file of the installed package; reads and writes the buckets themselves, or the storage root with `--local` |
 
 `engine` keys with `type: spark` (`engine: spark` alone takes the defaults): `runner` (overrides the environment's), `options`, `packages` (Maven coordinates, such as the JDBC driver `org.postgresql:postgresql:42.4.0`), `jar_file_uris`, `properties` (Spark settings) and `main_file_uri` (another job file). Motifs emit the neutral actions `spark.start`, `spark.submit` and `spark.stop` (`debussy.core.contracts.actions.spark`); each provider declares its runners (`SPARK_RUNNERS`, `debussy.provider.spark` explains how to add one, such as EMR or Databricks). On Airflow the Dataproc runners use the Google provider's operators, and the local runner runs in the task.
+
+**The JDBC driver.** Spark needs the database's JDBC driver: add its Maven coordinate to `engine.packages`. Debussy adds none, so the pipeline picks the version. A job without it fails with a message saying so.
+
+| Database | `group:artifact` (add `:<version>`) |
+| --- | --- |
+| MySQL | `com.mysql:mysql-connector-j` |
+| PostgreSQL | `org.postgresql:postgresql` |
+| SQL Server | `com.microsoft.sqlserver:mssql-jdbc` |
+| SQLite | `org.xerial:sqlite-jdbc` |
+| Ingres, Actian X, Vector, Actian Data Platform | `com.ingres.jdbc:iijdbc` |
+
+**The JDBC URL** comes from the connection: `host`, `database` and the port, which is `jdbc_port` when the connection has one, else `port` (`debussy.engine.spark.jdbc`). They differ only where the database serves JDBC on another port: Ingres' Data Access Server, `jdbc_port` (default 27839), while `port` is the Ingres Net port of ODBC. `jdbc_options` is appended to the URL as written, with the database's own separator: `?useSSL=true` (MySQL), `?sslmode=require` (PostgreSQL), `;encrypt=true` (SQL Server), `;encryption=on` (Ingres).
 
 **Cloud storage from a laptop.** With a storage root (`--local`, `--storage-root`), the local runner reads and writes `gs://...` under it. Without one, the job reads and writes the buckets themselves: Dataproc ships the Cloud Storage connector, the PySpark of `pip` does not, so the runner adds it (the provider declares it in `SPARK_STORAGE`, `debussy.provider.gcp.dataproc.connector`). The connector's shaded JAR is downloaded once from Maven Central into `<local home>/cache/jars/` (`DEBUSSY__GCP__SPARK_CONNECTOR_JAR` names a JAR of your own instead), and the job uses the credentials of the environment's `connection_id`: the `key_path` of `DEBUSSY__GCP__<CONN_ID>`, else Application Default Credentials. `engine.properties` override the connector's settings. So `composition_spark.yaml` with a GCP environment writes the raw vault in Cloud Storage and loads BigQuery from a laptop.
 

@@ -58,7 +58,23 @@ def connection_settings(conn_id: str) -> dict:
     if conn.conn_type == "sqlite":
         # Airflow keeps the SQLite file in the host field.
         settings["path"] = conn.host
-    return {k: v for k, v in settings.items() if v not in (None, "")}
+    settings = {k: v for k, v in settings.items() if v not in (None, "")}
+    # The connection's extra holds the keys Airflow has no field for, such
+    # as an Actian connection's driver or jdbc_port.
+    for key, value in (conn.extra_dejson or {}).items():
+        settings.setdefault(key, value)
+    return settings
+
+
+def source_settings(connection: str, gcp_conn_id) -> dict:
+    """The settings of a source read without an Airflow hook: from the secret
+    ``connection`` names, or from the Airflow connection of that id."""
+    from debussy.provider.connections import is_secret_uri
+    from debussy.provider.secrets import read_secret
+
+    if is_secret_uri(connection):
+        return read_secret(connection, conn_id=gcp_conn_id)
+    return connection_settings(connection)
 
 
 #: Database type (``source_type``, reverse ETL database) -> Airflow
