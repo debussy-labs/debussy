@@ -6,3 +6,7 @@ actions the motifs use.
   ``airflow``).
 * ``local``: in-process runs, used by the ``debussy`` command (base install).
 """
+
+#: The orchestrators, by the name a pipeline's own settings for one go under
+#: (``pipeline.airflow:``). A new orchestrator adds its name here.
+ORCHESTRATORS = ("airflow", "local")

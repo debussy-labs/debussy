@@ -2,6 +2,21 @@
 
 Debussy 2.0 renames the package, moves to Airflow 3 and replaces the per-pipeline DAG files with one loader. This guide walks through the changes a 1.x project needs, in the order you are likely to meet them. The [changelog](../CHANGELOG.md) lists every change.
 
+## The short way: `debussy migrate`
+
+After installing 2.0 (sections 1 and 2), run it on your DAGs folder. It changes nothing until you add `--write`:
+
+```bash
+debussy migrate dags/            # what would change, and what is left by hand
+debussy migrate dags/ --diff     # the same, with a diff of each file
+debussy migrate dags/ --write    # apply it
+debussy migrate dags/ --check    # in CI: exit 1 while something would change
+```
+
+It does the YAML steps of sections 3 to 5 and 7 for you, keeping comments: `composition_type` and `os_env_prefix` from each `airflow_easy_setup` DAG file, `dag_parameters` to `pipeline`, `schedule_interval`, the Airflow 3 template names, `DEBUSSY_CONCERT__` variables (in table schemas and dbt files too), `gs://${DEBUSSY__..._BUCKET}`, `secret_manager_uri` and `dataproc_config`, the old reverse ETL types, and the environment file in the flat layout (whose comments are lost). It deletes the `airflow_easy_setup` DAG files and writes one loader, `debussy_dags.py`. Pass `--dags-folder` if the folder you give is not the one `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for.
+
+What it leaves by hand, and lists: Python code that imports `debussy_concert` (section 6), Airflow 2 template names with no exact replacement, and partitions named after `logical_date` (section 5). Commit before running it with `--write`, so that `git diff` shows the result.
+
 ## 1. Python and Airflow versions
 
 Debussy 2.0 needs Python 3.11 or later and Airflow 3.4 or later (below 4). On Cloud Composer, use a Composer 3 environment that runs Airflow 3.
@@ -104,7 +119,26 @@ A pipeline that fails to build is logged and skipped, so the other DAGs of the f
 
 ## 5. Update DAG parameters and templates for Airflow 3
 
-- `dag_parameters.schedule_interval` is now `dag_parameters.schedule`.
+- `dag_parameters` is now `pipeline`, with `id` instead of `dag_id` and `schedule` instead of `schedule_interval`. The keys every orchestrator understands stay at its top (`id`, `description`, `tags`, `schedule`, `timezone`, `start_date`, `end_date`, `max_active_runs`, `retries`, `retry_delay`); the Airflow-only ones move under `pipeline.airflow`:
+
+  ```yaml
+  # 1.x
+  dag_parameters:
+    dag_id: sales
+    schedule_interval: "@daily"
+    catchup: true
+    default_args: {owner: data}
+
+  # 2.0
+  pipeline:
+    id: sales
+    schedule: "@daily"
+    airflow:
+      catchup: true
+      default_args: {owner: data}
+  ```
+
+  `dag_parameters` still works until 3.0, with a deprecation warning.
 - Airflow 3 removed `execution_date`, `next_execution_date` and their relatives. Use `logical_date` and `data_interval_end`:
 
   | 1.x template | 2.0 template |

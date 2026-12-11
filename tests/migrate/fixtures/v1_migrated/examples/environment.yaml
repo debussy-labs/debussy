@@ -1,0 +1,29 @@
+# Debussy environment, converted by `debussy migrate` from the flat layout of
+# earlier versions (the comments of the old file were not kept).
+providers:
+  main:
+    type: gcp
+    connection_id: google_cloud_debussy
+    project: my-gcp-project
+    region: us-central1
+    zone: us-central1-a
+warehouse:
+  type: bigquery
+  provider: main
+layers:
+  transient:
+    landing_bucket: my-landing-bucket
+  raw:
+    raw_vault_bucket: my-raw-vault-bucket
+    raw_dataset: raw
+  clean:
+    trusted_dataset: trusted
+  reverse_etl:
+    reverse_etl_dataset: reverse_etl
+    temp_dataset: temp
+    reverse_etl_bucket: my-reverse-etl-bucket
+engines:
+  spark:
+    provider: main
+    staging_bucket: my-staging-bucket
+    artifact_bucket: my-artifact-bucket

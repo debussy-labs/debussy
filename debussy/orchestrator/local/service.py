@@ -12,7 +12,10 @@ class LocalWorkflowService(PWorkflowService):
     """Builds a pipeline as a ``Plan`` of groups and ``TaskSpec``s, with the
     same task ids and edges as the Airflow orchestrator."""
 
-    def workflow_dag(self, dag_id, **kwargs) -> Plan:
+    def workflow_dag(self, dag_id, pipeline=None, **kwargs) -> Plan:
+        if pipeline is not None:
+            kwargs = {**pipeline.neutral(), **pipeline.options("local"), **kwargs}
+            kwargs.pop("id")
         return Plan(dag_id=dag_id, dag_kwargs=dict(kwargs))
 
     def movement_group(self, group_id, workflow_dag: Plan, description="") -> Group:

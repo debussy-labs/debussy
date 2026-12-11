@@ -1,8 +1,8 @@
 composition_type: reverse_etl_warehouse_to_storage
 name: reverse_etl_bigquery_to_storage
 description: Reverse ETL example of sample data from BigQuery to a GCS bucket
-dag_parameters:
-  dag_id: reverse_etl_bigquery_to_storage
+pipeline:
+  id: reverse_etl_bigquery_to_storage
   schedule: null
   max_active_runs: 1
   start_date:
@@ -10,14 +10,15 @@ dag_parameters:
     month: 1
     day: 1
   description: Reverse ETL example of sample data from BigQuery to a GCS bucket
-  default_args:
-    owner: debussy
   tags:
     - framework:debussy
     - project:example
     - destiny:gcs
     - type:reverse_etl
     - tier:5
+  airflow:
+    default_args:
+      owner: debussy
 extraction_movements:
   - name: synthetic_example
     reverse_etl_query: >

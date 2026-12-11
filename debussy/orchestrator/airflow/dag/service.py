@@ -4,6 +4,7 @@ from airflow.sdk import CronDataIntervalTimetable, TaskGroup, chain
 
 from debussy.core.contracts.tasks import validate_tasks
 from debussy.core.contracts.workflow import PWorkflowService
+from debussy.orchestrator.airflow.dag.arguments import dag_arguments
 from debussy.orchestrator.airflow.dag.run_dates import DebussyDAG
 from debussy.orchestrator.airflow.tasks.build import build_task, resolve_task_results
 
@@ -68,7 +69,9 @@ class AirflowService(PWorkflowService):
         )
 
     @staticmethod
-    def workflow_dag(dag_id, **kwargs):
+    def workflow_dag(dag_id, pipeline=None, **kwargs):
+        if pipeline is not None:
+            kwargs = {**dag_arguments(pipeline), **kwargs}
         dag = DebussyDAG(dag_id=dag_id, **kwargs)
         timetable = data_interval_timetable(kwargs.get("schedule"), dag.timezone)
         if timetable is not None:

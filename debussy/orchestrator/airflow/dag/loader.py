@@ -18,6 +18,7 @@ import above does.
 import functools
 import logging
 import os
+import warnings
 from collections.abc import Iterable, MutableMapping
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from debussy.core.config.loading import (
     python_pipeline,
 )
 from debussy.core.contracts.workflow import PWorkflowService, build_workflow
+from debussy.core.deprecation import DebussyDeprecationWarning
 from debussy.orchestrator.airflow.dag.service import AirflowService
 
 log = logging.getLogger(__name__)
@@ -99,8 +101,20 @@ def load_dags(
     for found_pipeline in found:
         source = found_pipeline.source
         try:
-            config, composition_cls = found_pipeline.load()
-            dag_id = config.dag_parameters.dag_id
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", DebussyDeprecationWarning)
+                config, composition_cls = found_pipeline.load()
+            for warning in caught:
+                if issubclass(warning.category, DebussyDeprecationWarning):
+                    log.warning("%s: %s", source, warning.message)
+                else:
+                    warnings.warn_explicit(
+                        warning.message,
+                        warning.category,
+                        warning.filename,
+                        warning.lineno,
+                    )
+            dag_id = config.pipeline.id
             if dag_id in sources:
                 raise ValueError(
                     f"Duplicate dag id {dag_id!r}: "
