@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from debussy import __version__
+from debussy.cli import migrate
 from debussy.cli.environment import (
     ENVIRONMENT_FILE_NAMES,
     ENVIRONMENT_FILE_VARIABLE,
@@ -241,6 +242,7 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
     )
+    migrate.add_parser(commands)
     return parser
 
 
@@ -250,6 +252,7 @@ COMMANDS = {
     "run": cmd_run,
     "init": cmd_init,
     "env": cmd_env,
+    "migrate": migrate.cmd_migrate,
 }
 
 
