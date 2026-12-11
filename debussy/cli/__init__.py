@@ -73,7 +73,8 @@ def make_parser() -> argparse.ArgumentParser:
         prog="debussy",
         add_help=False,
         description="Write an environment file and check its buckets and datasets, "
-        "then plan, validate and run Debussy pipelines locally, without Airflow.",
+        "then plan, validate and run Debussy pipelines locally, without Airflow. "
+        "`debussy migrate` rewrites a 1.x project for 2.0.",
     )
     parser.add_argument(
         "-h", "--help", action="help", help="show the commands and exit"

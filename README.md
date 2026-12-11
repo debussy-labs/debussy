@@ -124,10 +124,9 @@ name: bigquery_ingestion_full
 source_name: example
 source_type: bigquery
 description: BigQuery ingestion
-dag_parameters:
-  dag_id: bigquery_ingestion_full
+pipeline:
+  id: bigquery_ingestion_full
   description: BigQuery full ingestion example. Fixing a partition and always overwriting it. Versioning on storage
-  catchup: false
   schedule: "*/30 * * * *" # At every minute.
   start_date: !!timestamp 2022-01-01 00:00:00
   tags:
@@ -137,8 +136,10 @@ dag_parameters:
     - type:ingestion
     - load:full
     - tier:2
-  default_args:
-    owner: debussy
+  airflow:
+    catchup: false
+    default_args:
+      owner: debussy
 ingestion_parameters:
   - name: sintetico_full
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_def_sintetico_full.yaml
@@ -149,7 +150,9 @@ ingestion_parameters:
       destination_partition: 1970
 ```
 
-Supported values are `bigquery_ingestion`, `rdbms_ingestion`, `dbt_transformation`, `reverse_etl_warehouse_to_rdbms` and `reverse_etl_warehouse_to_storage`. Other YAML files, such as table schemas, are ignored. Add `os_env_prefix: MY_PIPELINE` if the YAML references `${MY_PIPELINE_WINDOW_START}` and `${MY_PIPELINE_WINDOW_END}` (see [`composition_daily.yaml`](examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml)). Relative paths are resolved against Airflow's `dags_folder`.
+`pipeline` holds the keys every orchestrator understands: `id`, `description`, `tags`, `schedule`, `timezone`, `start_date`, `end_date`, `max_active_runs`, `retries` and `retry_delay` (seconds). Settings of one orchestrator go under its name, such as `pipeline.airflow` (`catchup`, `default_args` or any other DAG argument). The old `dag_parameters` section (with `dag_id`) still works, with a deprecation warning, until 3.0; `debussy migrate` rewrites it.
+
+Supported values of `composition_type` are `bigquery_ingestion`, `rdbms_ingestion`, `dbt_transformation`, `reverse_etl_warehouse_to_rdbms` and `reverse_etl_warehouse_to_storage`. Other YAML files, such as table schemas, are ignored. Add `os_env_prefix: MY_PIPELINE` if the YAML references `${MY_PIPELINE_WINDOW_START}` and `${MY_PIPELINE_WINDOW_END}` (see [`composition_daily.yaml`](examples/data_ingestion/mysql_sakila_ingestion/composition_daily.yaml)). Relative paths are resolved against Airflow's `dags_folder`.
 
 Add one loader file to the Airflow DAGs folder; it generates one DAG per pipeline. This is the exact [`examples/dags.py`](examples/dags.py) loader:
 
@@ -171,7 +174,7 @@ The Python API works the same way: build the config objects and pass them to `lo
 import datetime as dt
 
 from debussy.orchestrator.airflow import load_dags
-from debussy.core.config.dag_parameters import ConfigDagParameters
+from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
@@ -181,12 +184,12 @@ from debussy.pipeline.data_ingestion.config.rdbms import (
 )
 
 environment = ConfigEnvironment.load_from_file("examples/environment.yaml")
-dag_parameters = ConfigDagParameters(
-    dag_id="mysql_sakila_ingestion_yamless",
+pipeline = ConfigPipeline(
+    id="mysql_sakila_ingestion_yamless",
     description="MySQL ingestion example from the Sakila sample database",
     start_date=dt.datetime(2006, 2, 15),
-    catchup=True,
     schedule="@daily",
+    orchestrators={"airflow": {"catchup": True}},
 )
 composition = ConfigRdbmsDataIngestion(
     name="mysql_sakila_ingestion_yamless",
@@ -197,7 +200,7 @@ composition = ConfigRdbmsDataIngestion(
     extraction_engine="spark",
     spark_config={"options": {"machine_type": "n1-standard-2", "num_workers": 0}},
     environment=environment,
-    dag_parameters=dag_parameters,
+    pipeline=pipeline,
     movements_parameters=[
         RdbmsDataIngestionMovementParameters(
             name="category",
@@ -224,7 +227,7 @@ load_dags(globals(), pipelines=[composition])
 <details>
 <summary>Migrating from debussy_concert 1.x</summary>
 
-The package is now `debussy` and Airflow is no longer a mandatory dependency. Change imports from `debussy_concert` to `debussy`. `airflow_easy_setup` is gone: delete the per-pipeline setup `.py` files, add `composition_type` (and `os_env_prefix`, if you had one) to each composition YAML, and add the `load_dags` file above. The `debussy_airflow` package is no longer needed. Airflow 2 users should stay on `debussy_concert<2`.
+The package is now `debussy` and Airflow is no longer a mandatory dependency. Run `debussy migrate <dags folder>` to see what changes, then again with `--write` to apply it: it adds `composition_type` (and `os_env_prefix`) to each composition YAML, renames `dag_parameters` to `pipeline` and the Airflow 2 template names, converts the environment file, and replaces the `airflow_easy_setup` files with one `load_dags` file. It lists what is left by hand, such as custom code that imports `debussy_concert`. The `debussy_airflow` package is no longer needed. Airflow 2 users should stay on `debussy_concert<2`.
 
 </details>
 

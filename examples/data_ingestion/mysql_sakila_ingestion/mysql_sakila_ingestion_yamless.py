@@ -2,7 +2,6 @@
 
 import datetime as dt
 
-from debussy.core.config.dag_parameters import ConfigDagParameters
 from debussy.core.config.environment import (
     CleanLayer,
     ConfigEnvironment,
@@ -14,6 +13,7 @@ from debussy.core.config.environment import (
     TransientLayer,
     Warehouse,
 )
+from debussy.core.config.pipeline import ConfigPipeline
 from debussy.orchestrator.airflow import load_dags
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     BigQueryDataPartitioning,
@@ -56,23 +56,23 @@ config_environment = ConfigEnvironment(
     },
 )
 
-config_dag_parameters = ConfigDagParameters(
-    dag_id="mysql_sakila_ingestion_yamless",
-    default_args={"owner": "debussy"},
+config_pipeline = ConfigPipeline(
+    id="mysql_sakila_ingestion_yamless",
     description="mysql yamless ingestion example from sakila sample relational database",
     start_date=dt.datetime(2006, 2, 15),
     end_date=dt.datetime(2006, 2, 15),
-    catchup=True,
     schedule="@daily",
     max_active_runs=1,
-    tags=[
+    tags=(
         "framework:debussy",
         "project:example",
         "tier:5",
         "source:mysql",
         "type:ingestion",
         "load:incremental",
-    ],
+    ),
+    # Settings only Airflow has.
+    orchestrators={"airflow": {"catchup": True, "default_args": {"owner": "debussy"}}},
 )
 
 config_composition = ConfigRdbmsDataIngestion(
@@ -91,7 +91,7 @@ config_composition = ConfigRdbmsDataIngestion(
         },
     },
     environment=config_environment,
-    dag_parameters=config_dag_parameters,
+    pipeline=config_pipeline,
     movements_parameters=[
         RdbmsDataIngestionMovementParameters(
             name="category",
