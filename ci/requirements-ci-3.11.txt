@@ -93,7 +93,7 @@ email-validator==2.3.0
 fastapi==0.162.0
 fastapi-cli==0.0.32
 fastuuid==0.14.0
-filelock==4.2.6
+filelock==4.3.0
 frozenlist==1.8.0
 fsspec==2026.9.0
 gcloud-aio-auth==5.6.0
