@@ -13,7 +13,7 @@ pip install "debussy[nocloud]" # the core, the CLI and DuckDB, to run with no cl
 
 The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra. A task that needs a missing extra fails naming it: `No module named 'google': pip install "debussy[gcp]"`.
 
-Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, and `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)).
+Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)), and `dbt` (BigQuery) or `dbt-duckdb` for [dbt transformations](#dbt-transformations).
 
 ## Commands
 
@@ -169,7 +169,7 @@ warehouse: {type: actian, connection_id: actian_warehouse, catalog: my-database}
 - Queries are Actian SQL (`CURRENT_TIMESTAMP`, not `now()`).
 - Extracts read the rows over the connection and write the files with the platform's credentials (`DEBUSSY__STORAGE_CONNECTION_ID`), as BigQuery shards them (`<name>-000000000000.parquet`), 100,000 rows per file.
 - On Airflow, no provider has Actian operators: the actions run in the task (`DebussyActionOperator`), so the workers need the driver (the Actian Client for ODBC, or Java for JDBC). On Cloud Composer neither can be installed; run Actian pipelines locally or on an Airflow you manage.
-- dbt transformations on Actian are not supported yet.
+- dbt transformations on Actian are not supported yet: there is no dbt adapter for Actian.
 
 ## RDBMS ingestion with pandas
 
@@ -307,6 +307,26 @@ Where no provider has a transfer operator (`adls`, or any destination when the p
 export DEBUSSY__CONNECTION__PARTNER_SFTP='{"host": "sftp.example.com", "user": "etl", "password": "..."}'
 ```
 
+## dbt transformations
+
+A `dbt_transformation` pipeline runs `dbt run` on its dbt project (the `dbt.run` action, `debussy.engine.dbt`). dbt runs in a subprocess, never imported, so it can live in another virtual environment: set `dbt_bin` to its `dbt`. Debussy supports dbt 1.x (1.10 and later; 1.12 is the current release).
+
+```bash
+pip install "debussy[dbt]"         # dbt-core and dbt-bigquery
+pip install "debussy[dbt-duckdb]"  # dbt-core, dbt-duckdb and DuckDB, with no cloud
+```
+
+- dbt runs in the project's folder (`dir`). Its output goes to the run's log, and a failure fails the task. Its logs, compiled files and packages go to `<local home>/dbt/<movement>/` (`DBT_LOG_PATH`, `DBT_TARGET_PATH` and `DBT_PACKAGES_INSTALL_PATH`, as on Airflow). Ctrl-C stops dbt too: it gets SIGINT, so it cancels its queries, and is killed if it has not ended 30 seconds later.
+- `vars` are the pipeline's `vars` plus the run's values, as text: `logical_date`, `data_interval_start`, `data_interval_end`, `ds`, `ds_nodash`, `ts`, `ts_nodash`, `ts_nodash_with_tz`, `run_id`, `run_start` and `dag_id`. Dates are in ISO format (`2022-01-01T00:00:00+00:00`), so `{{ var('logical_date') }}` reads the same as on Airflow, which passes its whole context.
+- `select` chooses the models. `models`, its deprecated name, is merged into it (`--models` is deprecated in dbt 1.x). `data` and `schema` must be left out: they were `dbt test` flags that dbt 1.0 removed, and the pipeline fails to load with them.
+- The profile can leave out what Debussy knows; Debussy then gives dbt a private copy of `profiles.yml` (mode `0600`, removed when dbt ends) with it filled in:
+  - BigQuery (`type: bigquery`): a `method: service-account-json` target runs with `method: service-account` and the key file of the warehouse connection (`key_path` in `DEBUSSY__GCP__<CONN_ID>`), or with `method: oauth` (Application Default Credentials) when it has none. A target with no `project` gets the connection's. On Airflow, the operator puts the connection's key in the target, as before.
+  - DuckDB (`type: duckdb`): a target with no `path` gets the run's warehouse file (`--warehouse`, `--local`, or the local home's). Debussy opens and closes the file in each of its own tasks, so it is free when dbt opens it. dbt-duckdb names the database after the file (`warehouse`), not the environment's catalog: name tables `<schema>.<table>`. A relative `path` is relative to the dbt project's folder (`dir`), where dbt runs.
+- DuckDB takes one writer at a time: if another program has the warehouse file open (a DuckDB UI or shell, DBeaver), dbt fails with "Could not set lock on file". Close it and run again.
+- Debussy runs `dbt run` only: the tests of the project (`tests:` in its YAML files, and the `tests/` folder) do not run in the pipeline. Run `dbt test` or `dbt build` in the project's folder to check them. Running them from the pipeline, model by model, is planned with the transformation engines of 2.1 ([#121](https://github.com/debussy-labs/debussy/issues/121)).
+
+[`examples/data_transformation/duckdb_sakila_transformation`](../examples/data_transformation/duckdb_sakila_transformation) runs dbt-duckdb on the tables the SQLite ingestion loads; CI runs it on every change. [`sakila_transformation`](../examples/data_transformation/sakila_transformation) is the BigQuery one.
+
 ## With no cloud
 
 With the `nocloud` extra (`debussy.provider.cloud.nocloud`), a GCP pipeline can run with no cloud at all, without the `gcp` extra:
@@ -326,6 +346,5 @@ debussy run pipeline.yaml --storage-root .debussy/lake --warehouse .debussy/ware
 
 `debussy validate` names the tasks the local orchestrator cannot run. Today these are:
 
-- `dbt.run` (dbt transformation pipelines). It needs Airflow and the `dbt` extra, which installs dbt-bigquery: the `sakila_transformation` example is written for BigQuery. dbt transformations on the Actian warehouse are not supported in 2.0; the dbt transformation and its alternatives will be reviewed in 2.x.
 - Reverse ETL to Azure Blob Storage (`destination_type: azure_blob`).
 - The BigQuery ingestion examples, whose source is a BigQuery query, need BigQuery.

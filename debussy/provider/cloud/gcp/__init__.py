@@ -16,6 +16,12 @@ WAREHOUSES = {"bigquery": "debussy.provider.cloud.gcp.bigquery.warehouse"}
 #: Storage only, so it needs a ``gcp`` platform (``ConfigEnvironment``).
 WAREHOUSE_LOAD_SCHEMES = {"bigquery": ("gs",)}
 
+#: dbt adapter type -> the function that fills its targets of a profiles file
+#: on local runs (``debussy.engine.dbt.profiles``).
+DBT_PROFILES = {
+    "bigquery": "debussy.provider.cloud.gcp.bigquery.dbt_profile:local_target"
+}
+
 #: Storage URI scheme -> the module with ``bucket_exists`` and
 #: ``create_bucket`` (``debussy.provider.routing.resources``).
 BUCKETS = {"gs": "debussy.provider.cloud.gcp.storage"}

@@ -91,3 +91,47 @@ def test_the_copy_is_removed_when_dbt_ends(operator, monkeypatch, fails):
 
     assert seen == [True]
     assert not (operator.base_path / "profiles.yml").exists()
+
+
+def test_the_operator_selects_with_select_and_refuses_removed_flags():
+    operator = DebussyDbtRunOperator(
+        task_id="dbt_run", project_name="sakila", connection_id=None, models="a"
+    )
+    assert operator.dbt_command() == ["dbt", "run", "--select", "a"]
+
+    operator.data = True
+    with pytest.raises(ValueError, match="dbt 1.0 removed"):
+        operator.dbt_command()
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        (
+            {"keyfile_dict": '{"private_key": "k"}'},
+            {"method": "service-account-json", "keyfile_json": {"private_key": "k"}},
+        ),
+        (
+            {"key_path": "/keys/sa.json"},
+            {"method": "service-account", "keyfile": "/keys/sa.json"},
+        ),
+        ({"project": "p"}, {"method": "oauth"}),
+    ],
+)
+def test_bigquery_targets_get_the_connection_credentials(monkeypatch, extra, expected):
+    class Connection:
+        extra_dejson = extra
+
+    monkeypatch.setattr(dbt.BaseHook, "get_connection", lambda conn_id: Connection)
+    operator = DebussyDbtRunOperator(
+        task_id="dbt_run", project_name="sakila", connection_id="google_cloud_debussy"
+    )
+    content = {
+        "wh": {
+            "outputs": {"dev": {"type": "bigquery", "method": "service-account-json"}}
+        }
+    }
+
+    operator.fill_bigquery_credentials(content)
+
+    assert content["wh"]["outputs"]["dev"] == {"type": "bigquery", **expected}

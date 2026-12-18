@@ -74,8 +74,11 @@ airflow-gcp = [
     "debussy[airflow,gcp]",
     "apache-airflow-providers-google",
 ]
-# dbt transformation pipelines.
-dbt = ["dbt-bigquery"]
+# dbt transformation pipelines: dbt 1.x with the adapter of the warehouse.
+# dbt runs as a subprocess, so it can also live in another virtual environment
+# (dbt_bin). `dbt` is BigQuery; `dbt-duckdb` is DuckDB, the no-cloud warehouse.
+dbt = ["dbt-core>=1.10,<2", "dbt-bigquery"]
+dbt-duckdb = ["dbt-core>=1.10,<2", "dbt-duckdb>=1.10", "debussy[nocloud]"]
 # Databases, as RDBMS ingestion sources (pandas) and reverse ETL destinations:
 # mysql (PyMySQL), postgresql (psycopg) and mssql (pymssql) are the drivers,
 # used by local runs and by the Airflow operator's SQLAlchemy fallback;

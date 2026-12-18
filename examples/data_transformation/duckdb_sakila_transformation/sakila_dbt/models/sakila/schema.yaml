@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: sakila
+    schema: "{{ env_var('DEBUSSY__RAW_DATASET', 'debussy_raw') }}"
+    tables:
+      - name: sqlite_sakila_film_actor
+
+models:
+  - name: films_per_actor
+    description: "Number of films of each actor"
+    columns:
+      - name: actor_id
+        description: Actor PK
+      - name: films
+        description: Number of films
+      - name: logical_date
+        description: The logical date of the run that built the row

@@ -1,0 +1,21 @@
+composition_type: dbt_transformation
+name: duckdb_sakila_transformation
+pipeline:
+  id: duckdb_sakila_transformation
+  description: dbt transformation with no cloud, the films per actor from the raw sakila tables in DuckDB
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2022, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - source:duckdb
+    - type:transformation
+  airflow:
+    catchup: false
+    default_args: {owner: debussy}
+movements:
+  - name: sakila
+    dbt_run_parameters:
+      dir: ${DEBUSSY__PIPELINE_FOLDER}/sakila_dbt
+      profiles_dir: ${DEBUSSY__PIPELINE_FOLDER}/sakila_dbt

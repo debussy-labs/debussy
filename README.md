@@ -133,7 +133,7 @@ The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) co
 | | Supported | Planned |
 | --- | --- | --- |
 | **Orchestrators** | Apache Airflow 3.4+, local (`debussy run`) | Prefect, Dagster, Kestra |
-| **Engines** | pandas, Spark (local, Dataproc, Dataproc Serverless), dbt (BigQuery, on Airflow) | dbt in `debussy run`, EMR, polars |
+| **Engines** | pandas, Spark (local, Dataproc, Dataproc Serverless), dbt 1.x (BigQuery, DuckDB; on Airflow and with `debussy run`) | EMR, polars |
 | **Platforms** | Google Cloud, AWS, Azure, no cloud | |
 | **File formats** | Parquet (raw vault), CSV, JSON | Iceberg, Delta Lake, Avro |
 | **Warehouses** | BigQuery, Actian Data Platform, DuckDB | Snowflake, Databricks |
@@ -146,7 +146,7 @@ The [roadmap](https://github.com/orgs/debussy-labs/projects/1) and the [integrat
 
 **Not there yet:**
 
-- dbt runs only on Airflow, with BigQuery; `debussy run` support is coming, and dbt on Actian is not supported.
+- dbt on Actian is not supported: there is no dbt adapter for Actian.
 - Reverse ETL into a table without a primary key appends: rerunning a date inserts its rows again. Give the destination table a primary key.
 - The DuckDB warehouse reads only local paths, so it suits runs with no cloud.
 - Linux and macOS only; on Windows, use WSL 2.

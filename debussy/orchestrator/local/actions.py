@@ -5,9 +5,10 @@ from datetime import UTC, datetime
 
 from debussy.core import lifecycle
 from debussy.core.config.loading import import_object
-from debussy.core.contracts.actions import credentials, rdbms, storage, warehouse
+from debussy.core.contracts.actions import credentials, dbt, rdbms, storage, warehouse
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import ActionRegistry, Capability, RunContext
+from debussy.engine.dbt.run import run as dbt_run
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.engine.pandas.staging import drop_table, merge_table
@@ -74,8 +75,9 @@ def _warehouse(name: str):
     return action
 
 
-# The warehouse actions and the pandas engine. The client libraries and DuckDB
-# are imported only when an action runs, so registering them needs no extra.
+# The warehouse actions, the pandas engine and dbt (a subprocess). The client
+# libraries and DuckDB are imported only when an action runs, so registering
+# them needs no extra.
 for _name, _action in (
     (warehouse.CREATE_TABLE, _warehouse("create_table")),
     (warehouse.UPDATE_TABLE, _warehouse("update_table")),
@@ -89,6 +91,7 @@ for _name, _action in (
     (storage.TO_STORAGE, copy_file),
     (credentials.STAGE, staged.stage),
     (credentials.DELETE, staged.delete),
+    (dbt.RUN, dbt_run),
 ):
     actions.register(_name, _action)
 

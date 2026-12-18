@@ -208,11 +208,11 @@ def test_a_plan_the_orchestrator_cannot_run_is_refused_before_anything_runs(buil
     plan = build(
         [
             ("A", [TaskSpec(name="ok", action=lambda: ran.append(1))]),
-            ("B", [TaskSpec(name="q", action="dbt.run")]),
+            ("B", [TaskSpec(name="q", action="nowhere.query")]),
         ]
     )
 
-    with pytest.raises(PlanNotRunnable, match="dbt.run") as error:
+    with pytest.raises(PlanNotRunnable, match="nowhere.query") as error:
         run_plan(plan, context())
     assert ran == []
     assert error.value.problems[0].task_id == "M.P.B.q"
@@ -263,7 +263,7 @@ def test_a_partial_run_skips_the_tasks_it_does_not_select(build):
     plan = build(
         [
             ("A", [TaskSpec(name="t", action=lambda: ran.append("A"))]),
-            ("B", [TaskSpec(name="q", action="dbt.run")]),
+            ("B", [TaskSpec(name="q", action="nowhere.query")]),
             ("C", [TaskSpec(name="t", action=lambda: ran.append("C"))]),
         ]
     )

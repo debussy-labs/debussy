@@ -1,7 +1,3 @@
-config:
-  use_colors: false
-  warn_error: true
-
 bigquery_warehouse:
   outputs:
     dev:

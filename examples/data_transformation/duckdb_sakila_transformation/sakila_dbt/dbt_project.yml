@@ -1,0 +1,18 @@
+name: "sakila_dbt"
+version: "1.0.0"
+config-version: 2
+
+profile: "duckdb_warehouse"
+
+model-paths: ["models"]
+
+# Debussy sets it to a folder of its own (<local home>/dbt/<movement>/).
+packages-install-path: "{{ env_var('DBT_PACKAGES_INSTALL_PATH', 'dbt_packages') }}"
+
+flags:
+  use_colors: false
+
+models:
+  sakila_dbt:
+    sakila:
+      +materialized: table

@@ -122,7 +122,17 @@ def test_yaml_pipelines():
     assert "[warehouse.load]" in out
 
 
-def test_yaml_pipeline_with_actions_missing_locally():
+def test_the_dbt_example_validates_locally():
+    code, out = run_cli("validate", DBT_EXAMPLE, "--root", str(REPO_ROOT))
+    assert code == 0
+    assert out == "sakila_transformation: valid, 4 tasks can run locally\n"
+
+
+def test_yaml_pipeline_with_actions_missing_locally(monkeypatch):
+    from debussy.orchestrator.local.actions import actions
+
+    # An action no local implementation has: dbt.run, taken out of the registry.
+    monkeypatch.delitem(actions._actions, "dbt.run")
     code, out = run_cli("validate", DBT_EXAMPLE, "--root", str(REPO_ROOT))
     assert code == 1
     assert "sakila_transformation: 1 problem(s)" in out
