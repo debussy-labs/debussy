@@ -20,7 +20,7 @@
     "ReverseEtlMovement_synthetic_example": {
       "parent_group": null
     },
-    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase": {
+    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase": {
       "parent_group": "ReverseEtlMovement_synthetic_example"
     },
     "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase": {
@@ -40,9 +40,9 @@
     }
   },
   "tasks": {
-    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.export_temp_table_to_storage": {
+    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage": {
       "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
-      "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase",
+      "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase",
       "templated_fields": {
         "configuration": {
           "extract": {
@@ -66,12 +66,12 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.reverse_etl_table_to_temp_table"
+        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table"
       ]
     },
-    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.reverse_etl_table_to_temp_table": {
+    "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table": {
       "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
-      "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase",
+      "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase",
       "templated_fields": {
         "configuration": {
           "query": {
@@ -177,7 +177,7 @@
       },
       "trigger_rule": "all_success",
       "upstream": [
-        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToStoragePhrase.export_temp_table_to_storage"
+        "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage"
       ]
     }
   }
