@@ -29,6 +29,6 @@ Run one test file while you work (`pytest tests/test_cli.py -q`), then `make che
 - The core (`debussy/core`) imports no orchestrator, engine or cloud SDK and names no provider; providers and engines declare what they add. Tests enforce it.
 - Never write credentials, real project or bucket names, or hosts in code, tests, examples or logs. Use the placeholders the examples use.
 - A change to a generated DAG changes its snapshot on purpose: `DEBUSSY_UPDATE_SNAPSHOTS=1 pytest tests/characterization`, then explain the diff.
-- Pull request titles (and commit messages) follow Conventional Commits, `type(scope): description`, for example `fix(spark): pass the JDBC driver to the job`; the types are listed in [CONTRIBUTING.md](CONTRIBUTING.md#pull-requests) and a CI check fails any other title. Issue titles are the opposite: an imperative sentence with no prefix.
+- Pull request titles follow Conventional Commits, `type(scope): description`, for example `fix(spark): pass the JDBC driver to the job`; the types are listed in [CONTRIBUTING.md](CONTRIBUTING.md#pull-requests) and a CI check fails any other title. Pull requests are squash merged, so the title is the commit on `main`; commits inside a branch can use any style. Issue titles are the opposite: an imperative sentence with no prefix.
 - Every pull request adds a `CHANGELOG.md` entry under "Unreleased" and fills in the [pull request template](.github/pull_request_template.md).
 - A decision that changes how Debussy is built gets an ADR; a new term gets a glossary entry.
