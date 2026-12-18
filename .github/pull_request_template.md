@@ -1,3 +1,5 @@
+<!-- Title: Conventional Commits, `type(scope): description`, e.g. `refactor(core): remove unused motif builder`. See CONTRIBUTING.md. -->
+
 ## What and why
 
 <!-- What this pull request changes and why. Link the issue it closes (Closes #N) and any ADR it follows or adds. -->

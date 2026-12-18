@@ -9,7 +9,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To repor
 - **Bugs:** open a [GitHub issue](https://github.com/debussy-labs/debussy/issues) with the Debussy version, the orchestrator (Airflow or the `debussy` command), the pipeline YAML (without credentials) and the full error.
 - **Features:** open an issue first to discuss the use case and the proposal with the maintainers, then fork the project and open a pull request. You can also find us on [Discord](https://discord.gg/etUmCjHMSt).
 - **Refactors, tests, CI and docs work:** the "Enhancement or task" form.
-- **Titles:** a bug says what goes wrong and when (*Reverse ETL to SQL Server fails when the table has no primary key*); anything else is an imperative sentence with the outcome (*Add Snowflake as a warehouse*), with a YAML key or pipeline type in backticks at the end when it helps. No `2.x:` or type prefixes: maintainers set the labels, the milestone and the [roadmap](https://github.com/orgs/debussy-labs/projects/1) fields.
+- **Issue titles:** a bug says what goes wrong and when (*Reverse ETL to SQL Server fails when the table has no primary key*); anything else is an imperative sentence with the outcome (*Add Snowflake as a warehouse*), with a YAML key or pipeline type in backticks at the end when it helps. No `2.x:` or type prefixes in an issue title: maintainers set the labels, the milestone and the [roadmap](https://github.com/orgs/debussy-labs/projects/1) fields. Pull requests follow a different rule, below.
 
 ## Quick setup
 
@@ -36,6 +36,7 @@ The [Contributing Guide](https://github.com/debussy-labs/debussy/wiki/Contributi
 
 ## Pull requests
 
+- **Title:** use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`, with the description in English, in the imperative and in lower case, for example `refactor(core): remove unused motif builder`. The types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style` and `revert`; the scope is optional (a package or area such as `core`, `cli`, `spark`); add `!` before the colon for a breaking change (`feat(cli)!: ...`). Pull requests are squash merged, so the title is the commit message on `main`. The "Conventional title" check fails a pull request whose title does not match; editing the title runs it again.
 - Fill in the pull request template. Keep each pull request to one focused change, with tests.
 - Code, comments, commit messages and documentation are in English.
 - Add an entry to `CHANGELOG.md` under "Unreleased" ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format). A breaking change goes in "Breaking changes", with its migration step, and in `docs/migration.md` when users must act.

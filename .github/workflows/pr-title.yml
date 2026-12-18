@@ -1,0 +1,41 @@
+name: PR title
+
+# Checks that the pull request title follows Conventional Commits
+# (https://www.conventionalcommits.org/): `type(scope)!: description`.
+# Pull requests are squash merged, so the title becomes the commit message on main.
+# Issue titles are a separate rule (see CONTRIBUTING.md): they have no prefix.
+#
+# The title is passed through an environment variable, never interpolated into
+# the script, so a crafted title cannot run code.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Conventional title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|docs|refactor|perf|test|build|ci|chore|style|revert'
+          pattern="^(${types})(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ].*$"
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "OK: $TITLE"
+          else
+            {
+              echo "The pull request title does not follow Conventional Commits:"
+              echo "  $TITLE"
+              echo
+              echo "Use: <type>(<optional scope>)<! for a breaking change>: <description>"
+              echo "Types: ${types//|/, }"
+              echo "Example: refactor(core): remove unused motif builder"
+              echo "See the \"Pull requests\" section of CONTRIBUTING.md."
+            } >&2
+            exit 1
+          fi
