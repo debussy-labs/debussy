@@ -8,6 +8,8 @@ It works in place.
 * DAG files (``dag_files``): the ``airflow_easy_setup`` ones are deleted and
   one ``load_dags`` file replaces them; other files that import
   ``debussy_concert`` are reported.
+* Table definitions, in files or in a pipeline: ISO SQL column types
+  (``table_types``).
 * Environment files in the flat layout: the layered layout
   (``debussy.core.config.environment.migration``).
 
@@ -32,6 +34,11 @@ from debussy.cli.migrate.dag_files import (
     read_easy_setup,
 )
 from debussy.cli.migrate.pipelines import Migrated, is_pipeline, migrate_pipeline
+from debussy.cli.migrate.table_types import (
+    is_table_definition,
+    migrate_table_types,
+    python_definitions,
+)
 from debussy.core.config.environment.migration import FLAT_KEYS, flat_to_layered_yaml
 
 #: Files read: pipelines, environments, table schemas, dbt projects, DAGs.
@@ -51,8 +58,8 @@ def add_parser(commands) -> None:
         "migrate",
         help="rewrite a 1.x project (pipelines, DAG files, environment) for 2.0",
         description="Rewrite Debussy 1.x and 2.0 pre-release files for 2.0: "
-        "pipeline YAML files, airflow_easy_setup DAG files and environment "
-        "files in the flat layout. Without --write it changes nothing and prints "
+        "pipeline YAML files, table definitions, airflow_easy_setup DAG files and "
+        "environment files in the flat layout. Without --write it changes nothing and prints "
         "what it would do.",
     )
     migrate.add_argument("paths", nargs="+", metavar="PATH", help="files or folders")
@@ -129,18 +136,15 @@ def migrate_paths(
         elif path.suffix == ".sql" or not (
             is_pipeline(text) or _is_flat_environment(text)
         ):
+            migrated = Migrated(path, text, text)
             if CONCERT_PREFIX.search(text):
-                new = CONCERT_PREFIX.sub("DEBUSSY__", text)
-                results.append(
-                    Migrated(
-                        path,
-                        text,
-                        new,
-                        changes=[
-                            "DEBUSSY_CONCERT__<NAME> variables -> DEBUSSY__<NAME>"
-                        ],
-                    )
+                migrated.new = CONCERT_PREFIX.sub("DEBUSSY__", text)
+                migrated.changes.append(
+                    "DEBUSSY_CONCERT__<NAME> variables -> DEBUSSY__<NAME>"
                 )
+            if path.suffix != ".sql" and is_table_definition(migrated.new):
+                migrate_table_types(migrated)
+            results.append(migrated)
         elif is_pipeline(text):
             setup = by_yaml.get(path.resolve())
             info = None
@@ -150,7 +154,8 @@ def migrate_paths(
                     "os_env_prefix": setup.os_env_prefix,
                     "source": _shown(setup.path),
                 }
-            results.append(migrate_pipeline(path, text, info, dags_folder))
+            migrated = migrate_pipeline(path, text, info, dags_folder)
+            results.append(migrate_table_types(migrated))
         elif _is_flat_environment(text):
             new = ENV_HEADER + flat_to_layered_yaml(yaml.safe_load(text))
             results.append(
@@ -211,6 +216,7 @@ def _migrate_python(path: Path, text: str, setup) -> Migrated:
         migrated.manual.append(
             f"line {line}: import of {module}: Debussy 2.0 moved it ({MOVED})"
         )
+    migrated.manual.extend(python_definitions(path, text))
     return migrated
 
 

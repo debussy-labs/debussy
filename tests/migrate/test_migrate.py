@@ -11,6 +11,10 @@ import pytest
 
 from debussy.cli import main
 from debussy.cli.migrate.pipelines import Migrated, migrate_pipeline
+from debussy.cli.migrate.table_types import (
+    migrate_table_types,
+    python_definitions,
+)
 from debussy.cli.migrate.templates import rewrite_jinja
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline, pipeline_from_config
@@ -353,3 +357,79 @@ def test_python_configs_take_the_old_dag_parameters():
     assert config.pipeline.options("airflow") == {"catchup": True}
     with pytest.warns(DebussyDeprecationWarning, match="read config.pipeline"):
         assert config.dag_parameters.dag_id == "n"
+
+
+def table_types(text: str) -> Migrated:
+    return migrate_table_types(Migrated(Path("t.yaml"), text, text))
+
+
+def test_a_table_definition_moves_to_iso_types():
+    migrated = table_types(
+        "# The actors\n"
+        "fields:\n"
+        "  - name: at  # when\n"
+        "    data_type: TIMESTAMP  # UTC\n"
+        "  - {name: price, data_type: NUMERIC, constraint: null}\n"
+        "  - name: item\n"
+        "    data_type: 'record'\n"
+        "    fields:\n"
+        "      - {data_type: DATETIME, name: x}\n"
+    )
+    assert migrated.new == (
+        "# The actors\n"
+        "type_system: iso\n"
+        "fields:\n"
+        "  - name: at  # when\n"
+        "    data_type: TIMESTAMP WITH TIME ZONE  # UTC\n"
+        '  - {name: price, data_type: "NUMERIC(38, 9)", constraint: null}\n'
+        "  - name: item\n"
+        "    data_type: 'ROW'\n"
+        "    fields:\n"
+        "      - {data_type: TIMESTAMP, name: x}\n"
+    )
+    assert migrated.changes
+    assert not migrated.manual
+    again = table_types(migrated.new)
+    assert again.new == migrated.new
+    assert not again.changes
+
+
+def test_a_definition_inside_a_pipeline_moves_to_iso_types():
+    migrated = table_types(
+        "ingestion_parameters:\n"
+        "  movements:\n"
+        "    - name: actor\n"
+        "      raw_table_definition:\n"
+        "        fields:\n"
+        "          - {name: id, data_type: INT64}\n"
+        "      other: 1\n"
+        "    - name: film\n"
+        "      raw_table_definition: tables/film.yaml\n"
+    )
+    assert (
+        "      raw_table_definition:\n"
+        "        type_system: iso\n"
+        "        fields:\n"
+        "          - {name: id, data_type: BIGINT}\n"
+        "      other: 1\n"
+    ) in migrated.new
+    assert not migrated.manual
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "fields:\n  - {name: a, data_type: STRNG}\n",
+        "fields:\n  - name: a\n    data_type:\n      INT64\n",
+    ],
+)
+def test_a_definition_it_cannot_rewrite_stays_and_is_reported(text):
+    migrated = table_types(text)
+    assert migrated.new == text
+    assert "not converted to ISO SQL" in migrated.manual[0]
+
+
+def test_definitions_in_python_are_left_by_hand():
+    text = 'm = {"raw_table_definition": {"fields": [\n{"data_type": "INT64"}]}}\n'
+    assert python_definitions(Path("p.py"), text)[0].startswith("line 2: column types")
+    assert python_definitions(Path("p.py"), text + '"type_system"') == []

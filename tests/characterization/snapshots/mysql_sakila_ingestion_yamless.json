@@ -227,7 +227,7 @@
               "SELECT category_id, name, last_update FROM sakila.category WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}' ",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/mysql/sakila/category/_load_flag=incr/_ts_window_start={{ logical_date.strftime('%Y-%m-%d 00:00:00') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"category_id\": \"INT64\", \"name\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"category_id\": \"bigint\", \"name\": \"string\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },

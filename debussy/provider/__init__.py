@@ -26,6 +26,10 @@ core and the orchestrators read those declarations, so they name no provider
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
   functions (``debussy.provider.routing.warehouse``).
+* ``TYPE_SYSTEMS``: ``type_system`` of a table definition -> ``"module:MAP"``,
+  its type names and their ISO SQL types; ``DEFAULT_TYPE_SYSTEM`` is the ``name`` of the one a
+  definition without ``type_system`` has, until 3.0; ``EXTENSION_TYPES`` are the
+  provider's column types ISO SQL does not have (``debussy.core.contracts.types``).
 * ``BUCKETS``: storage URI scheme -> the module with ``bucket_exists`` and
   ``create_bucket`` (``debussy.provider.routing.resources``, ``debussy env``).
 * ``SECRET_STORES``: secret URI prefix -> ``"module:function"`` reading such

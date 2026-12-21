@@ -8,7 +8,8 @@ into a table.
     ``connection`` (a secret URI or a connection id) reaches, and write the
     result as one ``file_format`` file (``parquet``) under ``output_uri``,
     replacing the files of earlier tries. ``column_types`` casts columns to
-    the raw table's types; ``storage_conn_id`` reads the secrets kept in Google
+    the raw table's types, named in ``type_system`` (``iso``; without it, as in a
+    table definition that names none); ``storage_conn_id`` reads the secrets kept in Google
     Cloud and writes the file. Returns the rows and the file written.
 ``rdbms.merge``
     Move the rows of ``source_table`` (a staging table) into ``table_name``

@@ -15,9 +15,9 @@ from debussy.provider.platform.actian.data_platform import warehouse
 
 TABLE = "my-db.debussy_raw.film_actor"
 COLUMNS = [
-    {"name": "actor_id", "type": "INT64"},
-    {"name": "last_update", "type": "TIMESTAMP"},
-    {"name": "_hash_key", "type": "STRING"},
+    {"name": "actor_id", "type": "BIGINT"},
+    {"name": "last_update", "type": "TIMESTAMP WITH TIME ZONE"},
+    {"name": "_hash_key", "type": "VARCHAR"},
 ]
 
 
@@ -97,12 +97,32 @@ def database(monkeypatch):
 
 
 def test_column_types():
-    assert db.column_type({"type": "STRING"}) == "VARCHAR(4000)"
-    assert db.column_type({"type": "TIMESTAMP"}) == "TIMESTAMP WITH TIME ZONE"
-    with pytest.raises(ValueError, match="no nested or repeated"):
-        db.column_type({"name": "r", "type": "RECORD"})
-    with pytest.raises(ValueError, match="Unsupported column type"):
-        db.column_type({"type": "INTERVAL"})
+    for iso, native in {
+        "VARCHAR": "VARCHAR(4000)",
+        "CHAR(3)": "VARCHAR(3)",
+        "VARBINARY(16)": "VARBYTE(16)",
+        "SMALLINT": "SMALLINT",
+        "DECIMAL(10, 2)": "DECIMAL(10, 2)",
+        "REAL": "FLOAT8",
+        "DATE": "ANSIDATE",
+        "TIME(3)": "TIME(3)",
+        "TIMESTAMP": "TIMESTAMP",
+        "TIMESTAMP(3) WITH TIME ZONE": "TIMESTAMP(3) WITH TIME ZONE",
+        "INTERVAL YEAR": "INTERVAL YEAR TO MONTH",
+        "INTERVAL HOUR TO SECOND": "INTERVAL DAY TO SECOND",
+        "JSON": "VARCHAR(4000)",
+        "GEOGRAPHY": "VARCHAR(4000)",
+    }.items():
+        assert db.column_type({"type": iso}) == native
+    for column, message in (
+        ({"type": "ROW"}, "no nested or repeated"),
+        ({"type": "DATE", "mode": "REPEATED"}, "no nested or repeated"),
+        ({"type": "INTERVAL"}, "no type for INTERVAL"),
+        ({"type": "VARCHAR(32001)"}, "the longest is 32000"),
+        ({"type": "DECIMAL(76, 38)"}, r"Declare the precision.*DECIMAL\(38, 20\)"),
+    ):
+        with pytest.raises(ValueError, match=f"Column c: .*{message}"):
+            db.column_type({"name": "c", **column})
 
 
 def test_partition_ranges():
@@ -154,13 +174,16 @@ def test_a_timestamp_written_for_a_path_is_read_back(value, expected):
 )
 def test_load_refuses_a_path_hadoop_cannot_open(database, uri):
     with pytest.raises(ValueError, match="takes no ':' or space"):
-        warehouse.load(TABLE, uri, columns=COLUMNS)
+        warehouse.load(TABLE, uri, columns=COLUMNS, type_system="iso")
     assert database.statements == []
 
 
 def test_create_table_creates_its_schema_and_keeps_the_partitioning(database):
     result = warehouse.create_table(
-        TABLE, columns=COLUMNS, partitioning={"type": "DAY", "field": "last_update"}
+        TABLE,
+        columns=COLUMNS,
+        type_system="iso",
+        partitioning={"type": "DAY", "field": "last_update"},
     )
     assert result == "debussy_raw.film_actor"
     assert not any(s.startswith("CREATE SCHEMA") for s in database.statements)
@@ -176,10 +199,15 @@ def test_create_table_creates_its_schema_and_keeps_the_partitioning(database):
 
 def test_an_existing_table_is_kept(database):
     database.tables["debussy_raw.film_actor"] = [("actor_id", "BIGINT")]
-    assert warehouse.create_table(TABLE, columns=COLUMNS) == "debussy_raw.film_actor"
+    assert (
+        warehouse.create_table(TABLE, columns=COLUMNS, type_system="iso")
+        == "debussy_raw.film_actor"
+    )
     assert not any(s.startswith("CREATE") for s in database.statements)
     with pytest.raises(ValueError, match="already exists"):
-        warehouse.create_table(TABLE, columns=COLUMNS, if_exists="fail")
+        warehouse.create_table(
+            TABLE, columns=COLUMNS, type_system="iso", if_exists="fail"
+        )
 
 
 def test_external_tables_read_their_prefix_with_spark(database):
@@ -187,6 +215,7 @@ def test_external_tables_read_their_prefix_with_spark(database):
     warehouse.create_table(
         TABLE,
         columns=COLUMNS,
+        type_system="iso",
         external={"source_uri_prefix": "gs://vault/film_actor", "format": "PARQUET"},
     )
     assert database.statements[-1].endswith(
@@ -196,7 +225,7 @@ def test_external_tables_read_their_prefix_with_spark(database):
 
 def test_update_table_adds_new_columns(database):
     database.tables["debussy_raw.film_actor"] = [("actor_id", "BIGINT")]
-    warehouse.update_table(TABLE, columns=COLUMNS)
+    warehouse.update_table(TABLE, columns=COLUMNS, type_system="iso")
     added = [s for s in database.statements if "ADD COLUMN" in s]
     assert added == [
         'ALTER TABLE "debussy_raw"."film_actor" ADD COLUMN "last_update" '
@@ -223,6 +252,7 @@ def test_load_replaces_a_partition_through_an_external_table(database):
         partition="20060215",
         hive_partitioning_prefix=prefix + "/",
         columns=COLUMNS,
+        type_system="iso",
         write_mode="truncate",
     )
     assert rows == "5"
@@ -250,7 +280,13 @@ def test_load_replaces_a_partition_through_an_external_table(database):
 def test_a_partition_needs_a_partitioned_table(database):
     database.tables["debussy_raw.film_actor"] = [("actor_id", "BIGINT")]
     with pytest.raises(ValueError, match="no time partitioning"):
-        warehouse.load(TABLE, "gs://v/*.parquet", partition="20060215", columns=COLUMNS)
+        warehouse.load(
+            TABLE,
+            "gs://v/*.parquet",
+            partition="20060215",
+            columns=COLUMNS,
+            type_system="iso",
+        )
 
 
 def test_query_into_a_new_table(database):
@@ -347,7 +383,13 @@ def test_external_tables_read_s3_through_s3a():
 def test_truncate_without_a_partition_says_it_replaces_every_row(database, caplog):
     caplog.set_level("INFO")
     database.tables["debussy_raw.film_actor"] = [("actor_id", "BIGINT")]
-    warehouse.load(TABLE, "gs://v/*.parquet", columns=COLUMNS, write_mode="truncate")
+    warehouse.load(
+        TABLE,
+        "gs://v/*.parquet",
+        columns=COLUMNS,
+        type_system="iso",
+        write_mode="truncate",
+    )
     assert "replacing every row of" in caplog.text
 
 
@@ -387,7 +429,7 @@ def test_the_owner_is_unknown_without_a_connection(monkeypatch):
 
 
 def test_create_table_uses_the_users_schema(user_database):
-    result = warehouse.create_table(TABLE, columns=COLUMNS)
+    result = warehouse.create_table(TABLE, columns=COLUMNS, type_system="iso")
     assert result == "debussy.raw__film_actor"
     # No CREATE SCHEMA (a syntax error over JDBC): the first table makes the schema.
     assert not any(s.startswith("CREATE SCHEMA") for s in user_database.statements)
@@ -403,7 +445,7 @@ def test_create_table_uses_the_users_schema(user_database):
 
 def test_the_users_schema_is_created_once(user_database):
     user_database.schemas.add("debussy")
-    warehouse.create_table(TABLE, columns=COLUMNS)
+    warehouse.create_table(TABLE, columns=COLUMNS, type_system="iso")
     assert not any("debussy_partitioning" in s for s in user_database.statements)
 
 
@@ -428,7 +470,9 @@ def test_load_stages_and_inserts_in_the_users_schema(user_database):
         ("last_update", "TIMESTAMP WITH TIME ZONE"),
         ("_hash_key", "VARCHAR"),
     ]
-    warehouse.load(TABLE, "gs://v/film_actor/*.parquet", columns=COLUMNS)
+    warehouse.load(
+        TABLE, "gs://v/film_actor/*.parquet", columns=COLUMNS, type_system="iso"
+    )
     statements = [s for s in user_database.statements if not s.startswith("SELECT")]
     assert statements[0].startswith('CREATE EXTERNAL TABLE "debussy"."debussy_load_')
     assert statements[1].startswith('INSERT INTO "debussy"."raw__film_actor"')

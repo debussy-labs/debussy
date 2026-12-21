@@ -190,6 +190,20 @@ def test_warehouse_actions_on_duckdb_run_in_the_task(monkeypatch):
     assert operator.templated_params == {"sql": "select {{ ds }}"}
 
 
+def test_a_column_the_warehouse_has_no_type_for_fails_the_dag_build(monkeypatch):
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "actian")
+    dag = DAG(dag_id="no_type", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    price = {"name": "price", "type": "DECIMAL(76, 38)"}
+    spec = TaskSpec(
+        name="create",
+        action="warehouse.create_table",
+        params={"table": "p.d.t", "columns": [price], "type_system": "iso"},
+    )
+    with pytest.raises(ValueError, match="Column price"):
+        build_task(spec, dag=dag)
+
+
 def test_warehouse_actions_need_a_configured_warehouse(monkeypatch):
     monkeypatch.delenv("DEBUSSY__WAREHOUSE", raising=False)
     monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)

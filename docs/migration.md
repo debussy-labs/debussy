@@ -13,9 +13,9 @@ debussy migrate dags/ --write    # apply it
 debussy migrate dags/ --check    # in CI: exit 1 while something would change
 ```
 
-It does the YAML steps of sections 3 to 5 and 7 for you, keeping comments: `composition_type` and `os_env_prefix` from each `airflow_easy_setup` DAG file, `dag_parameters` to `pipeline`, `schedule_interval`, the shared keys of section 5 (`movements`, `engine`, `source`, `pipeline.description`), the Airflow 3 template names, `DEBUSSY_CONCERT__` variables (in table schemas and dbt files too), `gs://${DEBUSSY__..._BUCKET}`, `secret_manager_uri` and `dataproc_config`, `gcs_partition_schema` (now `storage_partition_schema`), the old reverse ETL types, and the environment file in the flat layout (whose comments are lost). It deletes the `airflow_easy_setup` DAG files and writes one loader, `debussy_dags.py`. Pass `--dags-folder` if the folder you give is not the one `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for.
+It does the YAML steps of sections 3 to 5 and 7 for you, keeping comments: `composition_type` and `os_env_prefix` from each `airflow_easy_setup` DAG file, `dag_parameters` to `pipeline`, `schedule_interval`, the shared keys of section 5 (`movements`, `engine`, `source`, `pipeline.description`), the Airflow 3 template names, `DEBUSSY_CONCERT__` variables (in table schemas and dbt files too), `gs://${DEBUSSY__..._BUCKET}`, `secret_manager_uri` and `dataproc_config`, `gcs_partition_schema` (now `storage_partition_schema`), the old reverse ETL types, the column types of table definitions (now `type_system: iso`), and the environment file in the flat layout (whose comments are lost). It deletes the `airflow_easy_setup` DAG files and writes one loader, `debussy_dags.py`. Pass `--dags-folder` if the folder you give is not the one `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for.
 
-What it leaves by hand, and lists: Python code that imports `debussy_concert` (section 6), Airflow 2 template names with no exact replacement, and partitions named after `logical_date` (section 5). Commit before running it with `--write`, so that `git diff` shows the result.
+What it leaves by hand, and lists: Python code that imports `debussy_concert` (section 6), table definitions written in Python (section 5), Airflow 2 template names with no exact replacement, and partitions named after `logical_date` (section 5). Commit before running it with `--write`, so that `git diff` shows the result.
 
 ## 1. Python and Airflow versions
 
@@ -123,6 +123,24 @@ A pipeline that fails to build is logged and skipped, so the other DAGs of the f
   ```
 
   `dag_parameters` still works until 3.0, with a deprecation warning.
+- Table definitions use ISO SQL column types, with `type_system: iso` at their root. `debussy migrate` rewrites them, and the BigQuery tables they create are the same:
+
+  ```yaml
+  # 1.x
+  fields:
+    - {name: film_id, data_type: INTEGER}
+    - {name: rental_rate, data_type: NUMERIC}
+    - {name: last_update, data_type: TIMESTAMP}
+
+  # 2.0
+  type_system: iso
+  fields:
+    - {name: film_id, data_type: BIGINT}
+    - {name: rental_rate, data_type: "NUMERIC(38, 9)"}
+    - {name: last_update, data_type: TIMESTAMP WITH TIME ZONE}
+  ```
+
+  A definition without `type_system` keeps its BigQuery names and meanings until 3.0, with a deprecation warning. `BIGNUMERIC` columns now fail on DuckDB and Actian, whose decimals have at most 38 digits: declare a precision, for example `DECIMAL(38, 20)`. [Column types](contract.md#column-types) lists every type.
 - Every pipeline type reads the same keys: the movements list is `movements` (was `ingestion_parameters`, `transformation_parameters` or `extraction_movements`), the engine is `engine` (was `extraction_engine` or `load_engine`, with `spark_config`), the ingestion's source is `source` (was `source_type`, `source_name` and `source_connection`), and the description is `pipeline.description` (the top-level `description` was not shown anywhere):
 
   ```yaml

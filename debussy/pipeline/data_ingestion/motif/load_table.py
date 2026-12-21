@@ -1,6 +1,7 @@
 import re
 from typing import TYPE_CHECKING, Union
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks import TaskSpec
@@ -70,6 +71,7 @@ class LoadStorageToTableMotif(MotifBase):
                         self.hive_partitioning_options
                     ),
                     "columns": columns,
+                    "type_system": types.ISO,
                     "write_mode": warehouse.check_write_mode(self.write_mode),
                     "create_mode": warehouse.check_create_mode(self.create_mode),
                     "schema_update_options": self.schema_update_options,

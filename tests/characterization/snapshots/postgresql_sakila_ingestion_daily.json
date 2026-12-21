@@ -123,7 +123,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "The actor first name",
@@ -291,7 +291,7 @@
               "SELECT actor_id, first_name, last_name, last_update FROM public.actor WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/postgresql/sakila/actor/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"actor_id\": \"INTEGER\", \"first_name\": \"STRING\", \"last_name\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"actor_id\": \"bigint\", \"first_name\": \"string\", \"last_name\": \"string\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -468,7 +468,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "The actor first name",
@@ -576,7 +576,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "The name of the category",
@@ -734,7 +734,7 @@
               "SELECT category_id, \"name\", last_update FROM public.category WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/postgresql/sakila/category/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"category_id\": \"INTEGER\", \"name\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"category_id\": \"bigint\", \"name\": \"string\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -911,7 +911,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "The name of the category",
@@ -1009,7 +1009,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": null,
@@ -1167,7 +1167,7 @@
               "SELECT language_id, \"name\", last_update FROM public.\"language\" WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/postgresql/sakila/language/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"language_id\": \"INTEGER\", \"name\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"language_id\": \"bigint\", \"name\": \"string\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -1344,7 +1344,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": null,

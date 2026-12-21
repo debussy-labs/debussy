@@ -177,7 +177,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "The name of the city",
@@ -197,7 +197,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "When the row was created or most recently updated",
@@ -345,7 +345,7 @@
               "SELECT city_id, city, country_id, last_update FROM sakila.dbo.city WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/mssql/sakila/city/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"city_id\": \"INTEGER\", \"city\": \"STRING\", \"country_id\": \"INTEGER\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"city_id\": \"bigint\", \"city\": \"string\", \"country_id\": \"bigint\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -522,7 +522,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "The name of the city",
@@ -542,7 +542,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "When the row was created or most recently updated",
@@ -630,7 +630,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "The name of the country",
@@ -788,7 +788,7 @@
               "SELECT country_id, country, last_update FROM sakila.dbo.country WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/mssql/sakila/country/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"country_id\": \"INTEGER\", \"country\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"country_id\": \"bigint\", \"country\": \"string\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -965,7 +965,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "The name of the country",
@@ -1063,7 +1063,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "A foreign key pointing to the film this item represents",
@@ -1073,7 +1073,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "A foreign key pointing to the store stocking this item",
@@ -1083,7 +1083,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "When the row was created or most recently updated",
@@ -1231,7 +1231,7 @@
               "SELECT inventory_id, film_id, store_id, last_update FROM sakila.dbo.inventory WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/mssql/sakila/inventory/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"inventory_id\": \"INTEGER\", \"film_id\": \"INTEGER\", \"store_id\": \"INTEGER\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"inventory_id\": \"bigint\", \"film_id\": \"bigint\", \"store_id\": \"bigint\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -1408,7 +1408,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "A foreign key pointing to the film this item represents",
@@ -1418,7 +1418,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "A foreign key pointing to the store stocking this item",
@@ -1428,7 +1428,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "When the row was created or most recently updated",
@@ -1516,7 +1516,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "The first name of the staff member",
@@ -1546,7 +1546,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "A BLOB containing a photograph of the employee",
@@ -1576,7 +1576,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "Whether this is an active employee. If employees leave, their rows are not deleted from this table; instead, this column is set to FALSE",
@@ -1586,7 +1586,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "BOOLEAN"
+                "type": "BOOL"
               },
               {
                 "description": "The user name used by the staff member to access the rental system",
@@ -1754,7 +1754,7 @@
               "SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update FROM sakila.dbo.staff WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/mssql/sakila/staff/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"staff_id\": \"INTEGER\", \"first_name\": \"STRING\", \"last_name\": \"STRING\", \"address_id\": \"INTEGER\", \"picture\": \"BYTES\", \"email\": \"STRING\", \"store_id\": \"INTEGER\", \"active\": \"BOOLEAN\", \"username\": \"STRING\", \"password\": \"STRING\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"staff_id\": \"bigint\", \"first_name\": \"string\", \"last_name\": \"string\", \"address_id\": \"bigint\", \"picture\": \"binary\", \"email\": \"string\", \"store_id\": \"bigint\", \"active\": \"boolean\", \"username\": \"string\", \"password\": \"string\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -1931,7 +1931,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "The first name of the staff member",
@@ -1961,7 +1961,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "A BLOB containing a photograph of the employee",
@@ -1991,7 +1991,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "Whether this is an active employee. If employees leave, their rows are not deleted from this table; instead, this column is set to FALSE",
@@ -2001,7 +2001,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "BOOLEAN"
+                  "type": "BOOL"
                 },
                 {
                   "description": "The user name used by the staff member to access the rental system",
@@ -2109,7 +2109,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "A foreign key identifying the manager of this store",
@@ -2119,7 +2119,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "A foreign key identifying the address of this store",
@@ -2129,7 +2129,7 @@
                 "policy_tags": {
                   "names": []
                 },
-                "type": "INTEGER"
+                "type": "INT64"
               },
               {
                 "description": "When the row was created or most recently updated",
@@ -2277,7 +2277,7 @@
               "SELECT store_id, manager_staff_id, address_id, last_update FROM sakila.dbo.store WHERE last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n",
               "{{ ts_nodash }}",
               "gs://my-raw-vault-bucket/mssql/sakila/store/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
-              "{\"store_id\": \"INTEGER\", \"manager_staff_id\": \"INTEGER\", \"address_id\": \"INTEGER\", \"last_update\": \"TIMESTAMP\", \"_load_flag\": \"STRING\", \"_ts_window_start\": \"TIMESTAMP\", \"_ts_window_end\": \"TIMESTAMP\", \"_ts_logical\": \"TIMESTAMP\", \"_ts_ingestion\": \"TIMESTAMP\", \"_hash_key\": \"STRING\"}"
+              "{\"store_id\": \"bigint\", \"manager_staff_id\": \"bigint\", \"address_id\": \"bigint\", \"last_update\": \"timestamp\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
             "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
           },
@@ -2454,7 +2454,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "A foreign key identifying the manager of this store",
@@ -2464,7 +2464,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "A foreign key identifying the address of this store",
@@ -2474,7 +2474,7 @@
                   "policy_tags": {
                     "names": []
                   },
-                  "type": "INTEGER"
+                  "type": "INT64"
                 },
                 {
                   "description": "When the row was created or most recently updated",

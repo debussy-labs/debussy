@@ -154,3 +154,62 @@ def test_truncate_without_a_partition_warns_that_it_replaces_the_table(caplog):
         {"sql": "SELECT 1", "destination_table": "p.d.t", "write_mode": "append"},
     )
     assert caplog.text == ""
+
+
+def fields(*columns):
+    _, params = bigquery_request(
+        "warehouse.create_table",
+        {"table": "p.d.t", "columns": list(columns), "type_system": "iso"},
+    )
+    return params["table_resource"]["schema"]["fields"]
+
+
+@pytest.mark.parametrize(
+    ("iso", "native"),
+    [
+        ("VARCHAR", {"type": "STRING"}),
+        ("CHAR(3)", {"type": "STRING", "maxLength": "3"}),
+        ("VARBINARY(8)", {"type": "BYTES", "maxLength": "8"}),
+        ("SMALLINT", {"type": "INT64"}),
+        ("REAL", {"type": "FLOAT64"}),
+        ("TIMESTAMP", {"type": "DATETIME"}),
+        ("TIMESTAMP(3) WITH TIME ZONE", {"type": "TIMESTAMP"}),
+        ("INTERVAL DAY TO SECOND", {"type": "INTERVAL"}),
+        ("GEOGRAPHY", {"type": "GEOGRAPHY"}),
+        ("DECIMAL", {"type": "NUMERIC"}),
+        ("DECIMAL(10, 2)", {"type": "NUMERIC", "precision": "10", "scale": "2"}),
+        ("DECIMAL(38, 10)", {"type": "BIGNUMERIC", "precision": "38", "scale": "10"}),
+        ("DECIMAL(30, 0)", {"type": "BIGNUMERIC", "precision": "30", "scale": "0"}),
+        ("DECIMAL(76, 38)", {"type": "BIGNUMERIC"}),
+    ],
+)
+def test_iso_types_become_bigquery_fields(iso, native):
+    assert fields({"name": "a", "type": iso, "mode": "NULLABLE"}) == [
+        {"name": "a", "mode": "NULLABLE", **native}
+    ]
+
+
+def test_nested_fields_and_a_decimal_bigquery_cannot_hold():
+    inner = {"name": "x", "type": "BIGINT"}
+    assert fields({"name": "r", "type": "ROW", "fields": [inner]}) == [
+        {"name": "r", "type": "RECORD", "fields": [{"name": "x", "type": "INT64"}]}
+    ]
+    with pytest.raises(ValueError, match="Column a: .*BigQuery has no type for"):
+        fields({"name": "a", "type": "DECIMAL(60, 10)"})
+
+
+def test_a_load_reads_big_decimals_when_a_column_holds_them():
+    def load(kind):
+        _, params = bigquery_request(
+            "warehouse.load",
+            {
+                "table": "p.d.t",
+                "source_uris": ["gs://b/t.parquet"],
+                "columns": [{"name": "a", "type": kind}],
+                "type_system": "iso",
+            },
+        )
+        return params["configuration"]["load"]
+
+    assert load("DECIMAL(38, 20)")["decimalTargetTypes"] == ["NUMERIC", "BIGNUMERIC"]
+    assert "decimalTargetTypes" not in load("DECIMAL(10, 2)")

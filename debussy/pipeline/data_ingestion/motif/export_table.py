@@ -1,11 +1,13 @@
 import json
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import credentials, rdbms
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.tasks import TaskSpec, result_of
 from debussy.core.contracts.tasks.registry import short_id_task
 from debussy.core.lifecycle import begin_task
 from debussy.core.model.motif import MotifBase
+from debussy.engine.casts import spark_types
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
 )
@@ -174,7 +176,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
                         self.movement_parameters.extraction_query,
                         "{{ ts_nodash }}",
                         f"{self.destination_storage_uri}/{self.storage_partition}",
-                        json.dumps(column_types(self.movement_parameters)),
+                        json.dumps(spark_types(column_types(self.movement_parameters))),
                     ],
                     "packages": packages,
                     "jar_file_uris": list(settings.get("jar_file_uris") or ()),
@@ -277,6 +279,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
                         self.destination_storage_uri
                     ),
                     "column_types": self.column_types,
+                    "type_system": types.ISO,
                     "file_format": self.file_format,
                 },
                 templated={"query", "output_uri"},
@@ -285,7 +288,7 @@ class PandasExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif)
 
 
 def column_types(movement_parameters) -> dict[str, str]:
-    """The type of each column of the raw table.
+    """The ISO type of each column of the raw table, but the arrays.
 
     The Parquet files carry the types the table expects whatever the source returns
     (both engines cast to them).
@@ -293,4 +296,8 @@ def column_types(movement_parameters) -> dict[str, str]:
     table = movement_parameters.raw_table_definition
     if table is None or table.schema is None:
         return {}
-    return {field.name: field.type for field in table.schema.fields}
+    return {
+        field.name: field.type
+        for field in table.schema.fields
+        if field.mode != types.REPEATED
+    }

@@ -173,12 +173,13 @@ def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
     from debussy.provider.routing import warehouse as warehouses
 
     name = warehouses.airflow_warehouse()
+    # An unknown warehouse, or a column it has no type for, fails here.
+    warehouses.check_columns(name, spec.params)
     if name in AIRFLOW_WAREHOUSES:
         factory, package = AIRFLOW_WAREHOUSES[name]
         return with_fallback(factory, package)(
             spec, dag=dag, task_group=task_group, **operator_kwargs
         )
-    warehouses.implementation(name)  # an unknown warehouse fails here
     log.info("Task %s: the %s warehouse runs in the task", spec.name, name)
     return DebussyActionOperator(
         task_id=spec.name,

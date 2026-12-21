@@ -3,6 +3,7 @@ from debussy.core.contracts.table import Table
 
 def get_example_table():
     table_dict = {
+        "type_system": "bigquery",
         "fields": [
             {
                 "name": "user_id",
@@ -26,7 +27,7 @@ def get_example_table():
                     {"name": "work", "data_type": "STRING"},
                 ],
             },
-        ]
+        ],
     }
     return Table.load_from_dict(table_dict)
 
@@ -37,7 +38,7 @@ def test_table_columns():
         {
             "name": "user_id",
             "description": "id of the user",
-            "type": "STRING",
+            "type": "VARCHAR",
             "mode": "REQUIRED",
             "policy_tags": {"names": []},  # defaults to empty list
             "fields": None,  # defaults do None
@@ -45,7 +46,7 @@ def test_table_columns():
         {
             "name": "user_email",
             "description": "email of the user",
-            "type": "STRING",
+            "type": "VARCHAR",
             "mode": "REQUIRED",
             "policy_tags": {"names": []},
             "fields": None,
@@ -53,14 +54,14 @@ def test_table_columns():
         {
             "name": "user_addresses",
             "description": "home and work addresses of the user",
-            "type": "RECORD",
+            "type": "ROW",
             "mode": "REPEATED",
             "policy_tags": {"names": []},
             "fields": [
                 {
                     "name": "home",
                     "description": None,  # defaults do None
-                    "type": "STRING",
+                    "type": "VARCHAR",
                     "mode": None,  # defaults do None
                     "fields": None,
                     "policy_tags": {"names": []},
@@ -68,7 +69,7 @@ def test_table_columns():
                 {
                     "name": "work",
                     "description": None,
-                    "type": "STRING",
+                    "type": "VARCHAR",
                     "mode": None,
                     "fields": None,
                     "policy_tags": {"names": []},

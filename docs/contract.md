@@ -4,6 +4,7 @@ What a project that uses Debussy may depend on: the files it writes, the command
 
 - [Versions](#versions)
 - [Pipeline files](#pipeline-files)
+- [Column types](#column-types)
 - [The environment file](#the-environment-file)
 - [The debussy command](#the-debussy-command)
 - [Environment variables](#environment-variables)
@@ -34,6 +35,85 @@ A pipeline YAML file is public in full: every key the [User's Guide](https://git
 - The id of what a pipeline builds: one workflow named `pipeline.id`, or with `split_by_movement: true` one per movement named `<pipeline id>.<movement name>`. Task ids may change in a minor release when a step is added; the changelog says so.
 
 A YAML file that loads in one 2.x release loads in every later 2.x release, perhaps with a deprecation warning.
+
+## Column types
+
+A table definition (the file `raw_table_definition` names, or the mapping written there) declares its type system at the root:
+
+```yaml
+type_system: iso
+fields:
+  - {name: id, data_type: BIGINT, constraint: REQUIRED}
+  - {name: price, data_type: "DECIMAL(10, 2)"}
+  - {name: created_at, data_type: TIMESTAMP WITH TIME ZONE}
+```
+
+`type_system` is `iso` or `bigquery`. Without it, a definition is read as `bigquery`, with a deprecation warning, until 3.0, where the default becomes `iso`. `debussy migrate` rewrites definitions to `iso`.
+
+A misspelled type fails when the file is loaded. A type the warehouse cannot hold fails in `debussy validate` and when Airflow builds the DAG, before any task runs.
+
+### ISO types (`type_system: iso`)
+
+The predefined types of ISO/IEC 9075-2 (SQL:2016 and SQL:2023), case-insensitive:
+
+| Type | Abbreviations |
+| --- | --- |
+| `CHARACTER(n)`, `CHARACTER VARYING(n)`, `CHARACTER LARGE OBJECT` | `CHAR(n)`, `VARCHAR(n)`, `CLOB` |
+| `BINARY(n)`, `BINARY VARYING(n)`, `BINARY LARGE OBJECT` | `VARBINARY(n)`, `BLOB` |
+| `SMALLINT`, `INTEGER`, `BIGINT` | `INT` |
+| `NUMERIC(p, s)`, `DECIMAL(p, s)` | `DEC(p, s)` |
+| `REAL`, `DOUBLE PRECISION`, `FLOAT(p)` | |
+| `BOOLEAN` | |
+| `DATE`, `TIME(p)`, `TIMESTAMP(p)`, `TIMESTAMP(p) WITH TIME ZONE` | `... WITHOUT TIME ZONE` |
+| `INTERVAL <qualifier>`, such as `INTERVAL DAY TO SECOND` | |
+| `JSON` | |
+| `ROW(name type, ...)` (or `ROW` with `fields`), `<type> ARRAY` (or the constraint `REPEATED`) | |
+
+Debussy's choices where ISO leaves them to the implementation, or has no type:
+
+- `VARCHAR` and `VARBINARY` without a length are unbounded, as in PostgreSQL.
+- `NUMERIC` and `DECIMAL` without a precision are `(38, 9)`.
+- Fractional seconds have microseconds (`(6)`) by default, which is also the most.
+- `INTERVAL` without a qualifier holds every field. BigQuery and DuckDB take it; Actian needs the qualifier.
+- `GEOGRAPHY`, which ISO SQL does not have, is accepted as an extension type. It is `GEOGRAPHY` on BigQuery and text (WKT) on DuckDB and Actian, where spatial functions need a conversion first.
+
+`TIME WITH TIME ZONE`, `DECFLOAT`, `MULTISET`, nested arrays and fractional seconds finer than microseconds are not supported.
+
+In flow style (`{name: price, data_type: "DECIMAL(10, 2)"}`), quote a type that has a comma.
+
+### BigQuery types (`type_system: bigquery`)
+
+The names of Debussy 1.x, with BigQuery's meanings: `STRING`, `BYTES`, `INT64`/`INTEGER`, `FLOAT64`/`FLOAT`, `NUMERIC`, `BIGNUMERIC`, `BOOL`/`BOOLEAN`, `DATE`, `TIME`, `DATETIME`, `TIMESTAMP` (an instant), `INTERVAL`, `JSON`, `GEOGRAPHY` and `RECORD`/`STRUCT`, without parameters.
+
+`TIMESTAMP`, `INTEGER`, `FLOAT` and `NUMERIC` are in both type systems. `TIMESTAMP` differs most: an instant in `bigquery`, a date and time without a zone in `iso`.
+
+### Types in each warehouse
+
+| ISO | BigQuery | DuckDB | Actian | `debussy migrate` rewrites to it from |
+| --- | --- | --- | --- | --- |
+| `CHAR(n)`, `VARCHAR(n)` | `STRING` (`maxLength`) | `VARCHAR` | `VARCHAR(n)`, n ≤ 32000 | |
+| `VARCHAR`, `CLOB` | `STRING` | `VARCHAR` | `VARCHAR(4000)` | `STRING` (to `VARCHAR`) |
+| `BINARY(n)`, `VARBINARY[(n)]`, `BLOB` | `BYTES` (`maxLength`) | `BLOB` | `VARBYTE(n)`, 4000 without a length | `BYTES` (to `VARBINARY`) |
+| `SMALLINT`, `INTEGER`, `BIGINT` | `INT64` | same | same | `INT64`, `INTEGER` (to `BIGINT`) |
+| `DECIMAL(p, s)`, p ≤ 38 | `NUMERIC`, or `BIGNUMERIC` when it does not fit | `DECIMAL(p, s)` | `DECIMAL(p, s)` | `NUMERIC` (to `NUMERIC(38, 9)`) |
+| `DECIMAL(p, s)`, p > 38 | `BIGNUMERIC` | fails | fails | `BIGNUMERIC` (to `NUMERIC(76, 38)`) |
+| `REAL`, `DOUBLE PRECISION`, `FLOAT(p)` | `FLOAT64` | `DOUBLE` | `FLOAT8` | `FLOAT64`, `FLOAT` (to `DOUBLE PRECISION`) |
+| `BOOLEAN` | `BOOL` | `BOOLEAN` | `BOOLEAN` | `BOOL` |
+| `DATE` | `DATE` | `DATE` | `ANSIDATE` | |
+| `TIME` | `TIME` | `TIME` | `TIME` | |
+| `TIMESTAMP` | `DATETIME` | `TIMESTAMP` | `TIMESTAMP` | `DATETIME` |
+| `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` | `TIMESTAMPTZ` | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` |
+| `INTERVAL` | `INTERVAL` | `INTERVAL` | `INTERVAL` | |
+| `JSON` | `JSON` | `JSON` | `VARCHAR(4000)` | |
+| `GEOGRAPHY` | `GEOGRAPHY` | `VARCHAR` | `VARCHAR(4000)` | |
+| `ROW` | `RECORD` | `STRUCT` | fails | `RECORD`, `STRUCT` (to `ROW`) |
+| `ARRAY` | mode `REPEATED` | `<type>[]` | fails | |
+
+A `BIGNUMERIC` column that must also run on DuckDB or Actian needs a precision of at most 38 digits, for example `DECIMAL(38, 20)`. A table that already exists keeps its columns: Debussy never changes the type of one.
+
+### What the ingestion engines write
+
+The pandas and Spark engines cast each column of an RDBMS extraction to its declared type, so the files match the table. A value that does not fit (more decimal places than the scale, too many digits, an integer out of range) fails the task instead of being rounded or lost; only floating-point values are rounded to a decimal's scale. Neither engine casts `JSON`, `INTERVAL`, `GEOGRAPHY`, nested columns, arrays or decimals of more than 38 digits, and Spark, which has no time of day, does not cast `TIME`: those are written as the driver returns them.
 
 ## The environment file
 
@@ -116,6 +196,7 @@ Each of these still works, with a `DebussyDeprecationWarning`, and stops working
 | a top-level `description` | `pipeline.description` |
 | `data_partitioning.gcs_partition_schema` | `data_partitioning.storage_partition_schema` |
 | the `gcp_conn_id` argument of the reverse ETL storage motifs | `storage_conn_id` |
+| a table definition without `type_system`, or with `type_system: bigquery` | `type_system: iso`, with [ISO SQL types](#column-types) |
 | `dag_parameters=` in Python | `pipeline=ConfigPipeline(...)` |
 
 The 1.x composition types `reverse_etl_bigquery_to_mysql`, `reverse_etl_bigquery_to_rdbms` and `reverse_etl_bigquery_to_storage` are not aliases: loading one fails with the name to use instead (`reverse_etl_warehouse_to_rdbms` or `reverse_etl_warehouse_to_storage`), and `debussy migrate` rewrites them.

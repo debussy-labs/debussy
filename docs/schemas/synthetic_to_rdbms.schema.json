@@ -156,9 +156,9 @@
       "properties": {
         "name": {"$ref": "#/$defs/identifier"},
         "type": {
-          "description": "A scalar ISO SQL type (ISO/IEC 9075-2), in upper case, such as BIGINT, VARCHAR(100), DECIMAL(10, 2) or TIMESTAMP WITH TIME ZONE (ADR-0036, docs/design/column-types.md).",
+          "description": "A scalar ISO SQL type (ISO/IEC 9075-2), in upper case, such as BIGINT, VARCHAR(100), DECIMAL(10, 2) or TIMESTAMP WITH TIME ZONE (docs/contract.md, Column types).",
           "type": "string",
-          "pattern": "^(?:(?:CHARACTER VARYING|CHARACTER|CHAR|VARCHAR|BINARY VARYING|BINARY|VARBINARY)(?:\\([1-9][0-9]*\\))?|CHARACTER LARGE OBJECT|BINARY LARGE OBJECT|CLOB|BLOB|SMALLINT|INTEGER|INT|BIGINT|(?:NUMERIC|DECIMAL|DEC)(?:\\([1-9][0-9]*(?:, ?[0-9]+)?\\))?|REAL|DOUBLE PRECISION|FLOAT(?:\\([1-9][0-9]*\\))?|BOOLEAN|DATE|(?:TIME|TIMESTAMP)(?:\\([0-9]\\))?(?: WITH(?:OUT)? TIME ZONE)?|JSON)$"
+          "pattern": "^(?:(?:CHARACTER VARYING|CHARACTER|CHAR|VARCHAR|BINARY VARYING|BINARY|VARBINARY)(?:\\([1-9][0-9]*\\))?|CHARACTER LARGE OBJECT|BINARY LARGE OBJECT|CLOB|BLOB|SMALLINT|INTEGER|INT|BIGINT|(?:NUMERIC|DECIMAL|DEC)(?:\\([1-9][0-9]*(?:, ?[0-9]+)?\\))?|REAL|DOUBLE PRECISION|FLOAT(?:\\([1-9][0-9]*\\))?|BOOLEAN|DATE|TIME(?:\\([0-6]\\))?(?: WITHOUT TIME ZONE)?|TIMESTAMP(?:\\([0-6]\\))?(?: WITH(?:OUT)? TIME ZONE)?|JSON)$"
         },
         "description": {"type": "string"},
         "null_fraction": {"$ref": "#/$defs/fraction"},

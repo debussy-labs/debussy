@@ -6,6 +6,5 @@ The user documentation (`docs/contract.md`, `docs/local.md`, `docs/quickstart.md
 
 | Spec | Record |
 |---|---|
-| [Column types](column-types.md) | [ADR-0036](../adr/0036-column-types-follow-iso-sql.md) |
 | [Project and pipeline scaffolding](cli-scaffolding.md) | [ADR-0038](../adr/0038-the-cli-scaffolds-projects-and-pipelines-from-the-source.md) |
 | [Synthetic data generation](synthetic-data-generation.md) | [ADR-0035](../adr/0035-synthetic-data-generation-writes-to-the-source-deterministic-per-data-interval.md) |

@@ -2,6 +2,7 @@
 
 import pytest
 
+from debussy.core.contracts.actions.warehouse import WAREHOUSE_TYPE_VARIABLE
 from debussy.core.contracts.tasks import Capability, TaskSpec
 from debussy.orchestrator.local import (
     LOCAL_CAPABILITIES,
@@ -192,3 +193,20 @@ def test_select_and_downstream_of(service, phrase):
         plan.select(["zzz"])
     assert plan.downstream_of({"M.P.A.y"}) == {"M.P.A.y", "M.P.B.x"}
     assert validate_plan(plan, task_ids={"M.P.B.x"}) == []
+
+
+def test_a_column_the_warehouse_has_no_type_for_is_a_problem(
+    service, phrase, monkeypatch
+):
+    monkeypatch.setenv(WAREHOUSE_TYPE_VARIABLE, "duckdb")
+    plan, phrase_group = phrase
+    price = {"name": "price", "type": "DECIMAL(76, 38)"}
+    create = TaskSpec(
+        name="create",
+        action="warehouse.create_table",
+        params={"table": "p.d.t", "columns": [price], "type_system": "iso"},
+    )
+    service.build_tasks("T", [create], plan, phrase_group)
+    (problem,) = validate_plan(plan)
+    assert problem.task_id == "M.P.T.create"
+    assert "Column price: DuckDB has no type" in problem.message

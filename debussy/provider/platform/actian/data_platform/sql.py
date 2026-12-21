@@ -1,7 +1,7 @@
 """SQL helpers of the Actian warehouse.
 
-They are the connection, names, column types, catalog lookups and the time partitions
-Actian has no place for.
+They are the connection, names, catalog lookups and the time partitions Actian has no
+place for. The column types are in ``debussy.provider.platform.actian.data_platform.types``.
 
 A table ``<catalog>.<schema>.<table>`` is a table of the connection's database:
 the catalog is the database, which the connection already names. Actian folds
@@ -22,6 +22,7 @@ import re
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.connections import resolve_connection
 from debussy.provider.platform.actian.connection import connect
+from debussy.provider.platform.actian.data_platform.types import column_type
 
 log = logging.getLogger(__name__)
 
@@ -30,8 +31,6 @@ log = logging.getLogger(__name__)
 CONNECTION_VARIABLE = "DEBUSSY__WAREHOUSE_CONNECTION_ID"
 #: The environment's catalog: the database when the connection names none.
 CATALOG_VARIABLE = "DEBUSSY__CATALOG"
-#: The length of ``STRING`` columns: Actian's VARCHAR needs one.
-STRING_LENGTH = 4000
 #: The table, in each schema, that keeps the time partitioning of its tables.
 PARTITIONING_TABLE = "debussy_partitioning"
 #: Between a dataset and a table name, in the name of a table of the user's schema.
@@ -39,25 +38,6 @@ DATASET_SEPARATOR = "__"
 #: What the layers' datasets start with, by default (``debussy_raw``...): dropped
 #: from a table's name, since the user's schema is already Debussy's.
 DATASET_PREFIX = "debussy_"
-
-_TYPES = {
-    "STRING": f"VARCHAR({STRING_LENGTH})",
-    "BYTES": "VARBYTE(4000)",
-    "INTEGER": "BIGINT",
-    "INT64": "BIGINT",
-    "FLOAT": "FLOAT8",
-    "FLOAT64": "FLOAT8",
-    "NUMERIC": "DECIMAL(38, 9)",
-    "BIGNUMERIC": "FLOAT8",
-    "BOOLEAN": "BOOLEAN",
-    "BOOL": "BOOLEAN",
-    "TIMESTAMP": "TIMESTAMP WITH TIME ZONE",
-    "DATETIME": "TIMESTAMP",
-    "DATE": "ANSIDATE",
-    "TIME": "TIME",
-    "JSON": f"VARCHAR({STRING_LENGTH})",
-    "GEOGRAPHY": f"VARCHAR({STRING_LENGTH})",
-}
 
 _PARTITION_FORMATS = {
     "YEAR": ("%Y", 4),
@@ -239,21 +219,8 @@ def table_name(schema: str, table: str) -> str:
     return f"{quote(schema)}.{quote(table)}"
 
 
-def column_type(field: dict) -> str:
-    """The Actian type of a column (``debussy.core.contracts.actions.warehouse``)."""
-    kind = (field.get("type") or "STRING").upper()
-    if kind in ("RECORD", "STRUCT") or (field.get("mode") or "").upper() == "REPEATED":
-        raise ValueError(
-            f"Column {field.get('name')}: the Actian warehouse has no nested or "
-            "repeated columns"
-        )
-    try:
-        return _TYPES[kind]
-    except KeyError:
-        raise ValueError(f"Unsupported column type {kind}") from None
-
-
 def definition(columns: list[dict]) -> str:
+    """The column list of a ``CREATE TABLE``, from ISO ``columns``."""
     return ", ".join(f"{quote(c['name'])} {column_type(c)}" for c in columns)
 
 

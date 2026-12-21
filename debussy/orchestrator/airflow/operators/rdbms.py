@@ -16,6 +16,7 @@ no cloud-specific code.
 
 from airflow.sdk import BaseOperator
 
+from debussy.core.contracts import types
 from debussy.orchestrator.airflow.operators import connections, storages
 
 
@@ -56,6 +57,7 @@ class RdbmsToStorageOperator(BaseOperator):
         storage_conn_id: str | None = None,
         column_types: dict[str, str] | None = None,
         file_format: str = "parquet",
+        type_system: str | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -69,7 +71,7 @@ class RdbmsToStorageOperator(BaseOperator):
         self.query = query
         self.output_uri = output_uri
         self.storage_conn_id = storage_conn_id
-        self.column_types = column_types or {}
+        self.column_types = types.iso_types(column_types or {}, type_system)
 
     def read(self):
         """The query result as a DataFrame with Arrow types.

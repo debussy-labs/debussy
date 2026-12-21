@@ -1,3 +1,4 @@
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks import TaskSpec
@@ -23,6 +24,7 @@ class CreateTableMotif(MotifBase):
                 params={
                     **table,
                     "columns": self.columns,
+                    "type_system": types.ISO,
                     "partitioning": self.partitioning,
                     "if_exists": "log",
                 },
@@ -33,6 +35,7 @@ class CreateTableMotif(MotifBase):
                 params={
                     **table,
                     "columns": self.columns,
+                    "type_system": types.ISO,
                     "partitioning": self.partitioning,
                 },
             ),
