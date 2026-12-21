@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from debussy.core.config.composition import MovementParametersBase
+from debussy.core.contracts.actions.dbt import check_flags
 
 
 @dataclass(frozen=True)
@@ -17,7 +18,8 @@ class DbtParameters:
     :type vars: dict
     :param full_refresh: If `True`, will fully-refresh incremental models.
     :type full_refresh: bool
-    :param models: If set, passed as the `--models` argument to the `dbt` command
+    :param models: The deprecated name of `select` (`--models` is deprecated in
+        dbt 1.x and gone in dbt v2): merged into the `--select` argument
     :type models: str
     :param warn_error: If `True`, treat warnings as errors.
     :type warn_error: bool
@@ -29,13 +31,11 @@ class DbtParameters:
     :type dbt_bin: str
     :param verbose: The operator will log verbosely to the Airflow logs
     :type verbose: bool
-    :param data: If `True`, passes the `--data` flag to the `dbt` command. It was
-        a `dbt test` flag (data tests only) that dbt 1.0 removed; the command here
-        is `dbt run`.
+    :param data: Must be `False`: it was a `dbt test` flag (data tests only)
+        that dbt 1.0 removed, and `dbt run` fails with it.
     :type data: bool
-    :param schema: If `True`, passes the `--schema` flag to the `dbt` command. It
-        was a `dbt test` flag (schema tests only) that dbt 1.0 removed; the
-        command here is `dbt run`.
+    :param schema: Must be `False`: it was a `dbt test` flag (schema tests only)
+        that dbt 1.0 removed, and `dbt run` fails with it.
     :type schema: bool
     """
 
@@ -52,6 +52,9 @@ class DbtParameters:
     full_refresh: bool | None = False
     data: bool | None = False
     schema: bool | None = False
+
+    def __post_init__(self) -> None:
+        check_flags(data=self.data, schema=self.schema)
 
 
 @dataclass(frozen=True)

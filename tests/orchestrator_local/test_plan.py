@@ -129,7 +129,7 @@ def test_validate_reports_every_problem(service, phrase):
     service.build_tasks(
         "Motif",
         [
-            TaskSpec(name="query", action="dbt.run"),
+            TaskSpec(name="query", action="nowhere.query"),
             spec("native", requires={Capability.NATIVE_OPERATOR}),
         ],
         plan,
@@ -139,7 +139,7 @@ def test_validate_reports_every_problem(service, phrase):
     assert validate_plan(plan) == [
         Problem(
             "M.P.Motif.query",
-            "no local implementation of action 'dbt.run'",
+            "no local implementation of action 'nowhere.query'",
         ),
         Problem(
             "M.P.Motif.native",

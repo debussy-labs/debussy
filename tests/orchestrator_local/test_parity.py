@@ -78,9 +78,6 @@ def test_the_gcp_examples_validate_locally(example_environment):
     assert validate_plan(_plan_of("mysql_sakila_ingestion_serverless")) == []
 
 
-def test_validate_names_the_actions_missing_locally(example_environment):
-    messages = {
-        problem.message for problem in validate_plan(_plan_of("sakila_transformation"))
-    }
-
-    assert messages == {"no local implementation of action 'dbt.run'"}
+def test_the_dbt_examples_validate_locally(example_environment):
+    assert validate_plan(_plan_of("sakila_transformation")) == []
+    assert validate_plan(_plan_of("duckdb_sakila_transformation")) == []

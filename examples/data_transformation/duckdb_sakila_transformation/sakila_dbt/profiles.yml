@@ -1,0 +1,11 @@
+# A dbt-duckdb profile with no path: on a local run Debussy fills in the
+# warehouse file of the run (debussy run --warehouse, --local, or the
+# environment's).
+duckdb_warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      # The models go to the enhanced layer's dataset.
+      schema: "{{ env_var('DEBUSSY__REFINED_DATASET', 'debussy_refined') }}"
+      threads: 1

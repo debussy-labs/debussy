@@ -31,6 +31,12 @@ from debussy.core.local import local_data, local_storage
 #: The warehouses this provider implements (``debussy.provider.routing.warehouse``).
 WAREHOUSES = {"duckdb": "debussy.provider.cloud.nocloud.duckdb.warehouse"}
 
+#: dbt adapter type -> the function that fills its targets of a profiles file
+#: on local runs (``debussy.engine.dbt.profiles``).
+DBT_PROFILES = {
+    "duckdb": "debussy.provider.cloud.nocloud.duckdb.dbt_profile:local_target"
+}
+
 #: With no provider that has storage, a bucket written without a scheme is a
 #: ``gs://`` URI, mapped under the storage root (``local_uri``).
 STORAGE_SCHEMES = {"none": "gs"}

@@ -2280,6 +2280,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7e/55/ad3a8c3645a57abdc6ab6976b3aa454e51afc8294607911af8eddd67ed58/dbt_core_experimental_parser-2.0.15.tar.gz", hash = "sha256:43f3f3aaef835d2e14a6eeacd97a4b2955361c92b0e1b892740600ecd1eb5cfd", size = 4854, upload-time = "2026-12-03T09:57:36.742Z" }
 
 [[package]]
+name = "dbt-duckdb"
+version = "1.12.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "dbt-adapters" },
+    { name = "dbt-common" },
+    { name = "dbt-core" },
+    { name = "duckdb" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/60/ad/fcdbf2068ed90b2e9f092b6dafc91a2d171cf535c3e60dfeb4d987047ec5/dbt_duckdb-1.12.0.tar.gz", hash = "sha256:9c036ce894c7018b292bf3b4ce8f966e063d876984259db55ff71f65df9a3137", size = 241147, upload-time = "2026-12-14T17:39:21.498Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ff/cf/452edc5b5ec33af68d7be342f07f59f74f40fed293a3587b64de15da1363/dbt_duckdb-1.12.0-py3-none-any.whl", hash = "sha256:dec5ae86a5e87d0939a64d7725aa4a909c85f037f6d53dc4f0979bd3c7a41ed8", size = 132987, upload-time = "2026-12-14T17:39:19.965Z" },
+]
+
+[[package]]
 name = "dbt-extractor"
 version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2401,6 +2416,12 @@ azure = [
 ]
 dbt = [
     { name = "dbt-bigquery" },
+    { name = "dbt-core" },
+]
+dbt-duckdb = [
+    { name = "dbt-core" },
+    { name = "dbt-duckdb" },
+    { name = "duckdb" },
 ]
 gcp = [
     { name = "google-cloud-bigquery" },
@@ -2452,6 +2473,9 @@ requires-dist = [
     { name = "azure-storage-file-datalake", marker = "extra == 'azure'", specifier = ">=12.14" },
     { name = "boto3", marker = "extra == 'aws'", specifier = ">=1.34" },
     { name = "dbt-bigquery", marker = "extra == 'dbt'" },
+    { name = "dbt-core", marker = "extra == 'dbt'", specifier = ">=1.10,<2" },
+    { name = "dbt-core", marker = "extra == 'dbt-duckdb'", specifier = ">=1.10,<2" },
+    { name = "dbt-duckdb", marker = "extra == 'dbt-duckdb'", specifier = ">=1.10" },
     { name = "debussy", extras = ["airflow", "aws"], marker = "extra == 'airflow-aws'" },
     { name = "debussy", extras = ["airflow", "azure"], marker = "extra == 'airflow-azure'" },
     { name = "debussy", extras = ["airflow", "gcp"], marker = "extra == 'airflow-gcp'" },
@@ -2459,6 +2483,7 @@ requires-dist = [
     { name = "debussy", extras = ["airflow", "mysql"], marker = "extra == 'airflow-mysql'" },
     { name = "debussy", extras = ["airflow", "postgresql"], marker = "extra == 'airflow-postgresql'" },
     { name = "debussy", extras = ["airflow", "sftp"], marker = "extra == 'airflow-sftp'" },
+    { name = "debussy", extras = ["nocloud"], marker = "extra == 'dbt-duckdb'" },
     { name = "duckdb", marker = "extra == 'nocloud'", specifier = ">=1.1" },
     { name = "google-cloud-bigquery", marker = "extra == 'gcp'", specifier = ">=3.20,<4" },
     { name = "google-cloud-dataproc", marker = "extra == 'gcp'", specifier = ">=5.9,<6" },
@@ -2479,7 +2504,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0,<3" },
     { name = "yaml-env-var-parser" },
 ]
-provides-extras = ["airflow", "gcp", "airflow-gcp", "dbt", "mysql", "airflow-mysql", "postgresql", "airflow-postgresql", "mssql", "actian", "actian-jdbc", "airflow-mssql", "aws", "azure", "airflow-aws", "airflow-azure", "nocloud", "spark", "sftp", "airflow-sftp"]
+provides-extras = ["airflow", "gcp", "airflow-gcp", "dbt", "dbt-duckdb", "mysql", "airflow-mysql", "postgresql", "airflow-postgresql", "mssql", "actian", "actian-jdbc", "airflow-mssql", "aws", "azure", "airflow-aws", "airflow-azure", "nocloud", "spark", "sftp", "airflow-sftp"]
 
 [package.metadata.requires-dev]
 dev = [

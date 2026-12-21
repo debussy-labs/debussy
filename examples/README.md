@@ -29,7 +29,8 @@ They read the project and the buckets from [`environment.yaml`](environment.yaml
 | [`mysql_sakila_ingestion_serverless`](data_ingestion/mysql_sakila_ingestion_serverless) | MySQL to BigQuery on Dataproc Serverless | Spark on Dataproc Serverless |
 | [`postgresql_sakila_ingestion`](data_ingestion/postgresql_sakila_ingestion) | PostgreSQL to BigQuery | Spark on Dataproc |
 | [`mssql_sakila_ingestion`](data_ingestion/mssql_sakila_ingestion) | SQL Server to BigQuery | Spark on Dataproc |
-| [`sakila_transformation`](data_transformation/sakila_transformation) | A dbt project that builds `denormalized_city` from the SQL Server raw tables (Airflow only, `dbt` extra) | dbt |
+| [`sakila_transformation`](data_transformation/sakila_transformation) | A dbt project that builds `denormalized_city` from the SQL Server raw tables in BigQuery (`dbt` extra) | dbt |
+| [`duckdb_sakila_transformation`](data_transformation/duckdb_sakila_transformation) | dbt-duckdb builds the films per actor from the SQLite raw tables, with no cloud (`dbt-duckdb` extra) | dbt |
 | [`bigquery_to_sqlite`](reverse_etl/bigquery_to_sqlite) | Reverse ETL: the films per actor from BigQuery to SQLite | pandas; Spark in [`bigquery_to_sqlite_spark`](reverse_etl/bigquery_to_sqlite_spark) |
 | [`bigquery_to_mysql`](reverse_etl/bigquery_to_mysql) | Reverse ETL from BigQuery to a MySQL table | pandas |
 | [`bigquery_to_storage`](reverse_etl/bigquery_to_storage) | Reverse ETL from BigQuery to a file in a Cloud Storage bucket | (file copy) |

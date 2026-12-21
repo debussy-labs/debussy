@@ -54,6 +54,8 @@ core and the orchestrators read those declarations, so they name no provider
   of earlier versions, declared by the provider it ran on.
 * ``LOCAL_ACTIONS``: action name -> ``"module:function"`` the local
   orchestrator runs (``debussy.orchestrator.local.actions``).
+* ``DBT_PROFILES``: dbt adapter type -> ``"module:function"`` filling a
+  target of a dbt profiles file on local runs (``debussy.engine.dbt.profiles``).
 * ``EXTRAS``: top-level module of a client library -> the extra that installs
   it, so a missing one is reported as ``pip install "debussy[<extra>]"``
   (``missing_extra``).

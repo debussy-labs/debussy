@@ -34,6 +34,8 @@ The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide#ins
 
 `debussy-airflow` and `airflow-dbt` are no longer dependencies: their operators and hooks now live in `debussy.orchestrator.airflow`.
 
+dbt runs with `--select`: `models` in `dbt_run_parameters` still works and is merged into it. Remove `data: true` and `schema: true`: dbt 1.0 removed those flags, and a pipeline that sets them now fails to load. If your `profiles.yml` has a top-level `config` block, move it to `flags` in `dbt_project.yml` (deprecated since dbt 1.8).
+
 ## 3. Rename imports and environment variables
 
 | 1.x | 2.0 |

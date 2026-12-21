@@ -200,6 +200,47 @@ jobs:
           # SQLite has no schemas: reverse_etl.films_per_actor lives in reverse_etl.db.
           python -c "import sqlite3, sys; rows = sqlite3.connect(sys.argv[1]).execute('SELECT count(*) FROM films_per_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows == 0)" "$SLICE/reverse_etl.db"
 
+  # dbt on the local orchestrator with no cloud: the SQLite ingestion loads the
+  # raw tables into DuckDB, then the duckdb_sakila_transformation example runs
+  # dbt-duckdb on them (debussy run starts dbt as a subprocess). The unit tests
+  # with a real dbt run in test-locked, which installs every extra.
+  dbt-no-cloud:
+    name: dbt with no cloud
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          cache-suffix: dbt-no-cloud
+
+      - name: Install the core with dbt-duckdb
+        run: |
+          uv venv --python 3.11 .venv
+          echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install -e ".[dbt-duckdb]"
+
+      - name: Run the dbt example after the SQLite ingestion
+        env:
+          EXAMPLE: examples/data_ingestion/sqlite_sakila_ingestion
+          DBT_EXAMPLE: examples/data_transformation/duckdb_sakila_transformation
+          SLICE: ${{ runner.temp }}/dbt
+          DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+        run: |
+          mkdir -p "$SLICE"
+          python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" "$SLICE/sakila.db" "$EXAMPLE/sakila.sql"
+          export SQLITE_SAKILA_CONNECTION="{\"path\": \"$SLICE/sakila.db\"}"
+          debussy run "$EXAMPLE/composition.yaml" \
+            --logical-date 2006-02-15 --data-interval-end 2006-02-16 \
+            --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb"
+          debussy validate "$DBT_EXAMPLE/composition.yaml"
+          debussy run "$DBT_EXAMPLE/composition.yaml" --logical-date 2022-01-01 \
+            --storage-root "$SLICE/lake" --warehouse "$SLICE/warehouse.duckdb" \
+            --summary "$SLICE/dbt.json"
+          python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM debussy_refined.films_per_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 3)" "$SLICE/warehouse.duckdb"
+
   # The SQLite -> DuckDB ingestion and the DuckDB -> SQLite reverse ETL
   # examples on both orchestrators (Airflow: `airflow dags test`, one process,
   # SQLite metadata database, no scheduler), with pandas and the local Spark
@@ -323,7 +364,7 @@ jobs:
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [lint, test, test-locked, core-without-airflow, minimal-install, no-cloud-e2e]
+    needs: [lint, test, test-locked, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -333,4 +374,5 @@ jobs:
           test "${{ needs.test-locked.result }}" = "success"
           test "${{ needs.core-without-airflow.result }}" = "success"
           test "${{ needs.minimal-install.result }}" = "success"
+          test "${{ needs.dbt-no-cloud.result }}" = "success"
           test "${{ needs.no-cloud-e2e.result }}" = "success"

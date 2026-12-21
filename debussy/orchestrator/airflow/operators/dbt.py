@@ -8,8 +8,9 @@ from pathlib import Path
 
 from airflow.sdk import BaseHook, BaseOperator
 from airflow.sdk.exceptions import AirflowException
-from yaml import safe_dump
-from yaml_env_var_parser import load as yaml_load
+
+from debussy.engine.dbt import profiles
+from debussy.engine.dbt.command import command as dbt_command
 
 
 class DbtRunOperator(BaseOperator):
@@ -58,29 +59,20 @@ class DbtRunOperator(BaseOperator):
         self._process = None
 
     def dbt_command(self, command="run"):
-        cmd = [self.dbt_bin]
-        if self.warn_error:
-            cmd.append("--warn-error")
-        cmd.append(command)
-        options = [
-            ("--profiles-dir", self.profiles_dir),
-            ("--target", self.target),
-            ("--vars", json.dumps(self.vars) if self.vars is not None else None),
-            ("--models", self.models),
-            ("--exclude", self.exclude),
-            ("--select", self.select),
-        ]
-        for flag, value in options:
-            if value is not None:
-                cmd.extend([flag, value])
-        for flag, enabled in (
-            ("--data", self.data),
-            ("--schema", self.schema),
-            ("--full-refresh", self.full_refresh),
-        ):
-            if enabled:
-                cmd.append(flag)
-        return cmd
+        return dbt_command(
+            dbt_bin=self.dbt_bin,
+            profiles_dir=self.profiles_dir,
+            target=self.target,
+            vars=self.vars,
+            models=self.models,
+            select=self.select,
+            exclude=self.exclude,
+            warn_error=self.warn_error,
+            full_refresh=self.full_refresh,
+            data=self.data,
+            schema=self.schema,
+            subcommand=command,
+        )
 
     def execute(self, context):
         cmd = self.dbt_command()
@@ -140,53 +132,55 @@ class DebussyDbtRunOperator(DbtRunOperator):
         return new_dict
 
     def fill_bigquery_credentials(self, yaml_content: dict):
+        """Put the Google Cloud connection's key in ``service-account-json`` targets.
+
+        A connection with ``keyfile_dict`` gives its key; one with ``key_path``
+        runs the target with ``method: service-account`` and that file; one with
+        neither runs it with ``method: oauth`` (Application Default Credentials).
+        """
         if not self.connection_id:
             return
 
-        for key, value in yaml_content.items():
-            if key == "config":
+        for target in profiles.targets(yaml_content):
+            if str(target.get("method", "")).lower() != "service-account-json":
                 continue
-            outputs: dict = value["outputs"]
-            for target in outputs.values():
-                if target["method"].lower() == "service-account-json":
-                    conn = BaseHook.get_connection(self.connection_id)
-                    # Google provider 10+ stores the key without the prefix.
-                    keyfile_extra = conn.extra_dejson.get(
-                        "keyfile_dict"
-                    ) or conn.extra_dejson.get(
-                        "extra__google_cloud_platform__keyfile_dict"
-                    )
-                    target["keyfile_json"] = json.loads(keyfile_extra)
+            extra = BaseHook.get_connection(self.connection_id).extra_dejson
+            # Google provider 10+ stores the keys without the prefix.
+            keyfile_dict = extra.get("keyfile_dict") or extra.get(
+                "extra__google_cloud_platform__keyfile_dict"
+            )
+            key_path = extra.get("key_path") or extra.get(
+                "extra__google_cloud_platform__key_path"
+            )
+            if keyfile_dict:
+                target["keyfile_json"] = (
+                    json.loads(keyfile_dict)
+                    if isinstance(keyfile_dict, str)
+                    else keyfile_dict
+                )
+            elif key_path:
+                target.pop("keyfile_json", None)
+                target["method"] = "service-account"
+                target["keyfile"] = key_path
+            else:
+                target.pop("keyfile_json", None)
+                target["method"] = "oauth"
 
     def read_profiles_file(self, path: Path):
-        with open(path) as handle:
-            content = yaml_load(handle)
-        return content
+        return profiles.read(path)
 
     def _private_directory(self, path: Path) -> None:
-        """Create ``path`` so that only this user can open it.
-
-        The profiles file holds credentials, and the path is predictable and
-        in a shared folder, so a directory that is a link or belongs to
-        another user is refused.
-        """
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if path.is_symlink() or path.lstat().st_uid != os.getuid():
+        """Create ``path`` so that only this user can open it (``profiles``)."""
+        try:
+            profiles.private_directory(path)
+        except PermissionError as error:
             raise AirflowException(
-                f"{path} is not a directory of this user: remove it, or set "
-                "tmp_folder_template to another folder"
-            )
-        path.chmod(0o700)
+                f"{error}: remove it, or set tmp_folder_template to another folder"
+            ) from error
 
     def create_profiles_file(self, path: Path, content: dict):
         self._private_directory(path.parent)
-        # 0600, also for a file an earlier version left with the default mode.
-        descriptor = os.open(
-            path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600
-        )
-        os.fchmod(descriptor, 0o600)
-        with os.fdopen(descriptor, "w") as handle:
-            safe_dump(content, handle)
+        profiles.write_private(path, content)
 
     def update_profiles(self):
         origin_file_path = self._profiles_dir / self.file_name

@@ -72,7 +72,7 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0025](0025-examples-are-a-tested-contract-the-end-to-end-matrix.md) | Examples are a tested contract; the end-to-end matrix | Accepted | 2026-12-11/12 |
 | [0026](0026-safe-by-default-read-only-extraction-checked-downloads-locked-dependencies.md) | Safe by default: read-only extraction, checked downloads, locked dependencies | Accepted | 2026-12-10 to 2026-12-14 |
 | [0027](0027-documentation-versioned-docs-in-the-repo-reference-in-the-wiki.md) | Documentation: versioned docs in the repo, reference in the wiki | Accepted | 2026-12-07 (README stays short), 2026-12-16 (overhaul) |
-| [0028](0028-dbt-stays-1-x-and-airflow-only-in-2-0-transformation-engines-in-2-1.md) | dbt stays 1.x and Airflow-only in 2.0; transformation engines in 2.1 | Proposed | 2026-12-14 |
+| [0028](0028-dbt-stays-1-x-and-airflow-only-in-2-0-transformation-engines-in-2-1.md) | dbt stays 1.x and Airflow-only in 2.0; transformation engines in 2.1 | Superseded by [0040](0040-dbt-1-x-runs-on-airflow-and-in-debussy-run.md) | 2026-12-14 |
 | [0029](0029-more-orchestrators-prefect-then-dagster-then-kestra.md) | More orchestrators: Prefect, then Dagster, then Kestra | Proposed | 2026-12-03 |
 | [0030](0030-new-databases-through-a-registry-in-2-1.md) | New databases through a registry, in 2.1 | Superseded by [0037](0037-a-database-registry-in-2-0.md) | 2026-12-10 |
 | [0031](0031-dependency-injection-through-a-process-wide-inject-container.md) | Dependency injection through a process-wide `inject` container | Proposed | 2026-12-16 (mechanism inherited from 1.x) |
@@ -84,3 +84,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0037](0037-a-database-registry-in-2-0.md) | A database registry in 2.0; new databases in 2.1 | Proposed | 2026-12-17 |
 | [0038](0038-the-cli-scaffolds-projects-and-pipelines-from-the-source.md) | The CLI scaffolds projects and pipelines from the source | Proposed | 2026-12-17 |
 | [0039](0039-warehouse-ingestion-replaces-bigquery-ingestion.md) | `warehouse_ingestion` replaces `bigquery_ingestion` | Proposed | 2026-12-17 |
+| [0040](0040-dbt-1-x-runs-on-airflow-and-in-debussy-run.md) | dbt 1.x runs on Airflow and in `debussy run`; dbt v2 later | Accepted | 2026-12-17 |

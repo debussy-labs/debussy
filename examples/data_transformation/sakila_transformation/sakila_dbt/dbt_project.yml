@@ -13,6 +13,11 @@ snapshot-paths: ["snapshots"]
 
 packages-install-path: "{{ env_var('DBT_PACKAGES_INSTALL_PATH') }}"
 
+# dbt 1.8 moved these from the config block of profiles.yml.
+flags:
+  use_colors: false
+  warn_error: true
+
 #target-path: "target"  # directory which will store compiled SQL files
 clean-targets: # directories to be removed by `dbt clean`
   - "target"
