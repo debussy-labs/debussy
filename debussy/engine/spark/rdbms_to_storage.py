@@ -41,10 +41,6 @@ import json
 import os
 import sys
 
-#: Spark type names of the numbers compared with their cast (``exact_number``).
-EXACT_NUMBERS = ("byte", "short", "integer", "long", "decimal")
-FLOATS = ("float", "double")
-
 
 def read_credentials(spark, credentials_uri: str) -> dict:
     """The connection in the JSON file at ``credentials_uri``."""
@@ -117,6 +113,15 @@ def cast_columns(frame, column_types: dict[str, str]):
             cast = exact_number(column, cast, source, spark_type)
         frame = frame.withColumn(column, cast)
     return frame
+
+
+#: The types of a column as the JDBC driver returned it, before the cast, whose values
+#: ``exact_number`` compares with the result. They are known only while the job runs, and
+#: the job cannot import ``debussy.engine.casts``, which picks the types to cast *to*
+#: before the job is submitted: Debussy is not installed where it runs.
+EXACT_NUMBERS = ("byte", "short", "integer", "long", "decimal")
+#: Compared only with an integer: a decimal rounds them to its scale.
+FLOATS = ("float", "double")
 
 
 def exact_number(column: str, cast, source: str, spark_type: str):
