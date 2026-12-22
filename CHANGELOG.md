@@ -161,6 +161,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 
 ### Fixed
 
+- **`TIME` columns load into Actian.** Its external tables read them as timestamps and refused Parquet's time type, so the raw vault's files for Actian hold a timestamp of 1970-01-01, which the load converts to `TIME`.
 - **Ingres sources read over JDBC keep the instant of `TIMESTAMP WITH TIME ZONE` columns.** JDBC returned them in the machine's time zone and Debussy took them as UTC, so an extraction outside UTC shifted them by its offset (3 hours in São Paulo). The JVM now runs in UTC.
 - **`JSON` columns load into BigQuery.** A load job cannot fill one from Parquet (`Unsupported field type: JSON`), so tables with a `JSON` column are loaded by a query that reads the raw vault's files and parses the text. BigQuery bills that query for the bytes it reads; tables without `JSON` keep the free load job.
 - **No more quota project warning on every Google Cloud connection.** google-auth warned each time Debussy used a `gcloud auth application-default login` without a quota project, which Debussy does not need: it names the project of each job.

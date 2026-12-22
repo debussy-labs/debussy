@@ -63,6 +63,7 @@ import datetime as dt
 import hashlib
 import io
 import logging
+import re
 import warnings
 from typing import Any
 
@@ -379,6 +380,8 @@ def cast_columns(
             continue
         column = frame[name]
         if pa.types.is_timestamp(arrow_type) or pa.types.is_date(arrow_type):
+            if pa.types.is_timestamp(arrow_type) and column.dtype.kind != "M":
+                column = column.map(_on_the_epoch, na_action="ignore")
             # strings and other types become timestamps first, as UTC when
             # they carry no time zone
             is_utc = pa.types.is_timestamp(arrow_type) and arrow_type.tz is not None
@@ -392,6 +395,19 @@ def cast_columns(
                 f"Column {name}: a value does not fit in {text}: {error}"
             ) from error
     return frame.assign(**casts) if casts else frame
+
+
+#: A time of day as text: ``09:30``, ``09:30:15.5``.
+_TIME_TEXT = re.compile(r"\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?")
+
+
+def _on_the_epoch(value):
+    """A time of day as a timestamp of 1970-01-01, as Spark reads one over JDBC."""
+    if isinstance(value, str) and _TIME_TEXT.fullmatch(value):
+        return f"1970-01-01 {value}"
+    if isinstance(value, dt.time | dt.timedelta):
+        return dt.datetime.combine(dt.date(1970, 1, 1), _time_of_day(value))
+    return value
 
 
 def _time_of_day(value):

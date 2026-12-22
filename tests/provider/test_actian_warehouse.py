@@ -234,6 +234,23 @@ def test_update_table_adds_new_columns(database):
     ]
 
 
+def test_load_reads_a_time_as_a_timestamp(database):
+    # Actian's external tables read a TIME column of a Parquet file as a timestamp.
+    database.tables["debussy_raw.t"] = [("opens_at", "TIME"), ("n", "BIGINT")]
+    warehouse.load(
+        "db.debussy_raw.t",
+        ["gs://vault/t/*.parquet"],
+        columns=[{"name": "opens_at", "type": "TIME"}, {"name": "n", "type": "BIGINT"}],
+        type_system="iso",
+    )
+    external, insert = (
+        next(s for s in database.statements if s.startswith(start))
+        for start in ("CREATE EXTERNAL TABLE", "INSERT INTO")
+    )
+    assert '("opens_at" TIMESTAMP, "n" BIGINT) USING SPARK' in external
+    assert '("opens_at", "n") SELECT CAST("opens_at" AS TIME), "n" FROM' in insert
+
+
 def test_load_replaces_a_partition_through_an_external_table(database):
     database.tables["debussy_raw.film_actor"] = [
         ("actor_id", "BIGINT"),

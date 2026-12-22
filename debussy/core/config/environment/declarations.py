@@ -37,6 +37,17 @@ def warehouse_load_schemes() -> dict[str, tuple[str, ...]]:
     return declared("WAREHOUSE_LOAD_SCHEMES")
 
 
+def warehouse_file_types(warehouse: str | None) -> dict[str, str]:
+    """ISO type name -> the ISO type its columns have in the raw vault's files.
+
+    ``WAREHOUSE_FILE_TYPES``: the types ``warehouse`` cannot read from a file as they
+    are.
+    """
+    from debussy.provider import declared
+
+    return declared("WAREHOUSE_FILE_TYPES").get(warehouse, {})
+
+
 def engine_declarations() -> dict[str, dict]:
     """Engine name -> what its ``engines.<name>`` section needs.
 

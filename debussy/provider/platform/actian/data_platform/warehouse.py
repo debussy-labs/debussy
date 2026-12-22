@@ -42,6 +42,7 @@ from urllib.parse import unquote
 
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
+from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
 from debussy.provider.platform.actian.data_platform.types import column_type
@@ -279,6 +280,14 @@ def load(
     file_columns = types.iso_columns(columns, type_system) or []
     if not file_columns:
         raise ValueError(f"Loading {schema}.{name} needs the files' columns")
+    file_types = WAREHOUSE_FILE_TYPES["actian"]
+    stored = [
+        {
+            **column,
+            "type": file_types.get(types.parse(column["type"]).name, column["type"]),
+        }
+        for column in file_columns
+    ]
     partitions = hive_values(source_uri, hive_partitioning_prefix)
     staging = f"debussy_load_{secrets.token_hex(6)}"
 
@@ -296,15 +305,18 @@ def load(
         db.prepare_write(cursor, schema, name, partition, write_mode)
         cursor.execute(
             f"CREATE EXTERNAL TABLE {table_name(schema, staging)} "
-            f"({db.definition(file_columns)}) USING SPARK WITH "
+            f"({db.definition(stored)}) USING SPARK WITH "
             f"REFERENCE={db.literal(reference(source_uri))}, FORMAT='parquet'"
         )
         try:
             targets, values = [], []
-            for column in file_columns:
+            for column, file_column in zip(file_columns, stored, strict=True):
                 if column["name"].lower() in types:
-                    targets.append(quote(column["name"]))
-                    values.append(quote(column["name"]))
+                    value = quote(column["name"])
+                    targets.append(value)
+                    if file_column["type"] != column["type"]:
+                        value = f"CAST({value} AS {column_type(column)})"
+                    values.append(value)
             for key, value in partitions.items():
                 if key.lower() in types and key.lower() not in {
                     c["name"].lower() for c in file_columns

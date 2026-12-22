@@ -38,6 +38,9 @@ WAREHOUSES = {"actian": "debussy.provider.platform.actian.data_platform.warehous
 #: tables): a ``gcp``, ``aws`` or ``azure`` platform (``ConfigEnvironment``).
 WAREHOUSE_LOAD_SCHEMES = {"actian": ("gs", "s3", "abfss")}
 
+#: Its external tables read a ``TIME`` column as a timestamp, not as Parquet's time.
+WAREHOUSE_FILE_TYPES = {"actian": {"TIME": "TIMESTAMP"}}
+
 #: Warehouses that are a service of their own -> the default id of their
 #: connection (``warehouse.connection_id``), asked by ``debussy init``.
 WAREHOUSE_CONNECTIONS = {"actian": "actian_warehouse"}

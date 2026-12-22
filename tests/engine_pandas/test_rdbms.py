@@ -6,6 +6,7 @@ import sqlite3
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import inject
 import pandas as pd
@@ -21,6 +22,7 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
+from debussy.pipeline.data_ingestion.motif.export_table import column_types
 from debussy.provider.cloud.gcp import storage as gcp_storage
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
 from tests.orchestrator_local.test_gcp import FakeBigQuery
@@ -444,6 +446,39 @@ def test_cast_columns_keeps_times_and_leaves_arrays():
     frame = pd.DataFrame({"at": [time(1, 2)], "tags": [["a"]]})
     cast = rdbms.cast_columns(frame, {"at": "TIME", "tags": "VARCHAR ARRAY"})
     assert cast.to_dict("records") == [{"at": time(1, 2), "tags": ["a"]}]
+
+
+@pytest.mark.parametrize(
+    "value", ["09:30:15", time(9, 30, 15), timedelta(hours=9, minutes=30, seconds=15)]
+)
+def test_a_time_of_day_in_a_timestamp_is_on_the_epoch(value):
+    frame = pd.DataFrame({"at": pd.Series([value, None], dtype=object)})
+    cast = rdbms.cast_columns(frame, {"at": "TIMESTAMP"})
+    assert pa.Table.from_pandas(cast)["at"].to_pylist() == [
+        datetime(1970, 1, 1, 9, 30, 15),
+        None,
+    ]
+
+
+def test_the_files_of_actian_hold_times_as_timestamps():
+    fields = [
+        SimpleNamespace(name="opens_at", type="TIME(3)", mode="NULLABLE"),
+        SimpleNamespace(name="born", type="DATE", mode="NULLABLE"),
+    ]
+    movement = SimpleNamespace(
+        raw_table_definition=SimpleNamespace(schema=SimpleNamespace(fields=fields))
+    )
+
+    def types_for(warehouse):
+        return column_types(movement, SimpleNamespace(warehouse=warehouse))
+
+    declared = {"opens_at": "TIME(3)", "born": "DATE"}
+    assert types_for(None) == declared
+    assert types_for(SimpleNamespace(type="bigquery")) == declared
+    assert types_for(SimpleNamespace(type="actian")) == {
+        "opens_at": "TIMESTAMP",
+        "born": "DATE",
+    }
 
 
 def test_a_duration_over_a_day_is_not_a_time():

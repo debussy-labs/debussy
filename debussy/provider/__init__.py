@@ -47,6 +47,9 @@ core and the orchestrators read those declarations, so they name no provider
   account). The module imports no client library.
 * ``WAREHOUSE_LOAD_SCHEMES``: warehouse -> the storage schemes it loads from;
   an environment whose platform it cannot read fails to load.
+* ``WAREHOUSE_FILE_TYPES``: warehouse -> ISO type name -> the ISO type its
+  columns have in the raw vault's files, for the types the warehouse cannot
+  read from a file as they are (its ``load`` converts them back).
 * ``WAREHOUSE_CONNECTIONS``: warehouses that are a service of their own ->
   the default id of their ``warehouse.connection_id`` (``debussy init``).
 * ``SCAFFOLD``: platform type -> the module with its part of a new environment
