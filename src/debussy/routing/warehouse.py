@@ -8,8 +8,8 @@ cannot run raises ``NotImplementedError``), plus, optionally,
 ``column_type`` (the warehouse's type of an ISO SQL column, a ``ValueError`` when it has
 none: ``check_columns`` calls it before a run), and ``schema_exists`` and
 ``create_schema`` for ``debussy env check`` and
-``debussy env create`` (``debussy.routing.resources``). This module collects them from
-``debussy.registry.providers.PROVIDER_PACKAGES``, and the orchestrators run the configured one
+``debussy env create`` (``debussy.routing.resources``). This module collects them
+(``debussy.registry.providers.declared``), and the orchestrators run the configured one
 (``local_warehouse``, ``airflow_warehouse``): the local orchestrator calls its
 functions, and the Airflow orchestrator builds the provider's operators
 (``AIRFLOW_WAREHOUSES`` in ``debussy.orchestrator.airflow.integrations``) or, without them,
@@ -21,7 +21,7 @@ To add a warehouse, for example Redshift:
    the params of ``debussy.core.contracts.actions.warehouse``.
 2. Declare ``WAREHOUSES = {"redshift": "debussy.provider.cloud.aws.redshift.warehouse"}`` in
    ``src/debussy/provider/cloud/aws/__init__.py`` (the package is already in
-   ``debussy.registry.providers.PROVIDER_PACKAGES``).
+   the entry points ``debussy.providers``).
 3. Optionally, on Airflow, declare ``AIRFLOW_WAREHOUSES = {"redshift":
    factory}`` in ``src/debussy/orchestrator/airflow/integrations/aws.py``, building the provider's
    operators (``S3ToRedshiftOperator``...). Until then, its actions run on
@@ -29,7 +29,7 @@ To add a warehouse, for example Redshift:
 
 A cloud-agnostic warehouse (Snowflake, Databricks, Actian...) gets a provider
 package of its own, such as ``src/debussy/provider/snowflake``, added to
-``debussy.registry.providers.PROVIDER_PACKAGES``.
+the entry points ``debussy.providers``.
 """
 
 import logging

@@ -3,49 +3,58 @@
 The docstring of ``debussy.provider`` explains each declaration.
 """
 
-from importlib import import_module
+from types import ModuleType
 
-#: Every provider package.
-PROVIDER_PACKAGES = (
-    "debussy.provider.cloud.gcp",
-    "debussy.provider.cloud.aws",
-    "debussy.provider.cloud.azure",
-    "debussy.provider.transfer.sftp",
-    "debussy.provider.cloud.nocloud",
-    "debussy.provider.platform.actian",
-)
+from debussy.registry import entry_points
+
+#: The entry points of the provider packages.
+GROUP = "debussy.providers"
+
+#: The provider whose platform ``debussy init`` proposes.
+DEFAULT_PROVIDER = "gcp"
 
 #: The provider of runs with nothing configured: local folders stand in for
 #: buckets (the storage root) and a DuckDB file for the warehouse. The
 #: neutral packages reach it through ``local()``, so they name no provider.
-LOCAL_PROVIDER = "debussy.provider.cloud.nocloud"
+LOCAL_PROVIDER = "nocloud"
 
 
 def declared(name: str) -> dict:
     """The ``name`` declarations of every provider package, merged."""
-    merged: dict = {}
-    for package in PROVIDER_PACKAGES:
-        merged.update(getattr(import_module(package), name, {}))
-    return merged
+    return entry_points.declared(GROUP, name)
 
 
-def local():
+def default() -> ModuleType:
+    """The package of the default provider (``DEFAULT_PROVIDER``)."""
+    return entry_points.load(entry_points.entries(GROUP)[DEFAULT_PROVIDER])
+
+
+def local() -> ModuleType:
     """The local provider's package (``LOCAL_PROVIDER``).
 
     It has ``storage_root()``, ``local_uri()``, the default DuckDB and storage paths.
     """
-    return import_module(LOCAL_PROVIDER)
+    return entry_points.load(entry_points.entries(GROUP)[LOCAL_PROVIDER])
 
 
 def missing_extra(error: BaseException) -> str | None:
     """A message naming the extra to install for a missing client library.
 
     It is for a ``ModuleNotFoundError`` of a client library a provider declares in
-    ``EXTRAS``; else ``None``.
+    ``EXTRAS``; else ``None``. The extra is of the distribution the provider comes from.
+    When several providers use the library, Debussy's own names the extra.
     """
     if not isinstance(error, ModuleNotFoundError) or not error.name:
         return None
-    extra = declared("EXTRAS").get(error.name.split(".")[0])
-    if extra is None:
+    library = error.name.split(".")[0]
+    extras = {
+        entry.dist.name: extra
+        for entry in entry_points.entries(GROUP).values()
+        if entry.dist
+        and (extra := getattr(entry_points.load(entry), "EXTRAS", {}).get(library))
+    }
+    if not extras:
         return None
-    return f'No module named {error.name!r}: pip install "debussy[{extra}]"'
+    distribution = "debussy" if "debussy" in extras else next(iter(extras))
+    extra = extras[distribution]
+    return f'No module named {error.name!r}: pip install "{distribution}[{extra}]"'

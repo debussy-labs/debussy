@@ -70,11 +70,11 @@ _DAG_PARAMETERS_NEUTRAL = (
 def orchestrator_names() -> tuple[str, ...]:
     """The orchestrators that can have settings under ``pipeline:``.
 
-    See ``debussy.orchestrator.ORCHESTRATORS``.
+    See ``debussy.orchestrator``.
     """
-    from debussy.registry.orchestrators import ORCHESTRATORS
+    from debussy.registry.orchestrators import names
 
-    return ORCHESTRATORS
+    return names()
 
 
 def _datetime(value, key: str) -> dt.datetime | None:

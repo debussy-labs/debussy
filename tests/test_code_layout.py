@@ -127,8 +127,8 @@ def test_no_name_repeats_a_name_in_its_import_path():
 
 def test_the_provider_package_holds_kinds_of_providers():
     """``debussy/provider`` holds one package per kind of provider (cloud, platform, transfer...); each kind
-    holds only provider packages, each listed in ``PROVIDER_PACKAGES``."""
-    from debussy.registry.providers import PROVIDER_PACKAGES
+    holds only provider packages, each in the entry points ``debussy.providers``."""
+    from debussy.registry import entry_points, providers
 
     root = PACKAGE / "provider"
     loose = [name for name in _items(root) if not (root / name).is_dir()]
@@ -141,4 +141,8 @@ def test_the_provider_package_holds_kinds_of_providers():
                 f"debussy/provider/{kind}/{name}: a kind holds only provider packages"
             )
             found.append(f"debussy.provider.{kind}.{name}")
-    assert sorted(found) == sorted(PROVIDER_PACKAGES)
+    assert sorted(found) == sorted(
+        entry.value
+        for entry in entry_points.entries(providers.GROUP).values()
+        if entry.dist.name == "debussy"
+    )

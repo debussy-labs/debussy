@@ -69,8 +69,12 @@ core and the orchestrators read those declarations, so they name no provider
   (``debussy.registry.providers.missing_extra``).
 
 Adding a provider: create ``src/debussy/provider/<kind>/<name>/``, declare what
-it offers, and add the package to ``PROVIDER_PACKAGES``
-(``debussy.registry.providers``). A provider of a new
+it offers, and add the package to the entry points ``debussy.providers`` in
+``pyproject.toml``. A provider of a new
 kind (such as ``api/`` for sources that are web APIs) adds the kind's
 package too; ``tests/test_code_layout.py`` checks the layout.
+
+A provider can also be a distribution of its own, with a package anywhere that declares
+the same constants and is named in the same entry points of its ``pyproject.toml``. A
+name or a key another provider already has is an error.
 """

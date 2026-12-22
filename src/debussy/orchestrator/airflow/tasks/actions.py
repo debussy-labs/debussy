@@ -6,7 +6,7 @@ The cloud-neutral actions are registered here: Debussy's own operators
 ``warehouse.*`` actions, which run on the configured warehouse
 (``warehouse_action``), and the ``spark.*`` actions, which run on the runner
 their params name (``spark_action``). The cloud actions come from the Airflow side of each
-provider (``AIRFLOW_INTEGRATIONS``): each module declares
+provider (the entry points ``debussy.airflow_integrations``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
 (action -> a function that builds the operator), and they are registered
 next to the neutral ones. ``debussy.orchestrator.airflow.integrations`` has one module
@@ -33,7 +33,7 @@ from debussy.orchestrator.airflow.tasks.fallback import (
     use_provider_operators,
 )
 from debussy.orchestrator.airflow.tasks.registry import actions
-from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS
+from debussy.registry.orchestrators import airflow_declarations
 
 log = logging.getLogger(__name__)
 
@@ -140,22 +140,19 @@ def with_fallback(factory, default_package: str):
 for _name, _path in OPERATOR_ACTIONS.items():
     actions.register(_name, operator_factory(_path))
 
-for _module_name in AIRFLOW_INTEGRATIONS:
-    _module = import_module(_module_name)
-    for _name, _path in getattr(_module, "OPERATOR_ACTIONS", {}).items():
-        actions.register(
-            _name, with_fallback(operator_factory(_path), _module.PROVIDER_PACKAGE)
-        )
-    for _name, _factory in getattr(_module, "FACTORIES", {}).items():
-        actions.register(_name, with_fallback(_factory, _module.PROVIDER_PACKAGE))
+for _name, (_path, _module) in airflow_declarations("OPERATOR_ACTIONS").items():
+    actions.register(
+        _name, with_fallback(operator_factory(_path), _module.PROVIDER_PACKAGE)
+    )
+for _name, (_factory, _module) in airflow_declarations("FACTORIES").items():
+    actions.register(_name, with_fallback(_factory, _module.PROVIDER_PACKAGE))
 
 
 #: Warehouse -> (operator factory, provider package), from each cloud's
 #: ``AIRFLOW_WAREHOUSES``.
 AIRFLOW_WAREHOUSES = {
     name: (factory, _module.PROVIDER_PACKAGE)
-    for _module in map(import_module, AIRFLOW_INTEGRATIONS)
-    for name, factory in getattr(_module, "AIRFLOW_WAREHOUSES", {}).items()
+    for name, (factory, _module) in airflow_declarations("AIRFLOW_WAREHOUSES").items()
 }
 
 
@@ -200,8 +197,9 @@ AIRFLOW_SPARK_RUNNERS = {
         action: (factory, _module.PROVIDER_PACKAGE)
         for action, factory in factories.items()
     }
-    for _module in map(import_module, AIRFLOW_INTEGRATIONS)
-    for runner, factories in getattr(_module, "AIRFLOW_SPARK_RUNNERS", {}).items()
+    for runner, (factories, _module) in airflow_declarations(
+        "AIRFLOW_SPARK_RUNNERS"
+    ).items()
 }
 
 

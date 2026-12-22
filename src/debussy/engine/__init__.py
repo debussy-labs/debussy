@@ -15,5 +15,5 @@ engine:
   (``debussy.core.config.environment.scaffold``).
 
 Engines that run in the task's process, such as pandas, declare nothing. A new engine
-with declarations adds its package to ``ENGINE_PACKAGES`` (``debussy.registry.engines``).
+with declarations adds its package to the entry points ``debussy.engines``.
 """

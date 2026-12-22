@@ -1,7 +1,8 @@
 """The storages Debussy's own Airflow operators read and write.
 
 They are collected from the Airflow side of each provider: each module of
-``debussy.orchestrator.airflow.integrations`` (``AIRFLOW_INTEGRATIONS``) declares its
+``debussy.orchestrator.airflow.integrations`` (the entry points
+``debussy.airflow_integrations``) declares its
 storages in a ``STORAGES`` dict: storage type -> its URI
 schemes, the provider package, and the operations it supports, built on the
 provider's hooks:
@@ -24,10 +25,9 @@ connection's credentials), as the actions' fallback does.
 import logging
 import os
 import shutil
-from importlib import import_module
 from urllib.parse import urlsplit
 
-from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS
+from debussy.registry.orchestrators import airflow_declared
 
 log = logging.getLogger(__name__)
 
@@ -85,10 +85,7 @@ LOCAL = {
 
 def storages() -> dict[str, dict]:
     """Storage type -> its operations, from every provider module."""
-    found = {"local": LOCAL}
-    for module_name in AIRFLOW_INTEGRATIONS:
-        found.update(getattr(import_module(module_name), "STORAGES", {}))
-    return found
+    return {"local": LOCAL, **airflow_declared("STORAGES")}
 
 
 def storage_type(uri: str) -> str:

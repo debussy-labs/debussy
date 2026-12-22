@@ -3,7 +3,7 @@
 Pipelines come from two places, and both build the same config objects:
 
 * YAML files. A YAML file is a pipeline when it has a top-level
-  ``composition_type`` key (see ``debussy.pipeline.COMPOSITION_TYPES``); other YAML files, such
+  ``composition_type`` key (see ``debussy.pipeline``); other YAML files, such
   as table schemas, are ignored.
 * Config objects built in Python.
 
@@ -27,10 +27,10 @@ from pathlib import Path
 
 from debussy.core.config.composition import ConfigComposition
 from debussy.core.config.shape import COMPOSITION_TYPE_KEY, ENV_PREFIX_KEY
-from debussy.registry.pipelines import COMPOSITION_TYPES, RENAMED_COMPOSITION_TYPES
+from debussy.registry.pipelines import composition_types, renamed_composition_types
 
 #: A pipeline defined in Python: a config object, or a (config, composition
-#: class) pair for a composition that is not in ``COMPOSITION_TYPES``.
+#: class) pair for a composition that no pipeline package declares.
 Pipeline = ConfigComposition | tuple[ConfigComposition, type]
 
 YAML_SUFFIXES = (".yaml", ".yml")
@@ -47,17 +47,19 @@ def import_object(path: str):
 
 def composition_classes(composition_type: str) -> tuple[type, type]:
     """The (config class, composition class) of a composition type."""
+    registered = composition_types()
     try:
-        config_path, composition_path = COMPOSITION_TYPES[composition_type]
+        config_path, composition_path = registered[composition_type]
     except KeyError:
-        if composition_type in RENAMED_COMPOSITION_TYPES:
+        renamed = renamed_composition_types()
+        if composition_type in renamed:
             raise ValueError(
                 f"{COMPOSITION_TYPE_KEY} {composition_type!r} was renamed to "
-                f"{RENAMED_COMPOSITION_TYPES[composition_type]!r} in Debussy 2.0"
+                f"{renamed[composition_type]!r} in Debussy 2.0"
             ) from None
         raise ValueError(
             f"unknown {COMPOSITION_TYPE_KEY} {composition_type!r}; "
-            f"expected one of {sorted(COMPOSITION_TYPES)}"
+            f"expected one of {sorted(registered)}"
         ) from None
     return import_object(config_path), import_object(composition_path)
 
@@ -125,7 +127,7 @@ def load_yaml_pipeline(
 
 def composition_class_for(config: ConfigComposition) -> type:
     """The registered composition class of a config object."""
-    for config_path, composition_path in COMPOSITION_TYPES.values():
+    for config_path, composition_path in composition_types().values():
         if type(config) is import_object(config_path):
             return import_object(composition_path)
     raise ValueError(

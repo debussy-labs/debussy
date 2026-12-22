@@ -36,7 +36,7 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 - `orchestrator/local/` stays minimal: no scheduler ([ADR-0010](docs/adr/0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md)).
 - Only `orchestrator/airflow/` imports Airflow **(test)**. What Airflow alone has for a provider (operators, hooks, its connections) is in `orchestrator/airflow/integrations/<provider>.py`; a provider imports no orchestrator ([ADR-0041](docs/adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 - An orchestrator's package uses the same names as the others for what they all have (`integrations/`, `connections.py`, `storages.py`), and the tool's own names for what only it has (`dag/`, `operators/`).
-- `registry/` names the packages Debussy has and imports none of them; a new provider, engine, pipeline type or orchestrator is added there.
+- A new provider, engine, pipeline type, orchestrator or Airflow integration is named in the entry points of `pyproject.toml` **(test)**. `registry/` reads them, Debussy's own and other distributions', and imports none of the packages ([ADR-0044](docs/adr/0044-packages-are-found-through-entry-points.md)).
 
 **Protocols live with who defines them.** A phrase or motif protocol goes in the package of the consumer that accepts several implementations of it (`debussy.pipeline.<type>.protocols`). When it gets consumers in more than one pipeline type, it moves up to `debussy.core.model` as a generic role.
 

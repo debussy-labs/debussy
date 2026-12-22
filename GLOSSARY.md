@@ -13,7 +13,7 @@ Debussy describes every pipeline with four musical terms, from the whole to the 
 
 ### Composition
 
-A whole pipeline: what one pipeline YAML file (or one Python config object) describes. It has a type, such as `rdbms_ingestion` or `reverse_etl_warehouse_to_rdbms` (the `composition_type` key, listed in `COMPOSITION_TYPES` in `src/debussy/pipeline/__init__.py`), and is made of movements. Playing a composition gives one workflow, or one per movement (see [Play](#play)).
+A whole pipeline: what one pipeline YAML file (or one Python config object) describes. It has a type, such as `rdbms_ingestion` or `reverse_etl_warehouse_to_rdbms` (the `composition_type` key, listed in `COMPOSITION_TYPES` of each pipeline package, and all together in `debussy.pipeline`), and is made of movements. Playing a composition gives one workflow, or one per movement (see [Play](#play)).
 
 _Avoid:_ "DAG" for the composition itself. A DAG is what Airflow builds from it.
 
@@ -109,7 +109,11 @@ A module-level constant through which a provider or an engine says what it offer
 
 ### Registry
 
-`debussy.registry`: the names of the packages Debussy has (providers, engines, pipeline types, orchestrators), and the functions that read their [declarations](#declaration). It imports none of them: each is loaded by name when it is used.
+`debussy.registry`: finds the packages of the installation (providers, engines, pipeline types, orchestrators) through their [entry points](#entry-point), and reads their [declarations](#declaration). It imports none of them: each is loaded by name when it is used.
+
+### Entry point
+
+A name and an import path that a distribution lists in its `pyproject.toml`, by group (`debussy.providers`, `debussy.pipelines`...), and that Python keeps in the metadata of what is installed. Debussy finds its own packages, and the ones of other distributions, this way ([ADR-0044](docs/adr/0044-packages-are-found-through-entry-points.md)).
 
 ### Integration
 

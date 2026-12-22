@@ -12,14 +12,13 @@ import json
 import os
 from collections.abc import Callable
 from contextlib import contextmanager
-from importlib import import_module
 from typing import Any
 from uuid import uuid4
 
 from airflow.sdk import BaseHook
 
 from debussy.connections.orchestrated import SETTINGS
-from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS
+from debussy.registry.orchestrators import airflow_declared
 
 #: Airflow connection type -> the provider package with its hook.
 PROVIDER_PACKAGES = {
@@ -88,11 +87,7 @@ def connection_reader(kind: str) -> Callable[[str], Any] | None:
     """
     if kind == SETTINGS:
         return connection_settings
-    for module_name in AIRFLOW_INTEGRATIONS:
-        readers = getattr(import_module(module_name), "CONNECTIONS", {})
-        if kind in readers:
-            return readers[kind]
-    return None
+    return airflow_declared("CONNECTIONS").get(kind)
 
 
 def source_settings(connection: str, storage_conn_id) -> dict:

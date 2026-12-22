@@ -3,15 +3,12 @@
 The docstring of ``debussy.engine`` explains each declaration.
 """
 
-from importlib import import_module
+from debussy.registry import entry_points
 
-#: The engine packages with declarations, in order.
-ENGINE_PACKAGES = ("debussy.engine.spark",)
+#: The entry points of the engine packages with declarations.
+GROUP = "debussy.engines"
 
 
 def declared(name: str) -> dict:
     """The ``name`` declarations of every engine package, merged."""
-    merged: dict = {}
-    for package in ENGINE_PACKAGES:
-        merged.update(getattr(import_module(package), name, {}))
-    return merged
+    return entry_points.declared(GROUP, name)
