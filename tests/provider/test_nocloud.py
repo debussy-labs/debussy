@@ -126,15 +126,50 @@ def test_the_providers_declare_their_warehouses():
 
 
 def test_column_types():
-    assert warehouse.column_type({"name": "a", "type": "NUMERIC"}) == "DECIMAL(38, 9)"
-    assert warehouse.column_type({"type": "INT64", "mode": "REPEATED"}) == "BIGINT[]"
+    for iso, native in {
+        "VARCHAR(20)": "VARCHAR",
+        "VARBINARY": "BLOB",
+        "SMALLINT": "SMALLINT",
+        "DECIMAL(10, 2)": "DECIMAL(10, 2)",
+        "TIMESTAMP": "TIMESTAMP",
+        "TIMESTAMP(3) WITH TIME ZONE": "TIMESTAMPTZ",
+        "JSON": "JSON",
+        "GEOGRAPHY": "VARCHAR",
+    }.items():
+        assert warehouse.column_type({"type": iso}) == native
+    assert warehouse.column_type({"type": "BIGINT", "mode": "REPEATED"}) == "BIGINT[]"
     record = {
-        "type": "RECORD",
-        "fields": [{"name": "x", "type": "STRING"}, {"name": "y", "type": "DATE"}],
+        "type": "ROW",
+        "fields": [{"name": "x", "type": "VARCHAR"}, {"name": "y", "type": "DATE"}],
     }
     assert warehouse.column_type(record) == 'STRUCT("x" VARCHAR, "y" DATE)'
-    with pytest.raises(ValueError, match="Unsupported column type RANGE"):
-        warehouse.column_type({"type": "RANGE"})
+    with pytest.raises(ValueError, match=r"Column a: .*DECIMAL\(38, 20\)"):
+        warehouse.column_type({"name": "a", "type": "DECIMAL(76, 38)"})
+
+
+def test_every_type_duckdb_takes_creates_a_column(lake):
+    columns = [
+        {"name": f"c{n}", "type": iso}
+        for n, iso in enumerate(
+            [
+                "CHAR(3)",
+                "BINARY(3)",
+                "INTEGER",
+                "REAL",
+                "BOOLEAN",
+                "DECIMAL(38, 20)",
+                "DATE",
+                "TIME(3)",
+                "TIMESTAMP",
+                "TIMESTAMP WITH TIME ZONE",
+                "INTERVAL DAY TO SECOND",
+                "JSON",
+                "GEOGRAPHY",
+            ]
+        )
+    ]
+    warehouse.create_table("p.raw.types", columns, type_system="iso")
+    assert query("SELECT count(*) FROM raw.types") == [(0,)]
 
 
 def test_create_and_update_tables(lake):

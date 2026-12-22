@@ -1,4 +1,5 @@
-# Codecov: the coverage of the "Test from uv.lock (Python 3.14)" job in ci.yml.
+# Codecov: the coverage of the "Test from uv.lock (Python 3.14)" and
+# "Test Spark jobs" jobs in ci.yml, merged.
 # Informational only: the project and patch checks report the numbers on each
 # pull request but never fail it.
 coverage:

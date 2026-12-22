@@ -26,6 +26,10 @@ core and the orchestrators read those declarations, so they name no provider
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
   functions (``debussy.provider.routing.warehouse``).
+* ``TYPE_SYSTEMS``: ``type_system`` of a table definition -> ``"module:MAP"``,
+  its type names and their ISO SQL types; ``DEFAULT_TYPE_SYSTEM`` is the ``name`` of the one a
+  definition without ``type_system`` has, until 3.0; ``EXTENSION_TYPES`` are the
+  provider's column types ISO SQL does not have (``debussy.core.contracts.types``).
 * ``BUCKETS``: storage URI scheme -> the module with ``bucket_exists`` and
   ``create_bucket`` (``debussy.provider.routing.resources``, ``debussy env``).
 * ``SECRET_STORES``: secret URI prefix -> ``"module:function"`` reading such
@@ -43,6 +47,9 @@ core and the orchestrators read those declarations, so they name no provider
   account). The module imports no client library.
 * ``WAREHOUSE_LOAD_SCHEMES``: warehouse -> the storage schemes it loads from;
   an environment whose platform it cannot read fails to load.
+* ``WAREHOUSE_FILE_TYPES``: warehouse -> ISO type name -> the ISO type its
+  columns have in the raw vault's files, for the types the warehouse cannot
+  read from a file as they are (its ``load`` converts them back).
 * ``WAREHOUSE_CONNECTIONS``: warehouses that are a service of their own ->
   the default id of their ``warehouse.connection_id`` (``debussy init``).
 * ``SCAFFOLD``: platform type -> the module with its part of a new environment

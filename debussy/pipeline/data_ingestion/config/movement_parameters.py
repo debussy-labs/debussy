@@ -60,7 +60,9 @@ class TimePartitionedDataIngestionMovementParameters(MovementParametersBase):
         if isinstance(raw_table_definition, str):
             raw_table_definition = Table.load_from_file(self.raw_table_definition)
         elif isinstance(raw_table_definition, dict):
-            raw_table_definition = Table.load_from_dict(self.raw_table_definition)
+            raw_table_definition = Table.load_from_dict(
+                self.raw_table_definition, f"The raw_table_definition of {self.name}"
+            )
         else:
             raise TypeError("Invalid type for raw_table_definition.")
         object.__setattr__(self, "raw_table_definition", raw_table_definition)

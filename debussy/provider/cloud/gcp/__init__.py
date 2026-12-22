@@ -12,6 +12,16 @@
 #: The warehouses this provider implements (``debussy.provider.routing.warehouse``).
 WAREHOUSES = {"bigquery": "debussy.provider.cloud.gcp.bigquery.warehouse"}
 
+#: Type system of table definitions -> the map of its names to ISO SQL types
+#: (``debussy.core.contracts.types``).
+TYPE_SYSTEMS = {"bigquery": "debussy.provider.cloud.gcp.bigquery.types:ISO_TYPES"}
+#: The type system of a definition that names none, until Debussy 3.0: 1.x only
+#: ran on BigQuery.
+DEFAULT_TYPE_SYSTEM = {"name": "bigquery"}
+#: Column types ISO SQL does not have. A warehouse without them keeps their text or
+#: refuses them.
+EXTENSION_TYPES = {"GEOGRAPHY": "a shape on the Earth's surface"}
+
 #: Warehouse -> the storage schemes it loads from: BigQuery reads Cloud
 #: Storage only, so it needs a ``gcp`` platform (``ConfigEnvironment``).
 WAREHOUSE_LOAD_SCHEMES = {"bigquery": ("gs",)}

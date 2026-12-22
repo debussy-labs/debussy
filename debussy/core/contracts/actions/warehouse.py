@@ -11,15 +11,15 @@ setting may pick another, and a run with none is up to the orchestrator.
 Actions and their params:
 
 ``warehouse.create_table``
-    ``table``, ``columns``, ``partitioning``, ``external``, ``if_exists``
+    ``table``, ``columns``, ``type_system``, ``partitioning``, ``external``, ``if_exists``
     (``log``, ``ignore`` or ``fail``), ``connection_id``. An existing table is
     kept unless ``if_exists`` is ``fail``.
 ``warehouse.update_table``
-    ``table``, ``columns``, ``partitioning``, ``connection_id``. Adds new
+    ``table``, ``columns``, ``type_system``, ``partitioning``, ``connection_id``. Adds new
     columns and updates their descriptions.
 ``warehouse.load``
     ``table``, ``source_uris``, ``source_format``, ``partition``,
-    ``hive_partitioning_prefix``, ``columns``, ``write_mode``,
+    ``hive_partitioning_prefix``, ``columns``, ``type_system``, ``write_mode``,
     ``create_mode``, ``schema_update_options``, ``connection_id``.
 ``warehouse.query``
     ``sql``, ``destination_table``, ``write_mode``, ``create_mode``,
@@ -38,11 +38,15 @@ The common params:
   Synapse and Actian database, schema and table; Databricks (Unity Catalog)
   catalog, schema and table. Each warehouse maps the ANSI names to its own in
   its provider module; DuckDB ignores the catalog.
-* ``columns``: a list of column dicts with ``name``, ``type`` (a standard SQL
-  type such as ``STRING``, ``INT64``, ``TIMESTAMP``), ``mode``
+* ``columns``: a list of column dicts with ``name``, ``type``, ``mode``
   (``NULLABLE``, ``REQUIRED`` or ``REPEATED``), ``description`` and, for a
-  ``RECORD``, its ``fields``. A warehouse ignores the keys it has no use for
-  (``policy_tags`` outside BigQuery).
+  ``ROW``, its ``fields``. A warehouse ignores the keys it has no use for
+  (``policy_tags`` outside BigQuery), and refuses a type that would change the
+  column's values.
+* ``type_system``: the names the ``columns`` types use, ``iso`` (ISO SQL, such as
+  ``VARCHAR``, ``DECIMAL(10, 2)``, ``TIMESTAMP WITH TIME ZONE``) in every motif of
+  Debussy. Without it they are read as in a table definition that names none
+  (``debussy.core.contracts.types``).
 * ``partitioning``: ``{"type": "DAY", "field": ..., "expiration_ms": ...}``
   (``HOUR``, ``DAY``, ``MONTH`` or ``YEAR``), or ``None``.
 * ``partition``: one partition of the table to write, such as ``20240131``

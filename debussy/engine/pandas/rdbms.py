@@ -49,8 +49,8 @@ read without SQLAlchemy, through a DB-API connection over ODBC or JDBC
 (``debussy.provider.routing.storage``). Writing to Cloud Storage uses the credentials
 of ``storage_conn_id`` (``debussy.provider.cloud.gcp.credentials``).
 
-``column_types`` maps column names to BigQuery types (``TIMESTAMP``, ``INT64``
-and so on, the types of the raw table definition). The Parquet file must carry
+``column_types`` maps column names to the types of the raw table definition, in
+ISO SQL (``type_system="iso"``). The Parquet file must carry
 the types the table expects, and some sources return them as text: SQLite
 returns dates and timestamps as strings, for instance. The cast is applied after
 ``_hash_key``, which is computed from the values as the source returned them.
@@ -59,11 +59,16 @@ Naive timestamps are taken as UTC.
 The query result is read into memory at once.
 """
 
+import datetime as dt
 import hashlib
 import io
 import logging
+import re
+import warnings
 from typing import Any
 
+from debussy.core.contracts import types
+from debussy.engine.casts import arrow_type as arrow_type_of
 from debussy.provider.connections import read_only, resolve_connection
 from debussy.provider.routing.storage import replace_directory
 
@@ -94,6 +99,7 @@ def rdbms_to_storage(
     storage_conn_id: str | None = None,
     column_types: dict[str, str] | None = None,
     file_format: str = DEFAULT_FILE_FORMAT,
+    type_system: str | None = None,
 ) -> dict[str, Any]:
     """Extract ``query`` to one ``file_format`` file under ``output_uri``.
 
@@ -102,7 +108,7 @@ def rdbms_to_storage(
     file_name, serialize = file_writer(file_format)
     settings = resolve_connection(connection, storage_conn_id=storage_conn_id)
     frame = prepare_frame(
-        read_frame(source_type, settings, database, query), column_types
+        read_frame(source_type, settings, database, query), column_types, type_system
     )
     path = replace_directory(
         output_uri, file_name, serialize(frame), conn_id=storage_conn_id
@@ -111,12 +117,16 @@ def rdbms_to_storage(
     return {"rows": len(frame), "path": path}
 
 
-def prepare_frame(frame, column_types: dict[str, str] | None = None):
+def prepare_frame(
+    frame,
+    column_types: dict[str, str] | None = None,
+    type_system: str | None = types.ISO,
+):
     """The query result ``frame`` as it is written.
 
     It has ``_hash_key``, then the columns of ``column_types`` cast.
     """
-    return cast_columns(with_hash_key(frame), column_types or {})
+    return cast_columns(with_hash_key(frame), column_types or {}, type_system)
 
 
 def read_frame(source_type: str, settings: dict, database: str, query: str):
@@ -200,7 +210,6 @@ def read_query(url, query: str, read_only: bool = True):
     fails instead of changing the source. ``read_only=False`` (``read_only:
     false`` in the connection) turns that off, with a warning on every run.
     """
-    import pandas as pd
     from sqlalchemy import create_engine, text
 
     engine = create_engine(url)
@@ -213,9 +222,108 @@ def read_query(url, query: str, read_only: bool = True):
                     "read_only is off: the extraction query runs in a session "
                     "that can write to the source"
                 )
-            return pd.read_sql_query(text(query), connection, dtype_backend="pyarrow")
+            result = connection.execute(text(query))
+            return to_frame(list(result.keys()), result.fetchall())
     finally:
         engine.dispose()
+
+
+def read_connection(connection, query: str):
+    """The result of ``query`` on a DB-API ``connection``, as ``read_query`` reads it.
+
+    The caller closes the connection.
+    """
+    cursor = connection.cursor()
+    try:
+        cursor.execute(query)
+        return to_frame([column[0] for column in cursor.description], cursor.fetchall())
+    finally:
+        cursor.close()
+
+
+#: What the drivers return for a binary value.
+_BINARY = (bytes, bytearray, memoryview)
+
+
+class _Rows:
+    """Fetched rows, as the connection and the cursor pandas reads a query from."""
+
+    def __init__(self, columns, rows):
+        self.description = [(column,) for column in columns]
+        self.rows = rows
+
+    def cursor(self):
+        return self
+
+    def execute(self, query):
+        """The rows are already here."""
+
+    def fetchall(self):
+        return self.rows
+
+    def close(self):
+        """There is nothing to close."""
+
+
+def to_frame(columns: list[str], rows):
+    """The ``rows`` of a query as a DataFrame with Arrow types.
+
+    pandas chooses the types, except for binary columns: it reads them as UTF-8 text,
+    which fails on most binary values, so they are set apart as Arrow binary.
+    """
+    import pandas as pd
+    import pyarrow as pa
+
+    rows = [tuple(row) for row in rows]
+    binary = {
+        position
+        for row in rows
+        for position, value in enumerate(row)
+        if isinstance(value, _BINARY)
+    }
+    values = {
+        position: pa.array([_as_bytes(row[position]) for row in rows], pa.binary())
+        for position in binary
+    }
+    if binary:
+        rows = [
+            tuple(None if at in binary else value for at, value in enumerate(row))
+            for row in rows
+        ]
+    with warnings.catch_warnings():
+        # pandas warns that it does not test connections other than SQLAlchemy's.
+        warnings.filterwarnings("ignore", "pandas only supports", UserWarning)
+        frame = pd.read_sql_query("", _Rows(columns, rows), dtype_backend="pyarrow")
+    for position, array in values.items():
+        frame.isetitem(position, pd.arrays.ArrowExtensionArray(array))
+    return frame
+
+
+def _as_bytes(value) -> bytes | None:
+    """``value`` of a binary column; SQLite can mix text and numbers in it."""
+    import pandas as pd
+
+    if isinstance(value, _BINARY):
+        return bytes(value)
+    return None if pd.isna(value) else str(value).encode("utf-8")
+
+
+def _is_binary(column) -> bool:
+    """Whether ``column`` is Arrow binary, or the bytes a DB-API reader returned."""
+    import pandas as pd
+    import pyarrow as pa
+
+    dtype = column.dtype
+    if isinstance(dtype, pd.ArrowDtype):
+        return pa.types.is_binary(dtype.pyarrow_dtype)
+    return dtype.kind == "O" and any(isinstance(value, _BINARY) for value in column)
+
+
+def _hashed_values(column) -> list[bytes]:
+    """The bytes each value of ``column`` adds to the hash key; none for a null."""
+    if _is_binary(column):
+        return [_as_bytes(value) or b"" for value in column.astype(object)]
+    return [value.encode("utf-8") for value in _as_text(column)]
 
 
 def _as_text(column):
@@ -235,69 +343,80 @@ def with_hash_key(frame):
     """``frame`` with ``_hash_key``, the MD5 hex digest of each row.
 
     It is the MD5 of each row's non-null values, as text, concatenated in column order,
-    like ``md5(concat_ws('', *columns))`` in the PySpark script. Floats in scientific
+    like ``md5(concat_ws('', *columns))`` in the PySpark script. A binary value adds
+    its bytes as they are. Floats in scientific
     notation and fractional seconds may be written differently from Spark.
     """
     columns = [column for column in frame.columns if column != HASH_KEY_COLUMN]
     if columns:
-        text = _as_text(frame[columns[0]])
-        for column in columns[1:]:
-            text = text + _as_text(frame[column])
-        keys = [
-            hashlib.md5(  # not for security: it matches Spark's md5
-                value.encode("utf-8"), usedforsecurity=False
-            ).hexdigest()
-            for value in text
-        ]
+        rows = zip(*(_hashed_values(frame[column]) for column in columns), strict=True)
     else:
-        keys = [hashlib.md5(b"", usedforsecurity=False).hexdigest()] * len(frame)
+        rows = [()] * len(frame)
+    keys = [
+        # not for security: it matches Spark's md5
+        hashlib.md5(b"".join(row), usedforsecurity=False).hexdigest()
+        for row in rows
+    ]
     return frame.assign(**{HASH_KEY_COLUMN: keys})
 
 
-def _arrow_type(bigquery_type: str):
-    """The Arrow type a BigQuery column type is loaded from, or None.
-
-    None leaves the column as it is (nested, geographic and other types without a plain
-    Parquet counterpart).
-    """
-    import pyarrow as pa
-
-    return {
-        "STRING": pa.string(),
-        "INT64": pa.int64(),
-        "INTEGER": pa.int64(),
-        "FLOAT64": pa.float64(),
-        "FLOAT": pa.float64(),
-        "BOOL": pa.bool_(),
-        "BOOLEAN": pa.bool_(),
-        "DATE": pa.date32(),
-        "DATETIME": pa.timestamp("us"),
-        "TIMESTAMP": pa.timestamp("us", tz="UTC"),
-    }.get(bigquery_type.upper())
-
-
-def cast_columns(frame, column_types: dict[str, str]):
+def cast_columns(
+    frame, column_types: dict[str, str], type_system: str | None = types.ISO
+):
     """``frame`` with the columns of ``column_types`` cast to Arrow types.
 
-    The Arrow types are those of their BigQuery types. Columns that are not in ``frame``
-    are ignored.
+    The Arrow types are those of their ISO types (``debussy.engine.casts``). A value
+    the type cannot hold exactly, such as a decimal with more places than its scale, is
+    an error; a floating point number is rounded to the scale. Columns that are not in
+    ``frame`` are ignored.
     """
     import pandas as pd
     import pyarrow as pa
 
     casts = {}
-    for name, bigquery_type in column_types.items():
-        arrow_type = _arrow_type(bigquery_type)
+    for name, text in types.iso_types(column_types, type_system).items():
+        arrow_type = arrow_type_of(text)
         if arrow_type is None or name not in frame.columns:
             continue
         column = frame[name]
         if pa.types.is_timestamp(arrow_type) or pa.types.is_date(arrow_type):
+            if pa.types.is_timestamp(arrow_type) and column.dtype.kind != "M":
+                column = column.map(_on_the_epoch, na_action="ignore")
             # strings and other types become timestamps first, as UTC when
             # they carry no time zone
             is_utc = pa.types.is_timestamp(arrow_type) and arrow_type.tz is not None
             column = pd.to_datetime(column.astype(object), utc=is_utc)
-        casts[name] = column.astype(pd.ArrowDtype(arrow_type))
+        elif pa.types.is_time(arrow_type):
+            column = column.astype(object).map(_time_of_day, na_action="ignore")
+        try:
+            casts[name] = column.astype(pd.ArrowDtype(arrow_type))
+        except pa.ArrowInvalid as error:
+            raise ValueError(
+                f"Column {name}: a value does not fit in {text}: {error}"
+            ) from error
     return frame.assign(**casts) if casts else frame
+
+
+#: A time of day as text: ``09:30``, ``09:30:15.5``.
+_TIME_TEXT = re.compile(r"\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?")
+
+
+def _on_the_epoch(value):
+    """A time of day as a timestamp of 1970-01-01, as Spark reads one over JDBC."""
+    if isinstance(value, str) and _TIME_TEXT.fullmatch(value):
+        return f"1970-01-01 {value}"
+    if isinstance(value, dt.time | dt.timedelta):
+        return dt.datetime.combine(dt.date(1970, 1, 1), _time_of_day(value))
+    return value
+
+
+def _time_of_day(value):
+    """``value`` as a time: MySQL's driver returns a ``TIME`` as a duration."""
+    if not isinstance(value, dt.timedelta):
+        return value
+    if not dt.timedelta() <= value < dt.timedelta(days=1):
+        raise ValueError(f"{value} is not a time of day")
+    return (dt.datetime.min + value).time()
 
 
 def to_parquet(frame) -> bytes:

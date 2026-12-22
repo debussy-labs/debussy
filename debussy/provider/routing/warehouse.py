@@ -5,7 +5,9 @@ warehouse. Each provider package declares the warehouses it implements in
 ``WAREHOUSES``: warehouse name -> ``"module"`` with one function per action
 (``create_table``, ``update_table``, ``load``, ``query``, ``extract``; one it
 cannot run raises ``NotImplementedError``), plus, optionally,
-``schema_exists`` and ``create_schema`` for ``debussy env check`` and
+``column_type`` (the warehouse's type of an ISO SQL column, a ``ValueError`` when it has
+none: ``check_columns`` calls it before a run), and ``schema_exists`` and
+``create_schema`` for ``debussy env check`` and
 ``debussy env create`` (``debussy.provider.routing.resources``). This module collects them from
 ``debussy.provider.PROVIDER_PACKAGES``, and the orchestrators run the configured one
 (``local_warehouse``, ``airflow_warehouse``): the local orchestrator calls its
@@ -32,9 +34,11 @@ package of its own, such as ``debussy/provider/snowflake``, added to
 
 import logging
 import os
+from collections.abc import Mapping
 from importlib import import_module
 from types import ModuleType
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as contract
 from debussy.provider import declared, local
 
@@ -55,6 +59,19 @@ def implementation(name: str) -> ModuleType:
             f"Unknown warehouse {name!r}: the warehouses are {sorted(warehouses)}"
         )
     return import_module(warehouses[name])
+
+
+def check_columns(name: str, params: Mapping) -> None:
+    """Check that the warehouse ``name`` has a type for each column of an action.
+
+    ``params`` are the action's. Raises ``ValueError`` naming the first column it cannot
+    hold.
+    """
+    column_type = getattr(implementation(name), "column_type", None)
+    columns = types.iso_columns(params.get("columns"), params.get("type_system"))
+    if column_type is not None:
+        for column in columns or []:
+            column_type(column)
 
 
 def configured_warehouse() -> str | None:

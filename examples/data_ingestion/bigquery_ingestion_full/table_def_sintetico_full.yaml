@@ -1,26 +1,27 @@
+type_system: iso
 partitioning:
     type: time
     granularity: YEAR
     field: _logical_ts
 fields:
   - name: data
-    data_type: string
+    data_type: VARCHAR
     description: Sample data column
   - name: airflow_logical_date
     description: Airflow logical date timestamp
-    data_type: timestamp
+    data_type: TIMESTAMP WITH TIME ZONE
   - name: _load_flag
-    data_type: string
+    data_type: VARCHAR
     description: incr = incremental data ingestion; full = full data ingestion
   - name: _logical_ts
-    data_type: date
+    data_type: DATE
     description: Airflow logical date
   - name: _ingestion_ts
-    data_type: timestamp
+    data_type: TIMESTAMP WITH TIME ZONE
     description: Clock time at when the ingestion was executed
   - name: _ts_window_start
-    data_type: TIMESTAMP
+    data_type: TIMESTAMP WITH TIME ZONE
     description: Ingestion window start at source timezone
   - name: _ts_window_end
-    data_type: TIMESTAMP
+    data_type: TIMESTAMP WITH TIME ZONE
     description: Ingestion window end at source timezone

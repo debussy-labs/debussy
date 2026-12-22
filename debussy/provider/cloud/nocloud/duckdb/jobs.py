@@ -11,6 +11,7 @@ import logging
 import os
 import re
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.cloud.nocloud.duckdb.connection import (
     METADATA_TABLE,
@@ -76,6 +77,7 @@ def load(
     columns: list | None = None,
     write_mode: str | None = "append",
     create_mode: str | None = "if_needed",
+    type_system: str | None = None,
     **_,
 ) -> str:
     """Load Parquet files into a table, or into one ``partition`` of it.
@@ -87,6 +89,7 @@ def load(
     write_mode = actions.check_write_mode(write_mode) or "append"
     create_mode = actions.check_create_mode(create_mode) or "if_needed"
     dataset_id, table_id = split(table)
+    columns = types.iso_columns(columns, type_system)
     if isinstance(source_uris, str):
         source_uris = [source_uris]
     hive = hive_partitioning_prefix is not None

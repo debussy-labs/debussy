@@ -3,8 +3,10 @@
 import hashlib
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
+from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import inject
 import pandas as pd
@@ -20,6 +22,7 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
+from debussy.pipeline.data_ingestion.motif.export_table import column_types
 from debussy.provider.cloud.gcp import storage as gcp_storage
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
 from tests.orchestrator_local.test_gcp import FakeBigQuery
@@ -234,6 +237,45 @@ def test_hash_key_writes_values_as_spark_does():
     assert keys == [md5("10truefalse"), md5("true")]
 
 
+#: Rows of an id and a binary column, none of the first value being UTF-8 text.
+BINARY_ROWS = [(1, b"\x00\x01\xfe\xff"), (2, None), (3, b"abc")]
+BINARY_HASHES = [
+    hashlib.md5(value).hexdigest() for value in (b"1\x00\x01\xfe\xff", b"2", b"3abc")
+]
+
+
+@pytest.mark.parametrize("convert", [bytes, bytearray, memoryview])
+def test_binary_values_stay_binary_and_hash_as_their_bytes(convert):
+    # Drivers return any of the three: psycopg2 returns memoryviews, for instance.
+    rows = [(key, value and convert(value)) for key, value in BINARY_ROWS]
+    frame = rdbms.to_frame(["id", "photo"], rows)
+    table = pa.Table.from_pandas(frame, preserve_index=False)
+    assert table.schema.types == [pa.int64(), pa.binary()]
+    assert table["photo"].to_pylist() == [value for _, value in BINARY_ROWS]
+    assert rdbms.with_hash_key(frame)["_hash_key"].tolist() == BINARY_HASHES
+
+
+def test_hash_key_of_the_bytes_a_dbapi_reader_returned():
+    # The Actian reader leaves binary columns as Python objects.
+    frame = pd.DataFrame(BINARY_ROWS, columns=["id", "photo"])
+    assert rdbms.with_hash_key(frame)["_hash_key"].tolist() == BINARY_HASHES
+
+
+def test_to_frame_keeps_the_types_pandas_reads(tmp_path):
+    query = "SELECT 1 AS i, 1.5 AS f, 'a' AS t, NULL AS n UNION ALL SELECT NULL, 2, 'b', NULL"
+    with sqlite3.connect(tmp_path / "types.db") as connection:
+        expected = pd.read_sql_query(query, connection, dtype_backend="pyarrow")
+        pd.testing.assert_frame_equal(
+            rdbms.read_connection(connection, query), expected
+        )
+
+
+def test_binary_columns_can_mix_values_and_repeat_names():
+    frame = rdbms.to_frame(["a", "a"], [(b"\xfe", 1), ("text", 2), (7, 3)])
+    assert frame.iloc[:, 0].tolist() == [b"\xfe", b"text", b"7"]
+    assert frame.iloc[:, 1].tolist() == [1, 2, 3]
+
+
 def test_rdbms_to_storage_extracts_a_query(sakila, tmp_path):
     result = rdbms.rdbms_to_storage(
         source_type="sqlite",
@@ -328,11 +370,10 @@ def test_cast_columns_gives_text_the_types_of_the_table():
     cast = rdbms.cast_columns(
         frame,
         {
-            "id": "INT64",
-            "at": "TIMESTAMP",
+            "id": "BIGINT",
+            "at": "TIMESTAMP WITH TIME ZONE",
             "day": "DATE",
-            "missing": "STRING",
-            "nested": "RECORD",
+            "missing": "VARCHAR",
         },
     )
     table = pa.Table.from_pandas(cast, preserve_index=False)
@@ -343,6 +384,109 @@ def test_cast_columns_gives_text_the_types_of_the_table():
     assert table.column("at")[0].as_py() == datetime(2006, 2, 15, 4, 5, 3, tzinfo=UTC)
 
 
+def test_cast_columns_covers_decimals_bytes_and_times():
+    frame = pd.DataFrame(
+        {
+            "price": [Decimal("4.990"), None],
+            "ratio": [0.1 + 0.2, None],
+            "small": [5, 6],
+            "blob": [b"x", None],
+            "text_blob": ["Trailers", None],
+            "at": [timedelta(hours=1, minutes=2), None],
+            "big": [Decimal("1.5"), None],
+            "doc": ['{"a": 1}', None],
+        }
+    )
+    cast = rdbms.cast_columns(
+        frame,
+        {
+            "price": "DECIMAL(10, 2)",
+            "ratio": "DECIMAL(10, 2)",
+            "small": "SMALLINT",
+            "blob": "VARBINARY",
+            "text_blob": "VARBINARY",
+            "at": "TIME",
+            "big": "DECIMAL(76, 38)",
+            "doc": "JSON",
+        },
+    )
+    table = pa.Table.from_pandas(cast, preserve_index=False)
+    assert table.schema.field("price").type == pa.decimal128(10, 2)
+    assert table.schema.field("small").type == pa.int16()
+    assert table.schema.field("at").type == pa.time64("us")
+    assert table.to_pylist()[0] == {
+        "price": Decimal("4.99"),
+        "ratio": Decimal("0.30"),
+        "small": 5,
+        "blob": b"x",
+        "text_blob": b"Trailers",
+        "at": time(1, 2),
+        "big": Decimal("1.5"),
+        "doc": '{"a": 1}',
+    }
+    assert table.to_pylist()[1]["at"] is None
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"),
+    [
+        (Decimal("1.239"), "DECIMAL(10, 2)"),
+        ("1.239", "DECIMAL(10, 2)"),
+        (Decimal("12345"), "DECIMAL(4, 0)"),
+        (70000, "SMALLINT"),
+    ],
+)
+def test_cast_columns_refuses_a_value_that_does_not_fit(value, kind):
+    frame = pd.DataFrame({"a": pd.Series([value], dtype=object)})
+    with pytest.raises(ValueError, match="Column a: a value does not fit in"):
+        rdbms.cast_columns(frame, {"a": kind})
+
+
+def test_cast_columns_keeps_times_and_leaves_arrays():
+    frame = pd.DataFrame({"at": [time(1, 2)], "tags": [["a"]]})
+    cast = rdbms.cast_columns(frame, {"at": "TIME", "tags": "VARCHAR ARRAY"})
+    assert cast.to_dict("records") == [{"at": time(1, 2), "tags": ["a"]}]
+
+
+@pytest.mark.parametrize(
+    "value", ["09:30:15", time(9, 30, 15), timedelta(hours=9, minutes=30, seconds=15)]
+)
+def test_a_time_of_day_in_a_timestamp_is_on_the_epoch(value):
+    frame = pd.DataFrame({"at": pd.Series([value, None], dtype=object)})
+    cast = rdbms.cast_columns(frame, {"at": "TIMESTAMP"})
+    assert pa.Table.from_pandas(cast)["at"].to_pylist() == [
+        datetime(1970, 1, 1, 9, 30, 15),
+        None,
+    ]
+
+
+def test_the_files_of_actian_hold_times_as_timestamps():
+    fields = [
+        SimpleNamespace(name="opens_at", type="TIME(3)", mode="NULLABLE"),
+        SimpleNamespace(name="born", type="DATE", mode="NULLABLE"),
+    ]
+    movement = SimpleNamespace(
+        raw_table_definition=SimpleNamespace(schema=SimpleNamespace(fields=fields))
+    )
+
+    def types_for(warehouse):
+        return column_types(movement, SimpleNamespace(warehouse=warehouse))
+
+    declared = {"opens_at": "TIME(3)", "born": "DATE"}
+    assert types_for(None) == declared
+    assert types_for(SimpleNamespace(type="bigquery")) == declared
+    assert types_for(SimpleNamespace(type="actian")) == {
+        "opens_at": "TIMESTAMP",
+        "born": "DATE",
+    }
+
+
+def test_a_duration_over_a_day_is_not_a_time():
+    frame = pd.DataFrame({"a": [timedelta(hours=30)]})
+    with pytest.raises(ValueError, match="not a time of day"):
+        rdbms.cast_columns(frame, {"a": "TIME"})
+
+
 def test_rdbms_to_storage_writes_the_types_of_the_table(sakila, tmp_path):
     result = rdbms.rdbms_to_storage(
         source_type="sqlite",
@@ -350,7 +494,8 @@ def test_rdbms_to_storage_writes_the_types_of_the_table(sakila, tmp_path):
         database="sakila",
         query="SELECT * FROM film_actor WHERE last_update < '2006-02-16'",
         output_uri=str(tmp_path / "out"),
-        column_types={"actor_id": "INT64", "last_update": "TIMESTAMP"},
+        column_types={"actor_id": "BIGINT", "last_update": "TIMESTAMP WITH TIME ZONE"},
+        type_system="iso",
     )
 
     schema = pq.read_schema(result["path"])
@@ -367,8 +512,11 @@ def test_the_pandas_motif_passes_the_types_of_the_raw_table(monkeypatch):
     extract = next(
         t for t in plan.tasks.values() if t.id.endswith("rdbms_to_raw_vault")
     )
-    assert extract.spec.params["column_types"]["last_update"] == "TIMESTAMP"
-    assert extract.spec.params["column_types"]["actor_id"] == "INT64"
+    assert extract.spec.params["column_types"]["last_update"] == (
+        "TIMESTAMP WITH TIME ZONE"
+    )
+    assert extract.spec.params["column_types"]["actor_id"] == "BIGINT"
+    assert extract.spec.params["type_system"] == "iso"
 
 
 def test_the_load_job_keeps_hash_key_and_leaves_out_the_hive_columns(monkeypatch):

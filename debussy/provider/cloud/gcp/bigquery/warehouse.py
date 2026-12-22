@@ -11,12 +11,14 @@ from it; the functions below run it locally with the client libraries
 
 import logging
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse
 from debussy.provider.cloud.gcp import bigquery
 from debussy.provider.cloud.gcp.bigquery.jobs import (
     BigQueryJobMixin,
     BigQueryTimePartitioning,
 )
+from debussy.provider.cloud.gcp.bigquery.types import field
 from debussy.provider.cloud.gcp.credentials import DEFAULT_CONN_ID
 
 log = logging.getLogger(__name__)
@@ -29,7 +31,7 @@ _WRITE_DISPOSITIONS = {
 _CREATE_DISPOSITIONS = {"if_needed": "CREATE_IF_NEEDED", "never": "CREATE_NEVER"}
 
 # Neutral params every action takes, which are not passed on to BigQuery.
-_COMMON = {"connection_id"}
+_COMMON = {"connection_id", "type_system"}
 _PARAMS = {
     warehouse.CREATE_TABLE: {
         "table",
@@ -98,6 +100,17 @@ def time_partitioning(partitioning: dict | None) -> BigQueryTimePartitioning | N
     )
 
 
+def column_type(column: dict) -> str:
+    """The BigQuery type of an ISO column; ``ValueError`` when it has none."""
+    return field(column)["type"]
+
+
+def _fields(params: dict) -> list | None:
+    """The ``columns`` of an action as the fields of a REST table schema."""
+    columns = types.iso_columns(params.get("columns"), params.get("type_system"))
+    return [field(column) for column in columns] if columns else columns
+
+
 def _table_resource(action: str, params: dict) -> dict:
     external = params.get("external")
     if external:
@@ -112,7 +125,7 @@ def _table_resource(action: str, params: dict) -> dict:
         options["sourceFormat"] = source_format
         options["sourceUris"] = [f"{prefix}/*.{source_format.lower()}"]
         return {"type": "EXTERNAL", "externalDataConfiguration": options}
-    columns = params.get("columns") or []
+    columns = _fields(params) or []
     if action == warehouse.UPDATE_TABLE:
         # The resource Debussy has always sent to update a table: its schema
         # and its partitioning.
@@ -127,6 +140,49 @@ def _table_resource(action: str, params: dict) -> dict:
     return resource
 
 
+def _is_json(column: dict) -> bool:
+    return column["type"] == "JSON" and column.get("mode") != "REPEATED"
+
+
+def _json_load_configuration(
+    params: dict, table: str, fields: list, hive_partitioning: dict | None
+) -> dict:
+    """The query job that loads Parquet files with ``JSON`` columns.
+
+    A load job cannot fill a ``JSON`` column from Parquet, so a query reads the files
+    as a temporary external table and parses those columns. Unlike a load job, it is
+    billed for the bytes it reads.
+    """
+    columns = [
+        {**column, "type": "STRING"} if _is_json(column) else column
+        for column in fields
+    ]
+    parsed = ", ".join(
+        f"PARSE_JSON(`{column['name']}`, wide_number_mode => 'round')"
+        f" AS `{column['name']}`"
+        for column in fields
+        if _is_json(column)
+    )
+    configuration = _jobs.query_configuration(
+        sql_query=f"SELECT * REPLACE ({parsed}) FROM raw_vault_files",  # noqa: S608
+        destination_table=table,
+        create_disposition=_create(params.get("create_mode")),
+        write_disposition=_write(params.get("write_mode")),
+    )
+    uris = params["source_uris"]
+    files = {
+        "sourceFormat": "PARQUET",
+        "sourceUris": [uris] if isinstance(uris, str) else uris,
+        "schema": {"fields": columns},
+    }
+    if hive_partitioning:
+        files["hivePartitioningOptions"] = hive_partitioning
+    configuration["query"]["tableDefinitions"] = {"raw_vault_files": files}
+    if params.get("schema_update_options"):
+        configuration["query"]["schemaUpdateOptions"] = params["schema_update_options"]
+    return configuration
+
+
 def _configuration(action: str, params: dict) -> dict:
     if action == warehouse.LOAD:
         prefix = params.get("hive_partitioning_prefix")
@@ -134,19 +190,22 @@ def _configuration(action: str, params: dict) -> dict:
         _warn_full_replace(table, params.get("partition"), params.get("write_mode"))
         if params.get("partition"):
             table = f"{table}${params['partition']}"
+        fields = _fields(params)
+        source_format = params.get("source_format", "PARQUET").upper()
+        hive_partitioning = (
+            {"mode": "AUTO", "sourceUriPrefix": prefix} if prefix else None
+        )
+        if source_format == "PARQUET" and any(map(_is_json, fields or [])):
+            return _json_load_configuration(params, table, fields, hive_partitioning)
         return _jobs.load_configuration(
             destination_table=table,
             source_uris=params["source_uris"],
-            source_format=params.get("source_format", "PARQUET").upper(),
+            source_format=source_format,
             write_disposition=_write(params.get("write_mode")),
             create_disposition=_create(params.get("create_mode")),
-            schema={"fields": params["columns"]}
-            if params.get("columns") is not None
-            else None,
+            schema={"fields": fields} if fields is not None else None,
             schema_update_options=params.get("schema_update_options"),
-            hive_partitioning_options={"mode": "AUTO", "sourceUriPrefix": prefix}
-            if prefix
-            else None,
+            hive_partitioning_options=hive_partitioning,
         )
     if action == warehouse.QUERY:
         destination = params.get("destination_table")

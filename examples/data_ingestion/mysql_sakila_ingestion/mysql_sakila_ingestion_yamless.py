@@ -102,50 +102,51 @@ config_composition = ConfigRdbmsDataIngestion(
                 destination_partition="{{ data_interval_start.strftime('%Y%m%d') }}",
             ),
             raw_table_definition={
+                "type_system": "iso",
                 "fields": [
                     {
                         "name": "category_id",
-                        "data_type": "INT64",
+                        "data_type": "BIGINT",
                         "description": "A surrogate primary key used to uniquely identify each category in the table",
                     },
                     {
                         "name": "name",
-                        "data_type": "STRING",
+                        "data_type": "VARCHAR",
                         "description": "The name of the category",
                     },
                     {
                         "name": "last_update",
-                        "data_type": "TIMESTAMP",
+                        "data_type": "TIMESTAMP WITH TIME ZONE",
                         "description": "When the row was created or most recently updated",
                     },
                     {
                         "name": "_load_flag",
-                        "data_type": "STRING",
+                        "data_type": "VARCHAR",
                         "description": "incr = incremental data ingestion; full = full data ingestion",
                     },
                     {
                         "name": "_ts_window_start",
-                        "data_type": "TIMESTAMP",
+                        "data_type": "TIMESTAMP WITH TIME ZONE",
                         "description": "Ingestion window start at source timezone",
                     },
                     {
                         "name": "_ts_window_end",
-                        "data_type": "TIMESTAMP",
+                        "data_type": "TIMESTAMP WITH TIME ZONE",
                         "description": "Ingestion window end at source timezone",
                     },
                     {
                         "name": "_ts_logical",
-                        "data_type": "TIMESTAMP",
+                        "data_type": "TIMESTAMP WITH TIME ZONE",
                         "description": "Airflow logical date",
                     },
                     {
                         "name": "_ts_ingestion",
-                        "data_type": "TIMESTAMP",
+                        "data_type": "TIMESTAMP WITH TIME ZONE",
                         "description": "Clock time at Airflow when the ingestion was executed",
                     },
                     {
                         "name": "_hash_key",
-                        "data_type": "STRING",
+                        "data_type": "VARCHAR",
                         "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
                     },
                 ],

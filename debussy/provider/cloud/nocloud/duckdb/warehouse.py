@@ -22,10 +22,10 @@ from debussy.provider.cloud.nocloud.duckdb.connection import (
 )
 from debussy.provider.cloud.nocloud.duckdb.jobs import extract, load, query
 from debussy.provider.cloud.nocloud.duckdb.tables import (
-    column_type,
     create_table,
     update_table,
 )
+from debussy.provider.cloud.nocloud.duckdb.types import column_type
 
 __all__ = [
     "attached_catalog",

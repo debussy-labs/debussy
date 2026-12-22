@@ -14,8 +14,11 @@ the Airflow side of each provider
 no cloud-specific code.
 """
 
+from contextlib import closing
+
 from airflow.sdk import BaseOperator
 
+from debussy.core.contracts import types
 from debussy.orchestrator.airflow.operators import connections, storages
 
 
@@ -27,7 +30,8 @@ class RdbmsToStorageOperator(BaseOperator):
 
     The source's own Airflow hook (``MySqlHook``, ``PostgresHook``,
     ``MsSqlHook``, ``SqliteHook``: the hook of the connection's type, from its
-    provider) runs the query into a DataFrame (``get_df``), and the Google
+    provider) connects to it and the query is read into a DataFrame
+    (``debussy.engine.pandas.rdbms.read_connection``), and the Google
     provider's ``GCSHook`` (the hook of ``output_uri``'s storage, see
     ``debussy.orchestrator.airflow.operators.storages``) replaces the files under
     ``output_uri`` with one
@@ -56,6 +60,7 @@ class RdbmsToStorageOperator(BaseOperator):
         storage_conn_id: str | None = None,
         column_types: dict[str, str] | None = None,
         file_format: str = "parquet",
+        type_system: str | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -69,7 +74,7 @@ class RdbmsToStorageOperator(BaseOperator):
         self.query = query
         self.output_uri = output_uri
         self.storage_conn_id = storage_conn_id
-        self.column_types = column_types or {}
+        self.column_types = types.iso_types(column_types or {}, type_system)
 
     def read(self):
         """The query result as a DataFrame with Arrow types.
@@ -91,9 +96,8 @@ class RdbmsToStorageOperator(BaseOperator):
         ) as (conn_id, settings):
             hook = connections.database_hook(conn_id, self.log)
             if hook is not None:
-                return hook.get_df(
-                    self.query, df_type="pandas", dtype_backend="pyarrow"
-                )
+                with closing(hook.get_conn()) as connection:
+                    return rdbms.read_connection(connection, self.query)
             settings = settings or connections.connection_settings(conn_id)
             url = rdbms.connection_url(self.source_type, settings, self.database)
             return rdbms.read_query(url, self.query)

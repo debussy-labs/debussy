@@ -26,7 +26,8 @@ Arguments, in order::
   load metadata is added downstream).
 * ``output_uri``: where the Parquet files go. Its files are replaced.
 * ``column_types`` (optional): a JSON object mapping column names to the
-  types of the raw table (``TIMESTAMP``, ``INT64``...). Those columns are cast
+  Spark SQL types of the raw table's columns (``timestamp``, ``bigint``...,
+  ``debussy.engine.casts``). Those columns are cast
   before writing, so the Parquet files carry the types the table expects
   whatever the driver returns: SQLite, for one, returns timestamps as text,
   which BigQuery refuses to load into a ``TIMESTAMP`` column.
@@ -39,22 +40,6 @@ before the casts, as there.
 import json
 import os
 import sys
-
-#: The Spark SQL type each raw table type is cast to, as the pandas engine
-#: does with Arrow types. Types not listed (nested, geographic...) are left
-#: as the driver returns them.
-SPARK_TYPES = {
-    "STRING": "string",
-    "INT64": "bigint",
-    "INTEGER": "bigint",
-    "FLOAT64": "double",
-    "FLOAT": "double",
-    "BOOL": "boolean",
-    "BOOLEAN": "boolean",
-    "DATE": "date",
-    "DATETIME": "timestamp_ntz",
-    "TIMESTAMP": "timestamp",
-}
 
 
 def read_credentials(spark, credentials_uri: str) -> dict:
@@ -108,22 +93,62 @@ def extract(
 
 
 def cast_columns(frame, column_types: dict[str, str]):
-    """``frame`` with the columns of ``column_types`` cast to Spark types.
+    """``frame`` with the columns of ``column_types`` cast to those Spark SQL types.
 
-    The Spark types are those of their raw table types (``SPARK_TYPES``). Columns that
-    are not in ``frame``, and types without a Spark counterpart, are left alone. Text
-    timestamps without a time zone are read in the session's zone (UTC).
+    Columns that are not in ``frame`` are left out. Text timestamps without a time zone
+    are read in the session's zone (UTC). A number or a text a decimal or integer type
+    cannot hold exactly is an error, as in the pandas engine; only a floating point
+    number is rounded, to the scale of a decimal.
     """
     from pyspark.sql import functions as F
 
     present = {name.lower(): name for name in frame.columns}
-    for name, table_type in column_types.items():
-        spark_type = SPARK_TYPES.get(str(table_type).upper())
+    for name, spark_type in column_types.items():
         column = present.get(name.lower())
-        if spark_type is None or column is None:
+        if column is None:
             continue
-        frame = frame.withColumn(column, F.col(column).cast(spark_type))
+        cast = F.col(column).cast(spark_type)
+        if spark_type.startswith(("decimal", "smallint", "int", "bigint")):
+            source = frame.schema[column].dataType.typeName()
+            cast = exact_number(column, cast, source, spark_type)
+        frame = frame.withColumn(column, cast)
     return frame
+
+
+#: The types of a column as the JDBC driver returned it, before the cast, whose values
+#: ``exact_number`` compares with the result. They are known only while the job runs, and
+#: the job cannot import ``debussy.engine.casts``, which picks the types to cast *to*
+#: before the job is submitted: Debussy is not installed where it runs.
+EXACT_NUMBERS = ("byte", "short", "integer", "long", "decimal")
+#: Compared only with an integer: a decimal rounds them to its scale.
+FLOATS = ("float", "double")
+
+
+def exact_number(column: str, cast, source: str, spark_type: str):
+    """``cast``, failing the job on a value that does not fit ``spark_type``.
+
+    ``source`` is the type name of the column. Spark alone rounds the extra decimal
+    places and, without its ANSI mode (the default before Spark 4), turns an overflow
+    into NULL or another number.
+    """
+    from pyspark.sql import functions as F
+
+    value = F.col(column)
+    lost = cast.isNull()
+    to_decimal = spark_type.startswith("decimal")
+    if source in EXACT_NUMBERS or (source in FLOATS and not to_decimal):
+        lost = lost | (cast != value)
+    elif source == "string" and to_decimal:
+        scale = int(spark_type.rstrip(")").split(",")[1])
+        places = F.regexp_extract(value, r"\.([0-9]*?)0*\s*$", 1)
+        lost = lost | (F.length(places) > scale)
+    message = F.concat(
+        F.lit(f"Column {column}: a value does not fit in {spark_type}: "),
+        value.cast("string"),
+    )
+    return F.when(
+        value.isNotNull() & lost, F.raise_error(message).cast(spark_type)
+    ).otherwise(cast)
 
 
 #: Secret Spark properties (storage credentials) that the local runner passes

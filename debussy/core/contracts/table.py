@@ -2,13 +2,16 @@
 
 Pipelines describe them in YAML. The warehouse actions take it as plain params
 (``Table.columns()``, ``Table.partitioning_dict()``); each warehouse maps the column
-types and keeps what it supports (policy tags on BigQuery).
+types and keeps what it supports (policy tags on BigQuery). The types are ISO SQL's,
+or the ones of the definition's ``type_system`` (``debussy.core.contracts.types``).
 """
 
 from dataclasses import asdict, dataclass
 from dataclasses import field as dataclass_field
 
 from yaml_env_var_parser import load as yaml_load
+
+from debussy.core.contracts import types
 
 
 @dataclass
@@ -18,11 +21,13 @@ class PolicyTags:
 
 @dataclass
 class Column:
-    """One column: ``name``, standard SQL ``type`` and ``mode``.
+    """One column: ``name``, ISO SQL ``type`` and ``mode``.
 
-    The types are ``STRING``, ``INT64``, ``RECORD``...; the modes are ``NULLABLE``,
+    ``type`` is given in the names of ``type_system`` and kept as ISO SQL
+    (``debussy.core.contracts.types``); an ``ARRAY`` becomes the mode ``REPEATED``, and
+    ``ROW(...)`` becomes ``ROW`` with ``fields``. The modes are ``NULLABLE``,
     ``REQUIRED`` and ``REPEATED``. It also has a ``description``, the ``fields`` of a
-    ``RECORD``, and ``policy_tags`` (used by BigQuery).
+    ``ROW``, and ``policy_tags`` (used by BigQuery).
     """
 
     name: str
@@ -33,26 +38,39 @@ class Column:
     policy_tags: PolicyTags | None = dataclass_field(
         default_factory=lambda: PolicyTags([])
     )
+    type_system: str | None = None
 
     def __post_init__(self):
-        # those should be upper case
-        self.type = self.type.upper()
-        if self.mode is not None:
-            self.mode = self.mode.upper()
+        if self.type_system is None:
+            self.type_system = types.default_type_system(f"Column {self.name}")
+        self.type, mode, inline = types.resolve(
+            self.name, self.type, self.type_system, has_fields=bool(self.fields)
+        )
+        self.type_system = types.ISO
+        self.mode = mode or (self.mode.upper() if self.mode is not None else None)
+        if inline:
+            self.fields = [
+                Column(name=name, description=None, type=text, type_system=types.ISO)
+                for name, text in inline
+            ]
 
     @classmethod
-    def load_from_internal_table_field_interface_dict(cls, field_dict):
+    def load_from_internal_table_field_interface_dict(
+        cls, field_dict, type_system: str | None = None
+    ):
         """Load a column from its YAML definition.
 
         The keys are ``name``, ``data_type``, ``constraint``, ``description``, ``tags``
-        and ``fields``.
+        and ``fields``. ``type_system`` is the table definition's.
         """
         fields_key = field_dict.get("fields")
         fields = None
         if fields_key:
             fields = []
             for inner_fields in fields_key:
-                column = cls.load_from_internal_table_field_interface_dict(inner_fields)
+                column = cls.load_from_internal_table_field_interface_dict(
+                    inner_fields, type_system
+                )
                 fields.append(column)
         policy_tags = field_dict.get("tags", [])
         policy_tags_ = PolicyTags(names=policy_tags)
@@ -63,11 +81,17 @@ class Column:
             mode=field_dict.get("constraint"),
             fields=fields,
             policy_tags=policy_tags_,
+            type_system=type_system,
         )
         return field_schema
 
     def get_field_schema(self):
+        """The column as a dict of the ``columns`` param of the warehouse actions."""
         schema = asdict(self)
+        # The action's own ``type_system`` param says it for every column.
+        del schema["type_system"]
+        if self.fields is not None:
+            schema["fields"] = [field.get_field_schema() for field in self.fields]
         return schema
 
 
@@ -122,10 +146,19 @@ class TableSchema:
         return asdict(self)
 
     @classmethod
-    def load_from_dict(cls, table_dict):
+    def load_from_dict(cls, table_dict, source: str = "A table definition"):
+        """The columns of a definition, whose ``type_system`` names their types.
+
+        ``source`` names the definition in the warning when it has none.
+        """
+        type_system = table_dict.get("type_system")
+        if type_system is None:
+            type_system = types.default_type_system(source)
         fields = []
         for field_dict in table_dict["fields"]:
-            field = Column.load_from_internal_table_field_interface_dict(field_dict)
+            field = Column.load_from_internal_table_field_interface_dict(
+                field_dict, type_system
+            )
             fields.append(field)
         return cls(fields=fields)
 
@@ -136,8 +169,8 @@ class Table:
     partitioning: TimePartitioning
 
     @classmethod
-    def load_from_dict(cls, table_dict):
-        schema = TableSchema.load_from_dict(table_dict)
+    def load_from_dict(cls, table_dict, source: str = "A table definition"):
+        schema = TableSchema.load_from_dict(table_dict, source)
         partitioning = None
         if partitioning_dict := table_dict.get("partitioning"):
             partitioning = data_partitioning_factory(partitioning_dict)
@@ -147,7 +180,10 @@ class Table:
     def load_from_file(cls, file_path: str):
         with open(file_path) as file:
             table_dict = yaml_load(file)
-        return cls.load_from_dict(table_dict)
+        try:
+            return cls.load_from_dict(table_dict, f"The table definition {file_path}")
+        except ValueError as error:
+            raise ValueError(f"{file_path}: {error}") from error
 
     def as_dict(self):
         return asdict(self)
@@ -155,7 +191,8 @@ class Table:
     def columns(self) -> list[dict]:
         """The columns, as the ``columns`` param of the warehouse actions.
 
-        See ``debussy.core.contracts.actions.warehouse``.
+        Their types are ISO SQL: the actions take them with ``type_system="iso"``. See
+        ``debussy.core.contracts.actions.warehouse``.
         """
         return [field.get_field_schema() for field in self.schema.fields]
 

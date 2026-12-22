@@ -6,6 +6,7 @@ tables are views over Parquet files.
 
 import logging
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.cloud.nocloud.duckdb.connection import (
     METADATA_TABLE,
@@ -18,46 +19,9 @@ from debussy.provider.cloud.nocloud.duckdb.connection import (
     table_name,
     without_none,
 )
+from debussy.provider.cloud.nocloud.duckdb.types import column_type
 
 log = logging.getLogger(__name__)
-
-_TYPES = {
-    "STRING": "VARCHAR",
-    "BYTES": "BLOB",
-    "INTEGER": "BIGINT",
-    "INT64": "BIGINT",
-    "FLOAT": "DOUBLE",
-    "FLOAT64": "DOUBLE",
-    "NUMERIC": "DECIMAL(38, 9)",
-    "BIGNUMERIC": "DOUBLE",
-    "BOOLEAN": "BOOLEAN",
-    "BOOL": "BOOLEAN",
-    "TIMESTAMP": "TIMESTAMPTZ",
-    "DATETIME": "TIMESTAMP",
-    "DATE": "DATE",
-    "TIME": "TIME",
-    "JSON": "VARCHAR",
-    "GEOGRAPHY": "VARCHAR",
-}
-
-
-def column_type(field: dict) -> str:
-    """The DuckDB type of a column (``debussy.core.contracts.actions.warehouse``)."""
-    kind = field.get("type", "STRING").upper()
-    if kind in ("RECORD", "STRUCT"):
-        members = ", ".join(
-            f"{quote(member['name'])} {column_type(member)}"
-            for member in field.get("fields") or []
-        )
-        duck_type = f"STRUCT({members})"
-    else:
-        try:
-            duck_type = _TYPES[kind]
-        except KeyError:
-            raise ValueError(f"Unsupported column type {kind}") from None
-    if (field.get("mode") or "").upper() == "REPEATED":
-        duck_type += "[]"
-    return duck_type
 
 
 def table_columns(connection, dataset_id: str, table_id: str) -> list[str]:
@@ -125,6 +89,7 @@ def create_table(
     partitioning: dict | None = None,
     external: dict | None = None,
     if_exists: str = "log",
+    type_system: str | None = None,
     **_,
 ) -> str:
     """Create a table, or an external table (a view over Parquet files).
@@ -133,7 +98,7 @@ def create_table(
     ``<dataset>.<table>``.
     """
     dataset_id, table_id = split(table)
-    columns = without_none(columns or [])
+    columns = without_none(types.iso_columns(columns, type_system) or [])
     with connect() as connection:
         if external:
             created = create_external(connection, dataset_id, table_id, external)
@@ -149,7 +114,11 @@ def create_table(
 
 
 def update_table(
-    table: str, columns: list | None = None, partitioning: dict | None = None, **_
+    table: str,
+    columns: list | None = None,
+    partitioning: dict | None = None,
+    type_system: str | None = None,
+    **_,
 ) -> str:
     """Add the new columns and keep the partitioning.
 
@@ -157,11 +126,12 @@ def update_table(
     ``<dataset>.<table>``.
     """
     dataset_id, table_id = split(table)
+    columns = without_none(types.iso_columns(columns, type_system) or [])
     with connect() as connection:
         existing = set(table_columns(connection, dataset_id, table_id))
         if not existing:
             raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
-        for column in without_none(columns or []):
+        for column in columns:
             if column["name"] not in existing:
                 connection.execute(
                     f"ALTER TABLE {table_name(dataset_id, table_id)} ADD COLUMN "

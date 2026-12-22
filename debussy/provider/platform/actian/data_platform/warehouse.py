@@ -40,9 +40,12 @@ import re
 import secrets
 from urllib.parse import unquote
 
+from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
+from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
+from debussy.provider.platform.actian.data_platform.types import column_type
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +56,7 @@ STORAGE_CONNECTION_VARIABLE = "DEBUSSY__STORAGE_CONNECTION_ID"
 EXTRACT_BATCH_ROWS = 100_000
 
 __all__ = [
+    "column_type",
     "create_schema",
     "create_table",
     "extract",
@@ -121,6 +125,7 @@ def create_table(
     external: dict | None = None,
     if_exists: str = "log",
     connection_id: str | None = None,
+    type_system: str | None = None,
     **_,
 ) -> str:
     """Create a table, or an external table over Parquet files.
@@ -129,7 +134,7 @@ def create_table(
     ``<schema>.<table>``.
     """
     schema, name = db.resolve(table, connection_id)
-    columns = [c for c in columns or [] if c]
+    columns = types.iso_columns(columns, type_system) or []
 
     def work(cursor):
         if db.table_columns(cursor, schema, name):
@@ -165,6 +170,7 @@ def update_table(
     columns: list | None = None,
     partitioning: dict | None = None,
     connection_id: str | None = None,
+    type_system: str | None = None,
     **_,
 ) -> str:
     """Add the new columns and keep the partitioning.
@@ -172,6 +178,7 @@ def update_table(
     Returns ``<schema>.<table>``.
     """
     schema, name = db.resolve(table, connection_id)
+    columns = types.iso_columns(columns, type_system) or []
 
     def work(cursor):
         existing = {
@@ -179,11 +186,11 @@ def update_table(
         }
         if not existing:
             raise ValueError(f"Table {schema}.{name} does not exist")
-        for column in columns or []:
+        for column in columns:
             if column["name"].lower() not in existing:
                 cursor.execute(
                     f"ALTER TABLE {table_name(schema, name)} ADD COLUMN "
-                    f"{quote(column['name'])} {db.column_type(column)}"
+                    f"{quote(column['name'])} {column_type(column)}"
                 )
         db.save_partitioning(cursor, schema, name, partitioning)
 
@@ -213,7 +220,7 @@ def hive_values(uri: str, prefix: str | None) -> dict[str, str]:
 _PATH_TIMESTAMP = re.compile(r"^(\d{4}-\d{2}-\d{2})[T_ ](\d{2})[-:](\d{2})[-:](\d{2})")
 
 
-def _constant(value: str, column_type: str) -> str:
+def _constant(value: str, kind: str) -> str:
     """A Hive partition value as a constant of its column's type.
 
     A timestamp written for a path (``2006-02-15T00-00-00``) becomes
@@ -221,7 +228,7 @@ def _constant(value: str, column_type: str) -> str:
     """
     text = _PATH_TIMESTAMP.sub(r"\1 \2:\3:\4", value)
     text = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", text)
-    return f"CAST({db.literal(text)} AS {column_type})"
+    return f"CAST({db.literal(text)} AS {kind})"
 
 
 def _check_readable_path(uri: str) -> None:
@@ -252,6 +259,7 @@ def load(
     write_mode: str | None = "append",
     create_mode: str | None = "if_needed",
     connection_id: str | None = None,
+    type_system: str | None = None,
     **_,
 ) -> str:
     """Load Parquet files into a table, or into one ``partition`` of it.
@@ -269,9 +277,17 @@ def load(
         raise ValueError("The Actian warehouse loads one source URI at a time")
     source_uri = source_uris[0]
     _check_readable_path(source_uri)
-    file_columns = [c for c in columns or [] if c]
+    file_columns = types.iso_columns(columns, type_system) or []
     if not file_columns:
         raise ValueError(f"Loading {schema}.{name} needs the files' columns")
+    file_types = WAREHOUSE_FILE_TYPES["actian"]
+    stored = [
+        {
+            **column,
+            "type": file_types.get(types.parse(column["type"]).name, column["type"]),
+        }
+        for column in file_columns
+    ]
     partitions = hive_values(source_uri, hive_partitioning_prefix)
     staging = f"debussy_load_{secrets.token_hex(6)}"
 
@@ -289,15 +305,18 @@ def load(
         db.prepare_write(cursor, schema, name, partition, write_mode)
         cursor.execute(
             f"CREATE EXTERNAL TABLE {table_name(schema, staging)} "
-            f"({db.definition(file_columns)}) USING SPARK WITH "
+            f"({db.definition(stored)}) USING SPARK WITH "
             f"REFERENCE={db.literal(reference(source_uri))}, FORMAT='parquet'"
         )
         try:
             targets, values = [], []
-            for column in file_columns:
+            for column, file_column in zip(file_columns, stored, strict=True):
                 if column["name"].lower() in types:
-                    targets.append(quote(column["name"]))
-                    values.append(quote(column["name"]))
+                    value = quote(column["name"])
+                    targets.append(value)
+                    if file_column["type"] != column["type"]:
+                        value = f"CAST({value} AS {column_type(column)})"
+                    values.append(value)
             for key, value in partitions.items():
                 if key.lower() in types and key.lower() not in {
                     c["name"].lower() for c in file_columns
