@@ -163,3 +163,19 @@ def test_actian_driver_order():
     assert [driver.name for driver in actian.DRIVERS] == ["odbc", "jdbc"]
     assert actian.driver_of({}) is None
     assert actian.driver_of({"driver": "jdbc"}) == "jdbc"
+
+
+def test_actian_jdbc_starts_the_jvm_in_utc(monkeypatch):
+    # JDBC returns a TIMESTAMP WITH TIME ZONE in the JVM's time zone.
+    calls = []
+    dbapi2 = types.SimpleNamespace(connect=lambda url, **options: url)
+    module = types.SimpleNamespace(
+        isJVMStarted=lambda: False,
+        startJVM=lambda *args, **options: calls.append((args, options)),
+        dbapi2=dbapi2,
+    )
+    monkeypatch.setitem(sys.modules, "jpype", module)
+    monkeypatch.setitem(sys.modules, "jpype.dbapi2", dbapi2)
+    settings = {"host": "h", "database": "d", "jar": "/jars/iijdbc.jar"}
+    assert actian._jdbc_connect(settings, None) == "jdbc:ingres://h:27839/d"
+    assert calls == [(("-Duser.timezone=UTC",), {"classpath": ["/jars/iijdbc.jar"]})]

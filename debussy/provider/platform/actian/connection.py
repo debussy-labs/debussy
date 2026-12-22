@@ -181,13 +181,15 @@ def _jdbc_available(settings: dict) -> None:
 def _jdbc_connect(settings: dict, database: str | None):
     """A DB-API connection over JDBC, with JPype's ``dbapi2``.
 
-    The JVM starts once per process, with the ``iijdbc`` jar on its classpath.
+    The JVM starts once per process, with the ``iijdbc`` jar on its classpath and in
+    UTC: JDBC returns a ``TIMESTAMP WITH TIME ZONE`` in the JVM's time zone and without
+    it, and the engines take such a value as UTC.
     """
     import jpype
     import jpype.dbapi2
 
     if not jpype.isJVMStarted():
-        jpype.startJVM(classpath=[jdbc_jar(settings)])
+        jpype.startJVM("-Duser.timezone=UTC", classpath=[jdbc_jar(settings)])
     driver_args = {}
     if settings.get("user"):
         driver_args["user"] = settings["user"]
