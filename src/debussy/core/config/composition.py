@@ -100,5 +100,6 @@ class ConfigComposition(metaclass=_ConfigMeta):
         values.pop("id")
         return ConfigDagParameters(**values, **pipeline.options("airflow"))
 
+    @classmethod
     def load_from_file(cls, composition_config_file_path, env_file_path):
         raise NotImplementedError()

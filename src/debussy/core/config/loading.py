@@ -45,7 +45,7 @@ def import_object(path: str):
     return getattr(importlib.import_module(module_name), attribute)
 
 
-def composition_classes(composition_type: str) -> tuple[type, type]:
+def composition_classes(composition_type: str) -> tuple[type[ConfigComposition], type]:
     """The (config class, composition class) of a composition type."""
     registered = composition_types()
     try:
