@@ -105,3 +105,41 @@ def test_a_function_that_imports_only_the_provider_finds_the_connection(tmp_path
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("conn_id", "region"), [("lake", "sa-east-1"), (None, "us-east-1")]
+)
+def test_aws_uses_the_connection_of_an_airflow_task(monkeypatch, conn_id, region):
+    pytest.importorskip("airflow.sdk")
+    pytest.importorskip("boto3")
+    from debussy.provider.cloud.aws import credentials
+
+    for name, name_region in (("LAKE", "sa-east-1"), ("AWS_DEFAULT", "us-east-1")):
+        connection = {"conn_type": "aws", "extra": {"region_name": name_region}}
+        monkeypatch.setenv(f"AIRFLOW_CONN_{name}", json.dumps(connection))
+    monkeypatch.setenv(TASK, "dag")
+
+    session, _ = credentials.session(conn_id)
+
+    assert session.region_name == region
+
+
+def test_the_settings_of_a_source_are_the_secrets_or_the_connections(monkeypatch):
+    pytest.importorskip("airflow.sdk")
+    from debussy.orchestrator.airflow import connections
+
+    monkeypatch.setenv("SOURCE", json.dumps({"host": "secret.example.com"}))
+    monkeypatch.setenv(
+        "AIRFLOW_CONN_SOURCE",
+        json.dumps({"conn_type": "sqlite", "host": "/data/source.db"}),
+    )
+
+    assert connections.source_settings("env:SOURCE", None) == {
+        "host": "secret.example.com"
+    }
+    assert connections.source_settings("source", None) == {
+        "type": "sqlite",
+        "host": "/data/source.db",
+        "path": "/data/source.db",
+    }

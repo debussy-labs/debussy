@@ -306,3 +306,11 @@ def test_the_fallback_names_the_extra_of_a_missing_client_library(monkeypatch):
     monkeypatch.setattr(operator, "_implementation", lambda: needs_google)
     with pytest.raises(ModuleNotFoundError, match=r'pip install "debussy\[gcp\]"'):
         operator.execute({})
+
+
+def test_local_files_are_listed_and_their_folder_deleted(tmp_path):
+    folder = tmp_path / "out"
+    path = storages.replace_directory(str(folder), "a.txt", b"x")
+    assert storages.list_files(f"{folder}/*.txt") == [path]
+    storages.delete_directory(str(folder))
+    assert not folder.exists()
