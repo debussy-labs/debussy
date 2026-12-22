@@ -10,4 +10,4 @@
 
 **Consequences.** A new orchestrator adds one package and changes no provider. A provider's code is in two places when it has Airflow operators. The reader is loaded when it is used, so it works in any function a task runs, with nothing to register before. Every action may still need two implementations (Airflow and local).
 
-**References.** [ADR-0042](0042-components-depend-in-one-direction-through-a-registry.md); `tests/test_provider_registry.py`, `tests/test_orchestrated_connections.py`.
+**References.** [#195](https://github.com/debussy-labs/debussy/pull/195), [ADR-0042](0042-components-depend-in-one-direction-through-a-registry.md); `tests/test_provider_registry.py`, `tests/test_orchestrated_connections.py`.

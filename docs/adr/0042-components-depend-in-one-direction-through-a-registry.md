@@ -12,4 +12,4 @@
 
 **Known gap (2026-12-22).** `engine/` is outside the provider guard tests: it names `ingres` and points at the Actian package by string. Follow-up: extend the name test to `engine` and `orchestrator` once [ADR-0037](0037-a-database-registry-in-2-0.md)'s registry removes the database names from them.
 
-**References.** [#194](https://github.com/debussy-labs/debussy/pull/194), [ADR-0041](0041-what-only-an-orchestrator-has-lives-with-it.md); `tests/test_dependencies.py`, `tests/test_provider_registry.py`.
+**References.** [#194](https://github.com/debussy-labs/debussy/pull/194), [#195](https://github.com/debussy-labs/debussy/pull/195), [ADR-0041](0041-what-only-an-orchestrator-has-lives-with-it.md); `tests/test_dependencies.py`, `tests/test_provider_registry.py`.
