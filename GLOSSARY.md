@@ -105,7 +105,15 @@ A package under `debussy/provider/` that integrates where data and credentials a
 
 ### Declaration
 
-A module-level constant through which a provider or an engine says what it offers, such as `WAREHOUSES`, `STORAGE_SCHEMES`, `SPARK_RUNNERS` or `SCAFFOLD`. The core, the routers and the orchestrators read declarations, so they name no provider ([ADR-0011](docs/adr/0011-core-names-no-provider-declarations-and-guard-tests.md)). The docstring of `debussy.provider` lists them.
+A module-level constant through which a provider or an engine says what it offers, such as `WAREHOUSES`, `STORAGE_SCHEMES`, `SPARK_RUNNERS` or `SCAFFOLD`. The core, the routers and the orchestrators read declarations, so they name no provider ([ADR-0042](docs/adr/0042-components-depend-in-one-direction-through-a-registry.md)). The docstring of `debussy.provider` lists them.
+
+### Registry
+
+`debussy.registry`: the names of the packages Debussy has (providers, engines, pipeline types, orchestrators), and the functions that read their [declarations](#declaration). It imports none of them: each is loaded by name when it is used.
+
+### Integration
+
+What one orchestrator alone has for a provider, such as Airflow's operators, hooks and connections of Google Cloud: a module under `integrations/` in the orchestrator's package (`debussy.orchestrator.airflow.integrations.gcp`).
 
 ### Warehouse
 

@@ -189,7 +189,7 @@ Skip this section if your pipelines only use YAML or the config classes.
 | `BigQueryExtractJobMotif` | `debussy.pipeline.reverse_etl.motif.warehouse_extract.WarehouseExtractMotif` |
 | `LoadGcsToBigQueryHivePartitionMotif` | `debussy.pipeline.data_ingestion.motif.load_table.LoadStorageToTableMotif` |
 | `CreateBigQueryTableMotif`, `CreateExternalBigQueryTableMotif` | `CreateTableMotif`, `CreateExternalTableMotif` (same modules) |
-| Debussy's BigQuery and Dataproc operator subclasses | `debussy.provider.cloud.gcp.airflow` |
+| Debussy's BigQuery and Dataproc operator subclasses | `debussy.orchestrator.airflow.integrations.gcp` |
 | Airflow `DummyMotif` | removed (no replacement) |
 | `BigQueryTable`, `BigQueryTableSchema`, `BigQueryTableField`, `BigQueryPolicyTags`, and `BigQueryTimePartitioning` of `debussy_concert.core.entities.table` | `Table`, `TableSchema`, `Column`, `PolicyTags` and `TimePartitioning` in `debussy.core.contracts.table` |
 | `GoogleCloudLakeHouseService` | removed: `Table.columns()` and `Table.partitioning_dict()` |

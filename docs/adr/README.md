@@ -85,3 +85,5 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0038](0038-the-cli-scaffolds-projects-and-pipelines-from-the-source.md) | The CLI scaffolds projects and pipelines from the source | Proposed | 2026-12-17 |
 | [0039](0039-warehouse-ingestion-replaces-bigquery-ingestion.md) | `warehouse_ingestion` replaces `bigquery_ingestion` | Proposed | 2026-12-17 |
 | [0040](0040-dbt-1-x-runs-on-airflow-and-in-debussy-run.md) | dbt 1.x runs on Airflow and in `debussy run`; dbt v2 later | Accepted | 2026-12-17 |
+| [0041](0041-what-only-an-orchestrator-has-lives-with-it.md) | What only an orchestrator has lives with it | Accepted | 2026-12-22 |
+| [0042](0042-components-depend-in-one-direction-through-a-registry.md) | Components depend in one direction, through a registry | Accepted | 2026-12-22 |

@@ -32,19 +32,21 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 - `core/config/` reads the environment and the pipeline YAML; `core/lifecycle.py` has the start and end every pipeline shares.
 - `pipeline/` has one package per pipeline type at its root; a pipeline type uses a folder for a layer (`motif/`, `phrase/`) only when it has more than one module.
 - `orchestrator/local/` stays minimal: no scheduler ([ADR-0010](docs/adr/0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md)).
-- A provider's `airflow.py` is the only module of that provider that imports Airflow ([ADR-0009](docs/adr/0009-provider-operators-first-on-airflow-framework-code-as-fallback.md)). The exception, until the Airflow code leaves the provider packages, is `airflow_connection.py` in Google Cloud and Azure (the ADR's known gap); do not add another.
+- Only `orchestrator/airflow/` imports Airflow **(test)**. What Airflow alone has for a provider (operators, hooks, its connections) is in `orchestrator/airflow/integrations/<provider>.py`; a provider imports no orchestrator ([ADR-0041](docs/adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
+- An orchestrator's package uses the same names as the others for what they all have (`integrations/`, `connections.py`, `storages.py`), and the tool's own names for what only it has (`dag/`, `operators/`).
+- `registry/` names the packages Debussy has and imports none of them; a new provider, engine, pipeline type or orchestrator is added there.
 
 **Protocols live with who defines them.** A phrase or motif protocol goes in the package of the consumer that accepts several implementations of it (`debussy.pipeline.<type>.protocols`). When it gets consumers in more than one pipeline type, it moves up to `debussy.core.model` as a generic role.
 
 ## What each part may know
 
-**Imports have no cycles (test).** No module imports itself through others, not even with an import inside a function, and a component imports only the ones below it. `tests/test_dependencies.py` has the layers, from `cli` down to `core` and the registries; the [first diagram](docs/architecture.md#1-packages-and-dependencies) shows them. When two modules need each other, move what both use to a module below them.
+**Imports have no cycles (test).** No module imports itself through others, not even with an import inside a function, and a component imports only the ones below it. The same holds for the top-level folders ([ADR-0042](docs/adr/0042-components-depend-in-one-direction-through-a-registry.md)). `tests/test_dependencies.py` has the layers, from `cli` down to `core` and `registry`; the [first diagram](docs/architecture.md#1-packages-and-dependencies) shows them. When two modules need each other, move what both use to a module below them.
 
 **The core imports no orchestrator, engine or cloud SDK (test).** `tests/test_core_imports.py` blocks `airflow` and `google` while importing `debussy.core`, and the CI job "Core without Airflow" runs the suite without Airflow.
 
-**The core names nothing it does not own (test).** No provider, cloud, warehouse, engine or pipeline type appears in the core's code ([ADR-0011](docs/adr/0011-core-names-no-provider-declarations-and-guard-tests.md)). Providers and engines declare what they add (`WAREHOUSES`, `STORAGE_SCHEMES`, `SCAFFOLD`, `SPARK_RUNNERS`, `ENVIRONMENT`...), and the core reads the declarations. `tests/test_provider_registry.py` enforces it.
+**The core names nothing it does not own (test).** No provider, cloud, warehouse, engine or pipeline type appears in the core's code ([ADR-0042](docs/adr/0042-components-depend-in-one-direction-through-a-registry.md)). Providers and engines declare what they add (`WAREHOUSES`, `STORAGE_SCHEMES`, `SCAFFOLD`, `SPARK_RUNNERS`, `ENVIRONMENT`...), and the core reads the declarations. `tests/test_provider_registry.py` enforces it.
 
-**Orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.provider.routing` and the declarations.
+**Orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
 
 The provider guard tests do not cover `debussy/engine` until the database registry ([#154](https://github.com/debussy-labs/debussy/issues/154)) removes the database names from it. New code follows the rules there too.
 
@@ -56,7 +58,7 @@ The provider guard tests do not cover `debussy/engine` until the database regist
 
 The design is in [SECURITY.md](SECURITY.md#how-debussy-handles-credentials) and [ADR-0016](docs/adr/0016-secrets-never-in-files-credentials-staged-per-run.md). In code:
 
-- A pipeline or environment file names a connection (a connection id, `env:<VARIABLE>`, `file:<path>` or a secret manager reference), never a secret. Resolve it with `debussy.provider.connections`, not by reading variables by hand.
+- A pipeline or environment file names a connection (a connection id, `env:<VARIABLE>`, `file:<path>` or a secret manager reference), never a secret. Resolve it with `debussy.connections`, not by reading variables by hand.
 - A secret value is never logged, printed, put in an exception message or returned by `repr()`. Hosts and user names from connection settings stay out of logs too.
 - A secret is never passed on a command line. A Spark job gets its secret properties in an environment variable (`DEBUSSY__SPARK__SECRET_PROPERTIES`) and its connections in a temporary credentials file that a task deletes whatever the outcome.
 - Downloads (JARs, drivers) are pinned by version and checked against a SHA-256; a file that differs is deleted ([ADR-0026](docs/adr/0026-safe-by-default-read-only-extraction-checked-downloads-locked-dependencies.md)).
