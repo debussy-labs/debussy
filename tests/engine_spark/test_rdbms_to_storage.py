@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 from debussy.engine import spark as spark_engine
-from debussy.engine.pandas.rdbms import with_hash_key
+from debussy.engine.pandas.rdbms import read_connection, with_hash_key
 from debussy.engine.spark import rdbms_to_storage
 
 JOB = Path(spark_engine.packaged_file("rdbms_to_storage.py"))
@@ -71,9 +71,10 @@ def test_extract_matches_the_pandas_engine(spark, tmp_path):
     database = tmp_path / "sakila.db"
     with sqlite3.connect(database) as connection:
         connection.executescript(
-            "CREATE TABLE film_actor (actor_id INT, film_id INT, last_update TEXT);"
-            "INSERT INTO film_actor VALUES (1, 1, '2006-02-15 05:05:03'),"
-            " (2, 3, NULL), (3, 5, '2006-02-15 05:05:03');"
+            "CREATE TABLE film_actor"
+            " (actor_id INT, film_id INT, last_update TEXT, photo BLOB);"
+            "INSERT INTO film_actor VALUES (1, 1, '2006-02-15 05:05:03', x'0001FEFF'),"
+            " (2, 3, NULL, NULL), (3, 5, '2006-02-15 05:05:03', x'616263');"
         )
     credentials = tmp_path / "credentials.json"
     credentials.write_text(json.dumps({"path": str(database)}))
@@ -81,7 +82,7 @@ def test_extract_matches_the_pandas_engine(spark, tmp_path):
         "path": str(database)
     }
     output = tmp_path / "out"
-    query = "SELECT actor_id, film_id, last_update FROM film_actor"
+    query = "SELECT actor_id, film_id, last_update, photo FROM film_actor"
     rdbms_to_storage.extract(
         spark,
         driver="org.sqlite.JDBC",
@@ -92,7 +93,7 @@ def test_extract_matches_the_pandas_engine(spark, tmp_path):
     assert not (output / "_SUCCESS").exists()
     written = pd.read_parquet(output).sort_values("actor_id").reset_index(drop=True)
     with sqlite3.connect(database) as connection:
-        expected = with_hash_key(pd.read_sql(query, connection))
+        expected = with_hash_key(read_connection(connection, query))
     assert list(written["_hash_key"]) == list(expected["_hash_key"])
 
 

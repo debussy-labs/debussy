@@ -24,11 +24,15 @@ def source(tmp_path, monkeypatch):
     path = tmp_path / "sakila.db"
     with sqlite3.connect(path) as connection:
         connection.execute(
-            "CREATE TABLE film_actor (actor_id INT, film_id INT, last_update TEXT)"
+            "CREATE TABLE film_actor"
+            " (actor_id INT, film_id INT, last_update TEXT, photo BLOB)"
         )
         connection.executemany(
-            "INSERT INTO film_actor VALUES (?, ?, ?)",
-            [(1, 10, "2006-02-15 04:05:03"), (2, None, "2006-02-15 10:00:00")],
+            "INSERT INTO film_actor VALUES (?, ?, ?, ?)",
+            [
+                (1, 10, "2006-02-15 04:05:03", b"\x00\xfe"),
+                (2, None, "2006-02-15 10:00:00", None),
+            ],
         )
     monkeypatch.setenv(
         "AIRFLOW_CONN_SAKILA", json.dumps({"conn_type": "sqlite", "host": str(path)})
@@ -72,6 +76,7 @@ def test_the_hook_reads_and_the_file_matches_the_local_engine(source, tmp_path):
     assert table.schema == local_result(tmp_path).schema
     # An integer column with a null stays an integer, in the hash key too.
     assert table.to_pydict()["film_id"] == [10, None]
+    assert table.to_pydict()["photo"] == [b"\x00\xfe", None]
 
 
 def test_a_secret_uri_becomes_a_connection_for_the_task(source, tmp_path):

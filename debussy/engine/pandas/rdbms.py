@@ -63,6 +63,7 @@ import datetime as dt
 import hashlib
 import io
 import logging
+import warnings
 from typing import Any
 
 from debussy.core.contracts import types
@@ -208,7 +209,6 @@ def read_query(url, query: str, read_only: bool = True):
     fails instead of changing the source. ``read_only=False`` (``read_only:
     false`` in the connection) turns that off, with a warning on every run.
     """
-    import pandas as pd
     from sqlalchemy import create_engine, text
 
     engine = create_engine(url)
@@ -221,9 +221,108 @@ def read_query(url, query: str, read_only: bool = True):
                     "read_only is off: the extraction query runs in a session "
                     "that can write to the source"
                 )
-            return pd.read_sql_query(text(query), connection, dtype_backend="pyarrow")
+            result = connection.execute(text(query))
+            return to_frame(list(result.keys()), result.fetchall())
     finally:
         engine.dispose()
+
+
+def read_connection(connection, query: str):
+    """The result of ``query`` on a DB-API ``connection``, as ``read_query`` reads it.
+
+    The caller closes the connection.
+    """
+    cursor = connection.cursor()
+    try:
+        cursor.execute(query)
+        return to_frame([column[0] for column in cursor.description], cursor.fetchall())
+    finally:
+        cursor.close()
+
+
+#: What the drivers return for a binary value.
+_BINARY = (bytes, bytearray, memoryview)
+
+
+class _Rows:
+    """Fetched rows, as the connection and the cursor pandas reads a query from."""
+
+    def __init__(self, columns, rows):
+        self.description = [(column,) for column in columns]
+        self.rows = rows
+
+    def cursor(self):
+        return self
+
+    def execute(self, query):
+        """The rows are already here."""
+
+    def fetchall(self):
+        return self.rows
+
+    def close(self):
+        """There is nothing to close."""
+
+
+def to_frame(columns: list[str], rows):
+    """The ``rows`` of a query as a DataFrame with Arrow types.
+
+    pandas chooses the types, except for binary columns: it reads them as UTF-8 text,
+    which fails on most binary values, so they are set apart as Arrow binary.
+    """
+    import pandas as pd
+    import pyarrow as pa
+
+    rows = [tuple(row) for row in rows]
+    binary = {
+        position
+        for row in rows
+        for position, value in enumerate(row)
+        if isinstance(value, _BINARY)
+    }
+    values = {
+        position: pa.array([_as_bytes(row[position]) for row in rows], pa.binary())
+        for position in binary
+    }
+    if binary:
+        rows = [
+            tuple(None if at in binary else value for at, value in enumerate(row))
+            for row in rows
+        ]
+    with warnings.catch_warnings():
+        # pandas warns that it does not test connections other than SQLAlchemy's.
+        warnings.filterwarnings("ignore", "pandas only supports", UserWarning)
+        frame = pd.read_sql_query("", _Rows(columns, rows), dtype_backend="pyarrow")
+    for position, array in values.items():
+        frame.isetitem(position, pd.arrays.ArrowExtensionArray(array))
+    return frame
+
+
+def _as_bytes(value) -> bytes | None:
+    """``value`` of a binary column; SQLite can mix text and numbers in it."""
+    import pandas as pd
+
+    if isinstance(value, _BINARY):
+        return bytes(value)
+    return None if pd.isna(value) else str(value).encode("utf-8")
+
+
+def _is_binary(column) -> bool:
+    """Whether ``column`` is Arrow binary, or the bytes a DB-API reader returned."""
+    import pandas as pd
+    import pyarrow as pa
+
+    dtype = column.dtype
+    if isinstance(dtype, pd.ArrowDtype):
+        return pa.types.is_binary(dtype.pyarrow_dtype)
+    return dtype.kind == "O" and any(isinstance(value, _BINARY) for value in column)
+
+
+def _hashed_values(column) -> list[bytes]:
+    """The bytes each value of ``column`` adds to the hash key; none for a null."""
+    if _is_binary(column):
+        return [_as_bytes(value) or b"" for value in column.astype(object)]
+    return [value.encode("utf-8") for value in _as_text(column)]
 
 
 def _as_text(column):
@@ -243,22 +342,20 @@ def with_hash_key(frame):
     """``frame`` with ``_hash_key``, the MD5 hex digest of each row.
 
     It is the MD5 of each row's non-null values, as text, concatenated in column order,
-    like ``md5(concat_ws('', *columns))`` in the PySpark script. Floats in scientific
+    like ``md5(concat_ws('', *columns))`` in the PySpark script. A binary value adds
+    its bytes as they are. Floats in scientific
     notation and fractional seconds may be written differently from Spark.
     """
     columns = [column for column in frame.columns if column != HASH_KEY_COLUMN]
     if columns:
-        text = _as_text(frame[columns[0]])
-        for column in columns[1:]:
-            text = text + _as_text(frame[column])
-        keys = [
-            hashlib.md5(  # not for security: it matches Spark's md5
-                value.encode("utf-8"), usedforsecurity=False
-            ).hexdigest()
-            for value in text
-        ]
+        rows = zip(*(_hashed_values(frame[column]) for column in columns), strict=True)
     else:
-        keys = [hashlib.md5(b"", usedforsecurity=False).hexdigest()] * len(frame)
+        rows = [()] * len(frame)
+    keys = [
+        # not for security: it matches Spark's md5
+        hashlib.md5(b"".join(row), usedforsecurity=False).hexdigest()
+        for row in rows
+    ]
     return frame.assign(**{HASH_KEY_COLUMN: keys})
 
 

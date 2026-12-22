@@ -161,6 +161,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 
 ### Fixed
 
+- **Binary columns are extracted with the pandas engine**, locally and on Airflow. pandas read them as UTF-8 text, so a photo or any other value that is not text stopped the extraction with `UnicodeDecodeError`. They are now Parquet binary, and `_hash_key` hashes their bytes, as the Spark engine does.
 - Packaging: 1.0.0 and 1.1.0 shipped without their subpackages.
 - `debussy-airflow` 0.0.7+ is required, so the package installs again.
 

@@ -235,6 +235,45 @@ def test_hash_key_writes_values_as_spark_does():
     assert keys == [md5("10truefalse"), md5("true")]
 
 
+#: Rows of an id and a binary column, none of the first value being UTF-8 text.
+BINARY_ROWS = [(1, b"\x00\x01\xfe\xff"), (2, None), (3, b"abc")]
+BINARY_HASHES = [
+    hashlib.md5(value).hexdigest() for value in (b"1\x00\x01\xfe\xff", b"2", b"3abc")
+]
+
+
+@pytest.mark.parametrize("convert", [bytes, bytearray, memoryview])
+def test_binary_values_stay_binary_and_hash_as_their_bytes(convert):
+    # Drivers return any of the three: psycopg2 returns memoryviews, for instance.
+    rows = [(key, value and convert(value)) for key, value in BINARY_ROWS]
+    frame = rdbms.to_frame(["id", "photo"], rows)
+    table = pa.Table.from_pandas(frame, preserve_index=False)
+    assert table.schema.types == [pa.int64(), pa.binary()]
+    assert table["photo"].to_pylist() == [value for _, value in BINARY_ROWS]
+    assert rdbms.with_hash_key(frame)["_hash_key"].tolist() == BINARY_HASHES
+
+
+def test_hash_key_of_the_bytes_a_dbapi_reader_returned():
+    # The Actian reader leaves binary columns as Python objects.
+    frame = pd.DataFrame(BINARY_ROWS, columns=["id", "photo"])
+    assert rdbms.with_hash_key(frame)["_hash_key"].tolist() == BINARY_HASHES
+
+
+def test_to_frame_keeps_the_types_pandas_reads(tmp_path):
+    query = "SELECT 1 AS i, 1.5 AS f, 'a' AS t, NULL AS n UNION ALL SELECT NULL, 2, 'b', NULL"
+    with sqlite3.connect(tmp_path / "types.db") as connection:
+        expected = pd.read_sql_query(query, connection, dtype_backend="pyarrow")
+        pd.testing.assert_frame_equal(
+            rdbms.read_connection(connection, query), expected
+        )
+
+
+def test_binary_columns_can_mix_values_and_repeat_names():
+    frame = rdbms.to_frame(["a", "a"], [(b"\xfe", 1), ("text", 2), (7, 3)])
+    assert frame.iloc[:, 0].tolist() == [b"\xfe", b"text", b"7"]
+    assert frame.iloc[:, 1].tolist() == [1, 2, 3]
+
+
 def test_rdbms_to_storage_extracts_a_query(sakila, tmp_path):
     result = rdbms.rdbms_to_storage(
         source_type="sqlite",

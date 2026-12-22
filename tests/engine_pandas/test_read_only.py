@@ -10,8 +10,7 @@ import sqlite3
 from types import SimpleNamespace
 
 import pytest
-from pandas.errors import DatabaseError
-from sqlalchemy.exc import ResourceClosedError
+from sqlalchemy.exc import DatabaseError, ResourceClosedError
 
 from debussy.engine.pandas import rdbms
 from debussy.provider.connections import read_only
