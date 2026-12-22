@@ -2,6 +2,7 @@
 
 import pytest
 
+from debussy.provider.cloud.gcp.bigquery.types import ISO_TYPES
 from debussy.provider.cloud.gcp.bigquery.warehouse import bigquery_request
 
 COLUMNS = [{"name": "id", "type": "INT64"}]
@@ -213,3 +214,28 @@ def test_a_load_reads_big_decimals_when_a_column_holds_them():
 
     assert load("DECIMAL(38, 20)")["decimalTargetTypes"] == ["NUMERIC", "BIGNUMERIC"]
     assert "decimalTargetTypes" not in load("DECIMAL(10, 2)")
+
+
+#: BigQuery's two names of one type, and the name the requests use.
+SYNONYMS = {
+    "INTEGER": "INT64",
+    "FLOAT": "FLOAT64",
+    "BOOLEAN": "BOOL",
+    "STRUCT": "RECORD",
+}
+
+
+@pytest.mark.parametrize("name", [*ISO_TYPES, "GEOGRAPHY"])
+def test_a_bigquery_type_comes_back_the_same_from_iso(name):
+    """``ISO_TYPES`` and the ISO to BigQuery map are written apart: a type narrower or
+    wider than the original on either side shows here."""
+    column = {"name": "a", "type": name}
+    if name in ("RECORD", "STRUCT"):
+        column["fields"] = [{"name": "x", "type": "STRING"}]
+    _, params = bigquery_request(
+        "warehouse.create_table",
+        {"table": "p.d.t", "columns": [column], "type_system": "bigquery"},
+    )
+    (field,) = params["table_resource"]["schema"]["fields"]
+    assert field["type"] == SYNONYMS.get(name, name)
+    assert not {"precision", "scale", "maxLength"} & set(field)
