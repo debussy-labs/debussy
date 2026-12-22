@@ -99,7 +99,7 @@ def _print_resources(found, out) -> None:
 
 
 def cmd_env(args, out, ask_input=input) -> int:
-    from debussy.provider.routing import resources
+    from debussy.routing import resources
 
     found = resources.environment_resources(_environment_for_env_command(args, out))
     for resource in found:
@@ -128,6 +128,14 @@ def cmd_env(args, out, ask_input=input) -> int:
             return EXIT_FAILED
     failed = 0
     for resource in missing:
+        if resource.create is None:
+            failed += 1
+            print(
+                f"  failed   {resource.kind:<7} {resource.name}: "
+                "Debussy cannot create it, create it yourself",
+                file=out,
+            )
+            continue
         try:
             resource.create()
             print(f"  created  {resource.kind:<7} {resource.name}", file=out)

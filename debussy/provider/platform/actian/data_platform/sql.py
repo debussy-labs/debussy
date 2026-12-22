@@ -19,8 +19,9 @@ import logging
 import os
 import re
 
+from debussy.connections import resolve_connection
+from debussy.connections.orchestrated import SETTINGS, connection_reader
 from debussy.core.contracts.actions import warehouse as actions
-from debussy.provider.connections import resolve_connection
 from debussy.provider.platform.actian.connection import connect
 from debussy.provider.platform.actian.data_platform.types import column_type
 
@@ -50,8 +51,8 @@ _PARTITION_FORMATS = {
 def settings(connection_id: str | None) -> dict:
     """The warehouse connection: ``connection_id``, else the environment's.
 
-    A connection id is ``DEBUSSY__CONNECTION__<ID>``, or, in an Airflow task, the
-    Airflow connection (fields and extra).
+    A connection id is ``DEBUSSY__CONNECTION__<ID>``, or, in a task of an orchestrator
+    that keeps its own connections (Airflow), one of them (fields and extra).
     """
     connection_id = connection_id or os.environ.get(CONNECTION_VARIABLE)
     if not connection_id:
@@ -62,12 +63,10 @@ def settings(connection_id: str | None) -> dict:
     try:
         return resolve_connection(connection_id)
     except ValueError:
-        from debussy.provider.platform.actian import airflow
-
-        values = airflow.connection_settings(connection_id)
-        if values is None:
+        read = connection_reader(SETTINGS)
+        if read is None:
             raise
-        return values
+        return read(connection_id)
 
 
 def open_connection(connection_id: str | None):

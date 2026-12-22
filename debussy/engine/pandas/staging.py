@@ -29,9 +29,9 @@ with the provider's hook (``merge_tables``, ``drop``).
 import logging
 from typing import Any
 
+from debussy.connections import resolve_connection
 from debussy.engine.pandas.rdbms import connection_url
 from debussy.engine.pandas.reverse_etl import database_type, sqlite_attach
-from debussy.provider.connections import resolve_connection
 
 log = logging.getLogger(__name__)
 

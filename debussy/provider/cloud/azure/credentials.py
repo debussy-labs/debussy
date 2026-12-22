@@ -1,8 +1,8 @@
 """Which credentials an Azure connection id uses.
 
-Inside an Airflow task, ``conn_id`` names an Airflow connection (type
-``adls``), read by ``debussy.provider.cloud.azure.airflow_connection``.
-Elsewhere it selects:
+In a task of an orchestrator that keeps its own connections (Airflow, type ``adls``),
+``conn_id`` names one of them (``debussy.connections.orchestrated``). Elsewhere it
+selects:
 
 * ``DEBUSSY__AZURE__<CONN_ID>`` (the connection id in upper case), a JSON
   object with one of: ``account_key``; ``sas_token``; or ``tenant_id``,
@@ -15,6 +15,8 @@ Elsewhere it selects:
 import json
 import os
 from dataclasses import dataclass
+
+from debussy.connections.orchestrated import connection_reader
 
 DEFAULT_CONN_ID = "azure_data_lake_default"
 KEYS = ("account_key", "sas_token", "tenant_id", "client_id", "client_secret")
@@ -67,13 +69,12 @@ def credential(settings: AzureSettings):
 def service_client(account: str, conn_id: str | None):
     """A ``DataLakeServiceClient`` of the storage account ``account``.
 
-    It uses the credentials of ``conn_id``: its Airflow connection inside an Airflow
-    task (whose account wins), else ``azure_settings``.
+    It uses the credentials of ``conn_id``: the orchestrator's connection when it keeps
+    them (whose account wins), else ``azure_settings``.
     """
-    if os.environ.get("AIRFLOW_CTX_DAG_ID"):
-        from debussy.provider.cloud.azure import airflow_connection
-
-        return airflow_connection.service_client(conn_id or DEFAULT_CONN_ID)
+    read = connection_reader("azure")
+    if read:
+        return read(conn_id or DEFAULT_CONN_ID)
     from azure.storage.filedatalake import DataLakeServiceClient
 
     return DataLakeServiceClient(

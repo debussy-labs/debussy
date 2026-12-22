@@ -2,7 +2,7 @@
 
 A cloud action (``bigquery.insert_job``, ``dataproc.create_batch``,
 ``storage.to_storage``...) runs on Airflow with its provider's operator
-(``debussy.provider.<kind>.<name>.airflow``). When that operator cannot be imported,
+(``debussy.orchestrator.airflow.integrations.<provider>``). When that operator cannot be imported,
 because the provider package is not installed, or when
 ``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`` forces it, the DAG gets a
 ``DebussyActionOperator`` instead: it runs the action's local implementation
@@ -22,7 +22,7 @@ import os
 
 from airflow.sdk import BaseOperator
 
-from debussy.provider import missing_extra
+from debussy.registry.providers import missing_extra
 
 log = logging.getLogger(__name__)
 

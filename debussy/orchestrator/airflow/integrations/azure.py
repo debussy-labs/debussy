@@ -1,18 +1,32 @@
 """Azure Blob Storage and Data Lake Storage Gen2 on Airflow.
 
 The hooks of Debussy's own operators for ``wasbs://`` and ``abfss://`` URIs, with the
-Microsoft Azure provider (``debussy[airflow-azure]``). Only this module and
-``airflow_connection`` import Airflow in ``debussy.provider.cloud.azure``; see
-``debussy.provider.cloud.gcp.airflow`` for why the Airflow side of a cloud is a module
-of its own.
+Microsoft Azure provider (``debussy[airflow-azure]``), and the Data Lake client of an
+Airflow connection for the provider's functions (``debussy.provider.cloud.azure``).
 """
 
 from urllib.parse import urlsplit
 
-from debussy.provider.cloud.azure.airflow_connection import adls_hook
-
 #: The package with the Microsoft Azure provider's hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-microsoft-azure"
+
+
+def adls_hook(conn_id):
+    """The Data Lake hook of the Airflow connection ``conn_id``."""
+    from airflow.providers.microsoft.azure.hooks.data_lake import (
+        AzureDataLakeStorageV2Hook,
+    )
+
+    return AzureDataLakeStorageV2Hook(adls_conn_id=conn_id)
+
+
+def service_client(conn_id: str):
+    """The ``DataLakeServiceClient`` of the Airflow connection ``conn_id``.
+
+    It comes from ``AzureDataLakeStorageV2Hook``: the storage account is the
+    connection's.
+    """
+    return adls_hook(conn_id).get_conn()
 
 
 def container_and_path(uri: str) -> tuple[str, str]:
@@ -94,7 +108,7 @@ def adls_delete_directory(uri: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.operators.storages``).
+#: ``debussy.orchestrator.airflow.storages``).
 STORAGES = {
     "azure_blob": {
         "schemes": ("wasb", "wasbs"),
@@ -113,3 +127,7 @@ STORAGES = {
         "provider": PROVIDER_PACKAGE,
     },
 }
+
+#: Connection kind -> the function that reads it
+#: (``debussy.orchestrator.airflow.connections``).
+CONNECTIONS = {"azure": service_client}

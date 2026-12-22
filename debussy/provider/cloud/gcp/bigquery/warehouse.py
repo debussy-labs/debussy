@@ -4,7 +4,7 @@
 (``debussy.core.contracts.actions.warehouse``) into the BigQuery action and params that run
 it: ``bigquery.create_table`` and ``bigquery.update_table`` with a REST table
 resource, or ``bigquery.insert_job`` with a REST job configuration. The
-Airflow side (``debussy.provider.cloud.gcp.airflow``) builds the BigQuery operators
+Airflow side (``debussy.orchestrator.airflow.integrations.gcp``) builds the BigQuery operators
 from it; the functions below run it locally with the client libraries
 (``debussy.provider.cloud.gcp.bigquery.client``).
 """

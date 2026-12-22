@@ -1,8 +1,7 @@
 """Which credentials and project a Google Cloud connection id uses.
 
-Inside an Airflow task, ``gcp_conn_id`` names an Airflow connection, read by
-``debussy.provider.cloud.gcp.airflow_connection`` (with the Google
-provider, or from the connection's extras without it). Elsewhere it selects:
+In a task of an orchestrator that keeps its own connections (Airflow), ``gcp_conn_id``
+names one of them (``debussy.connections.orchestrated``). Elsewhere it selects:
 
 * ``DEBUSSY__GCP__<CONN_ID>`` (the connection id in upper case), a JSON
   object with any of ``project``, ``key_path`` (a service account key file)
@@ -18,6 +17,7 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
+from debussy.connections.orchestrated import connection_reader
 from debussy.provider.cloud.gcp.application_default import (
     SCOPES,
     default_credentials,
@@ -81,14 +81,10 @@ def credentials(settings: GcpSettings) -> tuple[Any, str | None]:
 def connection_credentials(gcp_conn_id: str | None) -> tuple[Any, str | None]:
     """The credentials and project of ``gcp_conn_id``.
 
-    They come from its Airflow connection when this runs inside an Airflow task, else
+    They come from the orchestrator's connection when it keeps them, else
     ``gcp_settings``.
     """
-    if os.environ.get("AIRFLOW_CTX_DAG_ID"):
-        # Airflow exports the task's context as AIRFLOW_CTX_* variables. The
-        # Airflow side of this package reads the connection; it is imported
-        # only here, inside an Airflow task.
-        from debussy.provider.cloud.gcp import airflow_connection
-
-        return airflow_connection.connection_credentials(gcp_conn_id or DEFAULT_CONN_ID)
+    read = connection_reader("gcp")
+    if read:
+        return read(gcp_conn_id or DEFAULT_CONN_ID)
     return credentials(gcp_settings(gcp_conn_id))

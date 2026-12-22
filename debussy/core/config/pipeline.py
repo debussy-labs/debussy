@@ -72,7 +72,7 @@ def orchestrator_names() -> tuple[str, ...]:
 
     See ``debussy.orchestrator.ORCHESTRATORS``.
     """
-    from debussy.orchestrator import ORCHESTRATORS
+    from debussy.registry.orchestrators import ORCHESTRATORS
 
     return ORCHESTRATORS
 

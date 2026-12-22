@@ -9,7 +9,7 @@
   ``warehouse.*`` actions (``debussy.core.contracts.actions.warehouse``) on BigQuery.
 """
 
-#: The warehouses this provider implements (``debussy.provider.routing.warehouse``).
+#: The warehouses this provider implements (``debussy.routing.warehouse``).
 WAREHOUSES = {"bigquery": "debussy.provider.cloud.gcp.bigquery.warehouse"}
 
 #: Type system of table definitions -> the map of its names to ISO SQL types
@@ -33,19 +33,19 @@ DBT_PROFILES = {
 }
 
 #: Storage URI scheme -> the module with ``bucket_exists`` and
-#: ``create_bucket`` (``debussy.provider.routing.resources``).
+#: ``create_bucket`` (``debussy.routing.resources``).
 BUCKETS = {"gs": "debussy.provider.cloud.gcp.storage"}
 
 #: Storage URI scheme -> the module that reads and writes its files
-#: (``debussy.provider.routing.storage``).
+#: (``debussy.routing.storage``).
 FILE_SYSTEMS = {"gs": "debussy.provider.cloud.gcp.storage"}
 
 #: ``storage.to_storage`` destination type -> the function that copies a file
-#: there on local runs (``debussy.provider.routing.storage.copy_file``).
+#: there on local runs (``debussy.routing.storage.copy_file``).
 STORAGE_DESTINATIONS = {"gcs": "debussy.provider.cloud.gcp.storage:copy_to"}
 
 #: Secret URI prefix -> the function that reads such a secret
-#: (``debussy.provider.connections.secrets``).
+#: (``debussy.connections.secrets``).
 SECRET_STORES = {"projects/": "debussy.provider.cloud.gcp.secret_manager:read"}
 
 #: Provider type -> the scheme of its storage URIs; a bucket written without
@@ -61,7 +61,7 @@ SCAFFOLD = {"gcp": "debussy.provider.cloud.gcp.scaffold"}
 #: (``debussy.core.config.environment.migration.flat_to_layered``).
 FLAT_LAYOUT = {"provider": "gcp", "warehouse": "bigquery"}
 
-#: The Spark runners of this provider (``debussy.provider.routing.spark``): Dataproc
+#: The Spark runners of this provider (``debussy.routing.spark``): Dataproc
 #: clusters started for the job (``runtime``) and Dataproc Serverless batches,
 #: on a ``gcp`` platform (``platform``), with its project and region.
 SPARK_RUNNERS = {
@@ -97,8 +97,5 @@ LOCAL_ACTIONS = {
 }
 
 #: Top-level module -> the extra that installs it, for the message when it is
-#: missing (``debussy.provider.missing_extra``).
+#: missing (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"google": "gcp"}
-
-#: The provider's Airflow side (``debussy.orchestrator.airflow``).
-AIRFLOW = "debussy.provider.cloud.gcp.airflow"

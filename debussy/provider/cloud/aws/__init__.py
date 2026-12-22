@@ -19,15 +19,15 @@ next.
 STORAGE_SCHEMES = {"aws": "s3"}
 
 #: Storage URI scheme -> the module with ``bucket_exists`` and
-#: ``create_bucket`` (``debussy.provider.routing.resources``).
+#: ``create_bucket`` (``debussy.routing.resources``).
 BUCKETS = {"s3": "debussy.provider.cloud.aws.storage"}
 
 #: Storage URI scheme -> the module that reads and writes its files
-#: (``debussy.provider.routing.storage``).
+#: (``debussy.routing.storage``).
 FILE_SYSTEMS = {"s3": "debussy.provider.cloud.aws.storage"}
 
 #: ``storage.to_storage`` destination type -> the function that copies a file
-#: there on local runs (``debussy.provider.routing.storage.copy_file``).
+#: there on local runs (``debussy.routing.storage.copy_file``).
 STORAGE_DESTINATIONS = {"s3": "debussy.provider.cloud.aws.storage:copy_to"}
 
 #: Platform type -> its part of a new environment file (``debussy init``).
@@ -41,8 +41,5 @@ SPARK_DEFAULT_RUNNERS = {"aws": "local"}
 #: local Spark job what it needs to read and write that scheme.
 SPARK_STORAGE = {"s3": "debussy.provider.cloud.aws.spark"}
 
-#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+#: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"boto3": "aws", "botocore": "aws"}
-
-#: The provider's Airflow side (``debussy.orchestrator.airflow``).
-AIRFLOW = "debussy.provider.cloud.aws.airflow"

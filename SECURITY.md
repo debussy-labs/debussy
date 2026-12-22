@@ -25,7 +25,7 @@ GitHub scans every push and pull request with CodeQL, blocks pushes that contain
 
 Debussy runs data pipelines with access to databases, warehouses and buckets, so most of its security depends on how credentials are kept. The design:
 
-- **No secrets in pipeline or environment files.** YAML files name a connection (an Airflow connection id, `env:<VARIABLE>`, `file:<path>` or a Secret Manager secret, see `debussy.provider.connections`); the credentials themselves stay where the orchestrator or the cloud keeps them.
+- **No secrets in pipeline or environment files.** YAML files name a connection (an Airflow connection id, `env:<VARIABLE>`, `file:<path>` or a Secret Manager secret, see `debussy.connections`); the credentials themselves stay where the orchestrator or the cloud keeps them.
 - **Local runs** read `DEBUSSY__CONNECTION__<ID>` and `DEBUSSY__GCP__<ID>` variables, or Application Default Credentials.
 - **On Airflow**, a secret becomes an Airflow connection only for the duration of the task (an `AIRFLOW_CONN_<ID>` variable of the task's own process); nothing is stored in Airflow.
 - **Spark jobs** never call a secret manager. A task writes the connection to a temporary file, `{staging_bucket}/debussy/credentials/<pipeline>/<run>/<movement>/<token>.json`, the job reads it, and a task that runs whatever the outcome deletes it. `debussy env create` adds a lifecycle rule that deletes anything left under that prefix after one day, and `debussy env check` verifies it.

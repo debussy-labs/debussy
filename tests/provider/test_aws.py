@@ -10,7 +10,7 @@ import pytest
 from debussy.core.config.environment import ConfigEnvironment, EnvironmentConfigError
 from debussy.provider.cloud.aws import credentials, spark
 from debussy.provider.cloud.aws import storage as s3_storage
-from debussy.provider.routing import storage
+from debussy.routing import storage
 
 ClientError = pytest.importorskip("botocore.exceptions").ClientError
 
@@ -262,7 +262,7 @@ def test_an_aws_provider_next_to_a_gcp_platform():
 
 
 def test_the_airflow_s3_operations_use_the_hook(monkeypatch):
-    from debussy.provider.cloud.aws import airflow
+    from debussy.orchestrator.airflow.integrations import aws as airflow
 
     calls = []
 

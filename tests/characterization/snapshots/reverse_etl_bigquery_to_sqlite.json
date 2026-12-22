@@ -41,7 +41,7 @@
   },
   "tasks": {
     "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage": {
-      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase",
       "templated_fields": {
         "configuration": {
@@ -69,7 +69,7 @@
       ]
     },
     "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table": {
-      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_films_per_actor.DataWarehouseReverseEtlToTempToStoragePhrase",
       "templated_fields": {
         "configuration": {
@@ -97,7 +97,7 @@
       ]
     },
     "ReverseEtlMovement_films_per_actor.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table": {
-      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_films_per_actor.DataWarehouseToReverseEtlPhrase",
       "templated_fields": {
         "configuration": {

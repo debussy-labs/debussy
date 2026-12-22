@@ -4,7 +4,7 @@
 it and ``spark.stop`` deletes it (``debussy.core.contracts.actions.spark``). ``request`` turns
 each action into the ``dataproc.*`` action and params that run it, so the
 local functions here (``debussy.provider.cloud.gcp.dataproc.client``) and the Airflow
-operators (``debussy.provider.cloud.gcp.airflow``) build the same requests.
+operators (``debussy.orchestrator.airflow.integrations.gcp``) build the same requests.
 
 The runner's ``options`` (from ``engines.spark.options`` and the pipeline's
 ``spark_config``):

@@ -1,10 +1,11 @@
 """The imports between the modules of ``debussy`` form a directed acyclic graph.
 
-Two rules, from the Acyclic Dependencies Principle, so a change in one module does not
+Three rules, from the Acyclic Dependencies Principle, so a change in one module does not
 come back to it through the modules it uses:
 
 * no module imports itself through other modules;
-* a component imports only the components in the layers below it (``LAYERS``).
+* a component imports only the components in the layers below it (``LAYERS``);
+* no top-level folder imports itself through other folders.
 
 Every import counts, also the ones inside a function: a late import postpones a cycle,
 it does not remove it. The modules the registries load by name (``declared``) are not
@@ -27,27 +28,19 @@ PACKAGE = Path(__file__).resolve().parents[1] / "debussy"
 LAYERS = [
     ["debussy.__main__"],
     ["debussy.cli"],
-    [
-        "debussy.provider.cloud",
-        "debussy.provider.platform",
-        "debussy.provider.transfer",
-    ],
+    ["debussy.orchestrator.airflow.integrations"],
     ["debussy.orchestrator.airflow"],
     ["debussy.orchestrator.local"],
-    ["debussy.pipeline", "debussy.engine.pandas", "debussy.engine.dbt"],
-    ["debussy.provider.connections"],
-    ["debussy.provider.routing"],
-    ["debussy.engine.spark"],
-    ["debussy.engine.casts"],
+    ["debussy.orchestrator.__init__"],
+    ["debussy.pipeline", "debussy.provider"],
+    ["debussy.engine.pandas", "debussy.engine.dbt", "debussy.engine.spark"],
+    ["debussy.engine.casts", "debussy.engine.__init__"],
+    ["debussy.connections"],
+    ["debussy.routing"],
     ["debussy.core"],
-    # The registries: they name the packages, and import none.
-    [
-        "debussy.__init__",
-        "debussy.engine.__init__",
-        "debussy.orchestrator.__init__",
-        "debussy.pipeline.__init__",
-        "debussy.provider.__init__",
-    ],
+    # It names the packages, and imports none.
+    ["debussy.registry"],
+    ["debussy.__init__"],
 ]
 
 
@@ -120,6 +113,31 @@ def test_no_module_imports_itself_through_others(graph):
     assert not cycle, "Import cycle (each is imported by the next): " + " -> ".join(
         cycle
     )
+
+
+def _folders(graph: dict[str, set[str]]) -> dict[str, set[str]]:
+    """The graph of the top-level folders, from the one of their modules."""
+    folders: dict[str, set[str]] = {}
+    for module, targets in graph.items():
+        folder = module.split(".")[1]
+        found = {target.split(".")[1] for target in targets}
+        folders.setdefault(folder, set()).update(found - {folder})
+    return folders
+
+
+def test_no_top_level_folder_imports_itself_through_others(graph):
+    folders = _folders(graph)
+    assert {"core", "provider", "orchestrator", "registry"} <= set(folders)
+    cycle = _cycle(folders)
+    assert not cycle, "Folder cycle (each is imported by the next): " + " -> ".join(
+        cycle
+    )
+
+
+def test_a_cycle_between_folders_without_one_between_modules_is_found():
+    graph = {"pack.a.x": {"pack.b.y"}, "pack.b.z": {"pack.a.w"}}
+    assert not _cycle(graph)
+    assert set(_cycle(_folders(graph))) == {"a", "b"}
 
 
 def test_every_module_belongs_to_a_component(graph):

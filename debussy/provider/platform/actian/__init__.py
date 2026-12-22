@@ -28,10 +28,10 @@ Two drivers, one per extra, chosen by the connection's ``driver`` key:
   CI).
 """
 
-#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+#: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"pyodbc": "actian", "jpype": "actian-jdbc"}
 
-#: The warehouses this provider implements (``debussy.provider.routing.warehouse``).
+#: The warehouses this provider implements (``debussy.routing.warehouse``).
 WAREHOUSES = {"actian": "debussy.provider.platform.actian.data_platform.warehouse"}
 
 #: The storage the Actian warehouse loads from (its Spark-based external
@@ -44,6 +44,3 @@ WAREHOUSE_FILE_TYPES = {"actian": {"TIME": "TIMESTAMP"}}
 #: Warehouses that are a service of their own -> the default id of their
 #: connection (``warehouse.connection_id``), asked by ``debussy init``.
 WAREHOUSE_CONNECTIONS = {"actian": "actian_warehouse"}
-
-#: The provider module that reads Airflow connections.
-AIRFLOW = "debussy.provider.platform.actian.airflow"

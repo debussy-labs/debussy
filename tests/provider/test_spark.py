@@ -1,4 +1,4 @@
-"""The Spark runners (debussy.provider.routing.spark) and the Spark motif."""
+"""The Spark runners (debussy.routing.spark) and the Spark motif."""
 
 import hashlib
 import json
@@ -20,7 +20,7 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.orchestrator.local.actions import actions as local_actions
 from debussy.provider.cloud import nocloud
 from debussy.provider.cloud.nocloud import spark as local_runner
-from debussy.provider.routing import spark
+from debussy.routing import spark
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"
@@ -394,8 +394,8 @@ def test_a_storage_root_or_no_cloud_uri_needs_no_connector(tmp_path, monkeypatch
 
 
 def test_the_connector_is_downloaded_once(tmp_path, monkeypatch):
+    from debussy.connections import jars
     from debussy.provider.cloud.gcp.dataproc import connector as gcp_spark
-    from debussy.provider.connections import jars
 
     monkeypatch.setenv("DEBUSSY__LOCAL__HOME", str(tmp_path))
     monkeypatch.delenv(gcp_spark.CONNECTOR_JAR_VARIABLE, raising=False)

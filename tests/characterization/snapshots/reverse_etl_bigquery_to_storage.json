@@ -41,7 +41,7 @@
   },
   "tasks": {
     "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage": {
-      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase",
       "templated_fields": {
         "configuration": {
@@ -70,7 +70,7 @@
       ]
     },
     "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table": {
-      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseReverseEtlToTempToStoragePhrase",
       "templated_fields": {
         "configuration": {
@@ -98,7 +98,7 @@
       ]
     },
     "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table": {
-      "operator": "debussy.provider.cloud.gcp.airflow.BigQueryInsertJobOperator",
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
       "task_group": "ReverseEtlMovement_synthetic_example.DataWarehouseToReverseEtlPhrase",
       "templated_fields": {
         "configuration": {

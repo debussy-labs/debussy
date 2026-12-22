@@ -1,4 +1,4 @@
-"""storage.to_storage locally: debussy.provider.routing.storage.copy_file."""
+"""storage.to_storage locally: debussy.routing.storage.copy_file."""
 
 import pytest
 
@@ -7,7 +7,7 @@ from debussy.pipeline.reverse_etl.motif.storage_to_storage import (
     StorageToStorageMotif,
 )
 from debussy.provider.cloud.nocloud import STORAGE_ROOT_VARIABLE
-from debussy.provider.routing import storage
+from debussy.routing import storage
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
 
 
@@ -251,7 +251,7 @@ def test_the_storage_example_is_valid_locally():
 
 
 def test_list_files_matches_the_file_name_and_sorts(tmp_path):
-    from debussy.provider.routing.storage import list_files
+    from debussy.routing.storage import list_files
 
     for name in ("data-2.csv", "data-1.csv", "other.csv"):
         (tmp_path / name).write_text("x")
@@ -264,7 +264,7 @@ def test_list_files_matches_the_file_name_and_sorts(tmp_path):
 
 
 def test_list_and_download_map_cloud_uris_to_the_storage_root(tmp_path, monkeypatch):
-    from debussy.provider.routing.storage import download_file, list_files
+    from debussy.routing.storage import download_file, list_files
 
     root = tmp_path / "root"
     (root / "bucket" / "retl").mkdir(parents=True)

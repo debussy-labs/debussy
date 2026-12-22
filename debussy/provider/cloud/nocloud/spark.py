@@ -26,8 +26,8 @@ import sys
 from importlib import import_module
 from pathlib import Path
 
-from debussy.provider import declared
 from debussy.provider.cloud.nocloud import local_uri, storage_root
+from debussy.registry.providers import declared
 
 log = logging.getLogger(__name__)
 

@@ -31,18 +31,18 @@ STORAGE_SCHEMES = {"azure": "abfss"}
 BUCKET_URIS = {"azure": "debussy.provider.cloud.azure.uris:bucket_uri"}
 
 #: Storage URI scheme -> the module with ``bucket_exists`` and
-#: ``create_bucket`` (``debussy.provider.routing.resources``).
+#: ``create_bucket`` (``debussy.routing.resources``).
 BUCKETS = {"abfss": "debussy.provider.cloud.azure.storage"}
 
 #: Storage URI scheme -> the module that reads and writes its files
-#: (``debussy.provider.routing.storage``).
+#: (``debussy.routing.storage``).
 FILE_SYSTEMS = {
     "abfss": "debussy.provider.cloud.azure.storage",
     "abfs": "debussy.provider.cloud.azure.storage",
 }
 
 #: ``storage.to_storage`` destinations; ``None``: no local copy yet, only
-#: Airflow's (``debussy.provider.routing.storage.copy_file``).
+#: Airflow's (``debussy.routing.storage.copy_file``).
 STORAGE_DESTINATIONS = {
     "azure_blob": None,
     "adls": "debussy.provider.cloud.azure.storage:copy_to",
@@ -59,8 +59,5 @@ SPARK_DEFAULT_RUNNERS = {"azure": "local"}
 #: gives a local Spark job what it needs to read and write that scheme.
 SPARK_STORAGE = {"abfss": "debussy.provider.cloud.azure.spark"}
 
-#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+#: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"azure": "azure"}
-
-#: The provider's Airflow side (``debussy.orchestrator.airflow``).
-AIRFLOW = "debussy.provider.cloud.azure.airflow"

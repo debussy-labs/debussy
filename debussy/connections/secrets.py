@@ -14,7 +14,7 @@ import os
 from importlib import import_module
 from pathlib import Path
 
-from debussy.provider import declared
+from debussy.registry.providers import declared
 
 
 def read_secret(secret_uri: str, conn_id: str | None = None) -> dict:

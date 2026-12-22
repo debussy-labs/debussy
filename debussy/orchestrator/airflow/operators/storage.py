@@ -4,7 +4,7 @@ The storages are Cloud Storage, S3, Azure Blob Storage, Azure Data Lake Storage 
 SFTP and a local path, for the pairs without a provider transfer operator.
 
 The storage hooks come from the Airflow side of each provider
-(``debussy.orchestrator.airflow.operators.storages``), so this module holds
+(``debussy.orchestrator.airflow.storages``), so this module holds
 no cloud-specific code.
 """
 
@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from airflow.sdk import BaseOperator
 
-from debussy.orchestrator.airflow.operators import storages
+from debussy.orchestrator.airflow import storages
 
 
 class StorageToStorageOperator(BaseOperator):
@@ -31,8 +31,8 @@ class StorageToStorageOperator(BaseOperator):
     ``local`` (a path on the worker). Each needs its Airflow provider. The
     connection ids are the hooks' (``storage_conn_id``, ``aws_conn_id``...). The
     hooks come from the Airflow side of each provider
-    (``debussy.provider.<kind>.<name>.airflow``, collected by
-    ``debussy.orchestrator.airflow.operators.storages``).
+    (``debussy.orchestrator.airflow.integrations``, collected by
+    ``debussy.orchestrator.airflow.storages``).
 
     With ``keep_file_name``, ``destination_uri`` is a folder and the file
     keeps the source's name. Returns the destination.

@@ -19,7 +19,7 @@ from yaml import safe_dump
 from yaml_env_var_parser import load as yaml_load
 
 from debussy.core.config.loading import import_object
-from debussy.provider import declared
+from debussy.registry.providers import declared
 
 PROFILES_FILE = "profiles.yml"
 

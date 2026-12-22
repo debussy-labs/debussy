@@ -7,8 +7,8 @@ from debussy.core.contracts.actions import warehouse
 from debussy.core.contracts.tasks import ActionRegistry
 from debussy.orchestrator.local.actions import LOCAL_CAPABILITIES, actions
 from debussy.orchestrator.local.plan import Plan
-from debussy.provider import local
-from debussy.provider.routing import warehouse as warehouses
+from debussy.registry.providers import local
+from debussy.routing import warehouse as warehouses
 
 
 @dataclass(frozen=True)

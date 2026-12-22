@@ -45,7 +45,7 @@ def _flat_layout() -> tuple[str, str]:
 
     ``FLAT_LAYOUT``, declared by the provider they ran on.
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     layout = declared("FLAT_LAYOUT")
     return layout["provider"], layout["warehouse"]

@@ -63,9 +63,9 @@ class Question:
 def provider_scaffolds() -> dict[str, ModuleType]:
     """Provider type -> its scaffold module.
 
-    In the order of ``debussy.provider.PROVIDER_PACKAGES``: the first is the default.
+    In the order of ``debussy.registry.providers.PROVIDER_PACKAGES``: the first is the default.
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return {
         kind: import_module(module) for kind, module in declared("SCAFFOLD").items()
@@ -74,7 +74,7 @@ def provider_scaffolds() -> dict[str, ModuleType]:
 
 def engine_scaffolds() -> dict[str, ModuleType]:
     """Engine name -> its scaffold module (``SCAFFOLD`` of the engine packages)."""
-    from debussy.engine import declared
+    from debussy.registry.engines import declared
 
     return {
         name: import_module(module) for name, module in declared("SCAFFOLD").items()
@@ -88,7 +88,7 @@ def _warehouses(answers: Answers) -> tuple[str, ...]:
         storage_schemes,
         warehouse_load_schemes,
     )
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     loads = warehouse_load_schemes()
     if answers["platform"] == NO_PROVIDER:
@@ -106,7 +106,7 @@ def _warehouses(answers: Answers) -> tuple[str, ...]:
 
 
 def _warehouse_connections() -> dict[str, str]:
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return declared("WAREHOUSE_CONNECTIONS")
 

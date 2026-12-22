@@ -24,7 +24,7 @@ import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
-from debussy import __version__, provider
+from debussy import __version__
 from debussy.cli import migrate
 from debussy.cli.environment import (
     ENVIRONMENT_FILE_NAMES,
@@ -49,6 +49,7 @@ from debussy.cli.pipelines import (
 )
 from debussy.core.deprecation import DebussyDeprecationWarning
 from debussy.core.local import LOCAL_HOME_VARIABLE
+from debussy.registry import providers
 
 
 class _LineBreakHelpFormatter(argparse.HelpFormatter):
@@ -269,13 +270,13 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="run with no cloud storage: read and write the buckets as folders "
         "under DIR, <scheme>://<bucket>/<path> as DIR/<bucket>/<path> "
-        f"(sets {provider.local().STORAGE_ROOT_VARIABLE})",
+        f"(sets {providers.local().STORAGE_ROOT_VARIABLE})",
     )
     run.add_argument(
         "--warehouse",
         metavar="FILE",
         help="run the warehouse actions on this DuckDB file instead of the "
-        f"environment's warehouse (sets {provider.local().WAREHOUSE_VARIABLE}; needs "
+        f"environment's warehouse (sets {providers.local().WAREHOUSE_VARIABLE}; needs "
         "debussy[nocloud])",
     )
     run.add_argument(

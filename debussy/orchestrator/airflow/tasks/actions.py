@@ -6,11 +6,11 @@ The cloud-neutral actions are registered here: Debussy's own operators
 ``warehouse.*`` actions, which run on the configured warehouse
 (``warehouse_action``), and the ``spark.*`` actions, which run on the runner
 their params name (``spark_action``). The cloud actions come from the Airflow side of each
-provider (``CLOUD_ACTION_MODULES``): each module declares
+provider (``AIRFLOW_INTEGRATIONS``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
 (action -> a function that builds the operator), and they are registered
-next to the neutral ones. Grouping by cloud keeps everything about Google
-Cloud in ``debussy.provider.cloud.gcp``; this package holds no cloud-specific code.
+next to the neutral ones. ``debussy.orchestrator.airflow.integrations`` has one module
+per provider, so this one holds no cloud-specific code.
 
 Operator classes are imported when an action is built, so a provider package
 is only needed by pipelines that use it. When a cloud action's provider
@@ -33,7 +33,7 @@ from debussy.orchestrator.airflow.tasks.fallback import (
     use_provider_operators,
 )
 from debussy.orchestrator.airflow.tasks.registry import actions
-from debussy.provider import airflow_modules
+from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS
 
 log = logging.getLogger(__name__)
 
@@ -49,9 +49,6 @@ OPERATOR_ACTIONS = {
     credentials.STAGE: "debussy.orchestrator.airflow.operators.credentials:StageCredentialsOperator",
     credentials.DELETE: "debussy.orchestrator.airflow.operators.credentials:DeleteCredentialsOperator",
 }
-
-#: The modules with each provider's Airflow side (``debussy.provider``).
-CLOUD_ACTION_MODULES = airflow_modules()
 
 
 def _import(path: str):
@@ -143,7 +140,7 @@ def with_fallback(factory, default_package: str):
 for _name, _path in OPERATOR_ACTIONS.items():
     actions.register(_name, operator_factory(_path))
 
-for _module_name in CLOUD_ACTION_MODULES:
+for _module_name in AIRFLOW_INTEGRATIONS:
     _module = import_module(_module_name)
     for _name, _path in getattr(_module, "OPERATOR_ACTIONS", {}).items():
         actions.register(
@@ -157,7 +154,7 @@ for _module_name in CLOUD_ACTION_MODULES:
 #: ``AIRFLOW_WAREHOUSES``.
 AIRFLOW_WAREHOUSES = {
     name: (factory, _module.PROVIDER_PACKAGE)
-    for _module in map(import_module, CLOUD_ACTION_MODULES)
+    for _module in map(import_module, AIRFLOW_INTEGRATIONS)
     for name, factory in getattr(_module, "AIRFLOW_WAREHOUSES", {}).items()
 }
 
@@ -170,7 +167,7 @@ def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
     when it declares none (DuckDB). Without a configured warehouse the DAG fails to
     build.
     """
-    from debussy.provider.routing import warehouse as warehouses
+    from debussy.routing import warehouse as warehouses
 
     name = warehouses.airflow_warehouse()
     # An unknown warehouse, or a column it has no type for, fails here.
@@ -203,7 +200,7 @@ AIRFLOW_SPARK_RUNNERS = {
         action: (factory, _module.PROVIDER_PACKAGE)
         for action, factory in factories.items()
     }
-    for _module in map(import_module, CLOUD_ACTION_MODULES)
+    for _module in map(import_module, AIRFLOW_INTEGRATIONS)
     for runner, factories in getattr(_module, "AIRFLOW_SPARK_RUNNERS", {}).items()
 }
 
@@ -215,7 +212,7 @@ def spark_action(spec, *, dag, task_group, **operator_kwargs):
     operators, or ``DebussyActionOperator`` running the runner's function in the task
     when it declares none (the local runner).
     """
-    from debussy.provider.routing import spark
+    from debussy.routing import spark
 
     runner = spec.params["runner"]
     spark.declaration(runner)  # an unknown runner fails here

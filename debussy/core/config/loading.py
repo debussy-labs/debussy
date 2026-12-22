@@ -27,7 +27,7 @@ from pathlib import Path
 
 from debussy.core.config.composition import ConfigComposition
 from debussy.core.config.shape import COMPOSITION_TYPE_KEY, ENV_PREFIX_KEY
-from debussy.pipeline import COMPOSITION_TYPES, RENAMED_COMPOSITION_TYPES
+from debussy.registry.pipelines import COMPOSITION_TYPES, RENAMED_COMPOSITION_TYPES
 
 #: A pipeline defined in Python: a config object, or a (config, composition
 #: class) pair for a composition that is not in ``COMPOSITION_TYPES``.

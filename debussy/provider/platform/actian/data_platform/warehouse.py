@@ -435,7 +435,7 @@ def extract(
     """
     import pandas as pd
 
-    from debussy.provider.routing import storage
+    from debussy.routing import storage
 
     file_format = format.upper()
     if file_format not in _FORMATS:

@@ -22,7 +22,7 @@ Actions and their params:
     Google Cloud. Returns the rows written.
 
 Each orchestrator implements them with what it has: the local orchestrator
-with ``debussy.provider.routing.storage`` and the pandas engine, the Airflow
+with ``debussy.routing.storage`` and the pandas engine, the Airflow
 orchestrator with the providers' transfer operators where one exists.
 """
 

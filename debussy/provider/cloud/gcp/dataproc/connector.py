@@ -24,8 +24,8 @@ your own instead of the download.
 import logging
 import os
 
+from debussy.connections.jars import cached_jar
 from debussy.provider.cloud.gcp.credentials import gcp_settings
-from debussy.provider.connections.jars import cached_jar
 
 log = logging.getLogger(__name__)
 

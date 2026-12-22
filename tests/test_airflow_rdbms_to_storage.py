@@ -12,7 +12,7 @@ pytest.importorskip("airflow.providers.sqlite")
 import pyarrow.parquet as pq
 
 from debussy.engine.pandas import rdbms
-from debussy.orchestrator.airflow.operators.connections import airflow_connection
+from debussy.orchestrator.airflow.connections import airflow_connection
 from debussy.orchestrator.airflow.operators.rdbms import RdbmsToStorageOperator
 
 QUERY = "SELECT * FROM film_actor ORDER BY actor_id"

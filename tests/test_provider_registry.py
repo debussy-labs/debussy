@@ -1,5 +1,5 @@
-"""The core, the orchestrators and the neutral provider packages
-(``debussy.provider.routing`` and ``connections``) read what each provider
+"""The core, the orchestrators and the neutral packages
+(``debussy.routing`` and ``debussy.connections``) read what each provider
 declares: none of them, nor the shipped pipelines, imports a provider package,
 and the core and the neutral packages name no provider, cloud or warehouse."""
 
@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from debussy import provider
+from debussy.registry import providers
+from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS, ORCHESTRATORS
 
 PACKAGE = Path(__file__).resolve().parents[1] / "debussy"
 #: An import of a provider package, through its kind (``debussy.provider.cloud``...).
@@ -18,7 +19,9 @@ PROVIDER_IMPORT = re.compile(
     re.MULTILINE,
 )
 #: The packages that route to providers by their declarations.
-NEUTRAL = ["provider/routing", "provider/connections"]
+NEUTRAL = ["routing", "connections"]
+#: The part of an orchestrator that uses the providers' own functions.
+INTEGRATIONS = PACKAGE / "orchestrator" / "airflow" / "integrations"
 
 
 @pytest.mark.parametrize(
@@ -28,7 +31,8 @@ def test_no_provider_package_is_imported(folder):
     offenders = [
         str(path.relative_to(PACKAGE))
         for path in (PACKAGE / folder).rglob("*.py")
-        if PROVIDER_IMPORT.search(path.read_text(encoding="utf-8"))
+        if INTEGRATIONS not in path.parents
+        and PROVIDER_IMPORT.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
 
@@ -65,7 +69,7 @@ def _code_strings(tree):
 def test_the_kinds_cover_every_provider():
     """A provider package sits under a kind, so the import check above sees
     every one of them."""
-    kinds = {package.split(".")[2] for package in provider.PROVIDER_PACKAGES}
+    kinds = {package.split(".")[2] for package in providers.PROVIDER_PACKAGES}
     assert kinds <= {"cloud", "platform", "transfer"}
 
 
@@ -86,16 +90,18 @@ def test_names_no_provider(folder):
 def test_the_local_orchestrator_registers_the_declared_actions():
     from debussy.orchestrator.local.actions import actions
 
-    declared = provider.declared("LOCAL_ACTIONS")
+    declared = providers.declared("LOCAL_ACTIONS")
     assert "dataproc.create_cluster" in declared
     for name in declared:
         assert actions.resolve(name)
 
 
-def test_only_provider_airflow_modules_import_airflow():
+def test_only_the_airflow_orchestrator_imports_airflow():
+    """A provider that needs something of Airflow has it in
+    ``debussy.orchestrator.airflow.integrations``."""
     violations = []
-    for path in (PACKAGE / "provider").rglob("*.py"):
-        if path.name in ("airflow.py", "airflow_connection.py"):
+    for path in PACKAGE.rglob("*.py"):
+        if PACKAGE / "orchestrator" / "airflow" in path.parents:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -110,14 +116,18 @@ def test_only_provider_airflow_modules_import_airflow():
     assert not violations, violations
 
 
-def test_the_airflow_modules_come_from_the_providers():
-    assert provider.airflow_modules() == (
-        "debussy.provider.cloud.gcp.airflow",
-        "debussy.provider.cloud.aws.airflow",
-        "debussy.provider.cloud.azure.airflow",
-        "debussy.provider.transfer.sftp.airflow",
-        "debussy.provider.platform.actian.airflow",
-    )
+def _import_path(path):
+    return ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts)
+
+
+def test_every_airflow_integration_is_registered():
+    found = {_import_path(path) for path in INTEGRATIONS.glob("*.py")}
+    assert found == set(AIRFLOW_INTEGRATIONS)
+
+
+def test_every_orchestrator_is_registered():
+    folders = {path.name for path in (PACKAGE / "orchestrator").iterdir()}
+    assert set(ORCHESTRATORS) == folders - {"__init__.py", "__pycache__"}
 
 
 #: Names of engines.

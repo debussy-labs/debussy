@@ -1,7 +1,7 @@
 r"""Upload a file to an SFTP server with paramiko (extra ``sftp``).
 
 The connection settings are the ones of Airflow's SSH connections, as a JSON
-object (``debussy.provider.connections``): ``host``, ``port`` (22),
+object (``debussy.connections``): ``host``, ``port`` (22),
 ``user``, ``password``, and optionally ``private_key`` (the key's text),
 ``private_key_passphrase``, ``key_file`` (a path) and ``no_host_key_check``
 (true to accept unknown hosts; by default the host must be in the system's
@@ -18,10 +18,10 @@ import posixpath
 log = logging.getLogger(__name__)
 
 #: ``storage.to_storage`` destination type -> the function that copies a file
-#: there on local runs (``debussy.provider.routing.storage.copy_file``).
+#: there on local runs (``debussy.routing.storage.copy_file``).
 STORAGE_DESTINATIONS = {"sftp": "debussy.provider.transfer.sftp:copy_to"}
 
-#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+#: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"paramiko": "sftp"}
 
 
@@ -100,10 +100,6 @@ def upload(settings: dict, directory: str, file_name: str, data: bytes) -> str:
     return remote_path
 
 
-#: The provider's Airflow side (``debussy.orchestrator.airflow``).
-AIRFLOW = "debussy.provider.transfer.sftp.airflow"
-
-
 def copy_to(
     source_uri: str,
     destination_uri: str,
@@ -114,10 +110,10 @@ def copy_to(
 
     ``destination_uri`` is the remote folder, the file keeps its name, and
     ``destination_connection_id`` is the SFTP connection
-    (``debussy.provider.connections``).
+    (``debussy.connections``).
     """
-    from debussy.provider.connections import resolve_connection
-    from debussy.provider.routing.storage import read_file
+    from debussy.connections import resolve_connection
+    from debussy.routing.storage import read_file
 
     data = read_file(source_uri, conn_id=storage_conn_id)
     settings = resolve_connection(

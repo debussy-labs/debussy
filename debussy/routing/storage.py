@@ -8,7 +8,7 @@ conn_id)``, ``download(uri, conn_id)``, ``list_objects(pattern, conn_id)``,
 ``download_to_file(uri, local_path, conn_id)`` and ``upload(uri, data,
 conn_id)``, called with positional arguments; ``conn_id`` selects the
 provider's credentials. With a storage root set (the local provider,
-``debussy.provider.local()``), cloud URIs are written under that directory
+``debussy.registry.providers.local()``), cloud URIs are written under that directory
 instead.
 
 ``copy_file`` is the local implementation of the ``storage.to_storage``
@@ -22,7 +22,7 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
-from debussy.provider import declared, local
+from debussy.registry.providers import declared, local
 
 
 def _local_uri(uri: str) -> str:

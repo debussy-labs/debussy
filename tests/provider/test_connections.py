@@ -1,11 +1,11 @@
 """Connection settings from secrets, Airflow or DEBUSSY__CONNECTION__<ID>:
-debussy.provider.connections."""
+debussy.connections."""
 
 import json
 
 import pytest
 
-from debussy.provider import connections
+from debussy import connections
 
 
 def test_a_secret_uri_is_read_as_a_secret(monkeypatch, tmp_path):

@@ -8,12 +8,12 @@ action, the last step of the reverse ETL to a database (on Airflow it is
    (``file_format``): a ``gs://`` URI (with the credentials of
    ``storage_conn_id``) or a local path, whose file name may hold ``*`` (the
    warehouse's sharded export, ``part-*.parquet``); ``gs://`` maps to the
-   storage root when one is set (``debussy.provider.routing.storage``). Each file is
+   storage root when one is set (``debussy.routing.storage``). Each file is
    downloaded to a temporary folder, one at a time, and read in batches of
    ``batch_size`` rows. Parquet keeps the column types and NULLs.
    In a CSV file empty fields are NULL, which is how BigQuery exports NULL,
    and BigQuery timestamps (``... UTC``) become datetimes.
-2. Finds the destination from ``connection`` (``debussy.provider.connections``:
+2. Finds the destination from ``connection`` (``debussy.connections``:
    a secret URI or ``DEBUSSY__CONNECTION__<ID>``).
 3. Upserts each batch into ``table_name`` (``<schema>.<table>`` or ``<table>``)
    by the table's primary key, with bound parameters:
@@ -50,9 +50,9 @@ import tempfile
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from debussy.connections import resolve_connection
 from debussy.engine.pandas.rdbms import connection_url
-from debussy.provider.connections import resolve_connection
-from debussy.provider.routing.storage import download_file, list_files
+from debussy.routing.storage import download_file, list_files
 
 log = logging.getLogger(__name__)
 

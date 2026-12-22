@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from debussy import cli
-from debussy.provider.routing import resources
+from debussy.routing import resources
 
 # A fake provider: buckets and schemas in memory.
 BUCKETS: set[str] = set()
@@ -111,6 +111,18 @@ def test_a_check_that_fails_is_unknown_not_missing(fake_gcp, monkeypatch):
     assert "unknown  bucket  gs://lake" in out
     assert "PermissionError: 403 storage.buckets.get denied" in out
     assert "Long details" not in out
+
+
+def test_a_schema_the_warehouse_cannot_create_says_so(fake_gcp, monkeypatch):
+    BUCKETS.update({"lake", "out"})
+    only_checks = SimpleNamespace(schema_exists=_schema_exists)
+    monkeypatch.setattr(
+        resources.warehouses, "implementation", lambda name: only_checks
+    )
+    code, out = env("create", "--yes")
+    assert code == cli.EXIT_FAILED
+    assert "failed   schema  proj.raw: Debussy cannot create it" in out
+    assert "TypeError" not in out
 
 
 def test_local_paths_are_folders(tmp_path, monkeypatch):

@@ -1,9 +1,8 @@
 """The storages Debussy's own Airflow operators read and write.
 
-They are collected from the Airflow side of each provider.
-
-Each ``debussy.provider.<kind>.<name>.airflow`` module (``CLOUD_STORAGE_MODULES``)
-declares its storages in a ``STORAGES`` dict: storage type -> its URI
+They are collected from the Airflow side of each provider: each module of
+``debussy.orchestrator.airflow.integrations`` (``AIRFLOW_INTEGRATIONS``) declares its
+storages in a ``STORAGES`` dict: storage type -> its URI
 schemes, the provider package, and the operations it supports, built on the
 provider's hooks:
 
@@ -18,7 +17,7 @@ provider's hooks:
 The hook of a URI is picked by its scheme (``gs://`` -> Cloud Storage). A
 path without a scheme is ``local``. When a provider is missing, ``read``,
 ``list``, ``download`` and ``replace_directory`` use Debussy's own storage functions
-(``debussy.provider.routing.storage``, with the client libraries and the Airflow
+(``debussy.routing.storage``, with the client libraries and the Airflow
 connection's credentials), as the actions' fallback does.
 """
 
@@ -28,13 +27,9 @@ import shutil
 from importlib import import_module
 from urllib.parse import urlsplit
 
-from debussy.provider import airflow_modules
+from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS
 
 log = logging.getLogger(__name__)
-
-#: The modules with each provider's Airflow side, which declare its storages
-#: (``debussy.provider``).
-CLOUD_STORAGE_MODULES = airflow_modules()
 
 
 def _path(uri: str) -> str:
@@ -59,19 +54,19 @@ def _local_read(path, conn_id):
 
 
 def _local_list(pattern, conn_id):
-    from debussy.provider.routing.storage import list_files
+    from debussy.routing.storage import list_files
 
     return list_files(_path(pattern))
 
 
 def _local_replace_directory(path, file_name, data, conn_id):
-    from debussy.provider.routing.storage import replace_directory
+    from debussy.routing.storage import replace_directory
 
     return replace_directory(path, file_name, data)
 
 
 def _local_delete_directory(path, conn_id):
-    from debussy.provider.routing.storage import delete_directory
+    from debussy.routing.storage import delete_directory
 
     delete_directory(path)
 
@@ -91,7 +86,7 @@ LOCAL = {
 def storages() -> dict[str, dict]:
     """Storage type -> its operations, from every provider module."""
     found = {"local": LOCAL}
-    for module_name in CLOUD_STORAGE_MODULES:
+    for module_name in AIRFLOW_INTEGRATIONS:
         found.update(getattr(import_module(module_name), "STORAGES", {}))
     return found
 
@@ -137,7 +132,7 @@ def _with_fallback(uri: str, name: str, fallback, log_):
             package = storages()[storage]["provider"]
             log_.warning(
                 "%s is not installed: using Debussy's own %s storage functions "
-                "(debussy.provider.routing.storage) instead.",
+                "(debussy.routing.storage) instead.",
                 package,
                 storage,
             )
@@ -148,7 +143,7 @@ def _with_fallback(uri: str, name: str, fallback, log_):
 
 def read(uri: str, conn_id: str | None = None, log_=log) -> bytes:
     """The bytes of the file at ``uri``, with its provider's hook."""
-    from debussy.provider.routing.storage import read_file
+    from debussy.routing.storage import read_file
 
     return _with_fallback(uri, "read", read_file, log_)(uri, conn_id)
 
@@ -158,14 +153,14 @@ def list_files(pattern: str, conn_id: str | None = None, log_=log) -> list[str]:
 
     It lists them with its provider's hook.
     """
-    from debussy.provider.routing import storage
+    from debussy.routing import storage
 
     return _with_fallback(pattern, "list", storage.list_files, log_)(pattern, conn_id)
 
 
 def download(uri: str, local_path: str, conn_id: str | None = None, log_=log) -> None:
     """Copy the file at ``uri`` to ``local_path``, with its provider's hook."""
-    from debussy.provider.routing import storage
+    from debussy.routing import storage
 
     run = _with_fallback(uri, "download", storage.download_file, log_)
     run(uri, local_path, conn_id)
@@ -178,7 +173,7 @@ def replace_directory(
 
     It uses its provider's hook. Returns the file's URI.
     """
-    from debussy.provider.routing import storage
+    from debussy.routing import storage
 
     uri = uri.strip().rstrip("/")
     run = _with_fallback(uri, "replace_directory", storage.replace_directory, log_)
@@ -187,7 +182,7 @@ def replace_directory(
 
 def delete_directory(uri: str, conn_id: str | None = None, log_=log) -> None:
     """Delete the files under ``uri``, with its provider's hook."""
-    from debussy.provider.routing import storage
+    from debussy.routing import storage
 
     uri = uri.strip().rstrip("/")
     run = _with_fallback(uri, "delete_directory", storage.delete_directory, log_)

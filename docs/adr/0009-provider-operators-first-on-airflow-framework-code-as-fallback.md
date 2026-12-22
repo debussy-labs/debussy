@@ -1,6 +1,6 @@
 # ADR-0009: Provider operators first on Airflow, framework code as fallback
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0041](0041-what-only-an-orchestrator-has-lives-with-it.md)
 - **Date**: 2026-12-04
 
 **Context.** An Airflow implementation can either use the official provider operators and hooks, or wrap Debussy's own Python in a `PythonOperator`. The second is easier but hides work from the Airflow UI, logs and connections.
