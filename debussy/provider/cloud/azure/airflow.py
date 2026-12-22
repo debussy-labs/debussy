@@ -1,14 +1,15 @@
 """Azure Blob Storage and Data Lake Storage Gen2 on Airflow.
 
 The hooks of Debussy's own operators for ``wasbs://`` and ``abfss://`` URIs, with the
-Microsoft Azure provider (``debussy[airflow-azure]``), and the ADLS client of an Airflow
-connection for the local functions (``debussy.provider.cloud.azure.credentials``). The
-only module of ``debussy.provider.cloud.azure`` that imports Airflow; see
+Microsoft Azure provider (``debussy[airflow-azure]``). Only this module and
+``airflow_connection`` import Airflow in ``debussy.provider.cloud.azure``; see
 ``debussy.provider.cloud.gcp.airflow`` for why the Airflow side of a cloud is a module
 of its own.
 """
 
 from urllib.parse import urlsplit
+
+from debussy.provider.cloud.azure.airflow_connection import adls_hook
 
 #: The package with the Microsoft Azure provider's hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-microsoft-azure"
@@ -49,18 +50,10 @@ def azure_blob_upload(local_path: str, uri: str, conn_id: str | None) -> None:
     )
 
 
-def _adls_hook(conn_id):
-    from airflow.providers.microsoft.azure.hooks.data_lake import (
-        AzureDataLakeStorageV2Hook,
-    )
-
-    return AzureDataLakeStorageV2Hook(adls_conn_id=conn_id)
-
-
 def adls_download(uri: str, local_path: str, conn_id: str | None) -> None:
     """Download a Data Lake Storage Gen2 file to ``local_path``."""
     file_system, path = container_and_path(uri)
-    client = _adls_hook(conn_id).get_file_system(file_system).get_file_client(path)
+    client = adls_hook(conn_id).get_file_system(file_system).get_file_client(path)
     data = client.download_file()
     with open(local_path, "wb") as file:
         data.readinto(file)
@@ -69,16 +62,7 @@ def adls_download(uri: str, local_path: str, conn_id: str | None) -> None:
 def adls_upload(local_path: str, uri: str, conn_id: str | None) -> None:
     """Upload ``local_path`` to a Data Lake Storage Gen2 file, replacing it."""
     file_system, path = container_and_path(uri)
-    _adls_hook(conn_id).upload_file(file_system, path, local_path, overwrite=True)
-
-
-def service_client(conn_id: str):
-    """The ``DataLakeServiceClient`` of the Airflow connection ``conn_id``.
-
-    It comes from ``AzureDataLakeStorageV2Hook``: the storage account is the
-    connection's.
-    """
-    return _adls_hook(conn_id).get_conn()
+    adls_hook(conn_id).upload_file(file_system, path, local_path, overwrite=True)
 
 
 def _storage():

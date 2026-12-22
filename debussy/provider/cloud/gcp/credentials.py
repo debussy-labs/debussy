@@ -1,7 +1,7 @@
 """Which credentials and project a Google Cloud connection id uses.
 
 Inside an Airflow task, ``gcp_conn_id`` names an Airflow connection, read by
-``debussy.provider.cloud.gcp.airflow.connection_credentials`` (with the Google
+``debussy.provider.cloud.gcp.airflow_connection`` (with the Google
 provider, or from the connection's extras without it). Elsewhere it selects:
 
 * ``DEBUSSY__GCP__<CONN_ID>`` (the connection id in upper case), a JSON
@@ -15,11 +15,14 @@ provider, or from the connection's extras without it). Elsewhere it selects:
 
 import json
 import os
-import warnings
 from dataclasses import dataclass
 from typing import Any
 
-SCOPES = ("https://www.googleapis.com/auth/cloud-platform",)
+from debussy.provider.cloud.gcp.application_default import (
+    SCOPES,
+    default_credentials,
+)
+
 DEFAULT_CONN_ID = "google_cloud_default"
 
 
@@ -75,22 +78,6 @@ def credentials(settings: GcpSettings) -> tuple[Any, str | None]:
     return creds, settings.project or project
 
 
-def default_credentials() -> tuple[Any, str | None]:
-    """Application Default Credentials, and their project.
-
-    google-auth warns on every call when a ``gcloud`` login has no quota project. The
-    warning is silenced: Debussy names the project of each job, and a quota project
-    would need a permission (``serviceusage.services.use``) the user may not have.
-    """
-    import google.auth
-
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore", ".*end user credentials from Google Cloud SDK", UserWarning
-        )
-        return google.auth.default(scopes=SCOPES)
-
-
 def connection_credentials(gcp_conn_id: str | None) -> tuple[Any, str | None]:
     """The credentials and project of ``gcp_conn_id``.
 
@@ -101,7 +88,7 @@ def connection_credentials(gcp_conn_id: str | None) -> tuple[Any, str | None]:
         # Airflow exports the task's context as AIRFLOW_CTX_* variables. The
         # Airflow side of this package reads the connection; it is imported
         # only here, inside an Airflow task.
-        from debussy.provider.cloud.gcp import airflow
+        from debussy.provider.cloud.gcp import airflow_connection
 
-        return airflow.connection_credentials(gcp_conn_id or DEFAULT_CONN_ID)
+        return airflow_connection.connection_credentials(gcp_conn_id or DEFAULT_CONN_ID)
     return credentials(gcp_settings(gcp_conn_id))

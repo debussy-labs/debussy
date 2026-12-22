@@ -95,7 +95,7 @@ def test_the_local_orchestrator_registers_the_declared_actions():
 def test_only_provider_airflow_modules_import_airflow():
     violations = []
     for path in (PACKAGE / "provider").rglob("*.py"):
-        if path.name == "airflow.py":
+        if path.name in ("airflow.py", "airflow_connection.py"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

@@ -26,13 +26,13 @@ from debussy.core import lifecycle
 from debussy.core.contracts.actions import credentials, dbt, rdbms, storage
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.actions import warehouse as warehouse_actions
-from debussy.orchestrator.airflow.tasks.build import actions
 from debussy.orchestrator.airflow.tasks.fallback import (
     USE_PROVIDER_OPERATORS_VARIABLE,
     DebussyActionOperator,
     fallback_operator,
     use_provider_operators,
 )
+from debussy.orchestrator.airflow.tasks.registry import actions
 from debussy.provider import airflow_modules
 
 log = logging.getLogger(__name__)

@@ -9,6 +9,6 @@
 
 **Consequences.** Airflow users get native operators and connections. Every action may need two implementations (Airflow and local).
 
-**Known gap (architecture review, 2026-12-16).** `provider/platform/actian/data_platform/sql.py` imports `airflow.sdk` lazily to read an Airflow connection. `tests/test_core_imports.py` does not see it, because the import is late and guarded by `try`. Follow-up: move that read into an Actian `airflow.py` declared in `AIRFLOW`.
+**Known gap (2026-12-22).** In the Google Cloud and Azure packages, `airflow_connection.py` also imports Airflow: it reads the Airflow connection for the local functions, apart from `airflow.py`, so that the credentials do not depend on the operators. Follow-up: move the Airflow code out of the provider packages.
 
 **References.** [#71](https://github.com/debussy-labs/debussy/pull/71)-[#75](https://github.com/debussy-labs/debussy/pull/75).

@@ -21,9 +21,28 @@ from dataclasses import dataclass
 from yaml_env_var_parser import load as yaml_load
 
 from debussy.core.config.environment import ConfigEnvironment
-from debussy.core.config.loading import drop_loader_keys
 from debussy.core.config.pipeline import pipeline_from_config
 from debussy.core.deprecation import deprecated
+
+# Keys of a composition YAML file that tell the loader how to build the
+# pipeline. The loader reads them; the composition config classes drop them
+# when they load the file.
+#
+# Name of the composition type, for example ``rdbms_ingestion``.
+COMPOSITION_TYPE_KEY = "composition_type"
+# Prefix of the ``<PREFIX>_WINDOW_START`` and ``<PREFIX>_WINDOW_END`` environment
+# variables that the YAML may reference as ``${<PREFIX>_WINDOW_START}``.
+ENV_PREFIX_KEY = "os_env_prefix"
+
+LOADER_KEYS = (COMPOSITION_TYPE_KEY, ENV_PREFIX_KEY)
+
+
+def drop_loader_keys(config: dict) -> dict:
+    """Remove the loader keys from a loaded composition YAML, in place."""
+    for key in LOADER_KEYS:
+        config.pop(key, None)
+    return config
+
 
 MOVEMENTS_KEY = "movements"
 ENGINE_KEY = "engine"

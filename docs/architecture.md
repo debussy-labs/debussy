@@ -21,42 +21,38 @@ Contents:
 Core knows no provider: it reads what the providers declare through the registry ([ADR-0011](adr/0011-core-names-no-provider-declarations-and-guard-tests.md)).
 
 ```mermaid
-flowchart LR
+flowchart TB
+  packs["provider packages<br/>cloud: gcp, aws, azure, nocloud<br/>platform: actian, transfer: sftp"]
+  airflow["orchestrator.airflow<br/>DAGs, operators, tasks"]
   cli["cli<br/>init, env, plan, validate, run, migrate"]
-  subgraph core["core"]
-    config["config<br/>environment, pipeline, loading"]
-    model["model<br/>composition, movement, phrase, motif"]
-    contracts["contracts<br/>tasks, actions, workflow, table"]
-  end
+  local["orchestrator.local<br/>in-process runs"]
+  inprocess["engine.pandas, engine.dbt<br/>run inside the task"]
   pipeline["pipeline<br/>data_ingestion, data_transformation, reverse_etl"]
-  engine["engine<br/>pandas, spark"]
-  subgraph orchestrator["orchestrator"]
-    local["local"]
-    airflow["airflow"]
-  end
-  subgraph provider["provider"]
-    registry["registry<br/>PROVIDER_PACKAGES, declared(), local()"]
-    neutral["routing, connections<br/>(neutral packages)"]
-    packs["cloud: gcp, aws, azure, nocloud<br/>platform: actian<br/>transfer: sftp"]
-  end
-  cli --> config
+  connections["provider.connections<br/>drivers, secrets, staged credentials"]
+  routing["provider.routing<br/>storage, warehouse and Spark routers"]
+  spark["engine.spark<br/>Spark job files"]
+  casts["engine.casts<br/>column type casts"]
+  core["core<br/>config, model, contracts"]
+  registries["registries<br/>the __init__ of provider, engine, pipeline, orchestrator"]
+  packs --> airflow
+  airflow --> local
   cli --> local
-  cli --> registry
-  pipeline --> model
-  pipeline --> contracts
-  pipeline --> neutral
-  model --> contracts
-  config --> registry
-  local --> contracts
-  local --> registry
-  airflow --> contracts
-  airflow --> registry
-  engine --> neutral
-  neutral --> registry
-  registry --> packs
+  local --> inprocess
+  inprocess --> connections
+  inprocess --> casts
+  pipeline --> connections
+  pipeline --> casts
+  connections --> routing
+  routing --> spark
+  spark --> core
+  casts --> core
+  core --> registries
+  registries -.-> packs
+  registries -.-> pipeline
+  registries -.-> spark
 ```
 
-Arrows point from the importer to the imported package. Only the registry imports provider packages, and `tests/test_provider_registry.py` enforces it for `core`, `orchestrator`, `pipeline` and the neutral packages. Until the follow-up of [ADR-0011](adr/0011-core-names-no-provider-declarations-and-guard-tests.md), the CLI still imports `nocloud` directly and `engine` names Ingres in strings.
+A solid arrow points from the importer to the imported component; one that a longer path already implies is left out (`cli` also imports `core`). The imports form a directed acyclic graph: no module imports itself through others, and a component imports only the ones below it. `tests/test_dependencies.py` enforces both. A dotted arrow is not an import: the registries load these packages by name at run time, so only they reach the provider packages, which `tests/test_provider_registry.py` enforces. `engine` still names Ingres in a string, until the database registry ([ADR-0037](adr/0037-a-database-registry-in-2-0.md)).
 
 ## 2. Semantic model and task contract
 

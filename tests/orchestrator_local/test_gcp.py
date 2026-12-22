@@ -88,6 +88,31 @@ def test_gcp_settings(monkeypatch):
         gcp_credentials.gcp_settings("odd")
 
 
+def test_a_key_file_gives_the_credentials_and_the_project(monkeypatch):
+    from google.oauth2 import service_account
+
+    key = SimpleNamespace(project_id="key-proj")
+    monkeypatch.setattr(
+        service_account.Credentials,
+        "from_service_account_file",
+        classmethod(lambda cls, path, scopes: key),
+    )
+    settings = gcp_credentials.GcpSettings
+    assert gcp_credentials.credentials(settings(key_path="key.json")) == (
+        key,
+        "key-proj",
+    )
+    named = settings(key_path="key.json", project="named")
+    assert gcp_credentials.credentials(named) == (key, "named")
+
+
+def test_a_file_that_is_no_key_is_an_error_that_names_it(tmp_path):
+    path = tmp_path / "key.json"
+    path.write_text("{}")
+    with pytest.raises(ValueError, match="key.json is not a service account JSON key"):
+        gcp_credentials.credentials(gcp_credentials.GcpSettings(key_path=str(path)))
+
+
 def test_application_default_credentials(monkeypatch):
     import google.auth
 

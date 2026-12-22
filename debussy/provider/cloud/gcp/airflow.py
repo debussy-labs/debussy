@@ -10,7 +10,7 @@ The other modules of the package (``bigquery``, ``dataproc``, ``storage``...)
 use the Google Cloud client libraries only: they are what the local
 orchestrator runs (``pip install "debussy[gcp]"``), and they must import
 without Airflow. This module is the Airflow side of the same cloud, and the
-only one in the package that imports ``airflow``. It has to be a module of its
+only one, with ``airflow_connection``, that imports ``airflow``. It has to be a module of its
 own because an operator subclass needs its Airflow base class when the class
 is defined, that is, when its module is imported: if the subclasses lived in
 ``bigquery.py``, a local run would need Airflow installed. Keeping the code
@@ -39,8 +39,9 @@ How it works
 * ``STORAGES`` holds the Cloud Storage hooks of Debussy's own operators
   (``debussy.orchestrator.airflow.operators``): they read and write
   ``gs://`` URIs with ``GCSHook``.
-* ``connection_credentials`` gives the local functions the credentials of an
-  Airflow connection, when they run inside an Airflow task.
+
+``debussy.provider.cloud.gcp.airflow_connection`` gives the local functions the
+credentials of an Airflow connection, when they run inside an Airflow task.
 
 The Airflow orchestrator (``debussy.orchestrator.airflow.tasks.actions``)
 imports this module when it registers its actions and registers its tables
@@ -60,14 +61,13 @@ the package and builds a ``DebussyActionOperator`` instead
 (``debussy.orchestrator.airflow.tasks.fallback``): it runs the action's local
 function (``debussy.provider.cloud.gcp.bigquery.client.insert_job`` and so on) inside the
 task, with the credentials of the task's Airflow connection
-(``gcp_conn_id``, through ``connection_credentials``). That needs the client
+(``gcp_conn_id``, through ``airflow_connection``). That needs the client
 libraries (``debussy[gcp]``). Setting
 ``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`` forces the fallback even
 when the provider is installed. What the fallback loses is what the provider
 operators bring, listed above.
 """
 
-import os
 from collections.abc import Sequence
 from typing import Any
 
@@ -475,56 +475,3 @@ STORAGES = {
         "provider": PROVIDER_PACKAGE,
     },
 }
-
-
-# ---------------------------------------------------------------------------
-# Credentials of an Airflow connection, for the local functions
-# ---------------------------------------------------------------------------
-def connection_credentials(gcp_conn_id: str) -> tuple[Any, str | None]:
-    """The credentials and project of the Airflow connection ``gcp_conn_id``.
-
-    They come from the Google provider's ``GoogleBaseHook``, else (no provider) from the
-    connection's ``key_path``, ``keyfile_dict`` and ``project`` extras, or Application
-    Default Credentials.
-    """
-    try:
-        from airflow.providers.google.common.hooks.base_google import (
-            GoogleBaseHook,
-        )
-    except ImportError:
-        return _connection_credentials_without_provider(gcp_conn_id)
-    hook = GoogleBaseHook(gcp_conn_id=gcp_conn_id)
-    return hook.get_credentials_and_project_id()
-
-
-def _extra(extras: dict, key: str):
-    # Older connections prefix the keys with the connection type.
-    return extras.get(key) or extras.get(f"extra__google_cloud_platform__{key}")
-
-
-def _connection_credentials_without_provider(gcp_conn_id: str):
-    import json
-
-    from airflow.sdk import BaseHook
-
-    from debussy.provider.cloud.gcp.credentials import SCOPES, default_credentials
-
-    extras = BaseHook.get_connection(gcp_conn_id).extra_dejson
-    project = _extra(extras, "project")
-    keyfile = _extra(extras, "keyfile_dict")
-    key_path = _extra(extras, "key_path")
-    if keyfile or key_path:
-        from google.oauth2 import service_account
-
-        if keyfile:
-            info = json.loads(keyfile) if isinstance(keyfile, str) else keyfile
-            creds = service_account.Credentials.from_service_account_info(
-                info, scopes=SCOPES
-            )
-        else:
-            creds = service_account.Credentials.from_service_account_file(
-                os.path.expanduser(key_path), scopes=SCOPES
-            )
-        return creds, project or creds.project_id
-    creds, default_project = default_credentials()
-    return creds, project or default_project

@@ -1,7 +1,7 @@
 """Turns orchestrator-neutral ``TaskSpec`` objects into Airflow operators."""
 
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 from airflow.providers.standard.operators.python import PythonOperator
@@ -15,18 +15,11 @@ from debussy.core.contracts.tasks import (
 )
 from debussy.core.contracts.tasks.doc import task_doc
 from debussy.core.contracts.tasks.spec import TASK_RESULT_PATTERN
+from debussy.orchestrator.airflow.tasks.actions import actions
+from debussy.orchestrator.airflow.tasks.registry import OperatorFactory
 
 #: Airflow supports every capability of the task contract.
 AIRFLOW_CAPABILITIES = frozenset(Capability)
-
-#: An operator factory for a named action. It is called with the spec, the DAG
-#: and task group to build in, and extra operator arguments (for example
-#: ``retries``), and returns the operator. It names the operator ``spec.name``
-#: and passes the templated params to templated operator fields.
-OperatorFactory = Callable[..., BaseOperator]
-
-#: Named actions of the Airflow orchestrator.
-actions: ActionRegistry = ActionRegistry("airflow")
 
 # Values Airflow renders when they are in a templated field. Other objects are
 # rendered only if they declare template fields themselves, which params do not.
@@ -119,8 +112,3 @@ def _param_value(spec: TaskSpec, key: str, value: Any) -> Any:
     if key in spec.templated or not isinstance(value, _RENDERED_TYPES):
         return value
     return literal(value)
-
-
-# Registers the orchestrator's named actions. Imported last because it imports
-# the ``actions`` registry from this module.
-import debussy.orchestrator.airflow.tasks.actions  # noqa: E402, F401
