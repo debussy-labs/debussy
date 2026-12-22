@@ -1,13 +1,13 @@
 """Credentials staged for a job that runs elsewhere
-(debussy.provider.connections.staged), locally and on Airflow."""
+(debussy.connections.staged), locally and on Airflow."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from debussy.provider.connections import staged
-from debussy.provider.connections.staged import (
+from debussy.connections import staged
+from debussy.connections.staged import (
     RUN_ID_TEMPLATE,
     folder_uri,
     job_settings,

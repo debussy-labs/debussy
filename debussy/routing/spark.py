@@ -16,8 +16,8 @@ says:
   package (a local run) instead of the copies ``debussy env create`` uploads.
 
 ``SPARK_DEFAULT_RUNNERS`` maps a platform type to the runner an environment
-gets when ``engines.spark.runner`` is left out. On Airflow, a provider's
-Airflow module may declare ``AIRFLOW_SPARK_RUNNERS``: runner -> action ->
+gets when ``engines.spark.runner`` is left out. On Airflow, a
+provider's integration may declare ``AIRFLOW_SPARK_RUNNERS``: runner -> action ->
 a factory building the provider's operators. Without one, the action runs in
 the task with ``DebussyActionOperator``.
 
@@ -27,7 +27,7 @@ To add a runner, for example EMR Serverless:
 2. Declare ``SPARK_RUNNERS = {"emr_serverless": {"module": ..., "runtime":
    False, "platform": "aws"}}`` in ``debussy/provider/cloud/aws/__init__.py``.
 3. Optionally declare ``AIRFLOW_SPARK_RUNNERS`` in
-   ``debussy/provider/cloud/aws/airflow.py``, building ``EmrServerlessStartJobOperator``.
+   ``debussy/orchestrator/airflow/integrations/aws.py``, building ``EmrServerlessStartJobOperator``.
 
 A cloud-agnostic platform (Databricks...) gets a provider package of its own.
 """
@@ -35,7 +35,7 @@ A cloud-agnostic platform (Databricks...) gets a provider package of its own.
 from importlib import import_module
 from types import ModuleType
 
-from debussy.provider import declared
+from debussy.registry.providers import declared
 
 
 def registered() -> dict[str, dict]:

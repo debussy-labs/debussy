@@ -2,7 +2,7 @@
 
 The databases are Ingres, Actian X, Vector and the Actian Data Platform.
 
-The connection is a JSON object (``debussy.provider.connections``), as for
+The connection is a JSON object (``debussy.connections``), as for
 every source:
 
 =================  ==============================================================
@@ -15,7 +15,7 @@ Key                Meaning
 ``user``           the user
 ``password``       the password
 ``driver``         ``odbc`` or ``jdbc``; without it, ODBC when it is
-                   installed here, else JDBC (``debussy.provider.connections.drivers``)
+                   installed here, else JDBC (``debussy.connections.drivers``)
 ``odbc_driver``    the ODBC driver's name (default ``Ingres``; the macOS client
                    names it ``Actian <instance id>``) or the path of its
                    library; also ``DEBUSSY__ACTIAN__ODBC_DRIVER``
@@ -42,11 +42,11 @@ For example::
 import logging
 import os
 
-from debussy.provider.connections import read_only
-from debussy.provider.connections.drivers import Driver, DriverUnavailable
-from debussy.provider.connections.drivers import chosen as chosen_driver
-from debussy.provider.connections.drivers import connect as connect_with
-from debussy.provider.connections.jars import cached_jar
+from debussy.connections import read_only
+from debussy.connections.drivers import Driver, DriverUnavailable
+from debussy.connections.drivers import chosen as chosen_driver
+from debussy.connections.drivers import connect as connect_with
+from debussy.connections.jars import cached_jar
 
 log = logging.getLogger(__name__)
 

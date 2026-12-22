@@ -19,7 +19,7 @@ from debussy.core.contracts.tasks import ActionRegistry, RunContext
 from debussy.orchestrator.local.actions import actions
 from debussy.orchestrator.local.plan import Plan, PlannedTask
 from debussy.orchestrator.local.validate import Problem, validate_plan
-from debussy.provider import missing_extra
+from debussy.registry.providers import missing_extra
 
 log = logging.getLogger("debussy.run")
 

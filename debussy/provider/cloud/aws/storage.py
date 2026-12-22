@@ -1,13 +1,13 @@
 """Amazon S3: read, write, list and copy files.
 
 It also replaces the files under a prefix, and has the buckets of ``debussy env``
-(``debussy.provider.routing``).
+(``debussy.routing``).
 """
 
 import logging
 
 from debussy.provider.cloud.aws.credentials import client
-from debussy.provider.routing.storage import glob_regex
+from debussy.routing.storage import glob_regex
 
 log = logging.getLogger(__name__)
 
@@ -243,8 +243,8 @@ def copy_to(
     the file is read with ``storage_conn_id`` (the source's connection) and uploaded.
     With a storage root set, both URIs are files under it.
     """
-    from debussy.provider import local
-    from debussy.provider.routing.storage import read_file, write_file
+    from debussy.registry.providers import local
+    from debussy.routing.storage import read_file, write_file
 
     if not destination_uri.startswith("s3://"):
         raise ValueError(f"A s3 destination is a s3:// folder, got {destination_uri!r}")

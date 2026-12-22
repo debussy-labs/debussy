@@ -11,7 +11,7 @@ def storage_schemes() -> dict[str, str]:
 
     The providers declare them (``STORAGE_SCHEMES`` in each provider package).
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return declared("STORAGE_SCHEMES")
 
@@ -22,7 +22,7 @@ def bucket_uri_builders() -> dict[str, str]:
     It is used when ``<scheme>://<value>`` is not enough (``BUCKET_URIS``: Azure puts
     the storage account in the URI).
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return declared("BUCKET_URIS")
 
@@ -32,7 +32,7 @@ def warehouse_load_schemes() -> dict[str, tuple[str, ...]]:
 
     ``WAREHOUSE_LOAD_SCHEMES``. A warehouse missing here loads from any (DuckDB reads through the storage root).
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return declared("WAREHOUSE_LOAD_SCHEMES")
 
@@ -43,7 +43,7 @@ def warehouse_file_types(warehouse: str | None) -> dict[str, str]:
     ``WAREHOUSE_FILE_TYPES``: the types ``warehouse`` cannot read from a file as they
     are.
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return declared("WAREHOUSE_FILE_TYPES").get(warehouse, {})
 
@@ -58,10 +58,13 @@ def engine_declarations() -> dict[str, dict]:
       engine's runners (runner -> its declaration), when the engine runs on a
       runner. ``default_runners`` names the one that gives each platform type
       its default runner.
+    * ``job_files``: the module with the files of its jobs (``ARTIFACTS``,
+      ``packaged_file`` and ``artifact_uri``), for runners that read them from
+      the artifact bucket.
     * ``flat_keys``: the keys of the flat layout of earlier versions that
       belong to the engine (``debussy.core.config.environment.migration``).
     """
-    from debussy.engine import declared
+    from debussy.registry.engines import declared
 
     return declared("ENVIRONMENT")
 
@@ -71,7 +74,7 @@ def engine_runners(name: str) -> dict[str, dict]:
 
     The providers declare them; empty for an engine without runners.
     """
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     declaration = engine_declarations().get(name, {})
     return declared(declaration["runners"]) if "runners" in declaration else {}
@@ -79,7 +82,7 @@ def engine_runners(name: str) -> dict[str, dict]:
 
 def engine_default_runners(name: str) -> dict[str, str]:
     """Platform type -> the default runner of the engine ``name``."""
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     declaration = engine_declarations().get(name, {})
     if "default_runners" not in declaration:

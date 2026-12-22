@@ -13,14 +13,14 @@ SQLAlchemy and the pure Python drivers, as local runs do, with the
 connection's credentials.
 
 ``connection`` is an Airflow connection id, or a secret URI as in local runs
-(``debussy.orchestrator.airflow.operators.connections.airflow_conn_id``).
+(``debussy.orchestrator.airflow.connections.airflow_conn_id``).
 """
 
 from contextlib import contextmanager
 
 from airflow.sdk import BaseOperator
 
-from debussy.orchestrator.airflow.operators import connections
+from debussy.orchestrator.airflow import connections
 
 
 class _StagingOperator(BaseOperator):

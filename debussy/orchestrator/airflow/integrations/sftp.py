@@ -1,8 +1,6 @@
 """SFTP on Airflow: the hooks of Debussy's own operators for SFTP paths.
 
-It uses the SFTP provider (``debussy[airflow-sftp]``). The only module of
-``debussy.provider.transfer.sftp`` that imports Airflow; see
-``debussy.provider.cloud.gcp.airflow`` for why the Airflow side is a module of its own.
+It uses the SFTP provider (``debussy[airflow-sftp]``).
 """
 
 import os
@@ -32,7 +30,7 @@ def sftp_upload(local_path: str, path: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.operators.storages``). SFTP paths have no scheme.
+#: ``debussy.orchestrator.airflow.storages``). SFTP paths have no scheme.
 STORAGES = {
     "sftp": {
         "schemes": (),

@@ -13,7 +13,7 @@ from debussy.orchestrator.local import actions
 from debussy.provider.cloud import nocloud
 from debussy.provider.cloud.gcp import bigquery
 from debussy.provider.cloud.nocloud.duckdb import warehouse
-from debussy.provider.routing import warehouse as warehouses
+from debussy.routing import warehouse as warehouses
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -83,7 +83,7 @@ def test_a_local_run_without_a_warehouse_uses_duckdb(tmp_path, monkeypatch, capl
     monkeypatch.setenv(nocloud.STORAGE_ROOT_VARIABLE, "")  # restored after the test
     monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE)
     monkeypatch.setattr(warehouses, "_warned", False)
-    with caplog.at_level("WARNING", logger="debussy.provider.routing.warehouse"):
+    with caplog.at_level("WARNING", logger="debussy.routing.warehouse"):
         assert warehouses.local_warehouse() == "duckdb"
         assert warehouses.local_warehouse() == "duckdb"
     (record,) = caplog.records  # once per process

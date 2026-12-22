@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.exc import DatabaseError, ResourceClosedError
 
+from debussy.connections import read_only
 from debussy.engine.pandas import rdbms
-from debussy.provider.connections import read_only
 from debussy.provider.platform.actian import connection as actian
 
 

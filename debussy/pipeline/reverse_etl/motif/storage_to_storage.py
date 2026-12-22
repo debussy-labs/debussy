@@ -10,9 +10,9 @@ DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
 def airflow_only(destination_type: str) -> bool:
     """Whether no provider copies to ``destination_type`` on local runs yet.
 
-    See ``debussy.provider.routing.storage.local_destination_types``.
+    See ``debussy.routing.storage.local_destination_types``.
     """
-    from debussy.provider.routing.storage import local_destination_types
+    from debussy.routing.storage import local_destination_types
 
     return destination_type not in local_destination_types()
 
@@ -45,7 +45,7 @@ class StorageToStorageMotif(MotifBase):
     On Airflow each type is a provider transfer operator, or
     ``StorageToStorageOperator`` on the providers' hooks where there is none
     (``adls``, or a source outside Cloud Storage). Locally it is
-    ``debussy.provider.routing.storage.copy_file``, for every type but
+    ``debussy.routing.storage.copy_file``, for every type but
     ``azure_blob``, which runs on Airflow only for now.
     """
 

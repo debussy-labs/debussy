@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from debussy import cli
-from debussy.provider.routing import resources
+from debussy.routing import resources
 
 # A fake provider: buckets and schemas in memory.
 BUCKETS: set[str] = set()

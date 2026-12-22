@@ -117,20 +117,15 @@ def test_no_name_repeats_a_name_in_its_import_path():
     )
 
 
-#: The neutral packages next to the provider kinds (``debussy.provider``).
-PROVIDER_NEUTRAL = {"connections", "routing"}
-
-
 def test_the_provider_package_holds_kinds_of_providers():
-    """``debussy/provider`` holds its registry, the neutral packages and one
-    package per kind of provider (cloud, platform, transfer...); each kind
+    """``debussy/provider`` holds one package per kind of provider (cloud, platform, transfer...); each kind
     holds only provider packages, each listed in ``PROVIDER_PACKAGES``."""
-    from debussy.provider import PROVIDER_PACKAGES
+    from debussy.registry.providers import PROVIDER_PACKAGES
 
     root = PACKAGE / "provider"
     loose = [name for name in _items(root) if not (root / name).is_dir()]
     assert loose == [], f"Modules loose in debussy/provider: {loose}"
-    kinds = [name for name in _items(root) if name not in PROVIDER_NEUTRAL]
+    kinds = _items(root)
     found = []
     for kind in kinds:
         for name in _items(root / kind):

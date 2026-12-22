@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from debussy.connections import jars
 from debussy.provider.cloud.gcp.dataproc import connector
-from debussy.provider.connections import jars
 from debussy.provider.platform.actian import connection as actian
 
 URL = "https://repo.example.com/x/tool-1.0.jar"

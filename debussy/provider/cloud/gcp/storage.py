@@ -197,8 +197,8 @@ def copy_to(
     the credentials of ``destination_connection_id``, as Airflow's ``GCSToGCSOperator``
     does. With a storage root set, both URIs are files under it.
     """
-    from debussy.provider import local
-    from debussy.provider.routing.storage import read_file, write_file
+    from debussy.registry.providers import local
+    from debussy.routing.storage import read_file, write_file
 
     if not destination_uri.startswith("gs://"):
         raise ValueError(f"A gcs destination is a gs:// URI, got {destination_uri!r}")

@@ -1,75 +1,47 @@
-"""Google Cloud on Airflow: the operators, the action table and the storage hooks.
+"""Google Cloud on Airflow: operators, action table, storage hooks and credentials.
 
-They are what the Airflow orchestrator uses for GCP.
-
-Why this module is apart from the other ``debussy.provider.cloud.gcp`` modules
-------------------------------------------------------------------------
-
-Everything Debussy does on Google Cloud lives in ``debussy.provider.cloud.gcp``.
-The other modules of the package (``bigquery``, ``dataproc``, ``storage``...)
-use the Google Cloud client libraries only: they are what the local
-orchestrator runs (``pip install "debussy[gcp]"``), and they must import
-without Airflow. This module is the Airflow side of the same cloud, and the
-only one, with ``airflow_connection``, that imports ``airflow``. It has to be a module of its
-own because an operator subclass needs its Airflow base class when the class
-is defined, that is, when its module is imported: if the subclasses lived in
-``bigquery.py``, a local run would need Airflow installed. Keeping the code
-grouped by cloud (``provider/gcp``, later ``provider/aws``...) and not by
-orchestrator means everything about one cloud is in one folder. If this module
-grows, it splits into ``bigquery_airflow.py``, ``dataproc_airflow.py``... side
-by side.
-
-How it works
-------------
+``debussy.provider.cloud.gcp`` has what Debussy does on Google Cloud, with the client
+libraries, whatever runs it. This module is what only Airflow has:
 
 * ``OPERATOR_ACTIONS`` maps each GCP action a motif emits (``bigquery.*``,
-  ``dataproc.*``) to the operator that runs it on Airflow, as
-  ``"module:Class"``: the Google provider's operators, or the subclasses
-  defined below when Debussy needs a small change (``template_ext`` for
-  ``BigQueryInsertJobOperator``, a missing cluster that is not an error for
-  ``DebussyDataprocDeleteClusterOperator``...). The spec's params are the
-  operator's keyword arguments.
-* ``FACTORIES`` maps actions that need more than one operator class to a
-  function that builds the right one: ``storage.to_storage`` picks the
-  providers' transfer operator for the destination (``GCSToGCSOperator``,
-  ``GCSToS3Operator``...).
-* ``AIRFLOW_WAREHOUSES`` maps the BigQuery warehouse to the factory that
-  builds the operator of a ``warehouse.*`` action on it
+  ``dataproc.*``) to the operator that runs it, as ``"module:Class"``: the Google
+  provider's operators, or the subclasses defined below when Debussy needs a small
+  change (``template_ext`` for ``BigQueryInsertJobOperator``, a missing cluster that is
+  not an error for ``DebussyDataprocDeleteClusterOperator``...). The spec's params are
+  the operator's keyword arguments.
+* ``FACTORIES`` maps actions that need more than one operator class to a function that
+  builds the right one: ``storage.to_storage`` picks the providers' transfer operator
+  for the destination (``GCSToGCSOperator``, ``GCSToS3Operator``...).
+* ``AIRFLOW_WAREHOUSES`` maps the BigQuery warehouse to the factory that builds the
+  operator of a ``warehouse.*`` action on it
   (``debussy.provider.cloud.gcp.bigquery.warehouse``).
 * ``STORAGES`` holds the Cloud Storage hooks of Debussy's own operators
-  (``debussy.orchestrator.airflow.operators``): they read and write
-  ``gs://`` URIs with ``GCSHook``.
+  (``debussy.orchestrator.airflow.storages``).
+* ``CONNECTIONS`` gives the provider's functions the credentials of an Airflow
+  connection, when they run inside a task (``debussy.connections.orchestrated``).
 
-``debussy.provider.cloud.gcp.airflow_connection`` gives the local functions the
-credentials of an Airflow connection, when they run inside an Airflow task.
-
-The Airflow orchestrator (``debussy.orchestrator.airflow.tasks.actions``)
-imports this module when it registers its actions and registers its tables
-next to the cloud-neutral ones. The subclasses are defined only when the
-Google provider is installed (``HAS_GOOGLE_PROVIDER``), so this module imports
-without it.
+``debussy.orchestrator.airflow.tasks.actions`` registers these tables next to the
+cloud-neutral ones. The subclasses are defined only when the Google provider is
+installed (``HAS_GOOGLE_PROVIDER``), so this module imports without it.
 
 Fallback without the Google provider
 ------------------------------------
 
-The provider operators are the default: they bring deferrable mode, job links
-in the Airflow UI, cancelling the job when the task is killed, and
-OpenLineage. When a DAG is built and the provider operator of an action cannot
-be imported (``apache-airflow-providers-google`` is not installed, that is,
-``debussy[airflow]`` without ``airflow-gcp``), Debussy logs a warning naming
-the package and builds a ``DebussyActionOperator`` instead
-(``debussy.orchestrator.airflow.tasks.fallback``): it runs the action's local
-function (``debussy.provider.cloud.gcp.bigquery.client.insert_job`` and so on) inside the
-task, with the credentials of the task's Airflow connection
-(``gcp_conn_id``, through ``airflow_connection``). That needs the client
-libraries (``debussy[gcp]``). Setting
-``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false`` forces the fallback even
-when the provider is installed. What the fallback loses is what the provider
-operators bring, listed above.
+The provider operators are the default: they bring deferrable mode, job links in the
+Airflow UI, cancelling the job when the task is killed, and OpenLineage. When the
+operator of an action cannot be imported (``debussy[airflow]`` without ``airflow-gcp``),
+or ``DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS=false``, Debussy builds a
+``DebussyActionOperator`` instead (``debussy.orchestrator.airflow.tasks.fallback``): it
+runs the action's local function inside the task, with the credentials of the task's
+Airflow connection. That needs the client libraries (``debussy[gcp]``).
 """
 
+import json
+import os
 from collections.abc import Sequence
 from typing import Any
+
+from debussy.provider.cloud.gcp.application_default import SCOPES, default_credentials
 
 #: The package with the Google provider's operators and hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-google"
@@ -272,7 +244,7 @@ def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
             GCSToAzureBlobStorageOperator,
         )
 
-        from debussy.provider.cloud.azure.airflow import container_and_path
+        from debussy.orchestrator.airflow.integrations.azure import container_and_path
 
         container, folder = container_and_path(params["destination_uri"])
         return GCSToAzureBlobStorageOperator(
@@ -300,7 +272,7 @@ def _copy_with_hooks(params: dict, destination_type: str, common: dict):
     from debussy.orchestrator.airflow.operators.storage import (
         StorageToStorageOperator,
     )
-    from debussy.orchestrator.airflow.operators.storages import storage_type
+    from debussy.orchestrator.airflow.storages import storage_type
 
     return StorageToStorageOperator(
         source_uri=params["source_uri"],
@@ -348,7 +320,7 @@ def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
 FACTORIES = {"storage.to_storage": storage_to_storage}
 
 #: Warehouse -> the factory that builds the operator of a ``warehouse.*``
-#: action on it (``debussy.provider.routing.warehouse``).
+#: action on it (``debussy.routing.warehouse``).
 AIRFLOW_WAREHOUSES = {"bigquery": bigquery_warehouse}
 
 
@@ -386,7 +358,7 @@ def spark_runner(runner_module: str):
 _DATAPROC_RUNNER = spark_runner("debussy.provider.cloud.gcp.dataproc.cluster_runner")
 
 #: Spark runner -> ``spark.*`` action -> the factory of its operator
-#: (``debussy.provider.routing.spark``).
+#: (``debussy.routing.spark``).
 AIRFLOW_SPARK_RUNNERS = {
     "dataproc": {
         "spark.start": _DATAPROC_RUNNER,
@@ -462,7 +434,7 @@ def gcs_delete_directory(uri: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.operators.storages``).
+#: ``debussy.orchestrator.airflow.storages``).
 STORAGES = {
     "gcs": {
         "schemes": ("gs",),
@@ -475,3 +447,54 @@ STORAGES = {
         "provider": PROVIDER_PACKAGE,
     },
 }
+
+
+def connection_credentials(gcp_conn_id: str) -> tuple[Any, str | None]:
+    """The credentials and project of the Airflow connection ``gcp_conn_id``.
+
+    They come from the Google provider's ``GoogleBaseHook``, else (no provider) from the
+    connection's ``key_path``, ``keyfile_dict`` and ``project`` extras, or Application
+    Default Credentials.
+    """
+    try:
+        from airflow.providers.google.common.hooks.base_google import (
+            GoogleBaseHook,
+        )
+    except ImportError:
+        return _connection_credentials_without_provider(gcp_conn_id)
+    hook = GoogleBaseHook(gcp_conn_id=gcp_conn_id)
+    return hook.get_credentials_and_project_id()
+
+
+def _extra(extras: dict, key: str):
+    # Older connections prefix the keys with the connection type.
+    return extras.get(key) or extras.get(f"extra__google_cloud_platform__{key}")
+
+
+def _connection_credentials_without_provider(gcp_conn_id: str):
+    from airflow.sdk import BaseHook
+
+    extras = BaseHook.get_connection(gcp_conn_id).extra_dejson
+    project = _extra(extras, "project")
+    keyfile = _extra(extras, "keyfile_dict")
+    key_path = _extra(extras, "key_path")
+    if keyfile or key_path:
+        from google.oauth2 import service_account
+
+        if keyfile:
+            info = json.loads(keyfile) if isinstance(keyfile, str) else keyfile
+            creds = service_account.Credentials.from_service_account_info(
+                info, scopes=SCOPES
+            )
+        else:
+            creds = service_account.Credentials.from_service_account_file(
+                os.path.expanduser(key_path), scopes=SCOPES
+            )
+        return creds, project or creds.project_id
+    creds, default_project = default_credentials()
+    return creds, project or default_project
+
+
+#: Connection kind -> the function that reads it
+#: (``debussy.orchestrator.airflow.connections``).
+CONNECTIONS = {"gcp": connection_credentials}

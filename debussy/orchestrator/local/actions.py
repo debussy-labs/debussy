@@ -3,6 +3,7 @@
 import logging
 from datetime import UTC, datetime
 
+from debussy.connections import staged
 from debussy.core import lifecycle
 from debussy.core.config.loading import import_object
 from debussy.core.contracts.actions import credentials, dbt, rdbms, storage, warehouse
@@ -12,11 +13,10 @@ from debussy.engine.dbt.run import run as dbt_run
 from debussy.engine.pandas.rdbms import rdbms_to_storage
 from debussy.engine.pandas.reverse_etl import storage_to_rdbms
 from debussy.engine.pandas.staging import drop_table, merge_table
-from debussy.provider import declared
-from debussy.provider.connections import staged
-from debussy.provider.routing import spark
-from debussy.provider.routing import warehouse as warehouses
-from debussy.provider.routing.storage import copy_file
+from debussy.registry.providers import declared
+from debussy.routing import spark
+from debussy.routing import warehouse as warehouses
+from debussy.routing.storage import copy_file
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def _warehouse(name: str):
     """The ``warehouse.<name>`` action, run by the configured warehouse's provider.
 
     See ``debussy.core.contracts.actions.warehouse`` and
-    ``debussy.provider.routing.warehouse``.
+    ``debussy.routing.warehouse``.
     """
 
     def action(**params):
@@ -99,7 +99,7 @@ for _name, _action in (
 def _spark(name: str):
     """The ``spark.*`` action ``name``, run by the runner its params name.
 
-    See ``debussy.core.contracts.actions.spark`` and ``debussy.provider.routing.spark``.
+    See ``debussy.core.contracts.actions.spark`` and ``debussy.routing.spark``.
     """
 
     def action(runner: str, **params):

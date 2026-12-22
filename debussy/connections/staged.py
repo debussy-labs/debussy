@@ -13,9 +13,9 @@ token per try: its name cannot be guessed before it exists, and a retry
 replaces the files of earlier tries. Who can read it is the bucket's access
 control; keep the staging bucket private to the pipeline's service accounts.
 ``debussy env create`` adds a lifecycle rule that deletes what a failed
-cleanup leaves after one day (``debussy.provider.routing.resources``).
+cleanup leaves after one day (``debussy.routing.resources``).
 
-The file holds the connection's settings (``debussy.provider.connections``):
+The file holds the connection's settings (``debussy.connections``):
 ``host``, ``port``, ``user``, ``password``, ``database``, ``path``... A
 ``url`` is split into those parts, since a JDBC job builds its own URL.
 """
@@ -23,9 +23,9 @@ The file holds the connection's settings (``debussy.provider.connections``):
 import json
 import secrets
 
+from debussy.connections import resolve_connection
 from debussy.core.contracts.actions.credentials import CREDENTIALS_FOLDER
-from debussy.provider.connections import resolve_connection
-from debussy.provider.routing import storage
+from debussy.routing import storage
 
 
 def folder_uri(staging_bucket: str, dag_id: str, run_id: str, movement: str) -> str:

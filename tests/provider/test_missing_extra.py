@@ -1,6 +1,6 @@
-"""``debussy.provider.missing_extra``: which extra installs a missing module."""
+"""``debussy.registry.providers.missing_extra``: which extra installs a missing module."""
 
-from debussy.provider import missing_extra
+from debussy.registry.providers import missing_extra
 
 
 def test_a_declared_module_names_its_extra():

@@ -14,7 +14,7 @@ With a Spark engine, three more (``spark_resources``):
   ``{artifact_bucket}/debussy/<version>/spark/``, unless the runner uses the
   installed package's files (the local runner);
 * the folder of the staged credentials,
-  ``{staging_bucket}/debussy/credentials/`` (``debussy.provider.connections.staged``);
+  ``{staging_bucket}/debussy/credentials/`` (``debussy.connections.staged``);
 * a lifecycle rule of the staging bucket that deletes the credentials files
   (``debussy/credentials/...json``) one day after they are written, in case a
   run stops before its cleanup task. The folder's own marker does not end in
@@ -35,7 +35,7 @@ Each provider says how to check and create them:
   are shown without the catalog.
 
 A local path is a folder, created with its parents. With a storage root set
-(the local provider, ``debussy.provider.local()``), cloud URIs are folders
+(the local provider, ``debussy.registry.providers.local()``), cloud URIs are folders
 under it.
 
 Nothing here changes or deletes what exists: creating is only for what is
@@ -49,8 +49,8 @@ from importlib import import_module
 from pathlib import Path
 
 from debussy.core.config.environment import BUCKET_KEYS, ConfigEnvironment
-from debussy.provider import declared, local
-from debussy.provider.routing import warehouse as warehouses
+from debussy.registry.providers import declared, local
+from debussy.routing import warehouse as warehouses
 
 #: The environment keys that name a warehouse schema, in TRACER order.
 SCHEMA_KEYS = (
@@ -281,9 +281,8 @@ def spark_resources(environment: ConfigEnvironment) -> list[Resource]:
     """
     if environment.engines.get("spark") is None:
         return []
-    from debussy.core.config.environment import engine_runners
+    from debussy.core.config.environment import engine_declarations, engine_runners
     from debussy.core.contracts.actions.credentials import CREDENTIALS_FOLDER
-    from debussy.engine import spark as spark_engine
 
     try:
         spark = environment.engine("spark")
@@ -291,9 +290,10 @@ def spark_resources(environment: ConfigEnvironment) -> list[Resource]:
         return [Resource("spark", "engines.spark", ["engines.spark"], error=str(error))]
     found = []
     if not engine_runners("spark")[spark.runner].get("packaged_files"):
-        for name in spark_engine.ARTIFACTS:
-            data = Path(spark_engine.packaged_file(name)).read_bytes()
-            uri = spark_engine.artifact_uri(spark.artifact_bucket, name)
+        jobs = import_module(engine_declarations()["spark"]["job_files"])
+        for name in jobs.ARTIFACTS:
+            data = Path(jobs.packaged_file(name)).read_bytes()
+            uri = jobs.artifact_uri(spark.artifact_bucket, name)
             found.append(_file(environment, uri, data, ["artifact_bucket"]))
     folder = f"{spark.staging_bucket}/{CREDENTIALS_FOLDER}"
     if _is_local(folder):

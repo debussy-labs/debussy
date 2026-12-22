@@ -23,7 +23,7 @@ plus the matching readers downstream.
 ``connection`` is the pipeline's ``source_connection``: a secret URI
 (``env:<VARIABLE>``, ``file:<path>`` or a Secret Manager secret) or a
 connection id (``DEBUSSY__CONNECTION__<ID>``), see
-``debussy.provider.connections``. It names a JSON object with either ``url``,
+``debussy.connections``. It names a JSON object with either ``url``,
 a SQLAlchemy URL, or the parts of one:
 ``host``, ``port``, ``user``, ``password``, and optionally ``database``
 (defaults to the pipeline's ``source_name``) and ``driver``. The default
@@ -46,7 +46,7 @@ read without SQLAlchemy, through a DB-API connection over ODBC or JDBC
 ``actian`` and ``actian-jdbc``). ``DBAPI_SOURCES`` lists such sources.
 
 ``output_uri`` is a ``gs://`` URI or a local directory
-(``debussy.provider.routing.storage``). Writing to Cloud Storage uses the credentials
+(``debussy.routing.storage``). Writing to Cloud Storage uses the credentials
 of ``storage_conn_id`` (``debussy.provider.cloud.gcp.credentials``).
 
 ``column_types`` maps column names to the types of the raw table definition, in
@@ -67,10 +67,10 @@ import re
 import warnings
 from typing import Any
 
+from debussy.connections import read_only, resolve_connection
 from debussy.core.contracts import types
 from debussy.engine.casts import arrow_type as arrow_type_of
-from debussy.provider.connections import read_only, resolve_connection
-from debussy.provider.routing.storage import replace_directory
+from debussy.routing.storage import replace_directory
 
 log = logging.getLogger(__name__)
 

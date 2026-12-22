@@ -304,7 +304,7 @@ def too_precise(kind: ColumnType, target: str, most: int) -> str:
 
 
 def _declared(name: str) -> dict:
-    from debussy.provider import declared
+    from debussy.registry.providers import declared
 
     return declared(name)
 

@@ -9,7 +9,8 @@ from unittest import mock
 
 import pytest
 
-from debussy.provider.cloud.azure import airflow, credentials
+from debussy.orchestrator.airflow.integrations import azure as airflow
+from debussy.provider.cloud.azure import credentials
 from debussy.provider.cloud.azure import storage as adls
 
 VARIABLE = "DEBUSSY__AZURE__AZURE_DEBUSSY"

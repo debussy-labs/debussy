@@ -11,7 +11,7 @@ import pytest
 from debussy.core.config.environment import ConfigEnvironment, EnvironmentConfigError
 from debussy.provider.cloud.azure import spark, uris
 from debussy.provider.cloud.azure import storage as adls
-from debussy.provider.routing import storage
+from debussy.routing import storage
 
 LAYERS = {
     "raw": {"raw_vault_bucket": "lake/raw_vault", "raw_dataset": "raw"},

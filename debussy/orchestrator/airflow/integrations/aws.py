@@ -1,11 +1,8 @@
 """Amazon S3 on Airflow.
 
 The hooks of Debussy's own operators for ``s3://`` URIs, with the Amazon provider
-(``debussy[airflow-aws]``), and the boto3 session of an Airflow connection for the local
-functions (``debussy.provider.cloud.aws.credentials``). The only module of
-``debussy.provider.cloud.aws`` that imports Airflow; see
-``debussy.provider.cloud.gcp.airflow`` for why the Airflow side of a cloud is a module
-of its own.
+(``debussy[airflow-aws]``), and the boto3 session of an Airflow connection for the
+provider's functions (``debussy.provider.cloud.aws``).
 """
 
 #: The package with the Amazon provider's hooks.
@@ -40,7 +37,7 @@ def s3_list(pattern: str, conn_id: str | None) -> list[str]:
 
     ``*`` does not cross ``/``.
     """
-    from debussy.provider.routing.storage import glob_regex
+    from debussy.routing.storage import glob_regex
 
     bucket, glob = bucket_and_key(pattern)
     matcher = glob_regex(glob)
@@ -127,7 +124,7 @@ def s3_upload(local_path: str, uri: str, conn_id: str | None) -> None:
 
 
 #: Storage type -> its operations with the provider's hook (see
-#: ``debussy.orchestrator.airflow.operators.storages``).
+#: ``debussy.orchestrator.airflow.storages``).
 STORAGES = {
     "s3": {
         "schemes": ("s3",),
@@ -140,3 +137,7 @@ STORAGES = {
         "provider": PROVIDER_PACKAGE,
     },
 }
+
+#: Connection kind -> the function that reads it
+#: (``debussy.orchestrator.airflow.connections``).
+CONNECTIONS = {"aws": session}

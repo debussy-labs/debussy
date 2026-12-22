@@ -10,7 +10,7 @@ They are for the steps no provider operator covers:
 The other reverse ETL steps use the providers' operators directly
 (``debussy.orchestrator.airflow.tasks.actions``). The storage hooks come from
 the Airflow side of each provider
-(``debussy.orchestrator.airflow.operators.storages``), so this module holds
+(``debussy.orchestrator.airflow.storages``), so this module holds
 no cloud-specific code.
 """
 
@@ -19,7 +19,7 @@ from contextlib import closing
 from airflow.sdk import BaseOperator
 
 from debussy.core.contracts import types
-from debussy.orchestrator.airflow.operators import connections, storages
+from debussy.orchestrator.airflow import connections, storages
 
 
 class RdbmsToStorageOperator(BaseOperator):
@@ -33,7 +33,7 @@ class RdbmsToStorageOperator(BaseOperator):
     provider) connects to it and the query is read into a DataFrame
     (``debussy.engine.pandas.rdbms.read_connection``), and the Google
     provider's ``GCSHook`` (the hook of ``output_uri``'s storage, see
-    ``debussy.orchestrator.airflow.operators.storages``) replaces the files under
+    ``debussy.orchestrator.airflow.storages``) replaces the files under
     ``output_uri`` with one
     file in ``file_format`` (``parquet``). The hash key, the casts to the raw
     table's types and the file formats are the local implementation's
@@ -126,7 +126,7 @@ class StorageToRdbmsOperator(BaseOperator):
     ``storage_file_uri`` names a file, or files with ``*`` in the file name
     (the warehouse's sharded export, ``part-*.parquet``). The hook of their
     storage (the Google provider's ``GCSHook`` for ``gs://``, see
-    ``debussy.orchestrator.airflow.operators.storages``) lists them and
+    ``debussy.orchestrator.airflow.storages``) lists them and
     downloads each one to a temporary folder, one at a time; each file is read
     in batches of ``batch_size`` rows, as the local implementation reads it
     (``debussy.engine.pandas.reverse_etl.iter_files``). The destination's own

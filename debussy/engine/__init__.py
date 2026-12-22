@@ -14,18 +14,6 @@ engine:
   file (defaults and the questions that change them, ``debussy init``)
   (``debussy.core.config.environment.scaffold``).
 
-Engines that run in the task's process, such as pandas, declare nothing.
+Engines that run in the task's process, such as pandas, declare nothing. A new engine
+with declarations adds its package to ``ENGINE_PACKAGES`` (``debussy.registry.engines``).
 """
-
-from importlib import import_module
-
-#: The engine packages with declarations, in order.
-ENGINE_PACKAGES = ("debussy.engine.spark",)
-
-
-def declared(name: str) -> dict:
-    """The ``name`` declarations of every engine package, merged."""
-    merged: dict = {}
-    for package in ENGINE_PACKAGES:
-        merged.update(getattr(import_module(package), name, {}))
-    return merged

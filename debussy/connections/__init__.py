@@ -4,7 +4,7 @@ A pipeline names a connection in one of two ways:
 
 * A secret URI (``env:<VARIABLE>``, ``file:<path>`` or a prefix a provider
   declares in ``SECRET_STORES``, such as ``projects/<project>/secrets/<name>``;
-  see ``debussy.provider.connections.secrets``), which holds the connection as
+  see ``debussy.connections.secrets``), which holds the connection as
   a JSON object.
 * A bare connection id, such as ``mysql_dev``: the JSON object in the
   environment variable ``DEBUSSY__CONNECTION__<ID>`` (the id in upper case,
@@ -22,8 +22,8 @@ SQLAlchemy URL), or ``type``, ``host``, ``port``, ``user``, ``password``,
 import json
 import os
 
-from debussy.provider import declared
-from debussy.provider.connections.secrets import read_secret
+from debussy.connections.secrets import read_secret
+from debussy.registry.providers import declared
 
 #: The secret URI prefixes every run knows; providers add theirs
 #: (``SECRET_STORES``).

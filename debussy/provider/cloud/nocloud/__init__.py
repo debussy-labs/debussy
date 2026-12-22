@@ -28,7 +28,7 @@ from pathlib import Path
 
 from debussy.core.local import local_data, local_storage
 
-#: The warehouses this provider implements (``debussy.provider.routing.warehouse``).
+#: The warehouses this provider implements (``debussy.routing.warehouse``).
 WAREHOUSES = {"duckdb": "debussy.provider.cloud.nocloud.duckdb.warehouse"}
 
 #: dbt adapter type -> the function that fills its targets of a profiles file
@@ -60,16 +60,16 @@ SPARK_RUNNERS = {
 SPARK_DEFAULT_RUNNERS = {"none": "local"}
 
 #: A setting that picks a warehouse: the DuckDB file (``debussy run
-#: --warehouse``) picks DuckDB (``debussy.provider.routing.warehouse``).
+#: --warehouse``) picks DuckDB (``debussy.routing.warehouse``).
 WAREHOUSE_VARIABLES = {"DEBUSSY__NOCLOUD__WAREHOUSE": "duckdb"}
 
 #: The warehouse of a local run with none configured.
 LOCAL_WAREHOUSE = "duckdb"
 #: What the local warehouse is, for the warning of runs with no warehouse
-#: configured (``debussy.provider.routing.warehouse.use_local_defaults``).
+#: configured (``debussy.routing.warehouse.use_local_defaults``).
 LOCAL_WAREHOUSE_FILE = "DuckDB file"
 
-#: Top-level module -> the extra that installs it (``debussy.provider.missing_extra``).
+#: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"duckdb": "nocloud", "pyspark": "spark"}
 
 STORAGE_ROOT_VARIABLE = "DEBUSSY__NOCLOUD__STORAGE_ROOT"
@@ -99,7 +99,7 @@ def default_warehouse_path() -> Path:
 def default_storage_root() -> Path:
     """The storage root of a local run with no warehouse configured.
 
-    See ``debussy.provider.routing.warehouse.use_local_defaults``. It is also the root
+    See ``debussy.routing.warehouse.use_local_defaults``. It is also the root
     of ``debussy run --local``: ``data/storage`` in the local home.
     """
     return local_storage()

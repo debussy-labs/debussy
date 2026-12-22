@@ -117,7 +117,7 @@ class Provider:
 class Warehouse:
     """The warehouse the ``warehouse.*`` actions run on, and its credentials.
 
-    See ``debussy.provider.routing.warehouse``. A warehouse of the platform's cloud
+    See ``debussy.routing.warehouse``. A warehouse of the platform's cloud
     (BigQuery) uses the platform's credentials; a warehouse that is a service of its own
     (Actian) gives its ``connection_id``. ``catalog`` is the first level of table names
     (``<catalog>.<schema>.<table>``): a Snowflake database, a Databricks catalog. Left

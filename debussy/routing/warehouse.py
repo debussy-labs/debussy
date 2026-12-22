@@ -8,11 +8,11 @@ cannot run raises ``NotImplementedError``), plus, optionally,
 ``column_type`` (the warehouse's type of an ISO SQL column, a ``ValueError`` when it has
 none: ``check_columns`` calls it before a run), and ``schema_exists`` and
 ``create_schema`` for ``debussy env check`` and
-``debussy env create`` (``debussy.provider.routing.resources``). This module collects them from
-``debussy.provider.PROVIDER_PACKAGES``, and the orchestrators run the configured one
+``debussy env create`` (``debussy.routing.resources``). This module collects them from
+``debussy.registry.providers.PROVIDER_PACKAGES``, and the orchestrators run the configured one
 (``local_warehouse``, ``airflow_warehouse``): the local orchestrator calls its
 functions, and the Airflow orchestrator builds the provider's operators
-(``AIRFLOW_WAREHOUSES`` in ``debussy.provider.<kind>.<name>.airflow``) or, without them,
+(``AIRFLOW_WAREHOUSES`` in ``debussy.orchestrator.airflow.integrations``) or, without them,
 runs the functions in the task.
 
 To add a warehouse, for example Redshift:
@@ -21,15 +21,15 @@ To add a warehouse, for example Redshift:
    the params of ``debussy.core.contracts.actions.warehouse``.
 2. Declare ``WAREHOUSES = {"redshift": "debussy.provider.cloud.aws.redshift.warehouse"}`` in
    ``debussy/provider/cloud/aws/__init__.py`` (the package is already in
-   ``debussy.provider.PROVIDER_PACKAGES``).
+   ``debussy.registry.providers.PROVIDER_PACKAGES``).
 3. Optionally, on Airflow, declare ``AIRFLOW_WAREHOUSES = {"redshift":
-   factory}`` in ``debussy/provider/cloud/aws/airflow.py``, building the provider's
+   factory}`` in ``debussy/orchestrator/airflow/integrations/aws.py``, building the provider's
    operators (``S3ToRedshiftOperator``...). Until then, its actions run on
    Airflow with ``DebussyActionOperator``.
 
 A cloud-agnostic warehouse (Snowflake, Databricks, Actian...) gets a provider
 package of its own, such as ``debussy/provider/snowflake``, added to
-``debussy.provider.PROVIDER_PACKAGES``.
+``debussy.registry.providers.PROVIDER_PACKAGES``.
 """
 
 import logging
@@ -40,7 +40,7 @@ from types import ModuleType
 
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as contract
-from debussy.provider import declared, local
+from debussy.registry.providers import declared, local
 
 log = logging.getLogger(__name__)
 _warned = False
@@ -115,7 +115,7 @@ def use_local_defaults() -> None:
     """When no warehouse is configured, warn that a local run uses the DuckDB file.
 
     The warning is once per process. If no storage root is set, it also says the run
-    uses the local storage folder (``debussy.provider.local()``), and sets that folder.
+    uses the local storage folder (``debussy.registry.providers.local()``), and sets that folder.
     """
     global _warned
     if configured_warehouse() is not None:

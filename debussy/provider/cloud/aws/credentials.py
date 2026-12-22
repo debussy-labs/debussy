@@ -1,7 +1,7 @@
 """Which credentials and region an AWS connection id uses.
 
-Inside an Airflow task, ``conn_id`` names an Airflow connection (type
-``aws``), read by ``debussy.provider.cloud.aws.airflow.session``. Elsewhere it
+In a task of an orchestrator that keeps its own connections (Airflow, type ``aws``),
+``conn_id`` names one of them (``debussy.connections.orchestrated``). Elsewhere it
 selects:
 
 * ``DEBUSSY__AWS__<CONN_ID>`` (the connection id in upper case), a JSON
@@ -16,6 +16,8 @@ selects:
 import json
 import os
 from dataclasses import dataclass
+
+from debussy.connections.orchestrated import connection_reader
 
 DEFAULT_CONN_ID = "aws_default"
 KEYS = (
@@ -63,15 +65,12 @@ def aws_settings(conn_id: str | None) -> AwsSettings:
 def session(conn_id: str | None):
     """A boto3 session for ``conn_id`` and the endpoint URL to use with it.
 
-    The endpoint URL is ``None`` for AWS itself. The session comes from its Airflow
-    connection when this runs inside an Airflow task, else ``aws_settings``.
+    The endpoint URL is ``None`` for AWS itself. The session comes from the
+    orchestrator's connection when it keeps them, else ``aws_settings``.
     """
-    if os.environ.get("AIRFLOW_CTX_DAG_ID"):
-        # Inside an Airflow task (it exports AIRFLOW_CTX_* variables): the
-        # Airflow side reads the connection, imported only here.
-        from debussy.provider.cloud.aws import airflow
-
-        return airflow.session(conn_id or DEFAULT_CONN_ID)
+    read = connection_reader("aws")
+    if read:
+        return read(conn_id or DEFAULT_CONN_ID)
     import boto3
 
     settings = aws_settings(conn_id)

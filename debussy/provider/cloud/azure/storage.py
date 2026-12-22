@@ -1,7 +1,7 @@
 """Azure Data Lake Storage Gen2: read, write, list and copy files.
 
 It also replaces the files under a folder, and has the containers of ``debussy env``
-(``debussy.provider.routing``). URIs are
+(``debussy.routing``). URIs are
 ``abfss://<container>@<account>.dfs.core.windows.net/<path>``; a "bucket" is
 ``<container>@<account>.dfs.core.windows.net``.
 """
@@ -10,7 +10,7 @@ import logging
 
 from debussy.provider.cloud.azure.credentials import service_client
 from debussy.provider.cloud.azure.uris import split
-from debussy.provider.routing.storage import glob_regex
+from debussy.routing.storage import glob_regex
 
 log = logging.getLogger(__name__)
 
@@ -156,8 +156,8 @@ def copy_to(
     ``destination_connection_id``. With a storage root set, both URIs are files under
     it.
     """
-    from debussy.provider import local
-    from debussy.provider.routing.storage import read_file, write_file
+    from debussy.registry.providers import local
+    from debussy.routing.storage import read_file, write_file
 
     if not destination_uri.startswith(("abfs://", "abfss://")):
         raise ValueError(
