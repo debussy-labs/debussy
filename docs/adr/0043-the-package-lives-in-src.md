@@ -9,4 +9,4 @@
 
 **Consequences.** Nothing changes for users. Nothing runs from a clone without installing it first, and clones from before this change need the install again. Paths in the repository are one level longer; `git log --follow` and `git blame` still reach the history of a moved file. Editable installs still hide a file missing from the wheel, so only "Minimal install" and the release check see it.
 
-**References.** [ADR-0003](0003-one-package-named-debussy-without-1-x-shims.md), [ADR-0019](0019-code-layout-rules-enforced-by-a-test.md); `tests/test_code_layout.py`.
+**References.** [#197](https://github.com/debussy-labs/debussy/pull/197), [ADR-0003](0003-one-package-named-debussy-without-1-x-shims.md), [ADR-0019](0019-code-layout-rules-enforced-by-a-test.md); `tests/test_code_layout.py`.
