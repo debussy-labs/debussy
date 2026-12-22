@@ -32,7 +32,7 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 - `core/config/` reads the environment and the pipeline YAML; `core/lifecycle.py` has the start and end every pipeline shares.
 - `pipeline/` has one package per pipeline type at its root; a pipeline type uses a folder for a layer (`motif/`, `phrase/`) only when it has more than one module.
 - `orchestrator/local/` stays minimal: no scheduler ([ADR-0010](docs/adr/0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md)).
-- Only a provider's `airflow.py` imports Airflow, and `airflow_connection.py` when the provider's local functions also read Airflow connections ([ADR-0009](docs/adr/0009-provider-operators-first-on-airflow-framework-code-as-fallback.md)).
+- A provider's `airflow.py` is the only module of that provider that imports Airflow ([ADR-0009](docs/adr/0009-provider-operators-first-on-airflow-framework-code-as-fallback.md)). The exception, until the Airflow code leaves the provider packages, is `airflow_connection.py` in Google Cloud and Azure (the ADR's known gap); do not add another.
 
 **Protocols live with who defines them.** A phrase or motif protocol goes in the package of the consumer that accepts several implementations of it (`debussy.pipeline.<type>.protocols`). When it gets consumers in more than one pipeline type, it moves up to `debussy.core.model` as a generic role.
 
