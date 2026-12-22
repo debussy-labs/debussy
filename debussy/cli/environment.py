@@ -128,6 +128,14 @@ def cmd_env(args, out, ask_input=input) -> int:
             return EXIT_FAILED
     failed = 0
     for resource in missing:
+        if resource.create is None:
+            failed += 1
+            print(
+                f"  failed   {resource.kind:<7} {resource.name}: "
+                "Debussy cannot create it, create it yourself",
+                file=out,
+            )
+            continue
         try:
             resource.create()
             print(f"  created  {resource.kind:<7} {resource.name}", file=out)
