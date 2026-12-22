@@ -258,6 +258,41 @@ def test_credentials_without_a_key_use_application_default(monkeypatch):
     assert gcp._connection_credentials_without_provider("gcp") == ("adc", "legacy")
 
 
+def test_credentials_from_a_key_file_without_the_google_provider(monkeypatch):
+    """No Google provider: the credentials come from the connection's extras."""
+    from google.oauth2 import service_account
+
+    from debussy.provider.cloud.gcp import airflow_connection as gcp
+
+    class Connection:
+        extra_dejson = {"key_path": "~/key.json"}
+
+    class Credentials:
+        project_id = "key-proj"
+
+    paths = []
+
+    def from_file(cls, path, scopes):
+        paths.append(path)
+        return Credentials()
+
+    monkeypatch.setenv("HOME", "/home/airflow")
+    monkeypatch.setitem(
+        sys.modules, "airflow.providers.google.common.hooks.base_google", None
+    )
+    monkeypatch.setattr(
+        "airflow.sdk.BaseHook",
+        type("Hook", (), {"get_connection": staticmethod(lambda c: Connection())}),
+    )
+    monkeypatch.setattr(
+        service_account.Credentials, "from_service_account_file", classmethod(from_file)
+    )
+    creds, project = gcp.connection_credentials("gcp")
+    assert isinstance(creds, Credentials)
+    assert project == "key-proj"
+    assert paths == ["/home/airflow/key.json"]
+
+
 def test_the_fallback_names_the_extra_of_a_missing_client_library(monkeypatch):
     """Without the client libraries, the task says which extra to install."""
     from debussy.orchestrator.airflow.tasks import fallback
