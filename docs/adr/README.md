@@ -53,9 +53,9 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0006](0006-a-semantic-model-composition-movement-phrase-motif.md) | A semantic model: composition, movement, phrase, motif | Accepted | 1.x; restated in Phase 4 (#81) |
 | [0007](0007-yaml-first-python-second-one-load-dags.md) | YAML first, Python second, one `load_dags` | Accepted | Phase 1 (2026-11) |
 | [0008](0008-motifs-emit-named-actions-orchestrators-implement-them.md) | Motifs emit named actions; orchestrators implement them | Accepted | 2026-12-04 (pattern started in Phase 2) |
-| [0009](0009-provider-operators-first-on-airflow-framework-code-as-fallback.md) | Provider operators first on Airflow, framework code as fallback | Accepted | 2026-12-04 |
+| [0009](0009-provider-operators-first-on-airflow-framework-code-as-fallback.md) | Provider operators first on Airflow, framework code as fallback | Superseded by [0041](0041-what-only-an-orchestrator-has-lives-with-it.md) | 2026-12-04 |
 | [0010](0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md) | A local orchestrator and a CLI, without a scheduler | Accepted | Phase 3 (2026-11/12) |
-| [0011](0011-core-names-no-provider-declarations-and-guard-tests.md) | Core names no provider: declarations and guard tests | Accepted | 2026-12-07/08 |
+| [0011](0011-core-names-no-provider-declarations-and-guard-tests.md) | Core names no provider: declarations and guard tests | Superseded by [0042](0042-components-depend-in-one-direction-through-a-registry.md) | 2026-12-07/08 |
 | [0012](0012-a-neutral-warehouse-contract.md) | A neutral warehouse contract | Accepted | 2026-12-07 |
 | [0013](0013-install-only-what-you-use-extras-per-cloud-and-engine.md) | Install only what you use: extras per cloud and engine | Accepted | Phase 2 (2026-11) |
 | [0014](0014-an-opinionated-layer-model-tracer.md) | An opinionated layer model: TRACER | Accepted | 2026-12-07 |

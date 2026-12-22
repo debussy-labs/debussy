@@ -1,6 +1,6 @@
 # ADR-0011: Core names no provider: declarations and guard tests
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0042](0042-components-depend-in-one-direction-through-a-registry.md)
 - **Date**: 2026-12-07/08
 
 **Context.** A framework that claims to be cloud-agnostic drifts back to one cloud when core code mentions BigQuery or `gs://` "just this once".
