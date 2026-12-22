@@ -401,6 +401,12 @@ def test_cast_columns_refuses_a_value_that_does_not_fit(value, kind):
         rdbms.cast_columns(frame, {"a": kind})
 
 
+def test_cast_columns_keeps_times_and_leaves_arrays():
+    frame = pd.DataFrame({"at": [time(1, 2)], "tags": [["a"]]})
+    cast = rdbms.cast_columns(frame, {"at": "TIME", "tags": "VARCHAR ARRAY"})
+    assert cast.to_dict("records") == [{"at": time(1, 2), "tags": ["a"]}]
+
+
 def test_a_duration_over_a_day_is_not_a_time():
     frame = pd.DataFrame({"a": [timedelta(hours=30)]})
     with pytest.raises(ValueError, match="not a time of day"):

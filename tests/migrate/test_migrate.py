@@ -12,6 +12,7 @@ import pytest
 from debussy.cli import main
 from debussy.cli.migrate.pipelines import Migrated, migrate_pipeline
 from debussy.cli.migrate.table_types import (
+    is_table_definition,
     migrate_table_types,
     python_definitions,
 )
@@ -433,3 +434,18 @@ def test_definitions_in_python_are_left_by_hand():
     text = 'm = {"raw_table_definition": {"fields": [\n{"data_type": "INT64"}]}}\n'
     assert python_definitions(Path("p.py"), text)[0].startswith("line 2: column types")
     assert python_definitions(Path("p.py"), text + '"type_system"') == []
+    assert python_definitions(Path("p.py"), "raw_table_definition = 'a.yaml'") == []
+
+
+def test_a_document_marker_and_a_commented_type_stay():
+    migrated = table_types(
+        "---\nfields:\n  # data_type: whatever\n  - {name: a, data_type: INT64}\n"
+    )
+    assert migrated.new == (
+        "---\ntype_system: iso\nfields:\n  # data_type: whatever\n"
+        "  - {name: a, data_type: BIGINT}\n"
+    )
+
+
+def test_a_file_that_is_not_yaml_is_no_table_definition():
+    assert not is_table_definition("data_type: [\n")

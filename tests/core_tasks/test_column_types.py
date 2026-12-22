@@ -65,6 +65,7 @@ def test_parse(text, canonical):
         ("", "expected its name"),
         (5, "expected its name"),
         ("VARCHAR(0)", "at least 1"),
+        ("VARCHAR(", "ends too soon"),
         ("VARCHAR(10", "expected ',' or '"),
         ("VARCHAR(a)", "expected a number"),
         ("VARCHAR(1, 2)", "too many numbers"),
@@ -77,6 +78,7 @@ def test_parse(text, canonical):
         ("INTEGER ARRAY ARRAY", "nested arrays"),
         ("INTEGER MULTISET", "unexpected"),
         ("INTERVAL MONTH TO DAY", "do not go together"),
+        ("ROW(x INTEGER y DATE)", "expected ',' or '"),
         ("ROW(1 INTEGER)", "expected a field name"),
         ("INTEGER;", "not an ISO SQL type"),
     ],
@@ -246,3 +248,18 @@ def test_action_params_without_type_system_are_read_as_bigquery():
     assert types.iso_columns(None, None) is None
     with pytest.warns(DebussyDeprecationWarning, match="column_types param"):
         assert types.iso_types({"a": "INT64"}, None) == {"a": "BIGINT"}
+
+
+def test_action_params_take_inline_arrays_and_rows():
+    tags, point = types.iso_columns(
+        [
+            {"name": "tags", "type": "VARCHAR ARRAY"},
+            {"name": "point", "type": "ROW(x INT)"},
+        ],
+        "iso",
+    )
+    assert (tags["type"], tags["mode"]) == ("VARCHAR", "REPEATED")
+    assert (point["type"], point["fields"]) == (
+        "ROW",
+        [{"name": "x", "type": "INTEGER"}],
+    )

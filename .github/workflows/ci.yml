@@ -79,7 +79,7 @@ jobs:
   # Airflow's constraints. This job installs uv.lock instead, so a change to the
   # lock (a Dependabot update, a new floor) is tested too. It runs on the lowest
   # and the highest Python the package supports. The spark extra is left out
-  # (its tests need Maven, like the job above) and so is airflow-mysql, whose
+  # (test-spark runs its tests, which need Maven) and so is airflow-mysql, whose
   # mysqlclient is built against the MySQL client headers.
   #
   # On Python 3.14, the job with every extra measures the coverage and uploads it
@@ -241,6 +241,45 @@ jobs:
             --summary "$SLICE/dbt.json"
           python -c "import duckdb, sys; rows = duckdb.connect(sys.argv[1]).execute('SELECT count(*) FROM debussy_refined.films_per_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows != 3)" "$SLICE/warehouse.duckdb"
 
+  # The tests of the Spark jobs, on a local Spark session. The other test jobs
+  # leave the spark extra out and skip them. Codecov merges this coverage with
+  # that of test-locked.
+  test-spark:
+    name: Test Spark jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # As in no-cloud-e2e: Google's Maven Central mirror.
+      DEFAULT_ARTIFACT_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2/
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.15" # the version that wrote uv.lock
+          cache-suffix: test-spark
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install DuckDB, PySpark and the test tools (uv.lock)
+        run: uv sync --locked --python 3.14 --extra nocloud --extra spark
+
+      - name: Test
+        run: uv run --no-sync pytest -v tests/engine_spark --cov --cov-report=xml
+
+      - name: Upload coverage to Codecov
+        if: github.actor != 'dependabot[bot]'
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage.xml
+          use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
+
   # The SQLite -> DuckDB ingestion and the DuckDB -> SQLite reverse ETL
   # examples on both orchestrators (Airflow: `airflow dags test`, one process,
   # SQLite metadata database, no scheduler), with pandas and the local Spark
@@ -364,7 +403,7 @@ jobs:
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [lint, test, test-locked, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e]
+    needs: [lint, test, test-locked, test-spark, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -376,3 +415,4 @@ jobs:
           test "${{ needs.minimal-install.result }}" = "success"
           test "${{ needs.dbt-no-cloud.result }}" = "success"
           test "${{ needs.no-cloud-e2e.result }}" = "success"
+          test "${{ needs.test-spark.result }}" = "success"
