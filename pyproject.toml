@@ -161,6 +161,7 @@ dependencies = { file = ["requirements.txt"] }
 readme = { file = ["README.md", "CHANGELOG.md"], content-type = "text/markdown" }
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["debussy*"]
 namespaces = true
 
@@ -203,21 +204,21 @@ ignore = []
 # Public modules, classes and methods need a docstring only in the packages
 # listed here as done (D1); the others are still to write. Remove this line
 # when they are.
-"!debussy/core/model/**" = ["D1"]
+"!src/debussy/core/model/**" = ["D1"]
 "tests/**" = ["D", "S101", "S106", "S108", "S324", "S603", "S608"]
 # These modules build SQL from the pipeline's own configuration: values go in as
 # bound parameters, identifiers are quoted (quote, table_name), and the queries
 # in the YAML are the pipeline author's own.
-"debussy/engine/pandas/reverse_etl.py" = ["S608"]
-"debussy/engine/pandas/staging.py" = ["S608"]
-"debussy/provider/cloud/nocloud/duckdb/jobs.py" = ["S608"]
-"debussy/provider/cloud/nocloud/duckdb/tables.py" = ["S608"]
-"debussy/provider/platform/actian/data_platform/sql.py" = ["S608"]
-"debussy/provider/platform/actian/data_platform/warehouse.py" = ["S608"]
+"src/debussy/engine/pandas/reverse_etl.py" = ["S608"]
+"src/debussy/engine/pandas/staging.py" = ["S608"]
+"src/debussy/provider/cloud/nocloud/duckdb/jobs.py" = ["S608"]
+"src/debussy/provider/cloud/nocloud/duckdb/tables.py" = ["S608"]
+"src/debussy/provider/platform/actian/data_platform/sql.py" = ["S608"]
+"src/debussy/provider/platform/actian/data_platform/warehouse.py" = ["S608"]
 # AutoAddPolicy only when the connection sets no_host_key_check, like Airflow's
 # SFTP hook; otherwise the system's known hosts decide. Kept out of the file, so
 # the line stays as it was.
-"debussy/provider/transfer/sftp/__init__.py" = ["S507"]
+"src/debussy/provider/transfer/sftp/__init__.py" = ["S507"]
 
 
 [tool.ruff.lint.pydocstyle]

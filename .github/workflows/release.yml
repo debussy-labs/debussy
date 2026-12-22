@@ -6,7 +6,7 @@ name: Release
 #
 # After publishing, a GitHub Release with generated notes is created for the tag.
 #
-# To release: set __version__ in debussy/__init__.py, merge it, then push a tag
+# To release: set __version__ in src/debussy/__init__.py, merge it, then push a tag
 # that matches it (version 2.0.0 is tag v2.0.0).
 
 on:

@@ -23,11 +23,11 @@ the task with ``DebussyActionOperator``.
 
 To add a runner, for example EMR Serverless:
 
-1. Write ``debussy/provider/cloud/aws/emr_serverless_runner.py`` with ``submit``.
+1. Write ``src/debussy/provider/cloud/aws/emr_serverless_runner.py`` with ``submit``.
 2. Declare ``SPARK_RUNNERS = {"emr_serverless": {"module": ..., "runtime":
-   False, "platform": "aws"}}`` in ``debussy/provider/cloud/aws/__init__.py``.
+   False, "platform": "aws"}}`` in ``src/debussy/provider/cloud/aws/__init__.py``.
 3. Optionally declare ``AIRFLOW_SPARK_RUNNERS`` in
-   ``debussy/orchestrator/airflow/integrations/aws.py``, building ``EmrServerlessStartJobOperator``.
+   ``src/debussy/orchestrator/airflow/integrations/aws.py``, building ``EmrServerlessStartJobOperator``.
 
 A cloud-agnostic platform (Databricks...) gets a provider package of its own.
 """

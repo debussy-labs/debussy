@@ -13,7 +13,7 @@ Debussy describes every pipeline with four musical terms, from the whole to the 
 
 ### Composition
 
-A whole pipeline: what one pipeline YAML file (or one Python config object) describes. It has a type, such as `rdbms_ingestion` or `reverse_etl_warehouse_to_rdbms` (the `composition_type` key, listed in `COMPOSITION_TYPES` in `debussy/pipeline/__init__.py`), and is made of movements. Playing a composition gives one workflow, or one per movement (see [Play](#play)).
+A whole pipeline: what one pipeline YAML file (or one Python config object) describes. It has a type, such as `rdbms_ingestion` or `reverse_etl_warehouse_to_rdbms` (the `composition_type` key, listed in `COMPOSITION_TYPES` in `src/debussy/pipeline/__init__.py`), and is made of movements. Playing a composition gives one workflow, or one per movement (see [Play](#play)).
 
 _Avoid:_ "DAG" for the composition itself. A DAG is what Airflow builds from it.
 
@@ -37,7 +37,7 @@ The model's public verb ([ADR-0034](docs/adr/0034-play-is-the-models-public-verb
 
 ### Pipeline type
 
-A family of compositions that Debussy ships: data ingestion, data transformation and reverse ETL, one package each under `debussy/pipeline/`. Each package holds its compositions, configs, movements, phrases and motifs.
+A family of compositions that Debussy ships: data ingestion, data transformation and reverse ETL, one package each under `src/debussy/pipeline/`. Each package holds its compositions, configs, movements, phrases and motifs.
 
 ### Template
 
@@ -101,7 +101,7 @@ The cloud the data platform runs on: the top-level `platform:` section, with `ty
 
 ### Provider
 
-A package under `debussy/provider/` that integrates where data and credentials are, grouped by kind: `cloud/` (GCP, AWS, Azure, `nocloud`), `platform/` (Actian) and `transfer/` (SFTP). In the environment, `providers:` lists the other clouds a pipeline reads from or writes to, by a name you choose; never the platform itself.
+A package under `src/debussy/provider/` that integrates where data and credentials are, grouped by kind: `cloud/` (GCP, AWS, Azure, `nocloud`), `platform/` (Actian) and `transfer/` (SFTP). In the environment, `providers:` lists the other clouds a pipeline reads from or writes to, by a name you choose; never the platform itself.
 
 ### Declaration
 

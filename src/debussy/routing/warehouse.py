@@ -17,18 +17,18 @@ runs the functions in the task.
 
 To add a warehouse, for example Redshift:
 
-1. Write ``debussy/provider/cloud/aws/redshift/warehouse.py`` with the five functions, taking
+1. Write ``src/debussy/provider/cloud/aws/redshift/warehouse.py`` with the five functions, taking
    the params of ``debussy.core.contracts.actions.warehouse``.
 2. Declare ``WAREHOUSES = {"redshift": "debussy.provider.cloud.aws.redshift.warehouse"}`` in
-   ``debussy/provider/cloud/aws/__init__.py`` (the package is already in
+   ``src/debussy/provider/cloud/aws/__init__.py`` (the package is already in
    ``debussy.registry.providers.PROVIDER_PACKAGES``).
 3. Optionally, on Airflow, declare ``AIRFLOW_WAREHOUSES = {"redshift":
-   factory}`` in ``debussy/orchestrator/airflow/integrations/aws.py``, building the provider's
+   factory}`` in ``src/debussy/orchestrator/airflow/integrations/aws.py``, building the provider's
    operators (``S3ToRedshiftOperator``...). Until then, its actions run on
    Airflow with ``DebussyActionOperator``.
 
 A cloud-agnostic warehouse (Snowflake, Databricks, Actian...) gets a provider
-package of its own, such as ``debussy/provider/snowflake``, added to
+package of its own, such as ``src/debussy/provider/snowflake``, added to
 ``debussy.registry.providers.PROVIDER_PACKAGES``.
 """
 

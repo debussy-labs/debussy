@@ -22,7 +22,7 @@ clean-test:
 
 # Not enforced yet: CI runs it as a non-blocking job.
 ty:
-	ty check debussy
+	ty check src/debussy
 
 # Run it in an active virtual environment (uv venv && source .venv/bin/activate).
 install:

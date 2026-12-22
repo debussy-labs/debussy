@@ -408,7 +408,7 @@ With the pandas load, a run that fails halfway keeps the batches it committed, a
 
 ## 9. A task in a local run
 
-`debussy run` runs the plan's tasks in topological order (`debussy/orchestrator/local/runner.py`). After the first failure no other task starts, except the `always_run` ones (cleanup). The run summary records each task's state, and `--resume` reads it back.
+`debussy run` runs the plan's tasks in topological order (`src/debussy/orchestrator/local/runner.py`). After the first failure no other task starts, except the `always_run` ones (cleanup). The run summary records each task's state, and `--resume` reads it back.
 
 ```mermaid
 stateDiagram-v2

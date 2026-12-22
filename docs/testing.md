@@ -13,7 +13,7 @@ Every pull request runs `.github/workflows/ci.yml`. Its jobs are:
 | Test from uv.lock | The test suite with the locked dependencies (`uv sync --locked`); on Python 3.14 it measures the coverage and uploads it to [Codecov](https://app.codecov.io/gh/debussy-labs/debussy), which reports it on each pull request without failing it |
 | Test Spark jobs | The tests of the Spark jobs (`tests/engine_spark`) on a local Spark session, with their coverage; the other test jobs skip them |
 | Core without Airflow | The core and the local orchestrator import and run without Airflow installed |
-| Minimal install | `debussy[nocloud]` alone, with no cloud SDK and no Airflow: `debussy validate` and `debussy run` of the no-cloud examples |
+| Minimal install | `debussy[nocloud]` alone, built and installed as a user does (the other jobs install it in editable mode), with no cloud SDK and no Airflow: `debussy validate` and `debussy run` of the no-cloud examples |
 | No cloud, end to end (3 shards) | The SQLite and DuckDB cases of the end-to-end script (section 5), locally and on Airflow, with pandas and Spark |
 | Types (ty, not blocking) | `ty check debussy`; its diagnostics do not fail the build yet |
 | Lint and test | Passes when every blocking job above passed: one check that sums them up |

@@ -20,7 +20,7 @@ here: the limits are the project's, agreed in the guide.
 
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parents[1] / "debussy"
+PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 
 MAX_ITEMS = 15
 MAX_LEVELS = 4
@@ -64,6 +64,14 @@ def _import_path(module: Path) -> list[str]:
 
 def test_the_package_has_modules():
     assert len(_modules()) > 50
+
+
+def test_the_package_is_the_only_one_in_src():
+    """Beside it, or at the root, a package would be imported without being
+    installed, or end up in the wheel."""
+    root = PACKAGE.parents[1]
+    assert _items(PACKAGE.parent) == ["debussy"]
+    assert not _has_code(root / "debussy")
 
 
 def _relative(path: Path) -> str:
