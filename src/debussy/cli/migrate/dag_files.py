@@ -9,6 +9,7 @@ in 2.0 one ``load_dags`` file replaces all of them. Other files that import
 import ast
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeGuard
 
 #: ``airflow_easy_setup``'s parameters, in order.
 EASY_SETUP_PARAMETERS = (
@@ -53,7 +54,7 @@ def _constant(node) -> str | None:
     )
 
 
-def _is_easy_setup(node) -> bool:
+def _is_easy_setup(node) -> TypeGuard[ast.Call]:
     if not isinstance(node, ast.Call):
         return False
     func = node.func
@@ -127,10 +128,9 @@ def debussy_concert_imports(text: str) -> list[tuple[int, str]]:
         return []
     found = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
-            "debussy_concert"
-        ):
-            found.append((node.lineno, node.module))
+        if isinstance(node, ast.ImportFrom):
+            if node.module and node.module.startswith("debussy_concert"):
+                found.append((node.lineno, node.module))
         elif isinstance(node, ast.Import):
             found.extend(
                 (node.lineno, alias.name)

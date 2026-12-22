@@ -194,7 +194,7 @@ The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` a
 
 ## RDBMS ingestion with Spark
 
-With `engine: spark`, the extraction runs as a Spark job: `debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine, casts the columns to the raw table's types (as the pandas engine does: SQLite returns timestamps as text, which BigQuery would refuse) and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
+With `engine: spark`, the extraction runs as a Spark job: `src/debussy/engine/spark/rdbms_to_storage.py`, which reads the query over JDBC, adds the same `_hash_key` as the pandas engine, casts the columns to the raw table's types (as the pandas engine does: SQLite returns timestamps as text, which BigQuery would refuse) and writes Parquet to the raw vault. Where the job runs is the Spark runner, chosen in the environment, so the same pipeline runs on a laptop, in CI or on a cluster:
 
 ```yaml
 # environment.yaml
@@ -272,7 +272,7 @@ export DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "localhost", "u
 
 ## Reverse ETL to a database with Spark
 
-With `engine: spark`, the load runs as a Spark job on the environment's Spark runner, as [the RDBMS ingestion with Spark](#rdbms-ingestion-with-spark) does: `debussy/engine/spark/storage_to_rdbms.py` reads the exported Parquet files and writes them over JDBC into a staging table, `<table>__dby_<id>` next to the destination, with parallel connections. Then `rdbms.merge` moves the staging rows into the destination in one transaction, by its primary key (`INSERT ... SELECT ... ON DUPLICATE KEY UPDATE` on MySQL, `ON CONFLICT` on PostgreSQL and SQLite, `MERGE` on SQL Server; plain inserts without a key; a missing destination is created with the staging table's columns), and `rdbms.drop_table` drops the staging table, whatever the outcome. A failed run leaves the destination as it was.
+With `engine: spark`, the load runs as a Spark job on the environment's Spark runner, as [the RDBMS ingestion with Spark](#rdbms-ingestion-with-spark) does: `src/debussy/engine/spark/storage_to_rdbms.py` reads the exported Parquet files and writes them over JDBC into a staging table, `<table>__dby_<id>` next to the destination, with parallel connections. Then `rdbms.merge` moves the staging rows into the destination in one transaction, by its primary key (`INSERT ... SELECT ... ON DUPLICATE KEY UPDATE` on MySQL, `ON CONFLICT` on PostgreSQL and SQLite, `MERGE` on SQL Server; plain inserts without a key; a missing destination is created with the staging table's columns), and `rdbms.drop_table` drops the staging table, whatever the outcome. A failed run leaves the destination as it was.
 
 ```yaml
 composition_type: reverse_etl_warehouse_to_rdbms

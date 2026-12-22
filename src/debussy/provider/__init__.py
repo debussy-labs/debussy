@@ -68,7 +68,7 @@ core and the orchestrators read those declarations, so they name no provider
   it, so a missing one is reported as ``pip install "debussy[<extra>]"``
   (``debussy.registry.providers.missing_extra``).
 
-Adding a provider: create ``debussy/provider/<kind>/<name>/``, declare what
+Adding a provider: create ``src/debussy/provider/<kind>/<name>/``, declare what
 it offers, and add the package to ``PROVIDER_PACKAGES``
 (``debussy.registry.providers``). A provider of a new
 kind (such as ``api/`` for sources that are web APIs) adds the kind's

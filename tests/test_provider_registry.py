@@ -12,7 +12,7 @@ import pytest
 from debussy.registry import providers
 from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS, ORCHESTRATORS
 
-PACKAGE = Path(__file__).resolve().parents[1] / "debussy"
+PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 #: An import of a provider package, through its kind (``debussy.provider.cloud``...).
 PROVIDER_IMPORT = re.compile(
     r"^\s*(from|import)\s+debussy\.provider\.(cloud|platform|transfer)\b",

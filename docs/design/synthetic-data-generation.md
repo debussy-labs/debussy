@@ -4,7 +4,7 @@ Spec of [ADR-0035](../adr/0035-synthetic-data-generation-writes-to-the-source-de
 
 ## 1. A data generation pipeline type writes to the source, not to the layers
 
-`synthetic_to_rdbms`, in a new package `debussy/pipeline/data_generation/`, writes into a MySQL, PostgreSQL or SQLite database. That database is then the source of an ordinary `rdbms_ingestion`, which does not change. The pipeline names its database in `target`, with a write connection distinct from the read-only connection an ingestion reads it with ([ADR-0026](../adr/0026-safe-by-default-read-only-extraction-checked-downloads-locked-dependencies.md)).
+`synthetic_to_rdbms`, in a new package `src/debussy/pipeline/data_generation/`, writes into a MySQL, PostgreSQL or SQLite database. That database is then the source of an ordinary `rdbms_ingestion`, which does not change. The pipeline names its database in `target`, with a write connection distinct from the read-only connection an ingestion reads it with ([ADR-0026](../adr/0026-safe-by-default-read-only-extraction-checked-downloads-locked-dependencies.md)).
 
 ## 2. The data is declared in the movements, one movement per table
 
@@ -60,7 +60,7 @@ movements:
 ([ADR-0008](../adr/0008-motifs-emit-named-actions-orchestrators-implement-them.md)).
 - The motif emits `synthetic.prepare_target` (creates the tables; adds columns that are new and nullable) and `synthetic.generate` (generates one movement's window and upserts it in batches). `synthetic.reset`, which empties the tables, runs only when asked for explicitly.
 - The local orchestrator implements them as functions, and Airflow runs them with `DebussyActionOperator`.
-- The generation code is `debussy/engine/synthetic/`: numpy for volumes, distributions and keys, and Faker for realistic values. Both come in a new extra, `debussy[synthetic]` ([ADR-0013](../adr/0013-install-only-what-you-use-extras-per-cloud-and-engine.md)). Writing reuses the reverse ETL's batched upsert.
+- The generation code is `src/debussy/engine/synthetic/`: numpy for volumes, distributions and keys, and Faker for realistic values. Both come in a new extra, `debussy[synthetic]` ([ADR-0013](../adr/0013-install-only-what-you-use-extras-per-cloud-and-engine.md)). Writing reuses the reverse ETL's batched upsert.
 
 ## 6. Python is an escape hatch, by importable name only
 

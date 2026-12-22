@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-PACKAGE = Path(__file__).resolve().parents[1] / "debussy"
+PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 
 #: The components, from the top layer to the bottom one. Two components of the same
 #: layer do not import each other. A name covers the modules under it that no longer

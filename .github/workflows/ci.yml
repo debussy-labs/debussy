@@ -164,11 +164,13 @@ jobs:
           cache-suffix: minimal-install
 
       - name: Install the core with DuckDB only
+        # Not editable, unlike the other jobs: the examples run the built
+        # package, so a file missing from the wheel fails here.
         run: |
           uv venv --python 3.11 .venv
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-          uv pip install -e ".[nocloud]"
+          uv pip install ".[nocloud]"
 
       - name: Check that no cloud SDK or Airflow is installed
         run: |
@@ -394,7 +396,7 @@ jobs:
         # still fails the job.
         run: |
           status=0
-          uv run --no-sync ty check --output-format github debussy || status=$?
+          uv run --no-sync ty check --output-format github src/debussy || status=$?
           if [ "$status" -gt 1 ]; then exit "$status"; fi
           echo "ty exit status: $status (1 = diagnostics found, not blocking yet)"
 

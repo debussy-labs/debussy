@@ -10,7 +10,7 @@ storage root (``debussy.provider.cloud.nocloud.local_uri``).
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -46,7 +46,7 @@ def attached_catalog() -> str:
 
 
 @contextmanager
-def connect() -> Iterator:
+def connect() -> Generator[Any, None, None]:
     """A connection to the warehouse file, in UTC."""
     try:
         import duckdb

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from debussy.cli import main
-from debussy.cli.migrate.pipelines import Migrated, migrate_pipeline
+from debussy.cli.migrate.pipelines import KEY, Migrated, _parts, migrate_pipeline
 from debussy.cli.migrate.table_types import (
     is_table_definition,
     migrate_table_types,
@@ -449,3 +449,9 @@ def test_a_document_marker_and_a_commented_type_stay():
 
 def test_a_file_that_is_not_yaml_is_no_table_definition():
     assert not is_table_definition("data_type: [\n")
+
+
+def test_the_parts_of_a_key_need_the_line_of_a_key():
+    assert _parts(KEY, "  retries: 2") == ("  ", "retries", " 2")
+    with pytest.raises(ValueError, match="Not the line of a YAML key: '- item'"):
+        _parts(KEY, "- item")

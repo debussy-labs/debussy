@@ -21,6 +21,8 @@ Code, comments, docstrings, commit messages, pull requests, issues and documenta
 
 These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-code-layout-rules-enforced-by-a-test.md)). `tests/test_code_layout.py` enforces size, depth and names.
 
+**The package is in `src/debussy/` (test).** Tests, examples and tools stay outside `src/` and import the installed package ([ADR-0043](docs/adr/0043-the-package-lives-in-src.md)). Package paths below, such as `core/model/`, start there.
+
 **Size and depth (test).** A folder holds 5 to 15 items, the package is 2 to 4 levels deep, and a module has 200 to 500 lines, 600 at most. The test fails at more than 15 items, more than 4 levels or more than 600 lines. The domain beats the size: a small module that is one concept stays on its own, and a split follows the concepts, not the line count.
 
 **Names do not repeat their package (test).** No module or package repeats a name already in its import path: `debussy.core.config.environment` holds `ConfigEnvironment` in its `__init__.py` instead of an `environment/environment.py`, and the reverse ETL's movement is `pipeline/reverse_etl/movement.py`, not `pipeline/reverse_etl/movement/reverse_etl.py`. Name a module for what it holds inside its package.
@@ -48,7 +50,7 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 
 **Orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
 
-The provider guard tests do not cover `debussy/engine` until the database registry ([#154](https://github.com/debussy-labs/debussy/issues/154)) removes the database names from it. New code follows the rules there too.
+The provider guard tests do not cover `src/debussy/engine` until the database registry ([#154](https://github.com/debussy-labs/debussy/issues/154)) removes the database names from it. New code follows the rules there too.
 
 **Motifs emit named actions.** A motif describes its work as `TaskSpec` objects: a Python callable, or a named action with plain params ([ADR-0008](docs/adr/0008-motifs-emit-named-actions-orchestrators-implement-them.md)). Each orchestrator implements the action with what it has: a provider operator on Airflow where one exists, a Python function locally. A motif that emits neutral actions has a neutral name (`LoadStorageToTableMotif`, not `LoadGcsToBigQueryMotif`).
 
@@ -86,7 +88,7 @@ What users may rely on is listed in [docs/contract.md](docs/contract.md). For a 
 
 - [ruff](https://docs.astral.sh/ruff/) lints and formats, configured in `pyproject.toml`: pycodestyle, pyflakes, import order, pyupgrade, bugbear, simplify, comprehensions, performance, pytest style, bandit (`S`) and docstrings (`D`). Line length 88.
 - Silence a false positive with `# noqa: <code>` and the reason on the same line or above it; a file-wide exception goes in `per-file-ignores` with a comment.
-- Docstrings follow the Google convention. Public modules, classes and functions of `debussy/core/model` must have one (D1); elsewhere a missing docstring is allowed until each package is done, but new public code should have one.
+- Docstrings follow the Google convention. Public modules, classes and functions of `src/debussy/core/model` must have one (D1); elsewhere a missing docstring is allowed until each package is done, but new public code should have one.
 - [ty](https://docs.astral.sh/ty/) checks types (`make ty`). It does not block CI yet; do not add new findings.
 - Python 3.11.5 is the floor: use what 3.11 has, not newer syntax.
 - Dependencies are locked in `uv.lock`: after a change to `pyproject.toml`, run `uv lock` and commit it.

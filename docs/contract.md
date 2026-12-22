@@ -139,7 +139,7 @@ The commands `init`, `env check`, `env create`, `plan`, `validate`, `run` and `m
 | `1` | The command ran and found a failure: a task failed, `validate` found a problem, `env check` found something missing or unknown, `migrate --check` found files to change. |
 | `2` | The command could not run: a wrong option or argument, a missing or invalid file, a pipeline or environment that does not load, a missing extra. |
 
-`debussy/cli/errors.py` defines them.
+`src/debussy/cli/errors.py` defines them.
 
 ## Environment variables
 

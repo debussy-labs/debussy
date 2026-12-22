@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "debussy"
+PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src" / "debussy"
 
 # Modules that need Airflow.
 AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "orchestrator" / "airflow"
