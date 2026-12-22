@@ -15,6 +15,7 @@ provider, or from the connection's extras without it). Elsewhere it selects:
 
 import json
 import os
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -70,10 +71,24 @@ def credentials(settings: GcpSettings) -> tuple[Any, str | None]:
                 f"({type(error).__name__}: {error})"
             ) from error
         return creds, settings.project or creds.project_id
+    creds, project = default_credentials()
+    return creds, settings.project or project
+
+
+def default_credentials() -> tuple[Any, str | None]:
+    """Application Default Credentials, and their project.
+
+    google-auth warns on every call when a ``gcloud`` login has no quota project. The
+    warning is silenced: Debussy names the project of each job, and a quota project
+    would need a permission (``serviceusage.services.use``) the user may not have.
+    """
     import google.auth
 
-    creds, project = google.auth.default(scopes=SCOPES)
-    return creds, settings.project or project
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", ".*end user credentials from Google Cloud SDK", UserWarning
+        )
+        return google.auth.default(scopes=SCOPES)
 
 
 def connection_credentials(gcp_conn_id: str | None) -> tuple[Any, str | None]:

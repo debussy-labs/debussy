@@ -2,6 +2,7 @@
 with fake clients."""
 
 import json
+import warnings
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -99,6 +100,22 @@ def test_application_default_credentials(monkeypatch):
         "creds",
         "mine",
     )
+
+
+def test_a_gcloud_login_without_a_quota_project_does_not_warn(monkeypatch):
+    import google.auth
+    from google.auth import _default
+
+    def default(scopes):
+        warnings.warn(_default._CLOUD_SDK_CREDENTIALS_WARNING, stacklevel=1)
+        warnings.warn("something else", stacklevel=1)
+        return "creds", None
+
+    monkeypatch.setattr(google.auth, "default", default)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        gcp_credentials.credentials(gcp_credentials.GcpSettings())
+    assert [str(warning.message) for warning in caught] == ["something else"]
 
 
 def test_insert_job(bigquery):

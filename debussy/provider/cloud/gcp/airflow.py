@@ -507,7 +507,7 @@ def _connection_credentials_without_provider(gcp_conn_id: str):
 
     from airflow.sdk import BaseHook
 
-    from debussy.provider.cloud.gcp.credentials import SCOPES
+    from debussy.provider.cloud.gcp.credentials import SCOPES, default_credentials
 
     extras = BaseHook.get_connection(gcp_conn_id).extra_dejson
     project = _extra(extras, "project")
@@ -526,7 +526,5 @@ def _connection_credentials_without_provider(gcp_conn_id: str):
                 os.path.expanduser(key_path), scopes=SCOPES
             )
         return creds, project or creds.project_id
-    import google.auth
-
-    creds, default_project = google.auth.default(scopes=SCOPES)
+    creds, default_project = default_credentials()
     return creds, project or default_project
