@@ -63,13 +63,12 @@ class Question:
 def provider_scaffolds() -> dict[str, ModuleType]:
     """Provider type -> its scaffold module.
 
-    In the order of ``debussy.registry.providers.PROVIDER_PACKAGES``: the first is the default.
+    The first is the default: the one of ``debussy.registry.providers.default()``.
     """
-    from debussy.registry.providers import declared
+    from debussy.registry.providers import declared, default
 
-    return {
-        kind: import_module(module) for kind, module in declared("SCAFFOLD").items()
-    }
+    scaffolds = {**default().SCAFFOLD, **declared("SCAFFOLD")}
+    return {kind: import_module(module) for kind, module in scaffolds.items()}
 
 
 def engine_scaffolds() -> dict[str, ModuleType]:

@@ -183,9 +183,22 @@ Custom motifs, phrases, movements, compositions, providers and engines build on 
 | The task contract | `debussy.core.contracts.tasks`: `TaskSpec`, `RunContext` |
 | Named actions and their params | `debussy.core.contracts.actions.<family>` |
 | The neutral table definition | `debussy.core.contracts.table` |
-| A provider's or an engine's declarations | the constants the docstrings of `debussy.provider` and `debussy.engine` list |
+| A provider's, an engine's or a pipeline package's declarations | the constants the docstrings of `debussy.provider`, `debussy.engine` and `debussy.pipeline` list, and `debussy.orchestrator.airflow` for an Airflow integration |
+| How Debussy finds them | the entry points below |
 
-These are public, but younger than the rest: a minor release may change them while 2.x adds orchestrators, engines and databases. Each change is in the changelog, under "Changed", with what to do. A custom motif that overrides `build()` and creates Airflow operators keeps working on Airflow; to run it with `debussy run` too, define `tasks()` instead.
+A package of your own is found when its distribution is installed next to Debussy and names it in the entry points of its `pyproject.toml`:
+
+```toml
+[project.entry-points."debussy.providers"]
+acme = "acme_debussy"
+
+[project.entry-points."debussy.airflow_integrations"]
+acme = "acme_debussy.airflow"
+```
+
+The groups are `debussy.providers`, `debussy.engines`, `debussy.pipelines`, `debussy.orchestrators`, `debussy.task_connections` and `debussy.airflow_integrations` ([architecture](architecture.md#6-provider-registry)). A name, or a declared key such as a warehouse, that two packages give is an error. Pin the Debussy version your package was tested with (`debussy>=2.0,<2.1`).
+
+These are public, but provisional: a minor release may change them while 2.x adds orchestrators, engines and databases. Each change is in the changelog, under "Changed", with what to do. A custom motif that overrides `build()` and creates Airflow operators keeps working on Airflow; to run it with `debussy run` too, define `tasks()` instead.
 
 ## Deprecated names
 

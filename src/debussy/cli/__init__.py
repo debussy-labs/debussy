@@ -319,7 +319,14 @@ def _show_warning(show):
 
 
 def main(argv: Sequence[str] | None = None, out=None) -> int:
-    out = out or sys.stdout
+    try:
+        return _main(argv, out or sys.stdout)
+    except (CliError, FileNotFoundError, ValueError, ImportError) as error:
+        print(f"debussy: error: {error}", file=sys.stderr)
+        return EXIT_USAGE
+
+
+def _main(argv: Sequence[str] | None, out) -> int:
     parser = make_parser()
     args = parser.parse_args(argv)
     if args.command is None:  # plain `debussy`: the commands
@@ -331,15 +338,11 @@ def main(argv: Sequence[str] | None = None, out=None) -> int:
         or os.getcwd()
     )
     os.environ["DEBUSSY__DAGS_FOLDER"] = str(Path(root).resolve())
-    try:
-        with warnings.catch_warnings():
-            # Python hides DeprecationWarnings raised by library code.
-            warnings.simplefilter("default", DebussyDeprecationWarning)
-            warnings.showwarning = _show_warning(warnings.showwarning)
-            return COMMANDS[args.command](args, out)
-    except (CliError, FileNotFoundError, ValueError, ImportError) as error:
-        print(f"debussy: error: {error}", file=sys.stderr)
-        return EXIT_USAGE
+    with warnings.catch_warnings():
+        # Python hides DeprecationWarnings raised by library code.
+        warnings.simplefilter("default", DebussyDeprecationWarning)
+        warnings.showwarning = _show_warning(warnings.showwarning)
+        return COMMANDS[args.command](args, out)
 
 
 def entry_point() -> None:  # pragma: no cover - console script

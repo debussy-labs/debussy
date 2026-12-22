@@ -5,12 +5,18 @@ and the core and the neutral packages name no provider, cloud or warehouse."""
 
 import ast
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from debussy.registry import providers
-from debussy.registry.orchestrators import AIRFLOW_INTEGRATIONS, ORCHESTRATORS
+from debussy.registry import (
+    engines,
+    entry_points,
+    orchestrators,
+    pipelines,
+    providers,
+)
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 #: An import of a provider package, through its kind (``debussy.provider.cloud``...).
@@ -45,6 +51,12 @@ PROVIDER_NAME = re.compile(
 )
 
 
+def _entry_points(group):
+    """The packages ``pyproject.toml`` names in ``group``."""
+    project = tomllib.loads((PACKAGE.parents[1] / "pyproject.toml").read_text("utf-8"))
+    return project["project"]["entry-points"][group]
+
+
 def _code_strings(tree):
     """The string constants of a module, without its docstrings."""
     docstrings = {
@@ -69,7 +81,9 @@ def _code_strings(tree):
 def test_the_kinds_cover_every_provider():
     """A provider package sits under a kind, so the import check above sees
     every one of them."""
-    kinds = {package.split(".")[2] for package in providers.PROVIDER_PACKAGES}
+    kinds = {
+        package.split(".")[2] for package in _entry_points(providers.GROUP).values()
+    }
     assert kinds <= {"cloud", "platform", "transfer"}
 
 
@@ -122,12 +136,47 @@ def _import_path(path):
 
 def test_every_airflow_integration_is_registered():
     found = {_import_path(path) for path in INTEGRATIONS.glob("*.py")}
-    assert found == set(AIRFLOW_INTEGRATIONS)
+    assert found == set(
+        _entry_points(orchestrators.AIRFLOW_INTEGRATIONS_GROUP).values()
+    )
 
 
 def test_every_orchestrator_is_registered():
     folders = {path.name for path in (PACKAGE / "orchestrator").iterdir()}
-    assert set(ORCHESTRATORS) == folders - {"__init__.py", "__pycache__"}
+    assert set(_entry_points(orchestrators.GROUP)) == folders - {
+        "__init__.py",
+        "__pycache__",
+    }
+
+
+def test_every_pipeline_package_is_registered():
+    found = {
+        f"debussy.pipeline.{path.name}"
+        for path in (PACKAGE / "pipeline").iterdir()
+        if path.is_dir() and path.name != "__pycache__"
+    }
+    assert found == set(_entry_points(pipelines.GROUP).values())
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        providers.GROUP,
+        engines.GROUP,
+        pipelines.GROUP,
+        orchestrators.GROUP,
+        orchestrators.TASK_CONNECTIONS_GROUP,
+        orchestrators.AIRFLOW_INTEGRATIONS_GROUP,
+    ],
+)
+def test_the_installed_entry_points_are_the_ones_of_pyproject(group):
+    """If this fails in a clone, install it again (``uv pip install -e .``)."""
+    installed = {
+        name: entry.value
+        for name, entry in entry_points.entries(group).items()
+        if entry.dist.name == "debussy"
+    }
+    assert installed == _entry_points(group)
 
 
 #: Names of engines.

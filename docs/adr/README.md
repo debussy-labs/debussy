@@ -88,3 +88,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0041](0041-what-only-an-orchestrator-has-lives-with-it.md) | What only an orchestrator has lives with it | Accepted | 2026-12-22 |
 | [0042](0042-components-depend-in-one-direction-through-a-registry.md) | Components depend in one direction, through a registry | Accepted | 2026-12-22 |
 | [0043](0043-the-package-lives-in-src.md) | The package lives in `src/` | Accepted | 2026-12-22 |
+| [0044](0044-packages-are-found-through-entry-points.md) | Packages are found through entry points | Accepted | 2026-12-22 |

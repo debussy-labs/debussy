@@ -53,6 +53,40 @@ Changelog = "https://github.com/debussy-labs/debussy/blob/main/CHANGELOG.md"
 [project.scripts]
 debussy = "debussy.cli:entry_point"
 
+# The packages Debussy finds by name (debussy.registry). Other distributions add theirs
+# to the same groups. They are read from the installed metadata: install the package
+# again after a change here (uv pip install -e .).
+[project.entry-points."debussy.providers"]
+gcp = "debussy.provider.cloud.gcp"
+aws = "debussy.provider.cloud.aws"
+azure = "debussy.provider.cloud.azure"
+nocloud = "debussy.provider.cloud.nocloud"
+actian = "debussy.provider.platform.actian"
+sftp = "debussy.provider.transfer.sftp"
+
+[project.entry-points."debussy.engines"]
+spark = "debussy.engine.spark"
+
+[project.entry-points."debussy.pipelines"]
+data_ingestion = "debussy.pipeline.data_ingestion"
+data_transformation = "debussy.pipeline.data_transformation"
+reverse_etl = "debussy.pipeline.reverse_etl"
+
+[project.entry-points."debussy.orchestrators"]
+airflow = "debussy.orchestrator.airflow"
+local = "debussy.orchestrator.local"
+
+# A variable the orchestrator sets in its tasks = the module that reads its connections.
+[project.entry-points."debussy.task_connections"]
+AIRFLOW_CTX_DAG_ID = "debussy.orchestrator.airflow.connections"
+
+# What only Airflow has for a provider: operators, hooks, connections.
+[project.entry-points."debussy.airflow_integrations"]
+gcp = "debussy.orchestrator.airflow.integrations.gcp"
+aws = "debussy.orchestrator.airflow.integrations.aws"
+azure = "debussy.orchestrator.airflow.integrations.azure"
+sftp = "debussy.orchestrator.airflow.integrations.sftp"
+
 [project.optional-dependencies]
 # Airflow orchestrator (debussy.orchestrator.airflow).
 airflow = [

@@ -57,7 +57,7 @@ How to read it:
 
 Two decisions keep the graph free of cycles:
 
-- **Packages are found through a registry.** `debussy.registry` lists the providers, engines, pipeline types and orchestrators by import path, and imports none of them. The packages below read what the ones above declare without importing them ([Provider registry](#6-provider-registry), [ADR-0042](adr/0042-components-depend-in-one-direction-through-a-registry.md)).
+- **Packages are found through a registry.** The providers, engines, pipeline types and orchestrators are entry points, and `debussy.registry` reads them and imports none. The packages below read what the ones above declare without importing them ([Provider registry](#6-provider-registry), [ADR-0042](adr/0042-components-depend-in-one-direction-through-a-registry.md), [ADR-0044](adr/0044-packages-are-found-through-entry-points.md)).
 - **What only an orchestrator has lives with it.** The Airflow operators, hooks and connections of each provider are in `orchestrator/airflow/integrations/`, and a provider imports no orchestrator. When a provider needs a credential inside a task, it asks `debussy.connections.orchestrated`, which finds the orchestrator that runs the task and loads its reader by name. A new orchestrator adds one package and changes no provider ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 
 Tests enforce it: `tests/test_dependencies.py` fails on a cycle, between modules or between top-level packages, and on an import of a package above, even inside a function. `tests/test_provider_registry.py` fails when the core, a router, a pipeline, the CLI or an orchestrator imports a provider package, except in the Airflow integrations, and when anything but `orchestrator/airflow/` imports Airflow. One gap remains: `engine` still names Ingres in a string, until the database registry ([ADR-0037](adr/0037-a-database-registry-in-2-0.md)).
@@ -329,17 +329,27 @@ flowchart TD
 
 ## 6. Provider registry
 
-Each provider declares what it offers, and consumers read the merged declarations, so adding a provider does not touch core ([ADR-0042](adr/0042-components-depend-in-one-direction-through-a-registry.md)). Engines, pipeline types and orchestrators are listed the same way, in `debussy.registry`.
+Each provider declares what it offers, and consumers read the merged declarations, so adding a provider does not touch core ([ADR-0042](adr/0042-components-depend-in-one-direction-through-a-registry.md)). The packages are found through the entry points of the installed distributions, so a provider can also come from a distribution of its own ([ADR-0044](adr/0044-packages-are-found-through-entry-points.md)). Engines, pipeline types and orchestrators are found the same way:
+
+| Entry points | Name | What it names |
+| --- | --- | --- |
+| `debussy.providers` | the provider | a package with declarations |
+| `debussy.engines` | the engine | a package with declarations |
+| `debussy.pipelines` | the pipeline package | a package that declares `COMPOSITION_TYPES` |
+| `debussy.orchestrators` | the orchestrator, and the key of its settings under `pipeline:` | its package |
+| `debussy.task_connections` | a variable the orchestrator's tasks have | the module that reads its connections |
+| `debussy.airflow_integrations` | the provider | the module with what only Airflow has for it |
 
 ```mermaid
 flowchart LR
-  subgraph providers["PROVIDER_PACKAGES"]
+  subgraph providers["entry points debussy.providers"]
     gcp["cloud.gcp"]
     aws["cloud.aws"]
     azure["cloud.azure"]
     nocloud["cloud.nocloud"]
     actian["platform.actian"]
     sftp["transfer.sftp"]
+    other["a provider of<br/>another distribution"]
   end
   decl["Declarations in each package's __init__<br/>WAREHOUSES, WAREHOUSE_CONNECTIONS, BUCKETS, BUCKET_URIS,<br/>FILE_SYSTEMS, STORAGE_SCHEMES, STORAGE_DESTINATIONS,<br/>SPARK_RUNNERS, SPARK_STORAGE, SECRET_STORES,<br/>LOCAL_ACTIONS, SCAFFOLD, ENVIRONMENT, EXTRAS"]
   reg["debussy.registry.providers.declared(name)<br/>merges the dictionaries"]
@@ -349,11 +359,11 @@ flowchart LR
   reg --> conn["connections<br/>secrets, staged credentials, drivers"]
   reg --> envdecl["core.config.environment<br/>scaffold, validation"]
   reg --> loc["orchestrator.local<br/>action registry"]
-  integ["AIRFLOW_INTEGRATIONS<br/>orchestrator.airflow.integrations: gcp, aws, azure, sftp"]
+  integ["entry points debussy.airflow_integrations<br/>orchestrator.airflow.integrations: gcp, aws, azure, sftp"]
   integ --> afl["orchestrator.airflow<br/>action registry, storages, connections"]
 ```
 
-The box lists the main declarations read through `declared()` on 2.0.0rc2; the full list, with what each one means, belongs in the wiki's "Where to add things". What only Airflow has for a provider (operators, hooks, its connections) is in the integrations, which `debussy.registry.orchestrators` names and the Airflow orchestrator loads ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
+The box lists the main declarations read through `declared()` on 2.0.0rc2; the full list, with what each one means, belongs in the wiki's "Where to add things". What only Airflow has for a provider (operators, hooks, its connections) is in the integrations, which `debussy.registry.orchestrators` finds and the Airflow orchestrator loads ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 
 ## 7. A data ingestion movement
 

@@ -92,6 +92,11 @@ def test_every_registered_type_has_an_example():
     assert used == set(COMPOSITION_TYPES)
 
 
+def test_the_pipeline_package_has_only_the_types():
+    with pytest.raises(ImportError, match="NOSUCH"):
+        from debussy.pipeline import NOSUCH  # noqa: F401
+
+
 @pytest.mark.parametrize("composition_type", sorted(COMPOSITION_TYPES))
 def test_composition_classes_resolve(composition_type):
     config_cls, composition_cls = composition_classes(composition_type)

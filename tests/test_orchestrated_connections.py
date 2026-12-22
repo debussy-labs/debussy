@@ -15,7 +15,7 @@ TASK = "AIRFLOW_CTX_DAG_ID"
 
 @pytest.fixture(autouse=True)
 def outside_a_task(monkeypatch):
-    for variable in orchestrators.TASK_CONNECTIONS:
+    for variable in orchestrators.task_connections():
         monkeypatch.delenv(variable, raising=False)
 
 
