@@ -23,11 +23,9 @@ The file holds the connection's settings (``debussy.provider.connections``):
 import json
 import secrets
 
+from debussy.core.contracts.actions.credentials import CREDENTIALS_FOLDER
 from debussy.provider.connections import resolve_connection
 from debussy.provider.routing import storage
-
-#: The folder of the staged files, under the staging bucket.
-CREDENTIALS_FOLDER = "debussy/credentials"
 
 
 def folder_uri(staging_bucket: str, dag_id: str, run_id: str, movement: str) -> str:

@@ -9,6 +9,6 @@
 
 **Consequences.** Adding a cloud or a warehouse touches only its own package. Declarations are an extra indirection contributors must learn (wiki "Where to add things").
 
-**Known gap (architecture review, 2026-12-16).** `cli/` and `engine/` are outside both tests: the CLI imports `nocloud` directly (`cli/__init__.py`, `cli/pipelines.py`), and `engine/` names `ingres` and points at the Actian package by string. Follow-up: add `cli` to the import test using `provider.local()`, and extend the name test to `engine` and `orchestrator` once [ADR-0037](0037-a-database-registry-in-2-0.md)'s registry removes the database names from them.
+**Known gap.** `engine/` is outside both tests: it names `ingres` and points at the Actian package by string. Follow-up: extend the name test to `engine` and `orchestrator` once [ADR-0037](0037-a-database-registry-in-2-0.md)'s registry removes the database names from them.
 
 **References.** [#76](https://github.com/debussy-labs/debussy/pull/76), [#78](https://github.com/debussy-labs/debussy/pull/78), [#92](https://github.com/debussy-labs/debussy/pull/92); `tests/test_provider_registry.py`.

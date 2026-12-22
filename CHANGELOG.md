@@ -95,6 +95,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - **`warehouse.create_table`, `warehouse.update_table`, `warehouse.load` and `rdbms.to_storage` take `type_system`**, which says what the types of `columns` and `column_types` mean. Debussy's motifs pass `iso`; a motif of your own that passes none keeps the BigQuery names, with a deprecation warning. `Column.type` is always an ISO type (`BIGINT`, not `INT64`).
 - `JSON` columns are `JSON` on DuckDB (were text). Tables that already exist keep their columns.
 - The Actian warehouse now reads Airflow connections in its dedicated Airflow module (#188).
+- The modules of `debussy` no longer import each other in a cycle, and `tests/test_dependencies.py` keeps it so. The layer classes are in `debussy.core.config.environment.layers` (still importable from `debussy.core.config.environment`), the Airflow action registry in `debussy.orchestrator.airflow.tasks.registry`, and the reading of Google Cloud and Azure connections of Airflow in each provider's `airflow_connection`.
 
 - **Reverse ETL to a database and to storage share the query and export phrase builders.** The query still replaces the logical date's partition. For `reverse_etl_warehouse_to_storage`, the Airflow group `DataWarehouseReverseEtlToStoragePhrase` is now `DataWarehouseReverseEtlToTempToStoragePhrase`. Earlier runs appear under the old group and task IDs. Update references to those IDs if you use them. The database destination keeps its existing IDs.
 

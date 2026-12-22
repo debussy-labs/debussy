@@ -1,7 +1,7 @@
 """Which credentials an Azure connection id uses.
 
 Inside an Airflow task, ``conn_id`` names an Airflow connection (type
-``adls``), read by ``debussy.provider.cloud.azure.airflow.service_client``.
+``adls``), read by ``debussy.provider.cloud.azure.airflow_connection``.
 Elsewhere it selects:
 
 * ``DEBUSSY__AZURE__<CONN_ID>`` (the connection id in upper case), a JSON
@@ -71,9 +71,9 @@ def service_client(account: str, conn_id: str | None):
     task (whose account wins), else ``azure_settings``.
     """
     if os.environ.get("AIRFLOW_CTX_DAG_ID"):
-        from debussy.provider.cloud.azure import airflow
+        from debussy.provider.cloud.azure import airflow_connection
 
-        return airflow.service_client(conn_id or DEFAULT_CONN_ID)
+        return airflow_connection.service_client(conn_id or DEFAULT_CONN_ID)
     from azure.storage.filedatalake import DataLakeServiceClient
 
     return DataLakeServiceClient(

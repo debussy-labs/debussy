@@ -21,3 +21,6 @@ DELETE = "credentials.delete"
 
 #: Every staged credentials action.
 ACTIONS = (STAGE, DELETE)
+
+#: The folder of the staged files, under the staging bucket.
+CREDENTIALS_FOLDER = "debussy/credentials"

@@ -282,8 +282,8 @@ def spark_resources(environment: ConfigEnvironment) -> list[Resource]:
     if environment.engines.get("spark") is None:
         return []
     from debussy.core.config.environment import engine_runners
+    from debussy.core.contracts.actions.credentials import CREDENTIALS_FOLDER
     from debussy.engine import spark as spark_engine
-    from debussy.provider.connections.staged import CREDENTIALS_FOLDER
 
     try:
         spark = environment.engine("spark")

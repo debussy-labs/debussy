@@ -32,19 +32,21 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 - `core/config/` reads the environment and the pipeline YAML; `core/lifecycle.py` has the start and end every pipeline shares.
 - `pipeline/` has one package per pipeline type at its root; a pipeline type uses a folder for a layer (`motif/`, `phrase/`) only when it has more than one module.
 - `orchestrator/local/` stays minimal: no scheduler ([ADR-0010](docs/adr/0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md)).
-- A provider's `airflow.py` is the only module of that provider that imports Airflow ([ADR-0009](docs/adr/0009-provider-operators-first-on-airflow-framework-code-as-fallback.md)).
+- Only a provider's `airflow.py` imports Airflow, and `airflow_connection.py` when the provider's local functions also read Airflow connections ([ADR-0009](docs/adr/0009-provider-operators-first-on-airflow-framework-code-as-fallback.md)).
 
 **Protocols live with who defines them.** A phrase or motif protocol goes in the package of the consumer that accepts several implementations of it (`debussy.pipeline.<type>.protocols`). When it gets consumers in more than one pipeline type, it moves up to `debussy.core.model` as a generic role.
 
 ## What each part may know
 
+**Imports have no cycles (test).** No module imports itself through others, not even with an import inside a function, and a component imports only the ones below it. `tests/test_dependencies.py` has the layers, from `cli` down to `core` and the registries; the [first diagram](docs/architecture.md#1-packages-and-dependencies) shows them. When two modules need each other, move what both use to a module below them.
+
 **The core imports no orchestrator, engine or cloud SDK (test).** `tests/test_core_imports.py` blocks `airflow` and `google` while importing `debussy.core`, and the CI job "Core without Airflow" runs the suite without Airflow.
 
 **The core names nothing it does not own (test).** No provider, cloud, warehouse, engine or pipeline type appears in the core's code ([ADR-0011](docs/adr/0011-core-names-no-provider-declarations-and-guard-tests.md)). Providers and engines declare what they add (`WAREHOUSES`, `STORAGE_SCHEMES`, `SCAFFOLD`, `SPARK_RUNNERS`, `ENVIRONMENT`...), and the core reads the declarations. `tests/test_provider_registry.py` enforces it.
 
-**Orchestrators and pipelines import no provider package (test).** They reach a provider through the routers in `debussy.provider.routing` and the declarations.
+**Orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.provider.routing` and the declarations.
 
-The guard tests do not cover `debussy/cli` and `debussy/engine` yet, and one provider module outside `airflow.py` imports Airflow: [#135](https://github.com/debussy-labs/debussy/issues/135) tracks both. New code follows the rules there too.
+The provider guard tests do not cover `debussy/engine` until the database registry ([#154](https://github.com/debussy-labs/debussy/issues/154)) removes the database names from it. New code follows the rules there too.
 
 **Motifs emit named actions.** A motif describes its work as `TaskSpec` objects: a Python callable, or a named action with plain params ([ADR-0008](docs/adr/0008-motifs-emit-named-actions-orchestrators-implement-them.md)). Each orchestrator implements the action with what it has: a provider operator on Airflow where one exists, a Python function locally. A motif that emits neutral actions has a neutral name (`LoadStorageToTableMotif`, not `LoadGcsToBigQueryMotif`).
 

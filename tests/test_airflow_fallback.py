@@ -217,7 +217,7 @@ def test_local_files_are_read_and_replaced(tmp_path):
 def test_credentials_without_the_provider_come_from_the_connection(monkeypatch):
     from google.oauth2 import service_account
 
-    from debussy.provider.cloud.gcp import airflow as gcp
+    from debussy.provider.cloud.gcp import airflow_connection as gcp
 
     class Connection:
         extra_dejson = {
@@ -245,7 +245,7 @@ def test_credentials_without_the_provider_come_from_the_connection(monkeypatch):
 def test_credentials_without_a_key_use_application_default(monkeypatch):
     import google.auth
 
-    from debussy.provider.cloud.gcp import airflow as gcp
+    from debussy.provider.cloud.gcp import airflow_connection as gcp
 
     class Connection:
         extra_dejson = {"extra__google_cloud_platform__project": "legacy"}

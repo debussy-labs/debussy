@@ -15,6 +15,9 @@ from dataclasses import fields
 
 import yaml
 
+from debussy.core.config.environment.declarations import engine_declarations
+from debussy.core.config.environment.layers import BUCKET_KEYS, LAYER_TYPES
+
 #: Top-level keys of the flat layout of Debussy 1.x and the 2.0 pre-releases.
 FLAT_KEYS = frozenset(
     {
@@ -72,10 +75,6 @@ def flat_to_layered(flat: dict) -> dict:
     warehouse_type = flat.get("warehouse") or (flat_warehouse if has_platform else None)
     if warehouse_type:
         layered["warehouse"] = {"type": warehouse_type}
-    from debussy.core.config.environment import (
-        LAYER_TYPES,
-        engine_declarations,
-    )
 
     layers: dict = {}
     for name, layer_cls in LAYER_TYPES.items():
@@ -103,8 +102,6 @@ def flat_to_layered(flat: dict) -> dict:
 
 def _without_schemes(sections: dict) -> dict:
     """The sections with their bucket values written without a scheme."""
-    from debussy.core.config.environment import BUCKET_KEYS
-
     return {
         name: {
             key: value.partition("://")[2]
@@ -140,7 +137,6 @@ def is_providers_layout(environment: dict) -> bool:
 
 
 def _has_schemes(environment: dict) -> bool:
-    from debussy.core.config.environment import BUCKET_KEYS
 
     sections = [*(environment.get("layers") or {}).values()]
     sections += [*(environment.get("engines") or {}).values()]
