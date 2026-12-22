@@ -161,6 +161,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 
 ### Fixed
 
+- **`JSON` columns load into BigQuery.** A load job cannot fill one from Parquet (`Unsupported field type: JSON`), so tables with a `JSON` column are loaded by a query that reads the raw vault's files and parses the text. BigQuery bills that query for the bytes it reads; tables without `JSON` keep the free load job.
 - **No more quota project warning on every Google Cloud connection.** google-auth warned each time Debussy used a `gcloud auth application-default login` without a quota project, which Debussy does not need: it names the project of each job.
 - **Binary columns are extracted with the pandas engine**, locally and on Airflow. pandas read them as UTF-8 text, so a photo or any other value that is not text stopped the extraction with `UnicodeDecodeError`. They are now Parquet binary, and `_hash_key` hashes their bytes, as the Spark engine does.
 - Packaging: 1.0.0 and 1.1.0 shipped without their subpackages.

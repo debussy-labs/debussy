@@ -199,21 +199,74 @@ def test_nested_fields_and_a_decimal_bigquery_cannot_hold():
         fields({"name": "a", "type": "DECIMAL(60, 10)"})
 
 
-def test_a_load_reads_big_decimals_when_a_column_holds_them():
-    def load(kind):
-        _, params = bigquery_request(
-            "warehouse.load",
-            {
-                "table": "p.d.t",
-                "source_uris": ["gs://b/t.parquet"],
-                "columns": [{"name": "a", "type": kind}],
-                "type_system": "iso",
-            },
-        )
-        return params["configuration"]["load"]
+def load_configuration(columns, **params):
+    _, request = bigquery_request(
+        "warehouse.load",
+        {
+            "table": "p.d.t",
+            "source_uris": ["gs://b/raw/t/_load_flag=full/*.parquet"],
+            "columns": columns,
+            "type_system": "iso",
+            **params,
+        },
+    )
+    return request["configuration"]
 
-    assert load("DECIMAL(38, 20)")["decimalTargetTypes"] == ["NUMERIC", "BIGNUMERIC"]
-    assert "decimalTargetTypes" not in load("DECIMAL(10, 2)")
+
+def test_a_load_with_a_schema_sets_no_decimal_target_types():
+    # BigQuery: "Cannot specify both decimal target types and schema."
+    load = load_configuration([{"name": "a", "type": "DECIMAL(38, 20)"}])["load"]
+    assert load["schema"]["fields"][0]["type"] == "BIGNUMERIC"
+    assert "decimalTargetTypes" not in load
+
+
+def test_json_columns_are_loaded_from_parquet_with_a_query():
+    # BigQuery refuses the load job: "Unsupported field type: JSON".
+    configuration = load_configuration(
+        [{"name": "n", "type": "BIGINT"}, {"name": "doc", "type": "JSON"}],
+        partition="20060215",
+        write_mode="truncate",
+        create_mode="if_needed",
+        hive_partitioning_prefix="gs://b/raw/t",
+        schema_update_options=["ALLOW_FIELD_ADDITION"],
+    )
+    assert configuration == {
+        "query": {
+            "query": "SELECT * REPLACE (PARSE_JSON(`doc`, wide_number_mode => 'round')"
+            " AS `doc`) FROM raw_vault_files",
+            "useLegacySql": False,
+            "destinationTable": {
+                "projectId": "p",
+                "datasetId": "d",
+                "tableId": "t$20060215",
+            },
+            "createDisposition": "CREATE_IF_NEEDED",
+            "writeDisposition": "WRITE_TRUNCATE",
+            "timePartitioning": None,
+            "tableDefinitions": {
+                "raw_vault_files": {
+                    "sourceFormat": "PARQUET",
+                    "sourceUris": ["gs://b/raw/t/_load_flag=full/*.parquet"],
+                    "schema": {
+                        "fields": [
+                            {"name": "n", "type": "INT64"},
+                            {"name": "doc", "type": "STRING"},
+                        ]
+                    },
+                    "hivePartitioningOptions": {
+                        "mode": "AUTO",
+                        "sourceUriPrefix": "gs://b/raw/t",
+                    },
+                }
+            },
+            "schemaUpdateOptions": ["ALLOW_FIELD_ADDITION"],
+        }
+    }
+
+
+def test_a_json_load_from_another_format_is_a_load_job():
+    columns = [{"name": "doc", "type": "JSON"}]
+    assert "load" in load_configuration(columns, source_format="AVRO")
 
 
 #: BigQuery's two names of one type, and the name the requests use.

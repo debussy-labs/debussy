@@ -109,6 +109,8 @@ The names of Debussy 1.x, with BigQuery's meanings: `STRING`, `BYTES`, `INT64`/`
 | `ROW` | `RECORD` | `STRUCT` | fails | `RECORD`, `STRUCT` (to `ROW`) |
 | `ARRAY` | mode `REPEATED` | `<type>[]` | fails | |
 
+BigQuery cannot load a `JSON` column from Parquet with a load job, which is free, so a table with one is loaded by a query, billed for the bytes it reads.
+
 A `BIGNUMERIC` column that must also run on DuckDB or Actian needs a precision of at most 38 digits, for example `DECIMAL(38, 20)`. A table that already exists keeps its columns: Debussy never changes the type of one.
 
 ### What the ingestion engines write
