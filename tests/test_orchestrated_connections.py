@@ -143,3 +143,32 @@ def test_the_settings_of_a_source_are_the_secrets_or_the_connections(monkeypatch
         "host": "/data/source.db",
         "path": "/data/source.db",
     }
+
+
+def test_a_secret_is_an_airflow_connection_only_while_the_task_uses_it(monkeypatch):
+    sdk = pytest.importorskip("airflow.sdk")
+    from debussy.orchestrator.airflow import connections
+
+    settings = {"host": "db.example.com", "port": "5432", "user": "reader"}
+    monkeypatch.setenv("SOURCE", json.dumps(settings))
+    before = dict(os.environ)
+
+    with connections.airflow_conn_id(
+        "env:SOURCE", "postgresql", "sakila", None
+    ) as found:
+        conn_id, read = found
+        connection = sdk.BaseHook.get_connection(conn_id)
+
+    assert read == settings
+    assert connection.conn_type == "postgres"
+    assert (connection.host, connection.port) == ("db.example.com", 5432)
+    assert (connection.login, connection.schema) == ("reader", "sakila")
+    assert dict(os.environ) == before
+
+
+def test_the_id_of_an_airflow_connection_is_used_as_it_is():
+    pytest.importorskip("airflow.sdk")
+    from debussy.orchestrator.airflow import connections
+
+    with connections.airflow_conn_id("source", "mysql", "sakila", None) as found:
+        assert found == ("source", None)

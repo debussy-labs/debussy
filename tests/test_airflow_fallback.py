@@ -308,9 +308,11 @@ def test_the_fallback_names_the_extra_of_a_missing_client_library(monkeypatch):
         operator.execute({})
 
 
-def test_local_files_are_listed_and_their_folder_deleted(tmp_path):
+def test_local_files_are_listed_and_copied_and_their_folder_deleted(tmp_path):
     folder = tmp_path / "out"
     path = storages.replace_directory(str(folder), "a.txt", b"x")
     assert storages.list_files(f"{folder}/*.txt") == [path]
+    storages.download(path, str(tmp_path / "copy.txt"))
+    assert (tmp_path / "copy.txt").read_bytes() == b"x"
     storages.delete_directory(str(folder))
     assert not folder.exists()
