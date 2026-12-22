@@ -123,9 +123,17 @@ def _entries(lines: list[str], start: int, end: int) -> tuple[int, list]:
     return indent, entries
 
 
+def _parts(pattern: re.Pattern[str], line: str) -> tuple[str, ...]:
+    """The groups of ``KEY`` or ``TOP_KEY`` in the line of a key already found."""
+    match = pattern.match(line)
+    if match is None:
+        raise ValueError(f"Not the line of a YAML key: {line!r}")
+    return match.groups()
+
+
 def _rename_key(line: str, new: str) -> str:
-    match = KEY.match(line)
-    return f"{match.group(1)}{new}:{match.group(3)}"
+    indent, _, rest = _parts(KEY, line)
+    return f"{indent}{new}:{rest}"
 
 
 def migrate_pipeline_section(lines: list[str], migrated: Migrated) -> list[str]:
@@ -137,8 +145,8 @@ def migrate_pipeline_section(lines: list[str], migrated: Migrated) -> list[str]:
     if "dag_parameters" not in keys:
         return lines
     start = keys["dag_parameters"]
-    header = TOP_KEY.match(lines[start])
-    if _is_content(header.group(2)):
+    header = _value(lines[start])
+    if _is_content(header):
         migrated.manual.append(
             "dag_parameters is written inline: rewrite it as a pipeline block"
         )
@@ -158,14 +166,14 @@ def migrate_pipeline_section(lines: list[str], migrated: Migrated) -> list[str]:
             body, retries = _lift_retries(body, indent)
             if retries is not None:
                 lifted.append(f"{unit}retries: {retries}")
-            inline = _is_content(KEY.match(body[0]).group(3))
+            inline = _is_content(_parts(KEY, body[0])[2])
             if not inline and not any(_is_content(line) for line in body[1:]):
                 continue
         if key in NEUTRAL_KEYS:
             kept.extend(body)
         else:
             airflow.append((key, body))
-    new_block = [f"pipeline:{header.group(2)}"] + kept + lifted
+    new_block = [f"pipeline:{header}"] + kept + lifted
     if airflow:
         new_block.append(f"{unit}airflow:")
         for _, body in airflow:
@@ -276,7 +284,7 @@ def _child_indent(lines: list[str], start: int, end: int) -> int:
 
 
 def _value(line: str) -> str:
-    return TOP_KEY.match(line).group(2)
+    return _parts(TOP_KEY, line)[1]
 
 
 def _movements_key(lines: list[str], migrated: Migrated) -> list[str]:
@@ -417,9 +425,10 @@ def _composition_type(
     lines: list[str], migrated: Migrated, setup: dict | None, text: str
 ) -> list[str]:
     keys = _top_keys(lines)
+    setup = setup or {}
     if "composition_type" in keys:
         index = keys["composition_type"]
-        value = TOP_KEY.match(lines[index]).group(2).split("#")[0].strip()
+        value = _value(lines[index]).split("#")[0].strip()
         if value in RENAMED_TYPES:
             lines[index] = lines[index].replace(value, RENAMED_TYPES[value], 1)
             migrated.changes.append(
@@ -427,7 +436,7 @@ def _composition_type(
             )
         return lines
     inserted = []
-    composition_type = (setup or {}).get("composition_type")
+    composition_type = setup.get("composition_type")
     if composition_type:
         source = f"from {setup['source']}"
     else:
@@ -442,7 +451,7 @@ def _composition_type(
     composition_type = RENAMED_TYPES.get(composition_type, composition_type)
     inserted.append(f"composition_type: {composition_type}")
     migrated.changes.append(f"composition_type: {composition_type} ({source})")
-    prefix = (setup or {}).get("os_env_prefix")
+    prefix = setup.get("os_env_prefix")
     if prefix and "os_env_prefix" not in keys:
         inserted.append(f"os_env_prefix: {prefix}")
         migrated.changes.append(f"os_env_prefix: {prefix} (from {setup['source']})")
