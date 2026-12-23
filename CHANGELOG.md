@@ -141,6 +141,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - **The local Spark runner no longer shifts times without a zone** on a machine that is not in UTC: `spark-submit` runs in UTC, so a `datetime2` or `TIMESTAMP` read or written over JDBC keeps its time. Tables loaded by the local Spark engine on such a machine have times shifted by its offset, and other `_hash_key` values: load them again.
 - **Spark keeps the microseconds of a `TIME`**, which it read with milliseconds, and DuckDB loads it.
 - **A `TIME` column on Actian keeps its microseconds.** Actian's `TIME` without a precision has whole seconds, so Debussy now creates `TIME(6)`. A table that already exists keeps its column.
+- **The Spark ingestion runs again for a folder with a `:` in its name** ([#202](https://github.com/debussy-labs/debussy/issues/202)), such as `_ts_window_start=2006-02-15 00:00:00`, and replaces its files. It failed with `Relative path in absolute URI`, also when a task was retried.
 - **The CLI reaches the no-cloud provider through the provider registry.** Its provider-import guard now covers `cli/`, and the import test no longer exempts stale reverse ETL module paths.
 
 - **`debussy env create` says when Debussy cannot create a schema.** With a warehouse that checks schemas but does not create them, it reported `TypeError: 'NoneType' object is not callable`.

@@ -112,7 +112,20 @@ def extract(
     warn_lost_digits(frame, times)
     frame = frame.withColumn("_hash_key", F.md5(F.concat_ws("", *frame.columns)))
     frame = cast_columns(frame, column_types or {})
+    delete_folder_with_colon(spark, output_uri)
     frame.write.format("parquet").mode("overwrite").save(output_uri)
+
+
+def delete_folder_with_colon(spark, uri: str) -> None:
+    """Delete the folder ``uri`` if its name has a ``:``, which Spark cannot overwrite.
+
+    Spark reads such a name as a relative URI and refuses it, but only when the folder
+    exists. It deletes the other folders itself, after more checks of what it writes.
+    """
+    path = spark._jvm.org.apache.hadoop.fs.Path(uri)
+    if ":" in path.getName():
+        configuration = spark.sparkContext._jsc.hadoopConfiguration()
+        path.getFileSystem(configuration).delete(path, True)
 
 
 def warn_lost_digits(frame, times: list[str]) -> None:
