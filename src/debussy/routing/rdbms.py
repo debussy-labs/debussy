@@ -18,13 +18,23 @@ name -> ``"module"``. That module is the entry, with these names:
   neither can be derived from the other. Both raise ``ValueError`` when there is no type
   that holds every value, except that ``column_type`` drops the fractional seconds the
   database cannot hold, with a warning (``fit_seconds``, in the same module).
+* ``tables(connection, schema=None)``: the names of the tables of ``schema``, else of the
+  default one.
+* ``describe(connection, query)``: the columns of the result of ``query``, which reads no
+  row, as ``NativeColumn`` objects for ``iso_type``. A column that may be null is
+  ``nullable``.
+* ``quote(connection, name)``: ``name`` as an identifier in a query, quoted if needed.
+
+``connection`` is SQLAlchemy's, with a read-only session, else the one ``open_source``
+returns. ``debussy new pipeline`` and ``debussy schema`` read the source with them.
 
 How the database is reached, one of:
 
 * ``DRIVER``: the SQLAlchemy driver of the connections that name none.
 * ``read_query(settings, database, query)``: a reader of its own, which returns a
   DataFrame, for a database read without SQLAlchemy. It chooses among the database's
-  drivers (``debussy.connections.drivers``).
+  drivers (``debussy.connections.drivers``). It comes with ``open_source(settings,
+  database)``: a DB-API connection with a read-only session.
 
 And, only for the databases they apply to:
 
@@ -38,6 +48,8 @@ And, only for the databases they apply to:
   parameters when they are not named after the columns.
 * ``IS_FILE``: ``True`` when the database is a file, whose connection has a ``path`` and
   no host.
+* ``TIMESTAMP_LITERAL``: how a query writes a time, with ``{value}`` in place of its text,
+  for a database that does not compare a time with a plain text.
 * ``attach_schema(engine, schema)``: makes ``schema`` exist on the connections of a
   SQLAlchemy ``engine``, for a database without schemas.
 

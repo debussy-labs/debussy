@@ -7,6 +7,8 @@ platform, such as Ingres, is in the platform's package.
 What several of them share is here.
 """
 
+import re
+
 from debussy.core.contracts import types
 
 
@@ -41,3 +43,71 @@ def update_on_conflict(insert, table, columns: list[str], source=None):
     return statement.on_conflict_do_update(
         index_elements=keys, set_={c: statement.excluded[c] for c in updated}
     )
+
+
+#: A name in a query, quoted or not.
+_NAME = r'(?:"[^"]+"|\w+)'
+#: A query of one table, with nothing that adds nulls to its columns.
+_ONE_TABLE = re.compile(
+    rf"\s*SELECT\s+(?P<columns>.+?)\s+FROM\s+(?P<table>{_NAME}(?:\.{_NAME})*)"
+    rf"(?:\s+(?:AS\s+)?(?!WHERE\b|ORDER\b|LIMIT\b){_NAME})?"
+    r"(?:\s+(?:WHERE|ORDER|LIMIT)\b.*)?\s*",
+    re.IGNORECASE | re.DOTALL,
+)
+#: What gives a null to a column that has none in its table.
+_ADDS_NULLS = re.compile(r"\b(JOIN|ROLLUP|CUBE|GROUPING)\b", re.IGNORECASE)
+
+
+def _without_texts(query: str) -> str:
+    return re.sub(r"'(?:[^']|'')*'", "''", query)
+
+
+def adds_nulls(query: str) -> bool:
+    """Whether a column of ``query`` can be null when the one of its table cannot."""
+    return bool(_ADDS_NULLS.search(_without_texts(query)))
+
+
+def table_columns_of(query: str) -> tuple[list[str], set[str] | None]:
+    """The table of a ``query`` that reads one, and the columns straight from it.
+
+    It is for the databases that do not say where the columns of a result come from. The
+    table is the parts of its name, and the columns ``None`` for all of them. There is no
+    table when the query is not simple enough to tell.
+    """
+    plain = _without_texts(query)
+    if len(re.findall(r"\bFROM\b", plain, re.IGNORECASE)) != 1 or re.search(
+        r"\b(UNION|EXCEPT|INTERSECT)\b", plain, re.IGNORECASE
+    ):
+        return [], set()
+    match = _ONE_TABLE.fullmatch(plain)
+    if match is None:
+        return [], set()
+    table = [part.strip('"') for part in re.findall(_NAME, match["table"])]
+    selected = match["columns"]
+    if selected.strip() == "*":
+        return table, None
+    while "(" in selected and (shorter := re.sub(r"\([^()]*\)", "", selected)):
+        if shorter == selected:
+            break
+        selected = shorter
+    straight = set()
+    for item in selected.split(","):
+        found = re.fullmatch(rf"(?:{_NAME}\.)?({_NAME})", item.strip())
+        if found:
+            straight.add(found[1].strip('"').lower())
+    return table, straight
+
+
+def tables(connection, schema: str | None = None) -> list[str]:
+    """The tables of ``schema``, else of the default one.
+
+    ``connection`` is SQLAlchemy's.
+    """
+    from sqlalchemy import inspect
+
+    return sorted(inspect(connection).get_table_names(schema=schema))
+
+
+def quote(connection, name: str) -> str:
+    """``name`` as an identifier of the SQLAlchemy ``connection``, quoted if needed."""
+    return connection.dialect.identifier_preparer.quote(name)

@@ -2,10 +2,11 @@
 
 from pathlib import Path
 
-from debussy.provider.database import update_on_conflict
+from debussy.provider.database import quote, tables, update_on_conflict
+from debussy.provider.database.sqlite.catalog import describe
 from debussy.provider.database.sqlite.types import column_type, iso_type
 
-__all__ = ["column_type", "iso_type"]
+__all__ = ["column_type", "describe", "iso_type", "quote", "tables"]
 
 ALIASES = ()
 #: Python's own ``sqlite3``.

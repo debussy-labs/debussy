@@ -42,6 +42,16 @@ WAREHOUSES = {"actian": "debussy.provider.platform.actian.data_platform.warehous
 #: tables): a ``gcp``, ``aws`` or ``azure`` platform (``ConfigEnvironment``).
 WAREHOUSE_LOAD_SCHEMES = {"actian": ("gs", "s3", "abfss")}
 
+#: The SQL of a new pipeline's queries (``debussy new pipeline``). It reads the raw vault
+#: through Hadoop, whose paths cannot have a ``:`` or a space.
+WAREHOUSE_SQL = {
+    "actian": {
+        "timestamp": "CAST('{value}' AS TIMESTAMP)",
+        "now": "CURRENT_TIMESTAMP",
+        "folder_time": "%Y-%m-%dT%H-%M-%S",
+    }
+}
+
 #: Its external tables read a ``TIME`` column as a timestamp, not as Parquet's time.
 WAREHOUSE_FILE_TYPES = {"actian": {"TIME": "TIMESTAMP"}}
 #: The digits of fractional seconds its ``TIME`` and ``TIMESTAMP`` have at most.

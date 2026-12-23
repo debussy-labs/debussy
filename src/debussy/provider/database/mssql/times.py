@@ -25,7 +25,8 @@ _DESCRIBE = (
 )
 
 
-def _literal(text: str) -> str:
+def literal(text: str) -> str:
+    """``text`` as a SQL Server string."""
     return "N'" + text.replace("'", "''") + "'"
 
 
@@ -43,7 +44,7 @@ def exact_times(execute: Callable, query: str, columns: Collection[str]) -> str:
     """
     try:
         described = [
-            tuple(row) for row in execute(_DESCRIBE.format(query=_literal(query)))
+            tuple(row) for row in execute(_DESCRIBE.format(query=literal(query)))
         ]
     except Exception as error:
         log.warning("SQL Server did not describe the query: %s", type(error).__name__)
@@ -81,4 +82,4 @@ def exact_times(execute: Callable, query: str, columns: Collection[str]) -> str:
         + " NULL"
         for name, kind, collation, _ in described
     )
-    return f"EXECUTE sp_executesql {_literal(query)} WITH RESULT SETS (({results}))"
+    return f"EXECUTE sp_executesql {literal(query)} WITH RESULT SETS (({results}))"

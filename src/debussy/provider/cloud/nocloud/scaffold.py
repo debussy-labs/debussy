@@ -5,7 +5,7 @@ Buckets are folders in the local home and the warehouse is a DuckDB file
 """
 
 from debussy.core.config.environment.scaffold import Answers
-from debussy.core.local import local_storage
+from debussy.core.local import DEFAULT_LOCAL_HOME
 
 #: The warehouse the scaffold proposes.
 WAREHOUSE = "duckdb"
@@ -18,8 +18,12 @@ QUESTIONS = ()
 
 
 def base(answers: Answers) -> str:
-    """The default base location of the buckets: the local storage folder."""
-    return str(local_storage())
+    """The default base location of the buckets: the storage folder of the local home.
+
+    It is written as ``.debussy/local``, which the environment reads as the local home,
+    wherever it is (``debussy.core.local.in_local_home``).
+    """
+    return str(DEFAULT_LOCAL_HOME / "data" / "storage")
 
 
 def provider(answers: Answers) -> None:

@@ -1,9 +1,10 @@
 """The entry of MySQL in the database registry (``debussy.routing.rdbms``)."""
 
-from debussy.provider.database import split_key
+from debussy.provider.database import quote, split_key, tables
+from debussy.provider.database.mysql.catalog import describe
 from debussy.provider.database.mysql.types import column_type, iso_type
 
-__all__ = ["column_type", "iso_type"]
+__all__ = ["column_type", "describe", "iso_type", "quote", "tables"]
 
 ALIASES = ("mariadb",)
 #: PyMySQL (``debussy[mysql]``), which is pure Python.

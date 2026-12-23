@@ -1,4 +1,6 @@
-"""The scaffold of a new environment file: what ``debussy init`` writes.
+"""The scaffold of a new environment file.
+
+It is what ``debussy init`` and ``debussy new project`` write.
 
 Each provider and engine package contributes its part of the file (the
 ``platform``, the default location of the buckets, its ``engines``
@@ -267,7 +269,7 @@ def build_environment(answers: Answers) -> dict:
 
 
 HEADER = """\
-# Debussy environment, written by `debussy init`.
+# Debussy environment, written by `debussy init` or `debussy new project`.
 # Where each layer of data lives (the TRACER model: Transient, Raw, Clean,
 # Enhanced, Reverse ETL), on which warehouse, on which cloud. Buckets have no
 # scheme: the platform's cloud gives it.

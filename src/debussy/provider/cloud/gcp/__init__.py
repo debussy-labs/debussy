@@ -26,6 +26,16 @@ EXTENSION_TYPES = {"GEOGRAPHY": "a shape on the Earth's surface"}
 #: Storage only, so it needs a ``gcp`` platform (``ConfigEnvironment``).
 WAREHOUSE_LOAD_SCHEMES = {"bigquery": ("gs",)}
 
+#: The SQL of a new pipeline's queries (``debussy new pipeline``).
+WAREHOUSE_SQL = {
+    "bigquery": {
+        "timestamp": "TIMESTAMP('{value}')",
+        "now": "CURRENT_TIMESTAMP()",
+        # The pipeline fills it with the table's full name.
+        "reverse_etl_table": "`{reverse_etl_table_uri}`",
+    }
+}
+
 #: dbt adapter type -> the function that fills its targets of a profiles file
 #: on local runs (``debussy.engine.dbt.profiles``).
 DBT_PROFILES = {

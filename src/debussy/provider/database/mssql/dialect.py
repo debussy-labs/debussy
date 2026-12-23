@@ -1,10 +1,11 @@
 """The entry of SQL Server in the database registry (``debussy.routing.rdbms``)."""
 
-from debussy.provider.database import split_key
+from debussy.provider.database import quote, split_key, tables
+from debussy.provider.database.mssql.catalog import describe
 from debussy.provider.database.mssql.times import exact_times
 from debussy.provider.database.mssql.types import column_type, iso_type
 
-__all__ = ["column_type", "exact_times", "iso_type"]
+__all__ = ["column_type", "describe", "exact_times", "iso_type", "quote", "tables"]
 
 ALIASES = ("sqlserver",)
 #: pymssql (``debussy[mssql]``), which needs no ODBC driver.
@@ -16,6 +17,8 @@ JDBC = (
 JDBC_ARTIFACT = "com.microsoft.sqlserver:mssql-jdbc"
 #: SQL Server has no read-only session: grant the user only ``SELECT``.
 READ_ONLY_SESSION = None
+#: A ``DATETIME`` reads a plain text as the login's language orders the day and the month.
+TIMESTAMP_LITERAL = "CAST('{value}' AS DATETIME2)"
 
 
 def upsert_statement(table, columns: list[str], source=None):

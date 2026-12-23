@@ -160,9 +160,23 @@ debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml --env environ
 
 It counts the films per actor in DuckDB and writes the result to the table `films_per_actor` in `reverse_etl.db`, next to `sakila.db`.
 
+## 8. Your own project
+
+`debussy new` writes a project, and pipelines from the tables of a source. Here, the same sample database:
+
+```bash
+export DEBUSSY__CONNECTION__SAKILA="{\"type\": \"sqlite\", \"path\": \"$PWD/.debussy/local/data/sources/sakila.db\"}"
+debussy new project ../shop --set platform=none --no-input
+cd ../shop
+debussy new pipeline sakila --source sakila --start-date 2006-02-15 --no-input
+debussy run pipelines/sakila/composition.yaml --logical-date 2006-02-15 --data-interval-end 2006-02-16
+```
+
+Without `--no-input`, both ask what to write: the platform and the warehouse, then the tables and how to load each one. `pipelines/sakila/` has the pipeline and a table definition per table, with the types read from the source; `debussy schema check pipelines/sakila/composition.yaml` says later whether the source changed. See [A new project and its pipelines](local.md#a-new-project-and-its-pipelines).
+
 ## Next steps
 
-- **Your own pipeline:** copy an example folder from [`examples/`](https://github.com/debussy-labs/debussy/tree/main/examples) and change the source and the query. The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide#composition-definition) lists every key.
+- **More pipelines:** `debussy new pipeline` also writes a reverse ETL, or copy an example folder from [`examples/`](https://github.com/debussy-labs/debussy/tree/main/examples) and change the source and the query. The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide#composition-definition) lists every key.
 - **Spark instead of pandas:** `composition_spark.yaml` in the same folder runs the extraction with Spark on this machine (`pip install -e ".[nocloud,spark]"` and Java 17 or 21).
 - **A cloud:** `debussy init` without `--set` asks for the platform and the warehouse; `debussy env create` creates the buckets and datasets.
 - **Airflow:** one `load_dags` file builds a DAG for every pipeline ([Deploying to Airflow](https://github.com/debussy-labs/debussy/wiki/User's-Guide#deploying-to-airflow)).

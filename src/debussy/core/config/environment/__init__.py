@@ -90,6 +90,7 @@ from debussy.core.config.environment.parsing import (
     check_keys,
 )
 from debussy.core.config.environment.settings import EngineSettings
+from debussy.core.local import in_local_home
 
 #: The provider type that stands for no platform: its ``STORAGE_SCHEMES``
 #: entry is the scheme of a bucket when the environment has no platform.
@@ -296,9 +297,10 @@ class ConfigEnvironment:
 
         Examples: ``gs://bucket/path``, ``s3://bucket/path``,
         ``abfss://container@account.dfs.core.windows.net/path``. A local path
-        (``/data``, ``./data``, ``~/data``) and a URI are used as they are.
+        (``/data``, ``./data``, ``~/data``) and a URI are used as they are, except that
+        ``.debussy/local`` is the local home (``debussy.core.local``).
         """
-        value = value.rstrip("/")
+        value = in_local_home(value.rstrip("/"))
         if "://" in value or value.startswith(("/", ".", "~")):
             return value
         kind = self.platform.type if self.platform else NO_PROVIDER

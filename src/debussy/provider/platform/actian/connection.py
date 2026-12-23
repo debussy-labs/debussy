@@ -223,6 +223,32 @@ def connect(settings: dict, database: str | None = None):
     return connect_with("Actian", DRIVERS, settings, database)
 
 
+def make_read_only(cursor, settings: dict) -> None:
+    """Make the session of ``cursor`` read-only, unless ``settings`` ask not to."""
+    if read_only(settings):
+        cursor.execute(READ_ONLY_SESSION)
+    else:
+        log.warning(
+            "read_only is off: the extraction query runs in a session "
+            "that can write to the source"
+        )
+
+
+def open_source(settings: dict, database: str | None):
+    """A DB-API connection to a source, with a read-only session."""
+    connection = connect(settings, database)
+    try:
+        cursor = connection.cursor()
+        try:
+            make_read_only(cursor, settings)
+        finally:
+            cursor.close()
+    except Exception:
+        connection.close()
+        raise
+    return connection
+
+
 def read_query(settings: dict, database: str | None, query: str):
     """The result of ``query`` as a DataFrame with Arrow types.
 
@@ -239,13 +265,7 @@ def read_query(settings: dict, database: str | None, query: str):
     try:
         cursor = connection.cursor()
         try:
-            if read_only(settings):
-                cursor.execute(READ_ONLY_SESSION)
-            else:
-                log.warning(
-                    "read_only is off: the extraction query runs in a session "
-                    "that can write to the source"
-                )
+            make_read_only(cursor, settings)
             cursor.execute(query)
             columns = [column[0] for column in cursor.description]
             rows = [tuple(row) for row in cursor.fetchall()]

@@ -57,6 +57,11 @@ core and the orchestrators read those declarations, so they name no provider
 * ``WAREHOUSE_SECONDS``: warehouse -> the digits of fractional seconds it keeps, when more
   than microseconds. Its ``load`` reads the columns with more from text
   (``is_exact_time`` in ``debussy.core.contracts.types``).
+* ``WAREHOUSE_SQL``: warehouse -> how its SQL writes what the queries of a new pipeline
+  need (``debussy new pipeline``): ``timestamp``, a time from the text ``{value}``;
+  ``now``, the current time; ``reverse_etl_table``, the table of a reverse ETL movement,
+  when ``<dataset>.<table>`` does not name it; and ``folder_time``, the ``strftime`` format
+  of the times in the raw vault's folders, when it cannot read the default one.
 * ``WAREHOUSE_CONNECTIONS``: warehouses that are a service of their own ->
   the default id of their ``warehouse.connection_id`` (``debussy init``).
 * ``SCAFFOLD``: platform type -> the module with its part of a new environment
