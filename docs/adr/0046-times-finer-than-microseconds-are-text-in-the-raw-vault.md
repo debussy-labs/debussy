@@ -9,4 +9,4 @@
 
 **Consequences.** A `datetime2` keeps its value on Actian without a change to the query, and `9999-12-31` loads everywhere. Files and hash keys of columns with six digits or fewer do not change. On BigQuery and DuckDB the column has six digits; to keep the others there, the query casts it to text and the column is a `VARCHAR`. The pandas engine describes each SQL Server query before it runs it. Reading the raw vault's files directly shows these columns as text. The reverse ETL still reads at most six digits from the warehouse.
 
-**References.** [#200](https://github.com/debussy-labs/debussy/issues/200), [ADR-0036](0036-column-types-follow-iso-sql.md), [ADR-0045](0045-each-database-has-one-entry-in-a-registry.md), [docs/contract.md, Column types](../contract.md#column-types).
+**References.** [#200](https://github.com/debussy-labs/debussy/issues/200), [#201](https://github.com/debussy-labs/debussy/pull/201), [ADR-0036](0036-column-types-follow-iso-sql.md), [ADR-0045](0045-each-database-has-one-entry-in-a-registry.md), [docs/contract.md, Column types](../contract.md#column-types).
