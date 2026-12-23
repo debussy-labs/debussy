@@ -243,13 +243,13 @@ def test_the_digits_finer_than_microseconds(
 
 def test_a_time_of_day_loads_into_duckdb(spark, tmp_path):
     """Spark reads one over JDBC as a timestamp with a time zone, which DuckDB does not
-    turn into a time."""
+    turn into a time, so the job reads it as text."""
     duckdb = pytest.importorskip("duckdb")
     url = "jdbc:derby:memory:debussy_times;create=true"
     connection = spark._jvm.java.sql.DriverManager.getConnection(url)
     statement = connection.createStatement()
-    statement.execute("CREATE TABLE t (opens TIME, label VARCHAR(8))")
-    statement.execute("INSERT INTO t VALUES ('09:30:15', '10:00:00')")
+    statement.execute("CREATE TABLE t (opens TIME, label VARCHAR(16))")
+    statement.execute("INSERT INTO t VALUES ('09:30:15', '23:59:59.9999999')")
     connection.close()
     output = tmp_path / "out"
     rdbms_to_storage.extract(
@@ -265,7 +265,20 @@ def test_a_time_of_day_loads_into_duckdb(spark, tmp_path):
         warehouse.execute(
             f"INSERT INTO t SELECT opens, label FROM read_parquet('{output}/*.parquet')"
         )
-        assert warehouse.execute("FROM t").fetchall() == [(time(9, 30, 15), time(10))]
+        assert warehouse.execute("FROM t").fetchall() == [
+            (time(9, 30, 15), time(23, 59, 59, 999999))
+        ]
+
+
+def test_a_time_as_a_timestamp_keeps_its_microseconds(spark):
+    """Actian reads a TIME of a file as a timestamp."""
+    frame = spark.createDataFrame([("23:59:59.9999999",), (None,)], "opens string")
+    cast = rdbms_to_storage.cast_columns(frame, {"opens": "TIME AS TIMESTAMP"})
+    assert cast.schema["opens"].dataType.typeName() == "timestamp_ntz"
+    assert [row.opens for row in cast.collect()] == [
+        datetime(1970, 1, 1, 23, 59, 59, 999999),
+        None,
+    ]
 
 
 def test_the_engines_write_the_same_text_for_an_exact_time():

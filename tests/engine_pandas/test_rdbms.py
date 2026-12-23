@@ -22,7 +22,10 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
-from debussy.pipeline.data_ingestion.motif.export_table import column_types
+from debussy.pipeline.data_ingestion.motif.export_table import (
+    column_types,
+    spark_column_types,
+)
 from debussy.provider.cloud.gcp import storage as gcp_storage
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
 from tests.orchestrator_local.test_gcp import FakeBigQuery
@@ -629,6 +632,30 @@ def test_a_database_reads_its_exact_times_its_own_way(monkeypatch):
         assert list(frame["at"]) == ["2024-01-31 12:00:00.1234567"]
     assert [columns for _, columns in asked] == [{"at"}, {"at"}]
     assert [tuple(rows[0]) for rows, _ in asked] == [(5,), (5,)]
+
+
+@pytest.mark.parametrize(
+    ("warehouse", "opens_at", "exact"),
+    [("actian", "TIME AS TIMESTAMP", "TIME(7)"), ("duckdb", "TIME", "TIME")],
+)
+def test_the_spark_job_knows_the_times_of_day(warehouse, opens_at, exact):
+    fields = [
+        SimpleNamespace(name="opens_at", type="TIME(3)", mode="NULLABLE"),
+        SimpleNamespace(name="exact", type="TIME(7)", mode="NULLABLE"),
+        SimpleNamespace(name="seen_at", type="TIMESTAMP", mode="NULLABLE"),
+        SimpleNamespace(name="tags", type="TIME", mode="REPEATED"),
+    ]
+    movement = SimpleNamespace(
+        raw_table_definition=SimpleNamespace(schema=SimpleNamespace(fields=fields))
+    )
+    environment = SimpleNamespace(warehouse=SimpleNamespace(type=warehouse))
+    assert spark_column_types(movement, environment) == {
+        "opens_at": opens_at,
+        "exact": exact,
+        "seen_at": "timestamp_ntz",
+    }
+    no_table = SimpleNamespace(raw_table_definition=None)
+    assert spark_column_types(no_table, environment) == {}
 
 
 def test_a_duration_over_a_day_is_not_a_time():

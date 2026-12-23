@@ -182,9 +182,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
                         "{{ ts_nodash }}",
                         f"{self.destination_storage_uri}/{self.storage_partition}",
                         json.dumps(
-                            spark_types(
-                                column_types(self.movement_parameters, environment)
-                            )
+                            spark_column_types(self.movement_parameters, environment)
                         ),
                     ],
                     "packages": packages,
@@ -323,3 +321,20 @@ def column_types(movement_parameters, environment) -> dict[str, str]:
         for field in table.schema.fields
         if field.mode != types.REPEATED
     }
+
+
+def spark_column_types(movement_parameters, environment) -> dict[str, str]:
+    """The ``column_types`` as the Spark job takes them.
+
+    A ``TIME`` that the files hold as a timestamp is ``TIME AS TIMESTAMP``: the job reads
+    it as text, because Spark reads a time of day with milliseconds.
+    """
+    kinds = column_types(movement_parameters, environment)
+    casts = spark_types(kinds)
+    if not kinds:
+        return casts
+    for field in movement_parameters.raw_table_definition.schema.fields:
+        is_time = field.name in kinds and types.parse(field.type).name == "TIME"
+        if is_time and types.parse(kinds[field.name]).name == "TIMESTAMP":
+            casts[field.name] = "TIME AS TIMESTAMP"
+    return casts

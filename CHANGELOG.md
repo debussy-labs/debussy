@@ -137,6 +137,9 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 - **dbt runs with `--select`, and `data` and `schema` are refused.** `models` is merged into `--select` (`--models` is deprecated in dbt 1.x and gone in dbt v2). `data: true` and `schema: true` in `dbt_run_parameters` were `dbt test` flags that dbt 1.0 removed, so `dbt run` failed with them; the pipeline now fails to load with a message instead. The `dbt` extra requires dbt 1.x (`dbt-core>=1.10,<2`). The `sakila_transformation` example moves its dbt settings from the `config` block of `profiles.yml`, deprecated since dbt 1.8, to `flags` in `dbt_project.yml`.
 
 ### Fixed
+
+- **The local Spark runner no longer shifts times without a zone** on a machine that is not in UTC: `spark-submit` runs in UTC, so a `datetime2` or `TIMESTAMP` read or written over JDBC keeps its time. Tables loaded by the local Spark engine on such a machine have times shifted by its offset, and other `_hash_key` values: load them again.
+- **Spark keeps the microseconds of a `TIME`**, which it read with milliseconds, and DuckDB loads it.
 - **The CLI reaches the no-cloud provider through the provider registry.** Its provider-import guard now covers `cli/`, and the import test no longer exempts stale reverse ETL module paths.
 
 - **`debussy env create` says when Debussy cannot create a schema.** With a warehouse that checks schemas but does not create them, it reported `TypeError: 'NoneType' object is not callable`.

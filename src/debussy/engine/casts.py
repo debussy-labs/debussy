@@ -51,7 +51,7 @@ def spark_types(column_types: dict[str, str]) -> dict[str, str]:
 
     ``column_types`` are ISO types. A time finer than microseconds keeps its ISO type,
     such as ``TIMESTAMP(7)``: the Spark jobs write it as text. ``TIME`` keeps its
-    name too: a driver returns it as text or as a timestamp.
+    name too, since Spark has no such type.
     """
     casts = {name: _cast(text, 1) for name, text in column_types.items()}
     return {name: cast for name, cast in casts.items() if cast}

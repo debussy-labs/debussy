@@ -167,6 +167,9 @@ def _run(params: dict, line: list[str]) -> str:
             if params.get("secret_properties")
             else {}
         ),
+        # JDBC reads and writes a time without a zone in the zone of the JVM, and the
+        # engines take it as UTC: another zone would shift it.
+        "TZ": "UTC",
         "PYSPARK_PYTHON": os.environ.get("PYSPARK_PYTHON", sys.executable),
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
     }

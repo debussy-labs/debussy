@@ -32,9 +32,9 @@ Arguments, in order::
   whatever the driver returns: SQLite, for one, returns timestamps as text,
   which BigQuery refuses to load into a ``TIMESTAMP`` column. A time finer than
   microseconds, which Spark's timestamps do not hold, has its ISO SQL type
-  (``TIMESTAMP(7)``): it is read from the driver and written as text. ``TIME``,
-  which Spark does not have, stays as the driver returns it, a timestamp without its time
-  zone.
+  (``TIMESTAMP(7)``): it is read from the driver and written as text. So is a
+  ``TIME``, which Spark does not have and reads with milliseconds, and
+  ``TIME AS TIMESTAMP`` is one written as a timestamp of 1970-01-01.
 
 Each row gets ``_hash_key``, the MD5 of its non-null values concatenated as
 text, as the pandas engine does (``debussy.engine.pandas.rdbms``), computed
@@ -49,7 +49,9 @@ import sys
 
 log = logging.getLogger(__name__)
 
-#: The ISO SQL types of ``column_types`` that are written as text.
+#: The types of ``column_types`` for a time of day.
+TIME, TIME_AS_TIMESTAMP = "TIME", "TIME AS TIMESTAMP"
+#: The ISO SQL types of ``column_types`` finer than microseconds, written as text.
 EXACT_TIME = re.compile(r"TIME(?:STAMP)?\((\d)\)( WITH TIME ZONE)?")
 
 
@@ -91,14 +93,14 @@ def extract(
         reader = reader.option("user", user)
     if password is not None:
         reader = reader.option("password", password)
-    exact = [
-        name
-        for name, kind in (column_types or {}).items()
-        if EXACT_TIME.fullmatch(kind)
-    ]
-    if exact:
+    kinds = column_types or {}
+    times = [name for name, kind in kinds.items() if kind in (TIME, TIME_AS_TIMESTAMP)]
+    exact = [name for name, kind in kinds.items() if EXACT_TIME.fullmatch(kind)]
+    if times or exact:
         # Spark ignores the names the query does not have.
-        columns = ", ".join(f"`{name.replace('`', '``')}` STRING" for name in exact)
+        columns = ", ".join(
+            f"`{name.replace('`', '``')}` STRING" for name in times + exact
+        )
         reader = reader.option("customSchema", columns)
     try:
         frame = reader.load()
@@ -107,18 +109,25 @@ def extract(
         if clear is None:
             raise
         raise clear from error
-    warn_lost_digits(frame)
+    warn_lost_digits(frame, times)
     frame = frame.withColumn("_hash_key", F.md5(F.concat_ws("", *frame.columns)))
     frame = cast_columns(frame, column_types or {})
     frame.write.format("parquet").mode("overwrite").save(output_uri)
 
 
-def warn_lost_digits(frame) -> None:
-    """Warn about the timestamps of the source with more digits than Spark holds."""
+def warn_lost_digits(frame, times: list[str]) -> None:
+    """Warn about the times of the source with more digits than microseconds.
+
+    ``times`` are the columns with a time of day, which are read as text.
+    """
+    times = [name.lower() for name in times]
     lost = [
         field.name
         for field in frame.schema
-        if field.dataType.typeName().startswith("timestamp")
+        if (
+            field.dataType.typeName().startswith("timestamp")
+            or field.name.lower() in times
+        )
         and field.metadata.get("scale", 0) > 6
     ]
     if lost:
@@ -174,10 +183,12 @@ def cast_columns(frame, column_types: dict[str, str]):
             text = F.col(column).cast("string")
             frame = frame.withColumn(column, exact_time(text, *exact.groups()))
             continue
-        if spark_type == "TIME":
-            if frame.schema[column].dataType.typeName() == "timestamp":
-                # A warehouse reads the time of day of a timestamp without a zone.
-                frame = frame.withColumn(column, F.col(column).cast("timestamp_ntz"))
+        if spark_type in (TIME, TIME_AS_TIMESTAMP):
+            text = exact_time(F.col(column).cast("string"), "6", None)
+            if spark_type == TIME_AS_TIMESTAMP:
+                text = F.regexp_replace(text, r"^(\d{1,2}:)", "1970-01-01 $1")
+                text = text.cast("timestamp_ntz")
+            frame = frame.withColumn(column, text)
             continue
         cast = F.col(column).cast(spark_type)
         if spark_type.startswith(("decimal", "smallint", "int", "bigint")):
