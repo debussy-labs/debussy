@@ -18,38 +18,53 @@ from uuid import uuid4
 from airflow.sdk import BaseHook
 
 from debussy.connections.orchestrated import SETTINGS
-from debussy.registry.orchestrators import airflow_declared
-
-#: Airflow connection type -> the provider package with its hook.
-PROVIDER_PACKAGES = {
-    "mysql": "apache-airflow-providers-mysql",
-    "postgres": "apache-airflow-providers-postgres",
-    "sqlite": "apache-airflow-providers-sqlite",
-    "mssql": "apache-airflow-providers-microsoft-mssql",
-}
+from debussy.registry.orchestrators import airflow_declarations, airflow_declared
+from debussy.routing import database as databases
 
 
-def database_hook(conn_id: str, log):
+def _provider_package(conn_type: str | None) -> str:
+    """The Airflow provider package with the hook of a database's ``conn_type``."""
+    for declared_type, module in airflow_declarations(
+        "DATABASE_CONNECTION_TYPES"
+    ).values():
+        if declared_type == conn_type:
+            return module.PROVIDER_PACKAGE
+    return "the Airflow provider"
+
+
+def _entry(conn_type: str | None):
+    """The database's entry of an Airflow ``conn_type``, or ``None``.
+
+    Airflow's types are among the names the databases have (``debussy.routing.database``).
+    """
+    return databases.find(conn_type or "")
+
+
+def database_hook(conn_id: str, log, schema: str | None = None):
     """The Airflow hook of the connection ``conn_id``, or None.
 
     It is None, with a warning naming the package, when the provider of its type is not
-    installed.
+    installed. It is also None for a table of ``schema`` in a database without schemas,
+    such as SQLite: the pandas engine makes the schema exist
+    (``debussy.engine.pandas.reverse_etl.attach_schema``), which the hook cannot.
     """
     from airflow.sdk.exceptions import AirflowException
 
     conn = BaseHook.get_connection(conn_id)
     try:
-        return conn.get_hook()
+        hook = conn.get_hook()
     except AirflowException as error:
         if "Unknown hook type" not in str(error):
             raise
-    provider = PROVIDER_PACKAGES.get(conn.conn_type, "the Airflow provider")
+    else:
+        entry = _entry(getattr(hook, "conn_type", None))
+        return None if schema and hasattr(entry, "attach_schema") else hook
     log.warning(
         "No Airflow hook for connection %s (type %s): %s is not installed. "
         "Using SQLAlchemy instead, as in local runs.",
         conn_id,
         conn.conn_type,
-        provider,
+        _provider_package(conn.conn_type),
     )
     return None
 
@@ -68,8 +83,8 @@ def connection_settings(conn_id: str) -> dict:
         "password": conn.password,
         "database": conn.schema,
     }
-    if conn.conn_type == "sqlite":
-        # Airflow keeps the SQLite file in the host field.
+    if getattr(_entry(conn.conn_type), "IS_FILE", False):
+        # Airflow keeps the path of a database file in the host field.
         settings["path"] = conn.host
     settings = {k: v for k, v in settings.items() if v not in (None, "")}
     # The connection's extra holds the keys Airflow has no field for, such
@@ -104,19 +119,6 @@ def source_settings(connection: str, storage_conn_id) -> dict:
     return connection_settings(connection)
 
 
-#: Database type (``source_type``, reverse ETL database) -> Airflow
-#: connection type.
-AIRFLOW_CONN_TYPES = {
-    "mysql": "mysql",
-    "mariadb": "mysql",
-    "postgresql": "postgres",
-    "postgres": "postgres",
-    "mssql": "mssql",
-    "sqlserver": "mssql",
-    "sqlite": "sqlite",
-}
-
-
 def airflow_connection(source_type: str, settings: dict, database: str) -> dict:
     """The connection ``settings`` as an Airflow connection in JSON form.
 
@@ -125,10 +127,11 @@ def airflow_connection(source_type: str, settings: dict, database: str) -> dict:
     ``source_type``, and ``database`` is the default database.
     """
     db_type = settings.get("type") or source_type
-    try:
-        conn_type = AIRFLOW_CONN_TYPES[db_type.lower()]
-    except KeyError:
-        raise ValueError(f"Unsupported database type {db_type!r}") from None
+    database_name = databases.names().get(db_type.lower())
+    conn_type = airflow_declared("DATABASE_CONNECTION_TYPES").get(database_name)
+    if conn_type is None:
+        raise ValueError(f"Unsupported database type {db_type!r}")
+    is_file = getattr(databases.find(db_type), "IS_FILE", False)
     if settings.get("url"):
         from sqlalchemy.engine import make_url
 
@@ -140,9 +143,9 @@ def airflow_connection(source_type: str, settings: dict, database: str) -> dict:
             "password": url.password,
             "schema": url.database,
         }
-        if conn_type == "sqlite":
+        if is_file:
             parts = {"host": url.database}
-    elif conn_type == "sqlite":
+    elif is_file:
         parts = {"host": settings.get("path") or database}
     else:
         port = settings.get("port")

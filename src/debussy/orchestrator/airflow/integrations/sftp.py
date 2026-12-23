@@ -8,6 +8,9 @@ import os
 #: The package with the SFTP provider's hook.
 PROVIDER_PACKAGE = "apache-airflow-providers-sftp"
 
+#: Airflow provider package -> the Debussy extra that installs it.
+AIRFLOW_EXTRAS = {PROVIDER_PACKAGE: "airflow-sftp"}
+
 
 def _hook(conn_id):
     from airflow.providers.sftp.hooks.sftp import SFTPHook

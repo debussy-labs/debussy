@@ -1,0 +1,95 @@
+"""The relational databases: which provider describes each one.
+
+A database is a source of the RDBMS ingestion and, when it can upsert, a destination of
+the reverse ETL. The engines and the orchestrators name none: they ask this module for
+the entry of the type a connection or a pipeline gives (``find``), and read what they
+need from it. Each provider package declares its databases in ``DATABASES``: database
+name -> ``"module"``. That module is the entry, with these names:
+
+* ``ALIASES``: the other names of the database.
+* ``JDBC``: the class of its JDBC driver and the URL the Spark jobs fill
+  (``debussy.engine.spark.jdbc``), and ``JDBC_ARTIFACT``, the Maven ``group:artifact`` of
+  the driver.
+* ``READ_ONLY_SESSION``: the SQL that makes a session read-only, sent before the
+  extraction query; ``None`` when the database has none.
+* ``column_type(column)``: the database's type of an ISO SQL ``column``, as the
+  warehouses' (``debussy.routing.warehouse``), and ``iso_type(column)``: the ISO SQL type
+  of a ``NativeColumn`` (``debussy.core.contracts.types``). They are written apart, since
+  neither can be derived from the other. Both raise ``ValueError`` when there is no type
+  that holds every value.
+
+How the database is reached, one of:
+
+* ``DRIVER``: the SQLAlchemy driver of the connections that name none.
+* ``read_query(settings, database, query)``: a reader of its own, which returns a
+  DataFrame, for a database read without SQLAlchemy. It chooses among the database's
+  drivers (``debussy.connections.drivers``).
+
+And, only for the databases they apply to:
+
+* ``upsert_statement(table, columns, source=None)``: the statement that writes
+  ``columns`` into ``table`` and updates the rows whose primary key exists: bound
+  parameters, or the rows of the table ``source``. Without it, the database is not a
+  destination. ``upsert_parameters(columns, rows)`` turns the rows into the statement's
+  parameters when they are not named after the columns.
+* ``IS_FILE``: ``True`` when the database is a file, whose connection has a ``path`` and
+  no host.
+* ``attach_schema(engine, schema)``: makes ``schema`` exist on the connections of a
+  SQLAlchemy ``engine``, for a database without schemas.
+
+What only Airflow has for a database, such as the type of its connections, is in
+``debussy.orchestrator.airflow.integrations``.
+
+To add a database, for example Oracle:
+
+1. Write its entry in ``src/debussy/provider/database/oracle/``.
+2. Declare ``DATABASES = {"oracle": "debussy.provider.database.oracle.dialect"}`` in the
+   package's ``__init__.py``, and add the package to the entry points
+   ``debussy.providers``.
+3. Optionally, on Airflow, add ``integrations/oracle.py``.
+
+A product that is both a database and a warehouse declares both in its package.
+"""
+
+from importlib import import_module
+from types import ModuleType
+
+from debussy.registry.providers import declared
+
+
+def registered() -> dict[str, str]:
+    """Database name -> the module that describes it."""
+    return declared("DATABASES")
+
+
+def names() -> dict[str, str]:
+    """Every name of the databases, aliases included -> the database's own name.
+
+    A name that two databases have is an error.
+    """
+    databases = registered()
+    found = {name: name for name in databases}
+    for name, module in databases.items():
+        for alias in import_module(module).ALIASES:
+            if alias in found:
+                raise ValueError(
+                    f"The databases {found[alias]!r} and {name!r} are both named "
+                    f"{alias!r}"
+                )
+            found[alias] = name
+    return found
+
+
+def find(name: str) -> ModuleType | None:
+    """The entry of the database ``name``, or ``None`` when no provider has it."""
+    found = names().get(name.lower())
+    return import_module(registered()[found]) if found else None
+
+
+def destinations() -> dict[str, str]:
+    """The ``names`` of the databases the reverse ETL can write to."""
+    return {
+        name: database
+        for name, database in names().items()
+        if hasattr(find(database), "upsert_statement")
+    }

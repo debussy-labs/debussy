@@ -101,7 +101,7 @@ The cloud the data platform runs on: the top-level `platform:` section, with `ty
 
 ### Provider
 
-A package under `src/debussy/provider/` that integrates where data and credentials are, grouped by kind: `cloud/` (GCP, AWS, Azure, `nocloud`), `platform/` (Actian) and `transfer/` (SFTP). In the environment, `providers:` lists the other clouds a pipeline reads from or writes to, by a name you choose; never the platform itself.
+A package under `src/debussy/provider/` that integrates where data and credentials are, grouped by kind: `cloud/` (GCP, AWS, Azure, `nocloud`), `platform/` (Actian), `database/` (MySQL, PostgreSQL, SQL Server, SQLite) and `transfer/` (SFTP). In the environment, `providers:` lists the other clouds a pipeline reads from or writes to, by a name you choose; never the platform itself.
 
 ### Declaration
 
@@ -118,6 +118,12 @@ A name and an import path that a distribution lists in its `pyproject.toml`, by 
 ### Integration
 
 What one orchestrator alone has for a provider, such as Airflow's operators, hooks and connections of Google Cloud: a module under `integrations/` in the orchestrator's package (`debussy.orchestrator.airflow.integrations.gcp`).
+
+### Database
+
+A relational database that is a source of the ingestion or a destination of the reverse ETL: MySQL, PostgreSQL, SQL Server, SQLite or Ingres. Its _entry_ is the module, named in its provider's `DATABASES`, with its aliases, drivers, read-only session, upsert and column types ([ADR-0045](docs/adr/0045-each-database-has-one-entry-in-a-registry.md)).
+
+_Avoid:_ "warehouse" for these. Actian is both, and declares each.
 
 ### Warehouse
 

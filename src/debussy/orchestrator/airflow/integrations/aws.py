@@ -8,6 +8,9 @@ provider's functions (``debussy.provider.cloud.aws``).
 #: The package with the Amazon provider's hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-amazon"
 
+#: Airflow provider package -> the Debussy extra that installs it.
+AIRFLOW_EXTRAS = {PROVIDER_PACKAGE: "airflow-aws"}
+
 
 def bucket_and_key(uri: str) -> tuple[str, str]:
     """The bucket and key of ``s3://<bucket>/<key>``."""

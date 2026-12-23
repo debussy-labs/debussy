@@ -7,6 +7,7 @@ What only Airflow has for a provider is in a module of its own, in ``integration
 named in the entry points ``debussy.airflow_integrations``. It declares:
 
 * ``PROVIDER_PACKAGE``: the Airflow provider package its operators and hooks come from.
+* ``AIRFLOW_EXTRAS``: Airflow provider package -> the Debussy extra that installs it.
 * ``OPERATOR_ACTIONS``: action name -> ``"module:OperatorClass"``, and ``FACTORIES``:
   action name -> a function that builds the operator
   (``debussy.orchestrator.airflow.tasks.actions``).
@@ -14,6 +15,8 @@ named in the entry points ``debussy.airflow_integrations``. It declares:
 * ``AIRFLOW_SPARK_RUNNERS``: Spark runner -> action -> the factory of its operator.
 * ``STORAGES``: storage type -> its operations
   (``debussy.orchestrator.airflow.storages``).
+* ``DATABASE_CONNECTION_TYPES``: database -> the type of its Airflow connections, whose
+  hook is in ``PROVIDER_PACKAGE`` (``debussy.orchestrator.airflow.connections``).
 * ``CONNECTIONS``: platform type -> the function that reads such a connection by its id
   (``debussy.connections.orchestrated``).
 """

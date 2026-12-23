@@ -13,6 +13,8 @@ from debussy.orchestrator.local import validate_plan
 from debussy.pipeline.reverse_etl.motif.storage_to_rdbms import (
     StorageToRdbmsQueryMotif,
 )
+from debussy.provider.database.mssql.dialect import upsert_parameters
+from debussy.provider.database.sqlite.dialect import attach_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -85,10 +87,10 @@ def test_a_sqlite_schema_needs_a_file_and_a_plain_name(monkeypatch, tmp_path):
     from sqlalchemy import create_engine
 
     with pytest.raises(ValueError, match="needs a database file"):
-        reverse_etl.sqlite_attach(create_engine("sqlite://"), "reverse_etl")
+        attach_schema(create_engine("sqlite://"), "reverse_etl")
     engine = create_engine(f"sqlite:///{tmp_path / 'd.db'}")
     with pytest.raises(ValueError, match="letters, digits and _"):
-        reverse_etl.sqlite_attach(engine, 'x"; DROP')
+        attach_schema(engine, 'x"; DROP')
 
 
 def test_a_table_with_only_key_columns_keeps_existing_rows(destination):
@@ -222,7 +224,7 @@ def test_sql_server_upserts_with_a_merge_by_primary_key():
         "WHEN NOT MATCHED THEN INSERT (id, name) VALUES (source.id, source.name);"
     )
     rows = [{"id": 1, "name": "a"}]
-    assert reverse_etl.merge_parameters(["id", "name"], rows) == [{"p0": 1, "p1": "a"}]
+    assert upsert_parameters(["id", "name"], rows) == [{"p0": 1, "p1": "a"}]
 
 
 def test_sql_server_merges_quote_names_and_keep_key_only_rows():

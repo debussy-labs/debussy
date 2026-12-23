@@ -3,6 +3,7 @@ from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.deprecation import deprecated
 from debussy.core.model.motif import MotifBase
 from debussy.pipeline.reverse_etl.protocols import PStorageToRdbmsMotif
+from debussy.registry.providers import DEFAULT_DATABASE
 
 
 class StorageToRdbmsQueryMotif(MotifBase, PStorageToRdbmsMotif):
@@ -27,7 +28,7 @@ class StorageToRdbmsQueryMotif(MotifBase, PStorageToRdbmsMotif):
         self,
         connection: str,
         destination_table: str,
-        rdbms_type: str = "mysql",
+        rdbms_type: str = DEFAULT_DATABASE,
         storage_conn_id: str | None = None,
         file_format: str = "csv",
         field_delimiter: str = ",",

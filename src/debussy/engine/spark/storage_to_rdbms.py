@@ -238,7 +238,7 @@ def missing_driver(error: Exception, driver: str) -> Exception | None:
             f"The JDBC driver {driver} is not on Spark's classpath: add its Maven "
             "coordinate (group:artifact:version) to the pipeline's engine.packages, "
             "for example com.ingres.jdbc:iijdbc:12.1-4.6.5 for Ingres "
-            "(debussy.engine.spark.jdbc.DRIVER_ARTIFACTS lists them)"
+            "(debussy.engine.spark.jdbc.driver_artifacts() lists them)"
         )
     return None
 

@@ -16,16 +16,8 @@ action, the last step of the reverse ETL to a database (on Airflow it is
 2. Finds the destination from ``connection`` (``debussy.connections``:
    a secret URI or ``DEBUSSY__CONNECTION__<ID>``).
 3. Upserts each batch into ``table_name`` (``<schema>.<table>`` or ``<table>``)
-   by the table's primary key, with bound parameters:
-
-   ==========  ===========================================
-   database    statement
-   ==========  ===========================================
-   mysql       ``INSERT ... ON DUPLICATE KEY UPDATE``
-   postgresql  ``INSERT ... ON CONFLICT (<key>) DO UPDATE``
-   sqlite      ``INSERT ... ON CONFLICT (<key>) DO UPDATE``
-   mssql       ``MERGE ... WHEN MATCHED THEN UPDATE ...``
-   ==========  ===========================================
+   by the table's primary key, with bound parameters and the statement of the
+   database's entry (``upsert_statement`` in ``debussy.routing.database``).
 
    Each batch is committed on its own, so memory holds one batch whatever
    the table's size. A failed run leaves the batches already committed; a
@@ -34,13 +26,12 @@ action, the last step of the reverse ETL to a database (on Airflow it is
    is created from the first batch's columns (pandas ``to_sql``), without a
    key.
 
-   SQLite has no schemas: ``<schema>.<table>`` writes to the file
-   ``<schema>.db`` next to the connection's database file, attached under the
-   schema's name (``sqlite_attach``), and created on first use.
+   For a database without schemas, such as SQLite, the entry makes the
+   ``<schema>`` of the table exist (``attach_schema``).
 
 The database type comes from the connection: its ``url``, else its ``type``
 (Airflow's ``conn_type``), else ``rdbms_type``. Drivers are the ones of the
-pandas RDBMS ingestion (``debussy.engine.pandas.rdbms.DEFAULT_DRIVERS``).
+pandas RDBMS ingestion (``debussy.engine.pandas.rdbms``).
 """
 
 import io
@@ -52,6 +43,8 @@ from typing import Any
 
 from debussy.connections import resolve_connection
 from debussy.engine.pandas.rdbms import connection_url
+from debussy.registry.providers import DEFAULT_DATABASE
+from debussy.routing import database as databases
 from debussy.routing.storage import download_file, list_files
 
 log = logging.getLogger(__name__)
@@ -59,23 +52,12 @@ log = logging.getLogger(__name__)
 #: Rows read and written at a time, unless the pipeline sets ``batch_size``.
 DEFAULT_BATCH_SIZE = 50_000
 
-#: Connection types (Airflow's names included) -> database type.
-_TYPES = {
-    "mysql": "mysql",
-    "mariadb": "mysql",
-    "postgresql": "postgresql",
-    "postgres": "postgresql",
-    "sqlite": "sqlite",
-    "mssql": "mssql",
-    "sqlserver": "mssql",
-}
-
 
 def storage_to_rdbms(
     storage_file_uri: str,
     table_name: str,
     connection: str,
-    rdbms_type: str = "mysql",
+    rdbms_type: str = DEFAULT_DATABASE,
     storage_conn_id: str | None = None,
     field_delimiter: str = ",",
     file_format: str = "csv",
@@ -155,7 +137,7 @@ def upsert_frames(
 
 
 def database_type(settings: dict, default: str) -> str:
-    """The database type of the connection ``settings``."""
+    """The database type of the connection ``settings``, one that can be written to."""
     if settings.get("url"):
         from sqlalchemy.engine import make_url
 
@@ -163,7 +145,7 @@ def database_type(settings: dict, default: str) -> str:
     else:
         name = settings.get("type") or default
     try:
-        return _TYPES[name.lower()]
+        return databases.destinations()[name.lower()]
     except KeyError:
         raise ValueError(f"Unsupported database type {name!r}") from None
 
@@ -295,31 +277,11 @@ def records(frame) -> list[dict]:
     ]
 
 
-def sqlite_attach(engine, schema: str) -> str:
-    """Attach ``<schema>.db`` next to the engine's database file.
-
-    It is attached under the name ``schema`` on every connection of ``engine``: SQLite's
-    stand-in for a schema. Returns the attached file's path.
-    """
-    from pathlib import Path
-
-    from sqlalchemy import event
-
-    database = engine.url.database
-    if not database or database == ":memory:":
-        raise ValueError(
-            f"SQLite schema {schema!r} needs a database file: an in-memory "
-            "database has no folder to put it in"
-        )
-    if not schema.replace("_", "").isalnum():
-        raise ValueError(f"SQLite schema names are letters, digits and _: {schema!r}")
-    path = str(Path(database).expanduser().resolve().parent / f"{schema}.db")
-
-    @event.listens_for(engine, "connect")
-    def _attach(dbapi_connection, _record):
-        dbapi_connection.execute(f'ATTACH DATABASE ? AS "{schema}"', (path,))
-
-    return path
+def attach_schema(engine, schema: str | None) -> None:
+    """Make ``schema`` exist for ``engine``, on a database without schemas."""
+    attach = getattr(databases.find(engine.dialect.name), "attach_schema", None)
+    if schema and attach is not None:
+        attach(engine, schema)
 
 
 def upsert(url, schema: str | None, table_name: str, frame) -> int:
@@ -336,8 +298,7 @@ def upsert_batches(url, schema: str | None, table_name: str, frames: Iterable) -
     from sqlalchemy import create_engine
 
     engine = create_engine(url)
-    if engine.dialect.name == "sqlite" and schema:
-        sqlite_attach(engine, schema)
+    attach_schema(engine, schema)
     table = None
     total = 0
     try:
@@ -386,78 +347,29 @@ def _upsert_frame(engine, table, table_name: str, frame) -> int:
     columns = list(frame.columns)
     statement = upsert_statement(engine.dialect.name, table, columns)
     rows = records(frame)
-    if engine.dialect.name == "mssql" and table.primary_key.columns:
-        rows = merge_parameters(columns, rows)
+    entry = databases.find(engine.dialect.name)
+    parameters = getattr(entry, "upsert_parameters", None)
+    if parameters is not None and table.primary_key.columns:
+        rows = parameters(columns, rows)
     with engine.begin() as connection:
         connection.execute(statement, rows)
     return len(frame)
 
 
-def upsert_statement(dialect: str, table, columns: list[str]):
-    """An insert into ``table`` that updates the rows whose primary key exists."""
-    from sqlalchemy import insert
+def upsert_statement(dialect: str, table, columns: list[str], source=None):
+    """An insert into ``table`` that updates the rows whose primary key exists.
 
-    keys = [column.name for column in table.primary_key.columns]
-    updated = [column for column in columns if column not in keys]
-    if not keys:
-        return insert(table)
-    if dialect in ("mysql", "mariadb"):
-        from sqlalchemy.dialects.mysql import insert as mysql_insert
-
-        statement = mysql_insert(table)
-        # With nothing to update, set the key to itself: the row is kept.
-        updates = {c: statement.inserted[c] for c in updated or keys[:1]}
-        return statement.on_duplicate_key_update(updates)
-    if dialect in ("postgresql", "sqlite"):
-        if dialect == "postgresql":
-            from sqlalchemy.dialects.postgresql import insert as dialect_insert
-        else:
-            from sqlalchemy.dialects.sqlite import insert as dialect_insert
-
-        statement = dialect_insert(table)
-        if not updated:
-            return statement.on_conflict_do_nothing(index_elements=keys)
-        return statement.on_conflict_do_update(
-            index_elements=keys, set_={c: statement.excluded[c] for c in updated}
-        )
-    if dialect == "mssql":
-        return merge_statement(table, columns, keys)
-    raise NotImplementedError(f"Upsert into {dialect} is not supported")
-
-
-def merge_statement(table, columns: list[str], keys: list[str]):
-    """A SQL Server ``MERGE`` into ``table`` by its primary key ``keys``.
-
-    It has one bound parameter per column, ``p0``, ``p1``... in the order of ``columns``
-    (``merge_parameters`` builds them). SQLAlchemy has no MERGE construct, so the
-    statement is text with quoted identifiers.
+    The rows are bound parameters, or the ones of the table ``source``.
     """
-    from sqlalchemy import text
-    from sqlalchemy.dialects import mssql
+    from sqlalchemy import insert, select
 
-    preparer = mssql.dialect().identifier_preparer
-    quoted = [preparer.quote(column) for column in columns]
-    source = ", ".join(quoted)
-    values = ", ".join(f":p{index}" for index in range(len(columns)))
-    match = " AND ".join(
-        f"target.{preparer.quote(key)} = source.{preparer.quote(key)}" for key in keys
-    )
-    sql = (
-        f"MERGE INTO {preparer.format_table(table)} WITH (HOLDLOCK) AS target "
-        f"USING (VALUES ({values})) AS source ({source}) ON {match}"
-    )
-    updated = [preparer.quote(c) for c in columns if c not in keys]
-    if updated:
-        sets = ", ".join(f"target.{c} = source.{c}" for c in updated)
-        sql += f" WHEN MATCHED THEN UPDATE SET {sets}"
-    inserted = ", ".join(f"source.{c}" for c in quoted)
-    sql += f" WHEN NOT MATCHED THEN INSERT ({source}) VALUES ({inserted});"
-    return text(sql)
-
-
-def merge_parameters(columns: list[str], rows: list[dict]) -> list[dict]:
-    """The ``rows`` as the parameters of ``merge_statement``."""
-    return [
-        {f"p{index}": row[column] for index, column in enumerate(columns)}
-        for row in rows
-    ]
+    if not table.primary_key.columns:
+        statement = insert(table)
+        if source is None:
+            return statement
+        rows = select(*(source.c[column] for column in columns))
+        return statement.from_select(columns, rows)
+    upsert = getattr(databases.find(dialect), "upsert_statement", None)
+    if upsert is None:
+        raise NotImplementedError(f"Upsert into {dialect} is not supported")
+    return upsert(table, columns, source)

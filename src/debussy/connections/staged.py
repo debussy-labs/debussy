@@ -25,6 +25,7 @@ import secrets
 
 from debussy.connections import resolve_connection
 from debussy.core.contracts.actions.credentials import CREDENTIALS_FOLDER
+from debussy.routing import database as databases
 from debussy.routing import storage
 
 
@@ -64,7 +65,7 @@ def job_settings(settings: dict, database: str | None = None) -> dict:
             "database": parsed.database,
             **settings,
         }
-        if parsed.get_backend_name() == "sqlite":
+        if getattr(databases.find(parsed.get_backend_name()), "IS_FILE", False):
             settings.setdefault("path", parsed.database)
     if database:
         settings.setdefault("database", database)

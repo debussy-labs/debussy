@@ -45,7 +45,7 @@ from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
-from debussy.provider.platform.actian.data_platform.types import column_type
+from debussy.provider.platform.actian.types import column_type
 
 log = logging.getLogger(__name__)
 

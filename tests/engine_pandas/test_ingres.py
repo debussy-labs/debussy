@@ -14,7 +14,7 @@ import pytest
 from debussy.engine.pandas import rdbms
 from debussy.engine.spark import rdbms_to_storage as spark_job
 from debussy.engine.spark import storage_to_rdbms as load_job
-from debussy.engine.spark.jdbc import DRIVER_ARTIFACTS, JDBC, jdbc
+from debussy.engine.spark.jdbc import driver_artifacts, jdbc
 from debussy.provider.platform.actian import connection as actian
 from debussy.registry.providers import missing_extra
 
@@ -155,7 +155,7 @@ def test_the_spark_engine_url():
         )
     )
     assert own == "jdbc:ingres://h:1/d;a=b"
-    assert set(DRIVER_ARTIFACTS) == set(JDBC)
+    assert driver_artifacts()["ingres"] == "com.ingres.jdbc:iijdbc"
 
 
 def test_a_missing_spark_driver_says_how_to_add_it():

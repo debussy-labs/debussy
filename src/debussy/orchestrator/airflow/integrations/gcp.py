@@ -46,6 +46,9 @@ from debussy.provider.cloud.gcp.application_default import SCOPES, default_crede
 #: The package with the Google provider's operators and hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-google"
 
+#: Airflow provider package -> the Debussy extra that installs it.
+AIRFLOW_EXTRAS = {PROVIDER_PACKAGE: "airflow-gcp"}
+
 try:
     from airflow.providers.google.cloud.operators.bigquery import (
         BigQueryInsertJobOperator as _BigQueryInsertJobOperator,

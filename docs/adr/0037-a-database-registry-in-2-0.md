@@ -1,6 +1,6 @@
 # ADR-0037: A database registry in 2.0; new databases in 2.1
 
-- **Status**: Proposed
+- **Status**: Superseded by [ADR-0045](0045-each-database-has-one-entry-in-a-registry.md)
 - **Date**: 2026-12-17
 - **Supersedes**: [ADR-0030](0030-new-databases-through-a-registry-in-2-1.md)
 

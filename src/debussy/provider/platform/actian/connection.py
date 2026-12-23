@@ -64,6 +64,8 @@ IIJDBC_URL = (
 IIJDBC_SHA256 = "758f2aa36c1b9878450d8bbbe40292504ecffd4e3ca9c563f9d9091335737b4e"
 ODBC_DRIVER_VARIABLE = "DEBUSSY__ACTIAN__ODBC_DRIVER"
 JDBC_JAR_VARIABLE = "DEBUSSY__ACTIAN__JDBC_JAR"
+#: Makes the session read-only, before the extraction query.
+READ_ONLY_SESSION = "SET SESSION READ ONLY"
 
 
 def _database(settings: dict, database: str | None) -> str:
@@ -238,7 +240,7 @@ def read_query(settings: dict, database: str | None, query: str):
         cursor = connection.cursor()
         try:
             if read_only(settings):
-                cursor.execute("SET SESSION READ ONLY")
+                cursor.execute(READ_ONLY_SESSION)
             else:
                 log.warning(
                     "read_only is off: the extraction query runs in a session "

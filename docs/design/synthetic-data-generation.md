@@ -70,4 +70,4 @@ movements:
 
 ## Left open
 
-For the implementation pull request: how a run asks for `synthetic.reset`, and the DDL of each type per database, which comes from the database registry ([ADR-0037](../adr/0037-a-database-registry-in-2-0.md)). The glossary gets its terms (data generation, generator) when the pipeline type ships.
+For the implementation pull request: how a run asks for `synthetic.reset`, and the DDL of each type per database, which comes from the database registry ([ADR-0045](../adr/0045-each-database-has-one-entry-in-a-registry.md)). The glossary gets its terms (data generation, generator) when the pipeline type ships.

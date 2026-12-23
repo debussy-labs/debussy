@@ -17,8 +17,8 @@ preference as :class:`Driver` entries; :func:`connect` then picks one:
 
 The chosen driver is logged at INFO level, so a run says which one it used.
 
-Ingres (``debussy.provider.platform.actian.connection``) uses it today; the database
-registry of 2.1 will use it for the next databases with native clients.
+Ingres (``debussy.provider.platform.actian.connection``) uses it, as will the next
+databases with native clients.
 """
 
 import logging

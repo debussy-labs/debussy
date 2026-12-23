@@ -4,7 +4,8 @@ They share the Ingres protocol, SQL and drivers.
 
 * A source of the RDBMS ingestion (``source.type: ingres``): the pandas
   engine reads it through ``debussy.provider.platform.actian.connection`` (ODBC or
-  JDBC), and the Spark engine over JDBC (``debussy.engine.spark.jdbc``).
+  JDBC), and the Spark engine over JDBC (``debussy.engine.spark.jdbc``). Its entry in the
+  database registry is ``debussy.provider.platform.actian.ingres``.
 * The warehouse (``warehouse: {type: actian}``): the Actian Data Platform
   Warehouse and the Actian Analytics Engine
   (``debussy.provider.platform.actian.data_platform.warehouse``). It is a
@@ -30,6 +31,9 @@ Two drivers, one per extra, chosen by the connection's ``driver`` key:
 
 #: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"pyodbc": "actian", "jpype": "actian-jdbc"}
+
+#: The databases this provider describes (``debussy.routing.database``).
+DATABASES = {"ingres": "debussy.provider.platform.actian.ingres"}
 
 #: The warehouses this provider implements (``debussy.routing.warehouse``).
 WAREHOUSES = {"actian": "debussy.provider.platform.actian.data_platform.warehouse"}

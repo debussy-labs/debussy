@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from airflow.sdk import BaseOperator
 
 from debussy.orchestrator.airflow import connections
+from debussy.registry.providers import DEFAULT_DATABASE
 
 
 class _StagingOperator(BaseOperator):
@@ -28,7 +29,7 @@ class _StagingOperator(BaseOperator):
         self,
         *,
         connection: str,
-        rdbms_type: str = "mysql",
+        rdbms_type: str = DEFAULT_DATABASE,
         storage_conn_id: str | None = None,
         **kwargs,
     ):
@@ -49,13 +50,7 @@ class _StagingOperator(BaseOperator):
         with connections.airflow_conn_id(
             self.connection, self.rdbms_type, schema, self.storage_conn_id
         ) as (conn_id, settings):
-            hook = connections.database_hook(conn_id, self.log)
-            if (
-                hook is not None
-                and schema
-                and getattr(hook, "conn_type", None) == "sqlite"
-            ):
-                hook = None
+            hook = connections.database_hook(conn_id, self.log, schema)
             if hook is not None:
                 yield hook.get_sqlalchemy_engine()
                 return

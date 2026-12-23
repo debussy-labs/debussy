@@ -33,7 +33,7 @@ from debussy.orchestrator.airflow.tasks.fallback import (
     use_provider_operators,
 )
 from debussy.orchestrator.airflow.tasks.registry import actions
-from debussy.registry.orchestrators import airflow_declarations
+from debussy.registry.orchestrators import airflow_declarations, airflow_declared
 
 log = logging.getLogger(__name__)
 
@@ -76,18 +76,6 @@ def operator_factory(path: str):
     return build
 
 
-#: The Debussy extra that installs each Airflow provider package.
-AIRFLOW_EXTRAS = {
-    "apache-airflow-providers-google": "airflow-gcp",
-    "apache-airflow-providers-amazon": "airflow-aws",
-    "apache-airflow-providers-microsoft-azure": "airflow-azure",
-    "apache-airflow-providers-sftp": "airflow-sftp",
-    "apache-airflow-providers-mysql": "airflow-mysql",
-    "apache-airflow-providers-postgres": "airflow-postgresql",
-    "apache-airflow-providers-microsoft-mssql": "airflow-mssql",
-}
-
-
 def _missing_provider(error: ImportError) -> bool:
     name = getattr(error, "name", None) or ""
     return name == "airflow.providers" or name.startswith("airflow.providers.")
@@ -126,8 +114,9 @@ def with_fallback(factory, default_package: str):
                     raise
                 package = provider_package(error.name, default_package)
                 reason = f"{package} is not installed ({error.name} is missing)"
-                if package in AIRFLOW_EXTRAS:
-                    reason += f'; pip install "debussy[{AIRFLOW_EXTRAS[package]}]"'
+                extra = airflow_declared("AIRFLOW_EXTRAS").get(package)
+                if extra:
+                    reason += f'; pip install "debussy[{extra}]"'
 
         return fallback_operator(
             spec, dag=dag, task_group=task_group, reason=reason, **operator_kwargs

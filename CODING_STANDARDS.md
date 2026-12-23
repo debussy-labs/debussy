@@ -48,9 +48,9 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 
 **The core names nothing it does not own (test).** No provider, cloud, warehouse, engine or pipeline type appears in the core's code ([ADR-0042](docs/adr/0042-components-depend-in-one-direction-through-a-registry.md)). Providers and engines declare what they add (`WAREHOUSES`, `STORAGE_SCHEMES`, `SCAFFOLD`, `SPARK_RUNNERS`, `ENVIRONMENT`...), and the core reads the declarations. `tests/test_provider_registry.py` enforces it.
 
-**Orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
+**Engines, orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
 
-The provider guard tests do not cover `src/debussy/engine` until the database registry ([#154](https://github.com/debussy-labs/debussy/issues/154)) removes the database names from it. New code follows the rules there too.
+**Engines and orchestrators name no provider or database (test).** They read a database's drivers, statements and types from its entry in the registry (`debussy.routing.database`, [ADR-0045](docs/adr/0045-each-database-has-one-entry-in-a-registry.md)). The Airflow integrations, the Spark jobs (which run where Debussy is not installed) and the dbt modules are the exceptions, listed in `tests/test_provider_registry.py`.
 
 **Motifs emit named actions.** A motif describes its work as `TaskSpec` objects: a Python callable, or a named action with plain params ([ADR-0008](docs/adr/0008-motifs-emit-named-actions-orchestrators-implement-them.md)). Each orchestrator implements the action with what it has: a provider operator on Airflow where one exists, a Python function locally. A motif that emits neutral actions has a neutral name (`LoadStorageToTableMotif`, not `LoadGcsToBigQueryMotif`).
 
