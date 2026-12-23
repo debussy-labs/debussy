@@ -584,6 +584,14 @@ def test_the_digits_a_type_does_not_hold_are_dropped_with_a_warning(caplog):
     ]
 
 
+def test_a_driver_that_returns_datetimes_has_no_digits_to_drop(caplog):
+    value = datetime(2024, 1, 31, 12, 0, 0, 123456)
+    frame = pd.DataFrame({"at": pd.Series([value], dtype="datetime64[us]")})
+    cast = pa.Table.from_pandas(rdbms.cast_columns(frame, {"at": "TIMESTAMP"}))
+    assert cast["at"].to_pylist() == [value]
+    assert not caplog.records
+
+
 def test_a_database_reads_its_exact_times_its_own_way(monkeypatch):
     asked = []
 
