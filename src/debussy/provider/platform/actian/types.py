@@ -38,8 +38,7 @@ _STRINGS = {
 }
 _TIMES = ("TIME", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE")
 
-#: Actian type -> ISO type. A time with more than six digits of fractional seconds loses
-#: the others: the ISO types of Debussy stop at microseconds, as the engines do.
+#: Actian type -> ISO type.
 ISO_TYPES = {
     "tinyint": "SMALLINT",
     "integer1": "SMALLINT",

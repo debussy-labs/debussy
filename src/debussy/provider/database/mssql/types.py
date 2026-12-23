@@ -39,9 +39,9 @@ _TIMES = {
     "TIMESTAMP WITH TIME ZONE": "DATETIMEOFFSET",
 }
 
-#: SQL Server type -> ISO type. ``time``, ``datetime2`` and ``datetimeoffset`` have a
-#: seventh digit of fractional seconds, which no ISO type of Debussy has (they stop at
-#: microseconds, as the engines do): it is the one part of a value a type here drops.
+#: SQL Server type -> ISO type. ``time``, ``datetime2`` and ``datetimeoffset`` have seven
+#: digits of fractional seconds unless declared with fewer, and no ISO type of Debussy has
+#: more than six: ``iso_type`` raises for those.
 ISO_TYPES = {
     "bit": "BOOLEAN",
     # From 0 to 255.

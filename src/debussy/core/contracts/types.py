@@ -328,8 +328,8 @@ def iso_spelling(
     """The ISO type ``name`` with the parameters of ``column``.
 
     A ``name`` that has its own, such as ``CHAR(36)``, keeps them. Raises ``ValueError``
-    when there is no ``name`` (``undecidable`` says why) or when it needs a parameter that
-    the column does not have.
+    when there is no ``name`` (``undecidable`` says why), when it needs a parameter that
+    the column does not have, or when the column has more fractional seconds than it holds.
     """
     reason = undecidable or f"no {ISO} type for {column.type}"
     if name == "DECIMAL":
@@ -353,7 +353,13 @@ def iso_spelling(
         return str(ColumnType(name, length=length))
     if name in ("TIME", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE"):
         seconds = MICROSECONDS if column.seconds is None else column.seconds
-        return str(ColumnType(name, precision=min(seconds, MICROSECONDS)))
+        if seconds > MICROSECONDS:
+            raise unsupported(
+                {"name": column.name},
+                f"{column.type} has {seconds} digits of fractional seconds, and {name} "
+                f"has at most {MICROSECONDS}; declare {name} to drop the others",
+            )
+        return str(ColumnType(name, precision=seconds))
     return name
 
 

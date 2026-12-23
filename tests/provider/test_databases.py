@@ -384,10 +384,21 @@ def test_a_native_type_without_a_safe_iso_type_says_so(database, column, reason)
         databases.find(database).iso_type(column)
 
 
-def test_fractional_seconds_stop_at_microseconds():
-    for database, native in (("mssql", "datetime2"), ("ingres", "timestamp")):
-        column = NativeColumn("c", native, seconds=7)
-        assert databases.find(database).iso_type(column) == "TIMESTAMP"
+@pytest.mark.parametrize(
+    ("database", "native", "seconds"),
+    [
+        ("mssql", "time", 7),
+        ("mssql", "datetime2", 7),
+        ("mssql", "datetimeoffset", 7),
+        ("ingres", "timestamp", 9),
+    ],
+)
+def test_fractional_seconds_finer_than_microseconds_are_an_error(
+    database, native, seconds
+):
+    column = NativeColumn("c", native, seconds=seconds)
+    with pytest.raises(ValueError, match=f"{seconds} digits of fractional seconds"):
+        databases.find(database).iso_type(column)
 
 
 @pytest.mark.parametrize(
