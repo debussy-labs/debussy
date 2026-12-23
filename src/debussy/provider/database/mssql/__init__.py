@@ -1,4 +1,4 @@
 """Microsoft SQL Server."""
 
-#: The databases this provider describes (``debussy.routing.database``).
-DATABASES = {"mssql": "debussy.provider.database.mssql.dialect"}
+#: The databases this provider describes (``debussy.routing.rdbms``).
+RDBMS = {"mssql": "debussy.provider.database.mssql.dialect"}

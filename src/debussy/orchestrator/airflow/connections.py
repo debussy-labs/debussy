@@ -19,7 +19,7 @@ from airflow.sdk import BaseHook
 
 from debussy.connections.orchestrated import SETTINGS
 from debussy.registry.orchestrators import airflow_declared
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 
 
 def _provider_package(conn_type: str | None) -> str:
@@ -30,7 +30,7 @@ def _provider_package(conn_type: str | None) -> str:
 def _entry(conn_type: str | None):
     """The database's entry of an Airflow ``conn_type``, or ``None``.
 
-    Airflow's types are among the names the databases have (``debussy.routing.database``).
+    Airflow's types are among the names the databases have (``debussy.routing.rdbms``).
     """
     return databases.find(conn_type or "")
 
@@ -123,7 +123,7 @@ def airflow_connection(source_type: str, settings: dict, database: str) -> dict:
     """
     db_type = settings.get("type") or source_type
     database_name = databases.names().get(db_type.lower())
-    conn_type = airflow_declared("DATABASE_CONNECTION_TYPES").get(database_name)
+    conn_type = airflow_declared("RDBMS_CONNECTION_TYPES").get(database_name)
     if conn_type is None:
         raise ValueError(f"Unsupported database type {db_type!r}")
     is_file = getattr(databases.find(db_type), "IS_FILE", False)

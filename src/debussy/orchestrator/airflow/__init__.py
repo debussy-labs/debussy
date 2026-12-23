@@ -15,7 +15,7 @@ named in the entry points ``debussy.airflow_integrations``. It declares:
 * ``AIRFLOW_SPARK_RUNNERS``: Spark runner -> action -> the factory of its operator.
 * ``STORAGES``: storage type -> its operations
   (``debussy.orchestrator.airflow.storages``).
-* ``DATABASE_CONNECTION_TYPES``: database -> the type of its Airflow connections, and
+* ``RDBMS_CONNECTION_TYPES``: database -> the type of its Airflow connections, and
   ``HOOK_PACKAGES``: that type -> the Airflow provider package with its hook
   (``debussy.orchestrator.airflow.connections``).
 * ``CONNECTIONS``: platform type -> the function that reads such a connection by its id

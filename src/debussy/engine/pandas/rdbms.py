@@ -29,7 +29,7 @@ a SQLAlchemy URL, or the parts of one:
 (defaults to the pipeline's ``source_name``) and ``driver``. A database that is a
 file takes ``{"path": ...}``.
 
-The database's entry (``debussy.routing.database``) gives the default driver, a
+The database's entry (``debussy.routing.rdbms``) gives the default driver, a
 Python package installed with the database's extra, and the statement that makes
 the session read-only. A database that SQLAlchemy does not read, such as Ingres,
 has a reader of its own there. A ``source_type`` without an entry is read with
@@ -61,7 +61,7 @@ from typing import Any
 from debussy.connections import read_only, resolve_connection
 from debussy.core.contracts import types
 from debussy.engine.casts import arrow_type as arrow_type_of
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 from debussy.routing.storage import replace_directory
 
 log = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ def read_frame(source_type: str, settings: dict, database: str, query: str):
 def own_reader(source_type: str) -> Callable | None:
     """The function that reads a database without SQLAlchemy, or ``None``.
 
-    It is its entry's ``read_query`` (``debussy.routing.database``).
+    It is its entry's ``read_query`` (``debussy.routing.rdbms``).
     """
     return getattr(databases.find(source_type), "read_query", None)
 

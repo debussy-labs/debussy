@@ -28,8 +28,8 @@ core and the orchestrators read those declarations, so they name no provider
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
   functions (``debussy.routing.warehouse``).
-* ``DATABASES``: relational database name -> the module with its entry: drivers, read-only
-  session, upsert and column types (``debussy.routing.database``).
+* ``RDBMS``: relational database name -> the module with its entry: drivers, read-only
+  session, upsert and column types (``debussy.routing.rdbms``).
 * ``TYPE_SYSTEMS``: ``type_system`` of a table definition -> ``"module:MAP"``,
   its type names and their ISO SQL types; ``DEFAULT_TYPE_SYSTEM`` is the ``name`` of the one a
   definition without ``type_system`` has, until 3.0; ``EXTENSION_TYPES`` are the

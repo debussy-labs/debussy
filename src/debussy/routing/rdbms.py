@@ -3,7 +3,7 @@
 A database is a source of the RDBMS ingestion and, when it can upsert, a destination of
 the reverse ETL. The engines and the orchestrators name none: they ask this module for
 the entry of the type a connection or a pipeline gives (``find``), and read what they
-need from it. Each provider package declares its databases in ``DATABASES``: database
+need from it. Each provider package declares its databases in ``RDBMS``: database
 name -> ``"module"``. That module is the entry, with these names:
 
 * ``ALIASES``: the other names of the database.
@@ -44,13 +44,16 @@ What only Airflow has for a database, such as the type of its connections, is in
 To add a database, for example Oracle:
 
 1. Write its entry in ``src/debussy/provider/database/oracle/``.
-2. Declare ``DATABASES = {"oracle": "debussy.provider.database.oracle.dialect"}`` in the
+2. Declare ``RDBMS = {"oracle": "debussy.provider.database.oracle.dialect"}`` in the
    package's ``__init__.py``. In ``pyproject.toml``, add the package to the entry points
    ``debussy.providers``, and an extra with its driver.
-3. For Airflow, add its connections to ``integrations/databases.py``. A database with a
+3. For Airflow, add its connections to ``integrations/rdbms.py``. A database with a
    ``read_query`` does not need it: it is read as in a local run.
 
 A product that is both a database and a warehouse declares both in its package.
+
+Only relational databases are here: an entry has SQL, JDBC and column types. A document
+store, such as MongoDB, needs a declaration and a router of its own.
 """
 
 from importlib import import_module
@@ -61,7 +64,7 @@ from debussy.registry.providers import declared
 
 def registered() -> dict[str, str]:
     """Database name -> the module that describes it."""
-    return declared("DATABASES")
+    return declared("RDBMS")
 
 
 def names() -> dict[str, str]:

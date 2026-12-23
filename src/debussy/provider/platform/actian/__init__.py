@@ -32,8 +32,8 @@ Two drivers, one per extra, chosen by the connection's ``driver`` key:
 #: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"pyodbc": "actian", "jpype": "actian-jdbc"}
 
-#: The databases this provider describes (``debussy.routing.database``).
-DATABASES = {"ingres": "debussy.provider.platform.actian.ingres"}
+#: The databases this provider describes (``debussy.routing.rdbms``).
+RDBMS = {"ingres": "debussy.provider.platform.actian.ingres"}
 
 #: The warehouses this provider implements (``debussy.routing.warehouse``).
 WAREHOUSES = {"actian": "debussy.provider.platform.actian.data_platform.warehouse"}

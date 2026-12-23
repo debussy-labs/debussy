@@ -34,7 +34,7 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 - `core/config/` reads the environment and the pipeline YAML; `core/lifecycle.py` has the start and end every pipeline shares.
 - `pipeline/` has one package per pipeline type at its root; a pipeline type uses a folder for a layer (`motif/`, `phrase/`) only when it has more than one module.
 - `orchestrator/local/` stays minimal: no scheduler ([ADR-0010](docs/adr/0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md)).
-- Only `orchestrator/airflow/` imports Airflow **(test)**. What Airflow alone has for a provider (operators, hooks, its connections) is in `orchestrator/airflow/integrations/<provider>.py`, and the connections of the relational databases, which are only names, in `integrations/databases.py`; a provider imports no orchestrator ([ADR-0041](docs/adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
+- Only `orchestrator/airflow/` imports Airflow **(test)**. What Airflow alone has for a provider (operators, hooks, its connections) is in `orchestrator/airflow/integrations/<provider>.py`, and the connections of the relational databases, which are only names, in `integrations/rdbms.py`; a provider imports no orchestrator ([ADR-0041](docs/adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 - An orchestrator's package uses the same names as the others for what they all have (`integrations/`, `connections.py`, `storages.py`), and the tool's own names for what only it has (`dag/`, `operators/`).
 - A new provider, engine, pipeline type, orchestrator or Airflow integration is named in the entry points of `pyproject.toml` **(test)**. `registry/` reads them, Debussy's own and other distributions', and imports none of the packages ([ADR-0044](docs/adr/0044-packages-are-found-through-entry-points.md)).
 
@@ -50,7 +50,7 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 
 **Engines, orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
 
-**Engines and orchestrators name no provider or database (test).** They read a database's drivers, statements and types from its entry in the registry (`debussy.routing.database`, [ADR-0045](docs/adr/0045-each-database-has-one-entry-in-a-registry.md)). The Airflow integrations, the Spark jobs (which run where Debussy is not installed) and the dbt modules are the exceptions, listed in `tests/test_provider_registry.py`.
+**Engines and orchestrators name no provider or database (test).** They read a database's drivers, statements and types from its entry in the registry (`debussy.routing.rdbms`, [ADR-0045](docs/adr/0045-each-database-has-one-entry-in-a-registry.md)). The Airflow integrations, the Spark jobs (which run where Debussy is not installed) and the dbt modules are the exceptions, listed in `tests/test_provider_registry.py`.
 
 **Motifs emit named actions.** A motif describes its work as `TaskSpec` objects: a Python callable, or a named action with plain params ([ADR-0008](docs/adr/0008-motifs-emit-named-actions-orchestrators-implement-them.md)). Each orchestrator implements the action with what it has: a provider operator on Airflow where one exists, a Python function locally. A motif that emits neutral actions has a neutral name (`LoadStorageToTableMotif`, not `LoadGcsToBigQueryMotif`).
 

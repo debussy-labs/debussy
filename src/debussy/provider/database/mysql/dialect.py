@@ -1,4 +1,4 @@
-"""The entry of MySQL in the database registry (``debussy.routing.database``)."""
+"""The entry of MySQL in the database registry (``debussy.routing.rdbms``)."""
 
 from debussy.provider.database import split_key
 from debussy.provider.database.mysql.types import column_type, iso_type

@@ -17,7 +17,7 @@ action, the last step of the reverse ETL to a database (on Airflow it is
    a secret URI or ``DEBUSSY__CONNECTION__<ID>``).
 3. Upserts each batch into ``table_name`` (``<schema>.<table>`` or ``<table>``)
    by the table's primary key, with bound parameters and the statement of the
-   database's entry (``upsert_statement`` in ``debussy.routing.database``).
+   database's entry (``upsert_statement`` in ``debussy.routing.rdbms``).
 
    Each batch is committed on its own, so memory holds one batch whatever
    the table's size. A failed run leaves the batches already committed; a
@@ -44,7 +44,7 @@ from typing import Any
 from debussy.connections import resolve_connection
 from debussy.engine.pandas.rdbms import connection_url
 from debussy.registry.providers import DEFAULT_DATABASE
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 from debussy.routing.storage import download_file, list_files
 
 log = logging.getLogger(__name__)

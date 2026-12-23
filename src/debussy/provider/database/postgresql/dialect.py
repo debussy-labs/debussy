@@ -1,4 +1,4 @@
-"""The entry of PostgreSQL in the database registry (``debussy.routing.database``)."""
+"""The entry of PostgreSQL in the database registry (``debussy.routing.rdbms``)."""
 
 from debussy.provider.database import update_on_conflict
 from debussy.provider.database.postgresql.types import column_type, iso_type

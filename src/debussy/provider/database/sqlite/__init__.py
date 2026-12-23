@@ -1,4 +1,4 @@
 """SQLite."""
 
-#: The databases this provider describes (``debussy.routing.database``).
-DATABASES = {"sqlite": "debussy.provider.database.sqlite.dialect"}
+#: The databases this provider describes (``debussy.routing.rdbms``).
+RDBMS = {"sqlite": "debussy.provider.database.sqlite.dialect"}

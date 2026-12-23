@@ -1,4 +1,4 @@
-"""The entry of Ingres in the database registry (``debussy.routing.database``).
+"""The entry of Ingres in the database registry (``debussy.routing.rdbms``).
 
 It is also the one of Actian X, Vector and the Actian Data Platform, as sources. They are
 read through a DB-API connection over ODBC or JDBC, not with SQLAlchemy.

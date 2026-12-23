@@ -7,7 +7,7 @@ The Spark engine's reverse ETL writes the exported files into a staging table
 in parallel; ``merge_table`` then moves its rows into the destination in one
 transaction, by the destination's primary key, so the destination never
 holds part of a load. The statement is the one the database's entry has
-(``upsert_statement`` in ``debussy.routing.database``).
+(``upsert_statement`` in ``debussy.routing.rdbms``).
 
 A destination without a primary key gets ``INSERT ... SELECT``, and a
 destination that does not exist is created with the staging table's

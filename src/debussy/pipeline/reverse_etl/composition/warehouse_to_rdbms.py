@@ -15,7 +15,7 @@ from debussy.pipeline.reverse_etl.movement_parameters import (
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 
 
 def destination_database(destination_type: str) -> str:
@@ -39,7 +39,7 @@ class ReverseEtlWarehouseToRdbmsComposition(ReverseEtlBase):
     """Reverse ETL from the warehouse to a database.
 
     The composition type is ``reverse_etl_warehouse_to_rdbms``. The movement's
-    ``destination_type`` names the database, one of ``debussy.routing.database``
+    ``destination_type`` names the database, one of ``debussy.routing.rdbms``
     that can be written to, such as ``mysql`` or ``postgresql``.
     """
 

@@ -13,7 +13,7 @@ else ``b``, and a last part that is no key name is the default:
   for MySQL, ``;encrypt=true`` for SQL Server, ``?sslmode=require`` for
   PostgreSQL, ``;encryption=on`` for Ingres). Default: none.
 
-The database's entry has both (``JDBC`` in ``debussy.routing.database``). The driver's
+The database's entry has both (``JDBC`` in ``debussy.routing.rdbms``). The driver's
 jar comes with the pipeline's ``engine.packages`` (its Maven coordinate,
 ``driver_artifacts`` lists them) or the cluster's libraries; Debussy adds none, so the
 pipeline chooses the driver's version. A job whose driver is missing fails with a message
@@ -22,7 +22,7 @@ that says so.
 
 from importlib import import_module
 
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 
 
 def driver_artifacts() -> dict[str, str]:

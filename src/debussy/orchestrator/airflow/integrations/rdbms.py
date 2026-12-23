@@ -1,12 +1,13 @@
 """The relational databases on Airflow: their connections, and the providers with the hooks.
 
-One module for all of them, since Airflow has only names for each. A database that needs
-operators or functions of its own gets a module.
+One module for all of them, since Airflow has only names for each: their hooks run SQL
+the same way. A database that needs operators or functions of its own gets a module, and
+so does one that is not relational, such as a document store.
 """
 
 #: Database -> the type of its Airflow connections
 #: (``debussy.orchestrator.airflow.connections``).
-DATABASE_CONNECTION_TYPES = {
+RDBMS_CONNECTION_TYPES = {
     "mysql": "mysql",
     "postgresql": "postgres",
     "mssql": "mssql",

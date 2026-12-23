@@ -1,4 +1,4 @@
-"""The database registry (``debussy.routing.database``) and the entry of each database."""
+"""The database registry (``debussy.routing.rdbms``) and the entry of each database."""
 
 from importlib import import_module
 
@@ -13,7 +13,7 @@ from debussy.provider.database.mysql import types as mysql_types
 from debussy.provider.database.postgresql import types as postgresql_types
 from debussy.provider.database.sqlite import types as sqlite_types
 from debussy.provider.platform.actian import types as actian_types
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 
 DATABASES = ["ingres", "mssql", "mysql", "postgresql", "sqlite"]
 

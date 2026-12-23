@@ -25,7 +25,7 @@ class RdbmsIngestionComposition(DataIngestionBase):
 
     Each extraction engine has a motif builder (``extraction_motif_builders``).
     What depends on the source type stays with the engine, which reads it from the
-    database's entry (``debussy.routing.database``): the JDBC driver for Spark
+    database's entry (``debussy.routing.rdbms``): the JDBC driver for Spark
     (``debussy.engine.spark.jdbc``), the SQLAlchemy driver for pandas
     (``debussy.engine.pandas.rdbms.connection_url``).
     """

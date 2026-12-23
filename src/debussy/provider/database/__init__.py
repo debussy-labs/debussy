@@ -1,7 +1,7 @@
 """Relational databases: sources of the ingestion and destinations of the reverse ETL.
 
-Each package declares its database in ``DATABASES``. The docstring of
-``debussy.routing.database`` says what an entry has. A database that belongs to a data
+Each package declares its database in ``RDBMS``. The docstring of
+``debussy.routing.rdbms`` says what an entry has. A database that belongs to a data
 platform, such as Ingres, is in the platform's package.
 
 What several of them share is here.

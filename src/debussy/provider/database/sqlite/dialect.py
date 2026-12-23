@@ -1,4 +1,4 @@
-"""The entry of SQLite in the database registry (``debussy.routing.database``)."""
+"""The entry of SQLite in the database registry (``debussy.routing.rdbms``)."""
 
 from pathlib import Path
 

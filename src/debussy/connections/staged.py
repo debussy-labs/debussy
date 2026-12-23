@@ -25,7 +25,7 @@ import secrets
 
 from debussy.connections import resolve_connection
 from debussy.core.contracts.actions.credentials import CREDENTIALS_FOLDER
-from debussy.routing import database as databases
+from debussy.routing import rdbms as databases
 from debussy.routing import storage
 
 
