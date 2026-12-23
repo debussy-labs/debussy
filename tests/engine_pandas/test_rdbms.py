@@ -3,7 +3,7 @@
 import hashlib
 import json
 import sqlite3
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -581,6 +581,26 @@ def test_the_digits_a_type_does_not_hold_are_dropped_with_a_warning(caplog):
     assert [record.getMessage()[:20] for record in caplog.records] == [
         "Column at: 1 values ",
         "Column exact: 1 valu",
+    ]
+
+
+@pytest.mark.parametrize("as_text", [True, False])
+def test_times_with_and_without_a_fraction_go_in_one_column(as_text):
+    """SQL Server's driver returns each time with its own offset, which pandas reads as
+    text without the fraction when it is zero."""
+    values = [
+        datetime(2024, 1, 31, 12, 0, 0, 123456, timezone(timedelta(hours=-3))),
+        datetime(9999, 12, 31, tzinfo=UTC),
+        None,
+    ]
+    if as_text:
+        values = [value and str(value) for value in values]
+    frame = rdbms.to_frame(["at"], [(value,) for value in values])
+    cast = rdbms.cast_columns(frame, {"at": "TIMESTAMP WITH TIME ZONE"})
+    assert pa.Table.from_pandas(cast)["at"].to_pylist() == [
+        datetime(2024, 1, 31, 15, 0, 0, 123456, UTC),
+        datetime(9999, 12, 31, tzinfo=UTC),
+        None,
     ]
 
 

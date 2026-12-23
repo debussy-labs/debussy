@@ -424,7 +424,7 @@ def cast_columns(
             # strings and other types become timestamps first, as UTC when
             # they carry no time zone
             is_utc = pa.types.is_timestamp(arrow_type) and arrow_type.tz is not None
-            column = pd.to_datetime(column.astype(object), utc=is_utc)
+            column = _to_datetime(column.astype(object), is_utc)
         elif pa.types.is_time(arrow_type):
             column = column.astype(object).map(_time_of_day, na_action="ignore")
         try:
@@ -434,6 +434,20 @@ def cast_columns(
                 f"Column {name}: a value does not fit in {text}: {error}"
             ) from error
     return frame.assign(**casts) if casts else frame
+
+
+def _to_datetime(column, is_utc: bool):
+    """The texts and other values of ``column`` as timestamps.
+
+    pandas takes the format of the first text for all of them, and a database leaves out
+    the fraction of a second when it is zero, so a column can have two ISO 8601 formats.
+    """
+    import pandas as pd
+
+    try:
+        return pd.to_datetime(column, utc=is_utc)
+    except ValueError:
+        return pd.to_datetime(column, utc=is_utc, format="ISO8601")
 
 
 def _with_digits(name: str, column, digits: int):

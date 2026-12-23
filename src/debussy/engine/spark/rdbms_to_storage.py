@@ -32,7 +32,9 @@ Arguments, in order::
   whatever the driver returns: SQLite, for one, returns timestamps as text,
   which BigQuery refuses to load into a ``TIMESTAMP`` column. A time finer than
   microseconds, which Spark's timestamps do not hold, has its ISO SQL type
-  (``TIMESTAMP(7)``): it is read from the driver and written as text.
+  (``TIMESTAMP(7)``): it is read from the driver and written as text. ``TIME``,
+  which Spark does not have, stays as the driver returns it, a timestamp without its time
+  zone.
 
 Each row gets ``_hash_key``, the MD5 of its non-null values concatenated as
 text, as the pandas engine does (``debussy.engine.pandas.rdbms``), computed
@@ -171,6 +173,11 @@ def cast_columns(frame, column_types: dict[str, str]):
         if exact:
             text = F.col(column).cast("string")
             frame = frame.withColumn(column, exact_time(text, *exact.groups()))
+            continue
+        if spark_type == "TIME":
+            if frame.schema[column].dataType.typeName() == "timestamp":
+                # A warehouse reads the time of day of a timestamp without a zone.
+                frame = frame.withColumn(column, F.col(column).cast("timestamp_ntz"))
             continue
         cast = F.col(column).cast(spark_type)
         if spark_type.startswith(("decimal", "smallint", "int", "bigint")):

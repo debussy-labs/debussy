@@ -133,7 +133,7 @@ The reverse ETL reads at most six digits from the warehouse.
 
 ### What the ingestion engines write
 
-The pandas and Spark engines cast each column of an RDBMS extraction to its declared type, so the files match the table. A value that does not fit (more decimal places than the scale, too many digits, an integer out of range) fails the task instead of being rounded or lost; only floating-point values are rounded to a decimal's scale, and [fractional seconds](#fractional-seconds) lose the digits the type does not have. Neither engine casts `JSON`, `INTERVAL`, `GEOGRAPHY`, nested columns, arrays or decimals of more than 38 digits, and Spark, which has no time of day, does not cast `TIME`: those are written as the driver returns them.
+The pandas and Spark engines cast each column of an RDBMS extraction to its declared type, so the files match the table. A value that does not fit (more decimal places than the scale, too many digits, an integer out of range) fails the task instead of being rounded or lost; only floating-point values are rounded to a decimal's scale, and [fractional seconds](#fractional-seconds) lose the digits the type does not have. Neither engine casts `JSON`, `INTERVAL`, `GEOGRAPHY`, nested columns, arrays or decimals of more than 38 digits, and Spark, which has no time of day, does not cast `TIME`: those are written as the driver returns them, a `TIME` that comes as a timestamp without its time zone.
 
 ## The environment file
 

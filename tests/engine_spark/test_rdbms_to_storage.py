@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import sys
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from debussy.engine import spark as spark_engine
+from debussy.engine.casts import spark_types
 from debussy.engine.pandas import rdbms
 from debussy.engine.pandas.rdbms import read_connection, with_hash_key
 from debussy.engine.spark import rdbms_to_storage
@@ -238,6 +239,33 @@ def test_the_digits_finer_than_microseconds(
     rows = pq.read_table(output).sort_by("ID").to_pydict()
     assert rows["SEEN"] == expected
     assert ("more than 6 digits of fractional seconds in SEEN" in caplog.text) == warns
+
+
+def test_a_time_of_day_loads_into_duckdb(spark, tmp_path):
+    """Spark reads one over JDBC as a timestamp with a time zone, which DuckDB does not
+    turn into a time."""
+    duckdb = pytest.importorskip("duckdb")
+    url = "jdbc:derby:memory:debussy_times;create=true"
+    connection = spark._jvm.java.sql.DriverManager.getConnection(url)
+    statement = connection.createStatement()
+    statement.execute("CREATE TABLE t (opens TIME, label VARCHAR(8))")
+    statement.execute("INSERT INTO t VALUES ('09:30:15', '10:00:00')")
+    connection.close()
+    output = tmp_path / "out"
+    rdbms_to_storage.extract(
+        spark,
+        driver=DERBY,
+        jdbc_url=url,
+        query="SELECT opens, label FROM t",
+        output_uri=str(output),
+        column_types=spark_types({"opens": "TIME", "label": "TIME(3)"}),
+    )
+    with duckdb.connect() as warehouse:
+        warehouse.execute("CREATE TABLE t (opens TIME, label TIME)")
+        warehouse.execute(
+            f"INSERT INTO t SELECT opens, label FROM read_parquet('{output}/*.parquet')"
+        )
+        assert warehouse.execute("FROM t").fetchall() == [(time(9, 30, 15), time(10))]
 
 
 def test_the_engines_write_the_same_text_for_an_exact_time():
