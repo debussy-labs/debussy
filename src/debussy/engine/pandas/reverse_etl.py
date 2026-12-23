@@ -44,7 +44,7 @@ from typing import Any
 from debussy.connections import resolve_connection
 from debussy.engine.pandas.rdbms import connection_url
 from debussy.registry.providers import DEFAULT_DATABASE
-from debussy.routing import rdbms as databases
+from debussy.routing import rdbms as rdbms_routing
 from debussy.routing.storage import download_file, list_files
 
 log = logging.getLogger(__name__)
@@ -145,7 +145,7 @@ def database_type(settings: dict, default: str) -> str:
     else:
         name = settings.get("type") or default
     try:
-        return databases.destinations()[name.lower()]
+        return rdbms_routing.destinations()[name.lower()]
     except KeyError:
         raise ValueError(f"Unsupported database type {name!r}") from None
 
@@ -279,7 +279,7 @@ def records(frame) -> list[dict]:
 
 def attach_schema(engine, schema: str | None) -> None:
     """Make ``schema`` exist for ``engine``, on a database without schemas."""
-    attach = getattr(databases.find(engine.dialect.name), "attach_schema", None)
+    attach = getattr(rdbms_routing.find(engine.dialect.name), "attach_schema", None)
     if schema and attach is not None:
         attach(engine, schema)
 
@@ -347,7 +347,7 @@ def _upsert_frame(engine, table, table_name: str, frame) -> int:
     columns = list(frame.columns)
     statement = upsert_statement(engine.dialect.name, table, columns)
     rows = records(frame)
-    entry = databases.find(engine.dialect.name)
+    entry = rdbms_routing.find(engine.dialect.name)
     parameters = getattr(entry, "upsert_parameters", None)
     if parameters is not None and table.primary_key.columns:
         rows = parameters(columns, rows)
@@ -369,7 +369,7 @@ def upsert_statement(dialect: str, table, columns: list[str], source=None):
             return statement
         rows = select(*(source.c[column] for column in columns))
         return statement.from_select(columns, rows)
-    upsert = getattr(databases.find(dialect), "upsert_statement", None)
+    upsert = getattr(rdbms_routing.find(dialect), "upsert_statement", None)
     if upsert is None:
         raise NotImplementedError(f"Upsert into {dialect} is not supported")
     return upsert(table, columns, source)

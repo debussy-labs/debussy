@@ -15,12 +15,12 @@ from debussy.pipeline.reverse_etl.movement_parameters import (
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
-from debussy.routing import rdbms as databases
+from debussy.routing import rdbms as rdbms_routing
 
 
 def destination_database(destination_type: str) -> str:
     """The database type of a movement's ``destination_type``."""
-    destinations = databases.destinations()
+    destinations = rdbms_routing.destinations()
     try:
         return destinations[destination_type.lower()]
     except KeyError:

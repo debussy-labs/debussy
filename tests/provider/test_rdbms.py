@@ -13,32 +13,32 @@ from debussy.provider.database.mysql import types as mysql_types
 from debussy.provider.database.postgresql import types as postgresql_types
 from debussy.provider.database.sqlite import types as sqlite_types
 from debussy.provider.platform.actian import types as actian_types
-from debussy.routing import rdbms as databases
+from debussy.routing import rdbms as rdbms_routing
 
 DATABASES = ["ingres", "mssql", "mysql", "postgresql", "sqlite"]
 
 
 def test_the_registered_databases_and_their_other_names():
-    assert sorted(databases.registered()) == DATABASES
-    aliases = {k: v for k, v in databases.names().items() if k != v}
+    assert sorted(rdbms_routing.registered()) == DATABASES
+    aliases = {k: v for k, v in rdbms_routing.names().items() if k != v}
     assert aliases == {
         "mariadb": "mysql",
         "postgres": "postgresql",
         "sqlserver": "mssql",
     }
-    assert databases.find("PostgreS") is databases.find("postgresql")
-    assert databases.find("nosuchdb") is None
+    assert rdbms_routing.find("PostgreS") is rdbms_routing.find("postgresql")
+    assert rdbms_routing.find("nosuchdb") is None
 
 
 def test_ingres_is_only_a_source():
-    assert set(databases.names()) - set(databases.destinations()) == {"ingres"}
+    assert set(rdbms_routing.names()) - set(rdbms_routing.destinations()) == {"ingres"}
     with pytest.raises(ValueError, match="Unsupported database type 'ingres'"):
         reverse_etl.database_type({"type": "ingres"}, "mysql")
 
 
 @pytest.mark.parametrize("name", DATABASES)
 def test_every_entry_has_what_the_router_documents(name):
-    entry = databases.find(name)
+    entry = rdbms_routing.find(name)
     assert isinstance(entry.ALIASES, tuple)
     driver_class, url = entry.JDBC
     assert "." in driver_class
@@ -51,9 +51,9 @@ def test_every_entry_has_what_the_router_documents(name):
 
 
 def test_an_alias_two_databases_have_is_an_error(monkeypatch):
-    monkeypatch.setattr(databases.find("mssql"), "ALIASES", ("postgres",))
+    monkeypatch.setattr(rdbms_routing.find("mssql"), "ALIASES", ("postgres",))
     with pytest.raises(ValueError, match="are both named 'postgres'"):
-        databases.names()
+        rdbms_routing.names()
 
 
 def test_aliases_name_the_same_source():
@@ -330,7 +330,7 @@ ROUND_TRIPS = {
 def test_a_native_type_comes_back_the_same_or_wider_from_iso(
     database, column, iso, native
 ):
-    entry = databases.find(database)
+    entry = rdbms_routing.find(database)
     assert entry.iso_type(column) == iso
     assert str(types.parse(iso)) == iso
     assert entry.column_type({"name": "c", "type": iso}) == native
@@ -381,7 +381,7 @@ def test_the_round_trip_covers_every_native_type(database, module):
 )
 def test_a_native_type_without_a_safe_iso_type_says_so(database, column, reason):
     with pytest.raises(ValueError, match=f"Column c: .*{reason}"):
-        databases.find(database).iso_type(column)
+        rdbms_routing.find(database).iso_type(column)
 
 
 @pytest.mark.parametrize(
@@ -398,7 +398,7 @@ def test_fractional_seconds_finer_than_microseconds_are_dropped_with_a_warning(
 ):
     column = NativeColumn("c", native, seconds=seconds)
     known = NativeColumn("c", native, seconds=6)
-    entry = databases.find(database)
+    entry = rdbms_routing.find(database)
     assert entry.iso_type(known) == entry.iso_type(column)
     assert len(caplog.records) == 1
     assert f"Column c: {native} has {seconds} digits" in caplog.text
@@ -424,7 +424,7 @@ def test_fractional_seconds_finer_than_microseconds_are_dropped_with_a_warning(
 )
 def test_an_iso_type_a_database_lacks_is_an_error(database, column, reason):
     with pytest.raises(ValueError, match=f"Column c: .*{reason}"):
-        databases.find(database).column_type({"name": "c", **column})
+        rdbms_routing.find(database).column_type({"name": "c", **column})
 
 
 def test_iso_lengths_over_the_databases_limits_take_the_unbounded_type():
@@ -436,15 +436,15 @@ def test_iso_lengths_over_the_databases_limits_take_the_unbounded_type():
         ("mssql", "BINARY(8001)", "VARBINARY(MAX)"),
         ("postgresql", "VARCHAR(10485761)", "TEXT"),
     ):
-        assert databases.find(database).column_type({"type": iso}) == native
+        assert rdbms_routing.find(database).column_type({"type": iso}) == native
     column = {"type": "INTEGER", "mode": "REPEATED"}
-    assert databases.find("postgresql").column_type(column) == "INTEGER[]"
+    assert rdbms_routing.find("postgresql").column_type(column) == "INTEGER[]"
 
 
 def test_sqlite_creates_a_table_with_the_types_of_the_map():
     import sqlite3
 
-    entry = databases.find("sqlite")
+    entry = rdbms_routing.find("sqlite")
     names = [case[1] for case in ROUND_TRIPS["sqlite"]]
     columns = ", ".join(
         f"c{i} {entry.column_type({'type': iso})}" for i, iso in enumerate(names)
@@ -456,5 +456,5 @@ def test_sqlite_creates_a_table_with_the_types_of_the_map():
 
 
 def test_the_entries_are_the_modules_the_providers_declare():
-    for name, module in databases.registered().items():
-        assert databases.find(name) is import_module(module)
+    for name, module in rdbms_routing.registered().items():
+        assert rdbms_routing.find(name) is import_module(module)

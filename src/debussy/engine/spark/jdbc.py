@@ -22,7 +22,7 @@ that says so.
 
 from importlib import import_module
 
-from debussy.routing import rdbms as databases
+from debussy.routing import rdbms as rdbms_routing
 
 
 def driver_artifacts() -> dict[str, str]:
@@ -33,7 +33,7 @@ def driver_artifacts() -> dict[str, str]:
     """
     return {
         name: import_module(module).JDBC_ARTIFACT
-        for name, module in databases.registered().items()
+        for name, module in rdbms_routing.registered().items()
     }
 
 
@@ -42,10 +42,10 @@ def jdbc(database_type: str, hint: str = "") -> tuple[str, str]:
 
     ``hint`` ends the error for an unknown type.
     """
-    entry = databases.find(database_type)
+    entry = rdbms_routing.find(database_type)
     if entry is None:
         raise ValueError(
             f"The Spark engine has no JDBC driver for {database_type!r}; "
-            f"expected one of {sorted(databases.registered())}{hint}"
+            f"expected one of {sorted(rdbms_routing.registered())}{hint}"
         )
     return entry.JDBC

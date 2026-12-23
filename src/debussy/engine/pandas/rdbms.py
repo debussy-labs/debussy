@@ -61,7 +61,7 @@ from typing import Any
 from debussy.connections import read_only, resolve_connection
 from debussy.core.contracts import types
 from debussy.engine.casts import arrow_type as arrow_type_of
-from debussy.routing import rdbms as databases
+from debussy.routing import rdbms as rdbms_routing
 from debussy.routing.storage import replace_directory
 
 log = logging.getLogger(__name__)
@@ -130,7 +130,7 @@ def own_reader(source_type: str) -> Callable | None:
 
     It is its entry's ``read_query`` (``debussy.routing.rdbms``).
     """
-    return getattr(databases.find(source_type), "read_query", None)
+    return getattr(rdbms_routing.find(source_type), "read_query", None)
 
 
 def connection_url(source_type: str, connection: dict, database: str):
@@ -139,7 +139,7 @@ def connection_url(source_type: str, connection: dict, database: str):
 
     if connection.get("url"):
         return make_url(connection["url"])
-    entry = databases.find(source_type)
+    entry = rdbms_routing.find(source_type)
     driver = connection.get("driver") or getattr(entry, "DRIVER", None)
     if driver is None:
         raise ValueError(
@@ -165,7 +165,7 @@ def make_read_only(connection) -> bool:
     The statement is the first one of the transaction, before the query. Returns whether
     it did.
     """
-    entry = databases.find(connection.dialect.name)
+    entry = rdbms_routing.find(connection.dialect.name)
     statement = getattr(entry, "READ_ONLY_SESSION", None)
     if statement is None:
         log.warning(
