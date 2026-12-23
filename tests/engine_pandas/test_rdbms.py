@@ -3,7 +3,7 @@
 import hashlib
 import json
 import sqlite3
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,7 +22,10 @@ from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_
 from debussy.pipeline.data_ingestion.config.rdbms import (
     ConfigRdbmsDataIngestion,
 )
-from debussy.pipeline.data_ingestion.motif.export_table import column_types
+from debussy.pipeline.data_ingestion.motif.export_table import (
+    column_types,
+    spark_column_types,
+)
 from debussy.provider.cloud.gcp import storage as gcp_storage
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
 from tests.orchestrator_local.test_gcp import FakeBigQuery
@@ -479,6 +482,180 @@ def test_the_files_of_actian_hold_times_as_timestamps():
         "opens_at": "TIMESTAMP",
         "born": "DATE",
     }
+
+
+@pytest.mark.parametrize(
+    ("warehouse", "timestamp", "time_of_day"),
+    [
+        ("actian", "TIMESTAMP(7)", "TIME(7)"),
+        ("duckdb", "TIMESTAMP", "TIME"),
+        ("bigquery", "TIMESTAMP", "TIME"),
+    ],
+)
+def test_the_files_have_the_digits_the_warehouse_keeps(
+    warehouse, timestamp, time_of_day
+):
+    fields = [
+        SimpleNamespace(name="at", type="TIMESTAMP(7)", mode="NULLABLE"),
+        SimpleNamespace(name="opens_at", type="TIME(7)", mode="NULLABLE"),
+    ]
+    movement = SimpleNamespace(
+        raw_table_definition=SimpleNamespace(schema=SimpleNamespace(fields=fields))
+    )
+    environment = SimpleNamespace(warehouse=SimpleNamespace(type=warehouse))
+    assert column_types(movement, environment) == {
+        "at": timestamp,
+        "opens_at": time_of_day,
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "kind", "text"),
+    [
+        ("2024-01-31 12:00:00.1234567", "TIMESTAMP(7)", "2024-01-31 12:00:00.1234567"),
+        ("2024-01-31T12:00:00.1234567", "TIMESTAMP(7)", "2024-01-31 12:00:00.1234567"),
+        ("9999-12-31 00:00:00.0000000", "TIMESTAMP(7)", "9999-12-31 00:00:00.0000000"),
+        ("9999-12-31", "TIMESTAMP(7)", "9999-12-31 00:00:00"),
+        ("12:00:00.1234567", "TIME(7)", "12:00:00.1234567"),
+        (
+            "2024-01-31 12:00:00.1234567 -03:00",
+            "TIMESTAMP(7) WITH TIME ZONE",
+            "2024-01-31 12:00:00.1234567-03:00",
+        ),
+        (
+            "2024-01-31T12:00:00.1234567Z",
+            "TIMESTAMP(7) WITH TIME ZONE",
+            "2024-01-31 12:00:00.1234567+00:00",
+        ),
+        (
+            "2024-01-31 12:00:00.1234567",
+            "TIMESTAMP(7) WITH TIME ZONE",
+            "2024-01-31 12:00:00.1234567+00:00",
+        ),
+    ],
+)
+def test_a_time_finer_than_microseconds_is_text(value, kind, text, caplog):
+    frame = pd.DataFrame({"at": pd.Series([value, None], dtype=object)})
+    cast = pa.Table.from_pandas(rdbms.cast_columns(frame, {"at": kind}))
+    assert pa.types.is_string(cast.schema.field("at").type) or pa.types.is_large_string(
+        cast.schema.field("at").type
+    )
+    assert cast["at"].to_pylist() == [text, None]
+    assert not caplog.records
+
+
+@pytest.mark.parametrize(
+    ("value", "kind", "text"),
+    [
+        (datetime(9999, 12, 31), "TIMESTAMP(7)", "9999-12-31 00:00:00"),
+        (time(9, 30, 0, 5), "TIME(7)", "09:30:00.000005"),
+        (timedelta(hours=9), "TIME(7)", "09:00:00"),
+        (
+            datetime(2024, 1, 31, 12, tzinfo=UTC),
+            "TIMESTAMP(7) WITH TIME ZONE",
+            "2024-01-31 12:00:00+00:00",
+        ),
+    ],
+)
+def test_a_driver_that_returns_microseconds_is_a_warning(value, kind, text, caplog):
+    frame = pd.DataFrame({"at": pd.Series([value], dtype=object)})
+    cast = rdbms.cast_columns(frame, {"at": kind})
+    assert list(cast["at"]) == [text]
+    assert "Column at is declared as" in caplog.text
+
+
+def test_the_digits_a_type_does_not_hold_are_dropped_with_a_warning(caplog):
+    frame = pd.DataFrame(
+        {
+            "at": ["2024-01-31 12:00:00.1234567", "9999-12-31 00:00:00.0000000"],
+            "opens_at": ["12:00:00.1234560", "13:00:00.0000000"],
+            "exact": ["2024-01-31 12:00:00.123456789", "2024-01-31 12:00:00.1"],
+        }
+    )
+    types = {"at": "TIMESTAMP", "opens_at": "TIME", "exact": "TIMESTAMP(7)"}
+    cast = pa.Table.from_pandas(rdbms.cast_columns(frame, types))
+    assert cast["at"].to_pylist() == [
+        datetime(2024, 1, 31, 12, 0, 0, 123456),
+        datetime(9999, 12, 31),
+    ]
+    assert cast["opens_at"].to_pylist() == [time(12, 0, 0, 123456), time(13)]
+    assert cast["exact"].to_pylist()[0] == "2024-01-31 12:00:00.1234567"
+    # Only the digits that are not zero are lost.
+    assert [record.getMessage()[:20] for record in caplog.records] == [
+        "Column at: 1 values ",
+        "Column exact: 1 valu",
+    ]
+
+
+@pytest.mark.parametrize("as_text", [True, False])
+def test_times_with_and_without_a_fraction_go_in_one_column(as_text):
+    """SQL Server's driver returns each time with its own offset, which pandas reads as
+    text without the fraction when it is zero."""
+    values = [
+        datetime(2024, 1, 31, 12, 0, 0, 123456, timezone(timedelta(hours=-3))),
+        datetime(9999, 12, 31, tzinfo=UTC),
+        None,
+    ]
+    if as_text:
+        values = [value and str(value) for value in values]
+    frame = rdbms.to_frame(["at"], [(value,) for value in values])
+    cast = rdbms.cast_columns(frame, {"at": "TIMESTAMP WITH TIME ZONE"})
+    assert pa.Table.from_pandas(cast)["at"].to_pylist() == [
+        datetime(2024, 1, 31, 15, 0, 0, 123456, UTC),
+        datetime(9999, 12, 31, tzinfo=UTC),
+        None,
+    ]
+
+
+def test_a_driver_that_returns_datetimes_has_no_digits_to_drop(caplog):
+    value = datetime(2024, 1, 31, 12, 0, 0, 123456)
+    frame = pd.DataFrame({"at": pd.Series([value], dtype="datetime64[us]")})
+    cast = pa.Table.from_pandas(rdbms.cast_columns(frame, {"at": "TIMESTAMP"}))
+    assert cast["at"].to_pylist() == [value]
+    assert not caplog.records
+
+
+def test_a_database_reads_its_exact_times_its_own_way(monkeypatch):
+    asked = []
+
+    def exact_times(execute, query, columns):
+        asked.append((execute("SELECT 5"), columns))
+        return "SELECT '2024-01-31 12:00:00.1234567' AS at"
+
+    entry = SimpleNamespace(exact_times=exact_times, READ_ONLY_SESSION="SELECT 1")
+    monkeypatch.setattr(rdbms.rdbms_routing, "find", lambda name: entry)
+    types = {"at": "TIMESTAMP(7)", "id": "BIGINT"}
+    by_url = rdbms.read_query("sqlite://", "SELECT 0 AS at", column_types=types)
+    with sqlite3.connect(":memory:") as connection:
+        by_hook = rdbms.read_connection(connection, "SELECT 0 AS at", "x", types)
+    for frame in (by_url, by_hook):
+        assert list(frame["at"]) == ["2024-01-31 12:00:00.1234567"]
+    assert [columns for _, columns in asked] == [{"at"}, {"at"}]
+    assert [tuple(rows[0]) for rows, _ in asked] == [(5,), (5,)]
+
+
+@pytest.mark.parametrize(
+    ("warehouse", "opens_at", "exact"),
+    [("actian", "TIME AS TIMESTAMP", "TIME(7)"), ("duckdb", "TIME", "TIME")],
+)
+def test_the_spark_job_knows_the_times_of_day(warehouse, opens_at, exact):
+    fields = [
+        SimpleNamespace(name="opens_at", type="TIME(3)", mode="NULLABLE"),
+        SimpleNamespace(name="exact", type="TIME(7)", mode="NULLABLE"),
+        SimpleNamespace(name="seen_at", type="TIMESTAMP", mode="NULLABLE"),
+        SimpleNamespace(name="tags", type="TIME", mode="REPEATED"),
+    ]
+    movement = SimpleNamespace(
+        raw_table_definition=SimpleNamespace(schema=SimpleNamespace(fields=fields))
+    )
+    environment = SimpleNamespace(warehouse=SimpleNamespace(type=warehouse))
+    assert spark_column_types(movement, environment) == {
+        "opens_at": opens_at,
+        "exact": exact,
+        "seen_at": "timestamp_ntz",
+    }
+    no_table = SimpleNamespace(raw_table_definition=None)
+    assert spark_column_types(no_table, environment) == {}
 
 
 def test_a_duration_over_a_day_is_not_a_time():

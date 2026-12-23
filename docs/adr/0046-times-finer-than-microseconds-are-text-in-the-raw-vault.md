@@ -1,0 +1,12 @@
+# ADR-0046: Times finer than microseconds are text in the raw vault
+
+- **Status**: Accepted
+- **Date**: 2026-12-23
+
+**Context.** SQL Server's `datetime2`, `time` and `datetimeoffset` have seven digits of fractional seconds by default, and Actian holds up to nine. Debussy's types ([ADR-0036](0036-column-types-follow-iso-sql.md)) stopped at six, so [ADR-0045](0045-each-database-has-one-entry-in-a-registry.md) dropped the others with a warning. Nothing between the source and the warehouse holds them: Python, pandas and Spark have microseconds, and the 64-bit nanoseconds of Parquet and of DuckDB's `TIMESTAMP_NS` end in 2262, while `9999-12-31` is a common "no end date" in data warehouses.
+
+**Decision.** `TIME`, `TIMESTAMP` and `TIMESTAMP WITH TIME ZONE` take up to nine digits; the default stays six. A column declared with more than six is text in the raw vault's files (`2024-01-31 12:00:00.1234567`), and the warehouse converts it when it loads them. Only a warehouse that declares it keeps the digits (`WAREHOUSE_SECONDS`, now Actian) gets such files. The Spark job reads the column as text from the JDBC driver. The pandas engine asks the database's entry for the SQL that returns it as text (`exact_times`), which SQL Server has, since its Python driver drops the seventh digit. A target that holds fewer digits, a warehouse or a database, gets the ones it holds and a warning in the log, not an error. This adds to ADR-0036, and replaces only what ADR-0045 says of fractional seconds: the map from native to ISO no longer drops them, and the map from ISO to native drops what the database cannot hold.
+
+**Consequences.** A `datetime2` keeps its value on Actian without a change to the query, and `9999-12-31` loads everywhere. Files and hash keys of columns with six digits or fewer do not change. On BigQuery and DuckDB the column has six digits; to keep the others there, the query casts it to text and the column is a `VARCHAR`. The pandas engine describes each SQL Server query before it runs it. Reading the raw vault's files directly shows these columns as text. The reverse ETL still reads at most six digits from the warehouse.
+
+**References.** [#200](https://github.com/debussy-labs/debussy/issues/200), [#201](https://github.com/debussy-labs/debussy/pull/201), [ADR-0036](0036-column-types-follow-iso-sql.md), [ADR-0045](0045-each-database-has-one-entry-in-a-registry.md), [docs/contract.md, Column types](../contract.md#column-types).

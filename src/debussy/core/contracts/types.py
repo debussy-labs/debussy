@@ -28,8 +28,11 @@ ISO = "iso"
 ROW = "ROW"
 #: The mode of an array column.
 REPEATED = "REPEATED"
-#: Digits of the fractional seconds: the most, and the default.
+#: Digits of the fractional seconds: the default, and the most.
 MICROSECONDS = 6
+NANOSECONDS = 9
+#: The types with fractional seconds.
+TIMES = ("TIME", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE")
 #: Precision and scale of ``DECIMAL`` and ``NUMERIC`` without them.
 DEFAULT_DECIMAL = (38, 9)
 #: Binary digits a ``REAL`` holds: ``FLOAT(p)`` over it is a ``DOUBLE PRECISION``.
@@ -258,8 +261,8 @@ class _Parser:
     def seconds(self) -> int | None:
         """The digits of the fractional seconds, or ``None`` when not given."""
         numbers = self.numbers(1)
-        if numbers and numbers[0] > MICROSECONDS:
-            raise self.error("fractional seconds go up to microseconds (6)")
+        if numbers and numbers[0] > NANOSECONDS:
+            raise self.error("fractional seconds go up to nanoseconds (9)")
         return numbers[0] if numbers else None
 
     def time(self, name: str) -> ColumnType:
@@ -325,6 +328,36 @@ def too_precise(kind: ColumnType, target: str, most: int) -> str:
     )
 
 
+def is_exact_time(kind: ColumnType) -> bool:
+    """Whether ``kind`` has fractional seconds finer than microseconds.
+
+    Python, pandas and Spark hold times in microseconds, and the nanoseconds of Parquet
+    end in the year 2262. So the files of the raw vault have these values as text, such
+    as ``2024-01-31 12:00:00.1234567``, and the warehouse converts them.
+    """
+    return kind.name in TIMES and (kind.precision or 0) > MICROSECONDS
+
+
+def fit_seconds(column: dict, kind: ColumnType, most: int, target: str) -> ColumnType:
+    """``kind`` with at most ``most`` digits of fractional seconds.
+
+    ``target``, a database or a warehouse, keeps no more. The digits it loses are a
+    warning, not an error, so a difference between two databases does not stop a pipeline.
+    """
+    if kind.name not in TIMES or (kind.precision or 0) <= most:
+        return kind
+    log.warning(
+        "Column %s: %s has %d digits of fractional seconds, and %s keeps %d: the others "
+        "are lost. To keep them, declare it as VARCHAR and cast it to text in the query",
+        column.get("name"),
+        kind,
+        kind.precision,
+        target,
+        most,
+    )
+    return replace(kind, precision=most)
+
+
 def iso_spelling(
     column: NativeColumn, name: str | None, undecidable: str | None = None
 ) -> str:
@@ -332,8 +365,7 @@ def iso_spelling(
 
     A ``name`` that has its own, such as ``CHAR(36)``, keeps them. Raises ``ValueError``
     when there is no ``name`` (``undecidable`` says why) or when it needs a parameter that
-    the column does not have. Fractional seconds finer than microseconds are lost, with a
-    warning.
+    the column does not have.
     """
     reason = undecidable or f"no {ISO} type for {column.type}"
     if name == "DECIMAL":
@@ -355,20 +387,9 @@ def iso_spelling(
         if length is None and not name.startswith("VAR"):
             name = f"VAR{name}"
         return str(ColumnType(name, length=length))
-    if name in ("TIME", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE"):
+    if name in TIMES:
         seconds = MICROSECONDS if column.seconds is None else column.seconds
-        if seconds > MICROSECONDS:
-            log.warning(
-                "Column %s: %s has %d digits of fractional seconds, and %s keeps %d: the "
-                "others are lost. To keep them, cast the column to text in the query and "
-                "declare a VARCHAR",
-                column.name,
-                column.type,
-                seconds,
-                name,
-                MICROSECONDS,
-            )
-        return str(ColumnType(name, precision=min(seconds, MICROSECONDS)))
+        return str(ColumnType(name, precision=seconds))
     return name
 
 

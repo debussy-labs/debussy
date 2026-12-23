@@ -46,6 +46,11 @@ returns dates and timestamps as strings, for instance. The cast is applied after
 ``_hash_key``, which is computed from the values as the source returned them.
 Naive timestamps are taken as UTC.
 
+A time declared with more than six digits of fractional seconds, such as
+``TIMESTAMP(7)``, is text in the file (``is_exact_time``), since Python and pandas hold six.
+A database whose driver drops the others reads it as text (``exact_times`` of its entry);
+from another one, the query has to cast it to text.
+
 The query result is read into memory at once.
 """
 
@@ -89,7 +94,9 @@ def rdbms_to_storage(
     file_name, serialize = file_writer(file_format)
     settings = resolve_connection(connection, storage_conn_id=storage_conn_id)
     frame = prepare_frame(
-        read_frame(source_type, settings, database, query), column_types, type_system
+        read_frame(source_type, settings, database, query, column_types, type_system),
+        column_types,
+        type_system,
     )
     path = replace_directory(
         output_uri, file_name, serialize(frame), conn_id=storage_conn_id
@@ -110,10 +117,18 @@ def prepare_frame(
     return cast_columns(with_hash_key(frame), column_types or {}, type_system)
 
 
-def read_frame(source_type: str, settings: dict, database: str, query: str):
+def read_frame(
+    source_type: str,
+    settings: dict,
+    database: str,
+    query: str,
+    column_types: dict[str, str] | None = None,
+    type_system: str | None = types.ISO,
+):
     """The result of ``query`` on the source ``settings`` describe.
 
     It is read with the database's own reader (``own_reader``), else with SQLAlchemy.
+    ``column_types`` are the types the columns will be cast to.
     """
     reader = own_reader(source_type)
     if reader is not None:
@@ -122,6 +137,7 @@ def read_frame(source_type: str, settings: dict, database: str, query: str):
         connection_url(source_type, settings, database),
         query,
         read_only=read_only(settings),
+        column_types=types.iso_types(column_types or {}, type_system),
     )
 
 
@@ -178,7 +194,31 @@ def make_read_only(connection) -> bool:
     return True
 
 
-def read_query(url, query: str, read_only: bool = True):
+def exact_query(
+    source_type: str, execute: Callable, query: str, column_types: dict[str, str] | None
+) -> str:
+    """``query``, reading the columns finer than microseconds as text.
+
+    It is unchanged when the database needs no other SQL for it (``exact_times`` in
+    ``debussy.routing.rdbms``). ``column_types`` are ISO types.
+    """
+    exact_times = getattr(rdbms_routing.find(source_type), "exact_times", None)
+    if exact_times is None:
+        return query
+    exact = {
+        name
+        for name, text in (column_types or {}).items()
+        if types.is_exact_time(types.parse(text))
+    }
+    return exact_times(execute, query, exact)
+
+
+def read_query(
+    url,
+    query: str,
+    read_only: bool = True,
+    column_types: dict[str, str] | None = None,
+):
     """The result of ``query`` as a DataFrame with Arrow types.
 
     So integer columns with nulls stay integers (in the hash key and in Parquet).
@@ -199,20 +239,36 @@ def read_query(url, query: str, read_only: bool = True):
                     "read_only is off: the extraction query runs in a session "
                     "that can write to the source"
                 )
+            query = exact_query(
+                connection.dialect.name,
+                lambda sql: connection.execute(text(sql)).fetchall(),
+                query,
+                column_types,
+            )
             result = connection.execute(text(query))
             return to_frame(list(result.keys()), result.fetchall())
     finally:
         engine.dispose()
 
 
-def read_connection(connection, query: str):
+def read_connection(
+    connection,
+    query: str,
+    source_type: str = "",
+    column_types: dict[str, str] | None = None,
+):
     """The result of ``query`` on a DB-API ``connection``, as ``read_query`` reads it.
 
     The caller closes the connection.
     """
     cursor = connection.cursor()
+
+    def execute(sql: str):
+        cursor.execute(sql)
+        return cursor.fetchall()
+
     try:
-        cursor.execute(query)
+        cursor.execute(exact_query(source_type, execute, query, column_types))
         return to_frame([column[0] for column in cursor.description], cursor.fetchall())
     finally:
         cursor.close()
@@ -344,8 +400,9 @@ def cast_columns(
 
     The Arrow types are those of their ISO types (``debussy.engine.casts``). A value
     the type cannot hold exactly, such as a decimal with more places than its scale, is
-    an error; a floating point number is rounded to the scale. Columns that are not in
-    ``frame`` are ignored.
+    an error; a floating point number is rounded to the scale. Only the fractional seconds
+    beyond the type's digits are dropped, with a warning. Columns that are not in ``frame``
+    are ignored.
     """
     import pandas as pd
     import pyarrow as pa
@@ -356,13 +413,18 @@ def cast_columns(
         if arrow_type is None or name not in frame.columns:
             continue
         column = frame[name]
+        kind = types.parse(text)
+        if types.is_exact_time(kind):
+            column = _exact_times(name, column, kind)
+        elif kind.name in types.TIMES:
+            column = _with_digits(name, column, types.MICROSECONDS)
         if pa.types.is_timestamp(arrow_type) or pa.types.is_date(arrow_type):
             if pa.types.is_timestamp(arrow_type) and column.dtype.kind != "M":
                 column = column.map(_on_the_epoch, na_action="ignore")
             # strings and other types become timestamps first, as UTC when
             # they carry no time zone
             is_utc = pa.types.is_timestamp(arrow_type) and arrow_type.tz is not None
-            column = pd.to_datetime(column.astype(object), utc=is_utc)
+            column = _to_datetime(column.astype(object), is_utc)
         elif pa.types.is_time(arrow_type):
             column = column.astype(object).map(_time_of_day, na_action="ignore")
         try:
@@ -372,6 +434,89 @@ def cast_columns(
                 f"Column {name}: a value does not fit in {text}: {error}"
             ) from error
     return frame.assign(**casts) if casts else frame
+
+
+def _to_datetime(column, is_utc: bool):
+    """The texts and other values of ``column`` as timestamps.
+
+    pandas takes the format of the first text for all of them, and a database leaves out
+    the fraction of a second when it is zero, so a column can have two ISO 8601 formats.
+    """
+    import pandas as pd
+
+    try:
+        return pd.to_datetime(column, utc=is_utc)
+    except ValueError:
+        return pd.to_datetime(column, utc=is_utc, format="ISO8601")
+
+
+def _with_digits(name: str, column, digits: int):
+    """``column`` with at most ``digits`` digits of fractional seconds in its texts."""
+    finer = re.compile(rf"(:\d{{2}}\.\d{{{digits}}})(\d+)")
+    lost = 0
+
+    def shorten(value):
+        nonlocal lost
+        found = finer.search(value) if isinstance(value, str) else None
+        if found is None:
+            return value
+        lost += bool(found[2].strip("0"))
+        return finer.sub(r"\1", value, count=1)
+
+    if column.dtype.kind == "M":
+        return column
+    shortened = column.astype(object).map(shorten, na_action="ignore")
+    if lost:
+        log.warning(
+            "Column %s: %d values have more than %d digits of fractional seconds, and "
+            "the others are lost. To keep them, declare the digits in its type, on a "
+            "warehouse that holds them",
+            name,
+            lost,
+            digits,
+        )
+    return shortened
+
+
+#: What makes a time as a database writes it the text of the file: pattern -> replacement.
+#: ``debussy.engine.spark.rdbms_to_storage`` has the same.
+_EXACT_TEXT = (
+    (r"^(\d{4}-\d{2}-\d{2})T", r"\1 "),
+    (r"^(\d{4}-\d{2}-\d{2})$", r"\1 00:00:00"),
+    (r"\s*Z$", "+00:00"),
+    (r"\s+([+-]\d{2}:\d{2})$", r"\1"),
+)
+#: A timestamp without a time zone is in UTC.
+_EXACT_UTC = (r"^(\d{4}-\d{2}-\d{2} [\d:.]+)$", r"\1+00:00")
+
+
+def _exact_times(name: str, column, kind: types.ColumnType):
+    """``column`` as the text of a time finer than microseconds (``is_exact_time``)."""
+    rules = _EXACT_TEXT
+    if kind.name == "TIMESTAMP WITH TIME ZONE":
+        rules += (_EXACT_UTC,)
+    drivers = 0
+
+    def as_text(value):
+        nonlocal drivers
+        if not isinstance(value, str):
+            drivers += 1
+            value = str(_time_of_day(value))
+        for pattern, replacement in rules:
+            value = re.sub(pattern, replacement, value)
+        return value
+
+    texts = column.astype(object).map(as_text, na_action="ignore")
+    if drivers:
+        log.warning(
+            "Column %s is declared as %s, but the driver returns times with at most %d "
+            "digits of fractional seconds. To keep the others, cast it to text in the "
+            "query",
+            name,
+            kind,
+            types.MICROSECONDS,
+        )
+    return _with_digits(name, texts, kind.precision or 0)
 
 
 #: A time of day as text: ``09:30``, ``09:30:15.5``.

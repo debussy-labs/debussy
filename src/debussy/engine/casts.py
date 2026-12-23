@@ -10,8 +10,8 @@ the source returns it, and so is a ``DECIMAL`` of more than 38 digits.
 
 from debussy.core.contracts import types
 
-#: ISO type name -> (Arrow type, Spark SQL type). ``None`` is left as it is: Spark has
-#: no time of day.
+#: ISO type name -> (Arrow type, Spark SQL type). ``None`` is left as it is. Spark has
+#: no time of day: its job knows ``TIME`` by its ISO type.
 _CASTS = {
     "CHAR": ("string", "string"),
     "VARCHAR": ("string", "string"),
@@ -24,7 +24,7 @@ _CASTS = {
     "DOUBLE PRECISION": ("float64", "double"),
     "BOOLEAN": ("bool", "boolean"),
     "DATE": ("date32", "date"),
-    "TIME": ("time64[us]", None),
+    "TIME": ("time64[us]", "TIME"),
     "TIMESTAMP": ("timestamp[us]", "timestamp_ntz"),
     "TIMESTAMP WITH TIME ZONE": ("timestamp[us, UTC]", "timestamp"),
 }
@@ -40,13 +40,18 @@ def _cast(text: str, engine: int) -> str | None:
         if kind.precision > MAX_PRECISION:
             return None
         return f"decimal({kind.precision},{kind.scale})"
+    if types.is_exact_time(kind):
+        # Spark's job reads and writes them as text by their ISO type.
+        return ("string", str(kind))[engine]
     return _CASTS.get(kind.name, (None, None))[engine]
 
 
 def spark_types(column_types: dict[str, str]) -> dict[str, str]:
     """Column name -> Spark SQL type, for the columns Spark casts.
 
-    ``column_types`` are ISO types.
+    ``column_types`` are ISO types. A time finer than microseconds keeps its ISO type,
+    such as ``TIMESTAMP(7)``: the Spark jobs write it as text. ``TIME`` keeps its
+    name too, since Spark has no such type.
     """
     casts = {name: _cast(text, 1) for name, text in column_types.items()}
     return {name: cast for name, cast in casts.items() if cast}

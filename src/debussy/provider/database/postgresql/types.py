@@ -103,6 +103,7 @@ def column_type(column: dict) -> str:
             column, types.too_precise(kind, "PostgreSQL", MAX_PRECISION)
         )
     elif kind.name in _SAME:
+        kind = types.fit_seconds(column, kind, types.MICROSECONDS, "PostgreSQL")
         native = str(replace(kind, array=False))
     elif kind.name in _TYPES:
         native = _TYPES[kind.name]

@@ -44,6 +44,8 @@ WAREHOUSE_LOAD_SCHEMES = {"actian": ("gs", "s3", "abfss")}
 
 #: Its external tables read a ``TIME`` column as a timestamp, not as Parquet's time.
 WAREHOUSE_FILE_TYPES = {"actian": {"TIME": "TIMESTAMP"}}
+#: The digits of fractional seconds its ``TIME`` and ``TIMESTAMP`` have at most.
+WAREHOUSE_SECONDS = {"actian": 9}
 
 #: Warehouses that are a service of their own -> the default id of their
 #: connection (``warehouse.connection_id``), asked by ``debussy init``.

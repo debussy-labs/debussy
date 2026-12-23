@@ -16,8 +16,8 @@ name -> ``"module"``. That module is the entry, with these names:
   warehouses' (``debussy.routing.warehouse``), and ``iso_type(column)``: the ISO SQL type
   of a ``NativeColumn`` (``debussy.core.contracts.types``). They are written apart, since
   neither can be derived from the other. Both raise ``ValueError`` when there is no type
-  that holds every value, except for fractional seconds finer than microseconds, which
-  ``iso_type`` drops with a warning.
+  that holds every value, except that ``column_type`` drops the fractional seconds the
+  database cannot hold, with a warning (``fit_seconds``, in the same module).
 
 How the database is reached, one of:
 
@@ -28,6 +28,9 @@ How the database is reached, one of:
 
 And, only for the databases they apply to:
 
+* ``exact_times(execute, query, columns)``: the SQL that reads ``query`` with the times
+  finer than microseconds in ``columns`` as text, for a database whose Python driver drops
+  those digits. ``execute`` runs a SQL text and returns its rows.
 * ``upsert_statement(table, columns, source=None)``: the statement that writes
   ``columns`` into ``table`` and updates the rows whose primary key exists: bound
   parameters, or the rows of the table ``source``. Without it, the database is not a

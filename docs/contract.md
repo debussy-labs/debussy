@@ -73,11 +73,11 @@ Debussy's choices where ISO leaves them to the implementation, or has no type:
 
 - `VARCHAR` and `VARBINARY` without a length are unbounded, as in PostgreSQL.
 - `NUMERIC` and `DECIMAL` without a precision are `(38, 9)`.
-- Fractional seconds have microseconds (`(6)`) by default, which is also the most.
+- Fractional seconds have microseconds (`(6)`) by default, and nanoseconds (`(9)`) at most. See [Fractional seconds](#fractional-seconds).
 - `INTERVAL` without a qualifier holds every field. BigQuery and DuckDB take it; Actian needs the qualifier.
 - `GEOGRAPHY`, which ISO SQL does not have, is accepted as an extension type. It is `GEOGRAPHY` on BigQuery and text (WKT) on DuckDB and Actian, where spatial functions need a conversion first.
 
-`TIME WITH TIME ZONE`, `DECFLOAT`, `MULTISET`, nested arrays and fractional seconds finer than microseconds are not supported. A column that has them is read with microseconds. To keep the seventh digit of a SQL Server `datetime2`, cast the column to text in the extraction query (`CONVERT(VARCHAR(27), created_at, 121)`) and declare it as `VARCHAR(27)`.
+`TIME WITH TIME ZONE`, `DECFLOAT`, `MULTISET` and nested arrays are not supported.
 
 In flow style (`{name: price, data_type: "DECIMAL(10, 2)"}`), quote a type that has a comma.
 
@@ -100,7 +100,7 @@ The names of Debussy 1.x, with BigQuery's meanings: `STRING`, `BYTES`, `INT64`/`
 | `REAL`, `DOUBLE PRECISION`, `FLOAT(p)` | `FLOAT64` | `DOUBLE` | `FLOAT8` | `FLOAT64`, `FLOAT` (to `DOUBLE PRECISION`) |
 | `BOOLEAN` | `BOOL` | `BOOLEAN` | `BOOLEAN` | `BOOL` |
 | `DATE` | `DATE` | `DATE` | `ANSIDATE` | |
-| `TIME` | `TIME` | `TIME` | `TIME` | |
+| `TIME` | `TIME` | `TIME` | `TIME(6)` | |
 | `TIMESTAMP` | `DATETIME` | `TIMESTAMP` | `TIMESTAMP` | `DATETIME` |
 | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` | `TIMESTAMPTZ` | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` |
 | `INTERVAL` | `INTERVAL` | `INTERVAL` | `INTERVAL` | |
@@ -115,9 +115,25 @@ BigQuery cannot load a `JSON` column from Parquet with a load job, which is free
 
 A `BIGNUMERIC` column that must also run on DuckDB or Actian needs a precision of at most 38 digits, for example `DECIMAL(38, 20)`. A table that already exists keeps its columns: Debussy never changes the type of one.
 
+### Fractional seconds
+
+| Digits | Databases | Warehouses |
+| --- | --- | --- |
+| 9 | Ingres | Actian |
+| 7 | SQL Server (the default of `datetime2`, `time` and `datetimeoffset`) | |
+| 6 | MySQL, PostgreSQL | BigQuery, DuckDB |
+
+To keep the seven digits of a SQL Server `datetime2` on Actian, declare the column as `TIMESTAMP(7)`. The raw vault's files hold a column with more than six digits as text (`2024-01-31 12:00:00.1234567`), because the time types of the engines and of Parquet cannot hold both these digits and dates such as `9999-12-31`, and the load converts it.
+
+A warehouse or a database that holds fewer digits gets the ones it holds, with a warning in the log. DuckDB's `TIMESTAMP_NS` is not used: it ends in the year 2262. To keep every digit on BigQuery or DuckDB, cast the column to text in the extraction query (`CONVERT(VARCHAR(27), created_at, 121)`) and declare it as `VARCHAR(27)`.
+
+With the pandas engine, SQL Server returns these columns as text by itself when every column of the query has a name and SQL Server can describe the query (not one that reads a temporary table); otherwise, and for Ingres, cast the column to text in the query and declare it with its digits. Without that, it has six digits and the task warns. The Spark engine reads them as text from any database.
+
+The reverse ETL reads at most six digits from the warehouse.
+
 ### What the ingestion engines write
 
-The pandas and Spark engines cast each column of an RDBMS extraction to its declared type, so the files match the table. A value that does not fit (more decimal places than the scale, too many digits, an integer out of range) fails the task instead of being rounded or lost; only floating-point values are rounded to a decimal's scale. Neither engine casts `JSON`, `INTERVAL`, `GEOGRAPHY`, nested columns, arrays or decimals of more than 38 digits, and Spark, which has no time of day, does not cast `TIME`: those are written as the driver returns them.
+The pandas and Spark engines cast each column of an RDBMS extraction to its declared type, so the files match the table. A value that does not fit (more decimal places than the scale, too many digits, an integer out of range) fails the task instead of being rounded or lost; only floating-point values are rounded to a decimal's scale, and [fractional seconds](#fractional-seconds) lose the digits the type does not have. Neither engine casts `JSON`, `INTERVAL`, `GEOGRAPHY`, nested columns, arrays or decimals of more than 38 digits, which are written as the driver returns them. Spark has no time of day, so it writes `TIME` as text.
 
 ## The environment file
 

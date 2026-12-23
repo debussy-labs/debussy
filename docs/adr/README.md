@@ -90,3 +90,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0043](0043-the-package-lives-in-src.md) | The package lives in `src/` | Accepted | 2026-12-22 |
 | [0044](0044-packages-are-found-through-entry-points.md) | Packages are found through entry points | Accepted | 2026-12-22 |
 | [0045](0045-each-database-has-one-entry-in-a-registry.md) | Each database has one entry in a registry | Accepted | 2026-12-22 |
+| [0046](0046-times-finer-than-microseconds-are-text-in-the-raw-vault.md) | Times finer than microseconds are text in the raw vault | Accepted | 2026-12-23 |

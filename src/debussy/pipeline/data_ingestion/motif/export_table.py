@@ -1,6 +1,10 @@
 import json
+from dataclasses import replace
 
-from debussy.core.config.environment.declarations import warehouse_file_types
+from debussy.core.config.environment.declarations import (
+    warehouse_file_types,
+    warehouse_seconds,
+)
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import credentials, rdbms
 from debussy.core.contracts.actions import spark as spark_actions
@@ -178,9 +182,7 @@ class SparkExportRdbmsTableToStorageMotif(MotifBase, PExportDataToStorageMotif):
                         "{{ ts_nodash }}",
                         f"{self.destination_storage_uri}/{self.storage_partition}",
                         json.dumps(
-                            spark_types(
-                                column_types(self.movement_parameters, environment)
-                            )
+                            spark_column_types(self.movement_parameters, environment)
                         ),
                     ],
                     "packages": packages,
@@ -302,9 +304,37 @@ def column_types(movement_parameters, environment) -> dict[str, str]:
     if table is None or table.schema is None:
         return {}
     warehouse = environment.warehouse
-    file_types = warehouse_file_types(warehouse.type if warehouse else None)
+    name = warehouse.type if warehouse else None
+    file_types = warehouse_file_types(name)
+    most = warehouse_seconds(name)
+
+    def file_type(text: str) -> str:
+        kind = types.parse(text)
+        if types.is_exact_time(kind):
+            # The warehouse warns when it creates the table with fewer digits.
+            kind = replace(kind, precision=min(kind.precision or 0, most))
+            text = str(kind)
+        return text if types.is_exact_time(kind) else file_types.get(kind.name, text)
+
     return {
-        field.name: file_types.get(types.parse(field.type).name, field.type)
+        field.name: file_type(field.type)
         for field in table.schema.fields
         if field.mode != types.REPEATED
     }
+
+
+def spark_column_types(movement_parameters, environment) -> dict[str, str]:
+    """The ``column_types`` as the Spark job takes them.
+
+    A ``TIME`` that the files hold as a timestamp is ``TIME AS TIMESTAMP``: the job reads
+    it as text, because Spark reads a time of day with milliseconds.
+    """
+    kinds = column_types(movement_parameters, environment)
+    casts = spark_types(kinds)
+    if not kinds:
+        return casts
+    for field in movement_parameters.raw_table_definition.schema.fields:
+        is_time = field.name in kinds and types.parse(field.type).name == "TIME"
+        if is_time and types.parse(kinds[field.name]).name == "TIMESTAMP":
+            casts[field.name] = "TIME AS TIMESTAMP"
+    return casts

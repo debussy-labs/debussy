@@ -6,6 +6,7 @@ import logging
 import sqlite3
 import sys
 from contextlib import contextmanager
+from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,6 +14,8 @@ import pandas as pd
 import pytest
 
 from debussy.engine import spark as spark_engine
+from debussy.engine.casts import spark_types
+from debussy.engine.pandas import rdbms
 from debussy.engine.pandas.rdbms import read_connection, with_hash_key
 from debussy.engine.spark import rdbms_to_storage
 
@@ -179,6 +182,115 @@ def test_a_number_that_does_not_fit_fails(
             cast.collect()
     else:
         assert {row.a for row in cast.collect()} == {Decimal(expected), None}
+
+
+DERBY = "org.apache.derby.iapi.jdbc.AutoloadedDriver"
+
+
+@pytest.fixture(scope="module")
+def derby(spark):
+    """A database of the Derby in Spark, whose timestamps have nine digits."""
+    url = "jdbc:derby:memory:debussy;create=true"
+    connection = spark._jvm.java.sql.DriverManager.getConnection(url)
+    statement = connection.createStatement()
+    statement.execute("CREATE TABLE t (id INT, seen TIMESTAMP)")
+    statement.execute(
+        "INSERT INTO t VALUES (1, '2024-01-31 12:00:00.1234567'),"
+        " (2, '9999-12-31 00:00:00'), (3, NULL)"
+    )
+    connection.close()
+    return url
+
+
+@pytest.mark.parametrize(
+    ("spark_type", "expected", "warns"),
+    [
+        (
+            "TIMESTAMP(7)",
+            ["2024-01-31 12:00:00.1234567", "9999-12-31 00:00:00.0", None],
+            False,
+        ),
+        (
+            "TIMESTAMP(7) WITH TIME ZONE",
+            ["2024-01-31 12:00:00.1234567+00:00", "9999-12-31 00:00:00.0+00:00", None],
+            False,
+        ),
+        (
+            "timestamp_ntz",
+            [datetime(2024, 1, 31, 12, 0, 0, 123456), datetime(9999, 12, 31), None],
+            True,
+        ),
+    ],
+)
+def test_the_digits_finer_than_microseconds(
+    spark, derby, tmp_path, caplog, spark_type, expected, warns
+):
+    import pyarrow.parquet as pq
+
+    output = tmp_path / "out"
+    rdbms_to_storage.extract(
+        spark,
+        driver=DERBY,
+        jdbc_url=derby,
+        query="SELECT id, seen FROM t",
+        output_uri=str(output),
+        column_types={"seen": spark_type, "_ts_window_start": "TIMESTAMP(7)"},
+    )
+    rows = pq.read_table(output).sort_by("ID").to_pydict()
+    assert rows["SEEN"] == expected
+    assert ("more than 6 digits of fractional seconds in SEEN" in caplog.text) == warns
+
+
+def test_a_time_of_day_loads_into_duckdb(spark, tmp_path):
+    """Spark reads one over JDBC as a timestamp with a time zone, which DuckDB does not
+    turn into a time, so the job reads it as text."""
+    duckdb = pytest.importorskip("duckdb")
+    url = "jdbc:derby:memory:debussy_times;create=true"
+    connection = spark._jvm.java.sql.DriverManager.getConnection(url)
+    statement = connection.createStatement()
+    statement.execute("CREATE TABLE t (opens TIME, label VARCHAR(16))")
+    statement.execute("INSERT INTO t VALUES ('09:30:15', '23:59:59.9999999')")
+    connection.close()
+    output = tmp_path / "out"
+    rdbms_to_storage.extract(
+        spark,
+        driver=DERBY,
+        jdbc_url=url,
+        query="SELECT opens, label FROM t",
+        output_uri=str(output),
+        column_types=spark_types({"opens": "TIME", "label": "TIME(3)"}),
+    )
+    with duckdb.connect() as warehouse:
+        warehouse.execute("CREATE TABLE t (opens TIME, label TIME)")
+        warehouse.execute(
+            f"INSERT INTO t SELECT opens, label FROM read_parquet('{output}/*.parquet')"
+        )
+        assert warehouse.execute("FROM t").fetchall() == [
+            (time(9, 30, 15), time(23, 59, 59, 999999))
+        ]
+
+
+def test_a_time_as_a_timestamp_keeps_its_microseconds(spark):
+    """Actian reads a TIME of a file as a timestamp."""
+    frame = spark.createDataFrame([("23:59:59.9999999",), (None,)], "opens string")
+    cast = rdbms_to_storage.cast_columns(frame, {"opens": "TIME AS TIMESTAMP"})
+    assert cast.schema["opens"].dataType.typeName() == "timestamp_ntz"
+    assert [row.opens for row in cast.collect()] == [
+        datetime(1970, 1, 1, 23, 59, 59, 999999),
+        None,
+    ]
+
+
+def test_the_engines_write_the_same_text_for_an_exact_time():
+    """The job cannot import Debussy, so each has its own rules."""
+    theirs = [
+        (pattern, replacement.replace("$", "\\"))
+        for pattern, replacement in (
+            *rdbms_to_storage._EXACT_TEXT,
+            rdbms_to_storage._EXACT_UTC,
+        )
+    ]
+    assert theirs == [*rdbms._EXACT_TEXT, rdbms._EXACT_UTC]
 
 
 def test_main_reads_the_optional_column_types(monkeypatch):

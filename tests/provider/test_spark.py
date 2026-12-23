@@ -305,6 +305,22 @@ def _spark_ready() -> bool:
 
 
 @pytest.mark.skipif(not _spark_ready(), reason="needs the spark extra and Java")
+def test_the_local_runner_reads_times_in_utc(tmp_path, monkeypatch):
+    """JDBC reads a time without a zone in the zone of the JVM."""
+    job, zone = tmp_path / "job.py", tmp_path / "zone.txt"
+    job.write_text(
+        "import sys\n"
+        "from pyspark.sql import SparkSession\n"
+        "spark = SparkSession.builder.getOrCreate()\n"
+        "zone = spark._jvm.java.util.TimeZone.getDefault().getID()\n"
+        "open(sys.argv[1], 'w').write(zone)\n"
+    )
+    monkeypatch.setenv("TZ", "America/Sao_Paulo")
+    local_runner.submit(name="zone", main_file_uri=str(job), args=[str(zone)])
+    assert zone.read_text() == "UTC"
+
+
+@pytest.mark.skipif(not _spark_ready(), reason="needs the spark extra and Java")
 def test_run_the_spark_pipeline_locally(tmp_path, monkeypatch):
     """The example end to end: SQLite -> spark-submit -> storage -> DuckDB."""
     duckdb = pytest.importorskip("duckdb")

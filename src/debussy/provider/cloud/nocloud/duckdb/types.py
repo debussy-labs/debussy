@@ -48,6 +48,8 @@ def column_type(field: dict) -> str:
             )
         duck_type = str(kind)
     elif kind.name in _TYPES:
+        # Not TIMESTAMP_NS, which ends in 2262: 9999-12-31 is a common "no end".
+        types.fit_seconds(field, kind, types.MICROSECONDS, "DuckDB")
         duck_type = _TYPES[kind.name]
     else:
         raise types.unsupported(field, f"DuckDB has no type for {kind}")

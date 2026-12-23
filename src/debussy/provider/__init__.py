@@ -54,6 +54,9 @@ core and the orchestrators read those declarations, so they name no provider
 * ``WAREHOUSE_FILE_TYPES``: warehouse -> ISO type name -> the ISO type its
   columns have in the raw vault's files, for the types the warehouse cannot
   read from a file as they are (its ``load`` converts them back).
+* ``WAREHOUSE_SECONDS``: warehouse -> the digits of fractional seconds it keeps, when more
+  than microseconds. Its ``load`` reads the columns with more from text
+  (``is_exact_time`` in ``debussy.core.contracts.types``).
 * ``WAREHOUSE_CONNECTIONS``: warehouses that are a service of their own ->
   the default id of their ``warehouse.connection_id`` (``debussy init``).
 * ``SCAFFOLD``: platform type -> the module with its part of a new environment

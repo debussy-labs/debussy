@@ -3,6 +3,7 @@ directory for Cloud Storage and DuckDB for BigQuery."""
 
 import json
 import sqlite3
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -145,6 +146,28 @@ def test_column_types():
     assert warehouse.column_type(record) == 'STRUCT("x" VARCHAR, "y" DATE)'
     with pytest.raises(ValueError, match=r"Column a: .*DECIMAL\(38, 20\)"):
         warehouse.column_type({"name": "a", "type": "DECIMAL(76, 38)"})
+
+
+@pytest.mark.parametrize(
+    ("package", "name", "native"),
+    [
+        ("nocloud.duckdb", "DuckDB", "TIMESTAMP"),
+        ("gcp.bigquery", "BigQuery", "DATETIME"),
+    ],
+)
+def test_the_digits_a_warehouse_does_not_hold_are_a_warning(
+    package, name, native, caplog
+):
+    types = import_module(f"debussy.provider.cloud.{package}.types")
+    column = {"name": "at", "type": "TIMESTAMP(7)"}
+    if name == "DuckDB":
+        assert types.column_type(column) == native
+    else:
+        assert types.field(column)["type"] == native
+    assert (
+        f"Column at: TIMESTAMP(7) has 7 digits of fractional seconds, and {name}"
+        in (caplog.text)
+    )
 
 
 def test_every_type_duckdb_takes_creates_a_column(lake):

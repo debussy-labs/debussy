@@ -90,7 +90,11 @@ class RdbmsToStorageOperator(BaseOperator):
                 self.connection, self.storage_conn_id
             )
             return rdbms.read_frame(
-                self.source_type, settings, self.database, self.query
+                self.source_type,
+                settings,
+                self.database,
+                self.query,
+                self.column_types,
             )
         with connections.airflow_conn_id(
             self.connection, self.source_type, self.database, self.storage_conn_id
@@ -98,10 +102,12 @@ class RdbmsToStorageOperator(BaseOperator):
             hook = connections.database_hook(conn_id, self.log)
             if hook is not None:
                 with closing(hook.get_conn()) as connection:
-                    return rdbms.read_connection(connection, self.query)
+                    return rdbms.read_connection(
+                        connection, self.query, self.source_type, self.column_types
+                    )
             settings = settings or connections.connection_settings(conn_id)
             url = rdbms.connection_url(self.source_type, settings, self.database)
-            return rdbms.read_query(url, self.query)
+            return rdbms.read_query(url, self.query, column_types=self.column_types)
 
     def write(self, file_name: str, data: bytes) -> str:
         """Replace the files under ``output_uri`` with ``data``, as ``file_name``."""

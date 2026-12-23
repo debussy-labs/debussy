@@ -30,7 +30,11 @@ Arguments, in order::
   ``debussy.engine.casts``). Those columns are cast
   before writing, so the Parquet files carry the types the table expects
   whatever the driver returns: SQLite, for one, returns timestamps as text,
-  which BigQuery refuses to load into a ``TIMESTAMP`` column.
+  which BigQuery refuses to load into a ``TIMESTAMP`` column. A time finer than
+  microseconds, which Spark's timestamps do not hold, has its ISO SQL type
+  (``TIMESTAMP(7)``): it is read from the driver and written as text. So is a
+  ``TIME``, which Spark does not have and reads with milliseconds, and
+  ``TIME AS TIMESTAMP`` is one written as a timestamp of 1970-01-01.
 
 Each row gets ``_hash_key``, the MD5 of its non-null values concatenated as
 text, as the pandas engine does (``debussy.engine.pandas.rdbms``), computed
@@ -38,8 +42,17 @@ before the casts, as there.
 """
 
 import json
+import logging
 import os
+import re
 import sys
+
+log = logging.getLogger(__name__)
+
+#: The types of ``column_types`` for a time of day.
+TIME, TIME_AS_TIMESTAMP = "TIME", "TIME AS TIMESTAMP"
+#: The ISO SQL types of ``column_types`` finer than microseconds, written as text.
+EXACT_TIME = re.compile(r"TIME(?:STAMP)?\((\d)\)( WITH TIME ZONE)?")
 
 
 def read_credentials(spark, credentials_uri: str) -> dict:
@@ -80,6 +93,15 @@ def extract(
         reader = reader.option("user", user)
     if password is not None:
         reader = reader.option("password", password)
+    kinds = column_types or {}
+    times = [name for name, kind in kinds.items() if kind in (TIME, TIME_AS_TIMESTAMP)]
+    exact = [name for name, kind in kinds.items() if EXACT_TIME.fullmatch(kind)]
+    if times or exact:
+        # Spark ignores the names the query does not have.
+        columns = ", ".join(
+            f"`{name.replace('`', '``')}` STRING" for name in times + exact
+        )
+        reader = reader.option("customSchema", columns)
     try:
         frame = reader.load()
     except Exception as error:
@@ -87,9 +109,58 @@ def extract(
         if clear is None:
             raise
         raise clear from error
+    warn_lost_digits(frame, times)
     frame = frame.withColumn("_hash_key", F.md5(F.concat_ws("", *frame.columns)))
     frame = cast_columns(frame, column_types or {})
     frame.write.format("parquet").mode("overwrite").save(output_uri)
+
+
+def warn_lost_digits(frame, times: list[str]) -> None:
+    """Warn about the times of the source with more digits than microseconds.
+
+    ``times`` are the columns with a time of day, which are read as text.
+    """
+    times = [name.lower() for name in times]
+    lost = [
+        field.name
+        for field in frame.schema
+        if (
+            field.dataType.typeName().startswith("timestamp")
+            or field.name.lower() in times
+        )
+        and field.metadata.get("scale", 0) > 6
+    ]
+    if lost:
+        log.warning(
+            "The source has more than 6 digits of fractional seconds in %s, and the "
+            "others are lost. To keep them, declare the digits in the column's type, as "
+            "TIMESTAMP(7), on a warehouse that holds them",
+            ", ".join(lost),
+        )
+
+
+#: What makes a time as a database writes it the text of the file: pattern -> replacement.
+#: ``debussy.engine.pandas.rdbms`` has the same.
+_EXACT_TEXT = (
+    (r"^(\d{4}-\d{2}-\d{2})T", "$1 "),
+    (r"^(\d{4}-\d{2}-\d{2})$", "$1 00:00:00"),
+    (r"\s*Z$", "+00:00"),
+    (r"\s+([+-]\d{2}:\d{2})$", "$1"),
+)
+#: A timestamp without a time zone is in UTC.
+_EXACT_UTC = (r"^(\d{4}-\d{2}-\d{2} [\d:.]+)$", "$1+00:00")
+
+
+def exact_time(column, digits: str, zone: str | None):
+    """The text ``column`` as the file has a time with ``digits`` fractional digits."""
+    from pyspark.sql import functions as F
+
+    rules = (*_EXACT_TEXT, (rf"(:\d{{2}}\.\d{{{digits}}})\d+", "$1"))
+    if zone:
+        rules += (_EXACT_UTC,)
+    for pattern, replacement in rules:
+        column = F.regexp_replace(column, pattern, replacement)
+    return column
 
 
 def cast_columns(frame, column_types: dict[str, str]):
@@ -106,6 +177,18 @@ def cast_columns(frame, column_types: dict[str, str]):
     for name, spark_type in column_types.items():
         column = present.get(name.lower())
         if column is None:
+            continue
+        exact = EXACT_TIME.fullmatch(spark_type)
+        if exact:
+            text = F.col(column).cast("string")
+            frame = frame.withColumn(column, exact_time(text, *exact.groups()))
+            continue
+        if spark_type in (TIME, TIME_AS_TIMESTAMP):
+            text = exact_time(F.col(column).cast("string"), "6", None)
+            if spark_type == TIME_AS_TIMESTAMP:
+                text = F.regexp_replace(text, r"^(\d{1,2}:)", "1970-01-01 $1")
+                text = text.cast("timestamp_ntz")
+            frame = frame.withColumn(column, text)
             continue
         cast = F.col(column).cast(spark_type)
         if spark_type.startswith(("decimal", "smallint", "int", "bigint")):

@@ -48,6 +48,14 @@ def warehouse_file_types(warehouse: str | None) -> dict[str, str]:
     return declared("WAREHOUSE_FILE_TYPES").get(warehouse, {})
 
 
+def warehouse_seconds(warehouse: str | None) -> int:
+    """The digits of fractional seconds ``warehouse`` keeps (``WAREHOUSE_SECONDS``)."""
+    from debussy.core.contracts.types import MICROSECONDS
+    from debussy.registry.providers import declared
+
+    return declared("WAREHOUSE_SECONDS").get(warehouse, MICROSECONDS)
+
+
 def engine_declarations() -> dict[str, dict]:
     """Engine name -> what its ``engines.<name>`` section needs.
 
