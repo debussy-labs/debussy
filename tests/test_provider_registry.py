@@ -1,7 +1,7 @@
 """The core, the orchestrators and the neutral packages
 (``debussy.routing`` and ``debussy.connections``) read what each provider
-declares: none of them, nor the shipped pipelines, imports a provider package,
-and the core and the neutral packages name no provider, cloud or warehouse."""
+declares: none of them, nor the shipped pipelines, imports a provider package. With the
+engines, they name no provider, cloud, warehouse or database."""
 
 import ast
 import re
@@ -21,7 +21,7 @@ from debussy.registry import (
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 #: An import of a provider package, through its kind (``debussy.provider.cloud``...).
 PROVIDER_IMPORT = re.compile(
-    r"^\s*(from|import)\s+debussy\.provider\.(cloud|platform|transfer)\b",
+    r"^\s*(from|import)\s+debussy\.provider\.(cloud|platform|database|transfer)\b",
     re.MULTILINE,
 )
 #: The packages that route to providers by their declarations.
@@ -31,7 +31,7 @@ INTEGRATIONS = PACKAGE / "orchestrator" / "airflow" / "integrations"
 
 
 @pytest.mark.parametrize(
-    "folder", ["core", "orchestrator", "pipeline", "cli", *NEUTRAL]
+    "folder", ["core", "engine", "orchestrator", "pipeline", "cli", *NEUTRAL]
 )
 def test_no_provider_package_is_imported(folder):
     offenders = [
@@ -43,10 +43,11 @@ def test_no_provider_package_is_imported(folder):
     assert offenders == []
 
 
-#: Names of providers, clouds and warehouses.
+#: Names of providers, clouds, warehouses and databases.
 PROVIDER_NAME = re.compile(
     r"\bgcp\b|\bgs\b|gs://|google|bigquery|dataproc|duckdb|nocloud|\baws\b|"
-    r"\bs3\b|azure|snowflake|databricks|redshift|actian|ingres|sftp",
+    r"\bs3\b|azure|snowflake|databricks|redshift|actian|ingres|sftp|"
+    r"mysql|mariadb|postgres|mssql|sql ?server|sqlite|oracle|\bdb2\b|informix",
     re.IGNORECASE,
 )
 
@@ -84,14 +85,28 @@ def test_the_kinds_cover_every_provider():
     kinds = {
         package.split(".")[2] for package in _entry_points(providers.GROUP).values()
     }
-    assert kinds <= {"cloud", "platform", "transfer"}
+    assert kinds <= {"cloud", "platform", "database", "transfer"}
 
 
-@pytest.mark.parametrize("folder", ["core", *NEUTRAL])
+#: Modules that name a provider, and why.
+NAMES_A_PROVIDER = {
+    # Spark jobs: they run where Debussy is not installed, so they read no declaration.
+    "engine/spark/rdbms_to_storage.py",
+    "engine/spark/storage_to_rdbms.py",
+    # dbt has an adapter per warehouse: the error names the extra of one, and the
+    # operator fills the BigQuery one's credentials.
+    "engine/dbt/run.py",
+    "orchestrator/airflow/operators/dbt.py",
+}
+
+
+@pytest.mark.parametrize("folder", ["core", "engine", "orchestrator", *NEUTRAL])
 def test_names_no_provider(folder):
     offenders = []
     for path in sorted((PACKAGE / folder).rglob("*.py")):
         name = str(path.relative_to(PACKAGE))
+        if name in NAMES_A_PROVIDER or INTEGRATIONS in path.parents:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         offenders += [
             f"{name}:{node.lineno}: {node.value!r}"

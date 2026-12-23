@@ -13,45 +13,28 @@ else ``b``, and a last part that is no key name is the default:
   for MySQL, ``;encrypt=true`` for SQL Server, ``?sslmode=require`` for
   PostgreSQL, ``;encryption=on`` for Ingres). Default: none.
 
-The driver's jar comes with the pipeline's ``engine.packages`` (its Maven
-coordinate, ``DRIVER_ARTIFACTS`` lists them) or the cluster's libraries;
-Debussy adds none, so the pipeline chooses the driver's version. A job whose
-driver is missing fails with a message that says so.
+The database's entry has both (``JDBC`` in ``debussy.routing.rdbms``). The driver's
+jar comes with the pipeline's ``engine.packages`` (its Maven coordinate,
+``driver_artifacts`` lists them) or the cluster's libraries; Debussy adds none, so the
+pipeline chooses the driver's version. A job whose driver is missing fails with a message
+that says so.
 """
 
-JDBC = {
-    "mysql": (
-        "com.mysql.cj.jdbc.Driver",
-        "jdbc:mysql://{host}:{jdbc_port|port}/{database}{jdbc_options|}",
-    ),
-    "mssql": (
-        "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-        "jdbc:sqlserver://{host}:{jdbc_port|port};databaseName={database}"
-        "{jdbc_options|}",
-    ),
-    "postgresql": (
-        "org.postgresql.Driver",
-        "jdbc:postgresql://{host}:{jdbc_port|port}/{database}{jdbc_options|}",
-    ),
-    "sqlite": ("org.sqlite.JDBC", "jdbc:sqlite:{path}"),
-    # Ingres, Actian X, Vector and the Actian Data Platform: the Data Access
-    # Server's port (``jdbc_port``), not the Ingres Net port of ODBC (``port``).
-    "ingres": (
-        "com.ingres.jdbc.IngresDriver",
-        "jdbc:ingres://{host}:{jdbc_port|27839}/{database}{jdbc_options|}",
-    ),
-}
+from importlib import import_module
 
-#: The Maven ``group:artifact`` of each database's JDBC driver, to add to
-#: ``engine.packages`` with a version, such as
-#: ``com.ingres.jdbc:iijdbc:12.1-4.6.5``.
-DRIVER_ARTIFACTS = {
-    "mysql": "com.mysql:mysql-connector-j",
-    "mssql": "com.microsoft.sqlserver:mssql-jdbc",
-    "postgresql": "org.postgresql:postgresql",
-    "sqlite": "org.xerial:sqlite-jdbc",
-    "ingres": "com.ingres.jdbc:iijdbc",
-}
+from debussy.routing import rdbms as rdbms_routing
+
+
+def driver_artifacts() -> dict[str, str]:
+    """The Maven ``group:artifact`` of the JDBC driver of each database.
+
+    It goes in ``engine.packages`` with a version, such as
+    ``com.ingres.jdbc:iijdbc:12.1-4.6.5``.
+    """
+    return {
+        name: import_module(module).JDBC_ARTIFACT
+        for name, module in rdbms_routing.registered().items()
+    }
 
 
 def jdbc(database_type: str, hint: str = "") -> tuple[str, str]:
@@ -59,10 +42,10 @@ def jdbc(database_type: str, hint: str = "") -> tuple[str, str]:
 
     ``hint`` ends the error for an unknown type.
     """
-    try:
-        return JDBC[database_type]
-    except KeyError:
+    entry = rdbms_routing.find(database_type)
+    if entry is None:
         raise ValueError(
             f"The Spark engine has no JDBC driver for {database_type!r}; "
-            f"expected one of {sorted(JDBC)}{hint}"
-        ) from None
+            f"expected one of {sorted(rdbms_routing.registered())}{hint}"
+        )
+    return entry.JDBC

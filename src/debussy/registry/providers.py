@@ -18,6 +18,10 @@ DEFAULT_PROVIDER = "gcp"
 #: neutral packages reach it through ``local()``, so they name no provider.
 LOCAL_PROVIDER = "nocloud"
 
+#: The database of a reverse ETL action that names none (``rdbms_type``): the only one
+#: Debussy 1.x wrote to.
+DEFAULT_DATABASE = "mysql"
+
 
 def declared(name: str) -> dict:
     """The ``name`` declarations of every provider package, merged."""

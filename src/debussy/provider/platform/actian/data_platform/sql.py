@@ -1,7 +1,7 @@
 """SQL helpers of the Actian warehouse.
 
 They are the connection, names, catalog lookups and the time partitions Actian has no
-place for. The column types are in ``debussy.provider.platform.actian.data_platform.types``.
+place for. The column types are in ``debussy.provider.platform.actian.types``.
 
 A table ``<catalog>.<schema>.<table>`` is a table of the connection's database:
 the catalog is the database, which the connection already names. Actian folds
@@ -23,7 +23,7 @@ from debussy.connections import resolve_connection
 from debussy.connections.orchestrated import SETTINGS, connection_reader
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.platform.actian.connection import connect
-from debussy.provider.platform.actian.data_platform.types import column_type
+from debussy.provider.platform.actian.types import column_type
 
 log = logging.getLogger(__name__)
 

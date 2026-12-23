@@ -8,6 +8,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table
 from sqlalchemy.dialects import mysql, postgresql, sqlite
 
 from debussy.engine.pandas import staging
+from debussy.engine.pandas.reverse_etl import upsert_statement
 
 
 @pytest.fixture
@@ -127,7 +128,7 @@ def tables(key=True):
 def test_merge_statements(dialect, compiler, expected):
     source, target = tables()
     sql = str(
-        staging.merge_statement(dialect, source, target, ["id", "name"]).compile(
+        upsert_statement(dialect, target, ["id", "name"], source).compile(
             dialect=compiler
         )
     )
@@ -137,7 +138,7 @@ def test_merge_statements(dialect, compiler, expected):
 
 def test_sql_server_merges_the_staging_table():
     source, target = tables()
-    sql = str(staging.merge_statement("mssql", source, target, ["id", "name"]))
+    sql = str(upsert_statement("mssql", target, ["id", "name"], source))
     assert sql == (
         "MERGE INTO shop.dest WITH (HOLDLOCK) AS target USING shop.stage AS source "
         "ON target.id = source.id WHEN MATCHED THEN UPDATE SET target.name = "
@@ -148,11 +149,11 @@ def test_sql_server_merges_the_staging_table():
 
 def test_tables_without_a_key_get_insert_select():
     source, target = tables(key=False)
-    sql = str(staging.merge_statement("mssql", source, target, ["id", "name"]))
+    sql = str(upsert_statement("mssql", target, ["id", "name"], source))
     assert sql.startswith("INSERT INTO shop.dest (id, name) SELECT")
 
 
 def test_merges_into_other_databases_are_not_supported():
     source, target = tables()
     with pytest.raises(NotImplementedError):
-        staging.merge_statement("nosuchdb", source, target, ["id", "name"])
+        upsert_statement("nosuchdb", target, ["id", "name"], source)

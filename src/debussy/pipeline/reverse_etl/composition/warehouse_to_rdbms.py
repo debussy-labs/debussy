@@ -15,22 +15,14 @@ from debussy.pipeline.reverse_etl.movement_parameters import (
 from debussy.pipeline.reverse_etl.phrase.storage_to_destination import (
     StorageToDestinationPhrase,
 )
-
-#: destination_type -> database type.
-DESTINATION_DATABASES = {
-    "mysql": "mysql",
-    "postgresql": "postgresql",
-    "postgres": "postgresql",
-    "sqlite": "sqlite",
-    "mssql": "mssql",
-    "sqlserver": "mssql",
-}
+from debussy.routing import rdbms as rdbms_routing
 
 
 def destination_database(destination_type: str) -> str:
     """The database type of a movement's ``destination_type``."""
+    destinations = rdbms_routing.destinations()
     try:
-        return DESTINATION_DATABASES[destination_type.lower()]
+        return destinations[destination_type.lower()]
     except KeyError:
         if destination_type.lower() == "rdbms":
             raise ValueError(
@@ -39,7 +31,7 @@ def destination_database(destination_type: str) -> str:
             ) from None
         raise ValueError(
             f"Unsupported destination_type {destination_type!r}: use "
-            f"{', '.join(sorted(DESTINATION_DATABASES))}"
+            f"{', '.join(sorted(destinations))}"
         ) from None
 
 
@@ -47,8 +39,8 @@ class ReverseEtlWarehouseToRdbmsComposition(ReverseEtlBase):
     """Reverse ETL from the warehouse to a database.
 
     The composition type is ``reverse_etl_warehouse_to_rdbms``. The movement's
-    ``destination_type`` names the database: ``mysql``, ``postgresql``, ``sqlite`` or
-    ``mssql`` (or ``sqlserver``).
+    ``destination_type`` names the database, one of ``debussy.routing.rdbms``
+    that can be written to, such as ``mysql`` or ``postgresql``.
     """
 
     config: ConfigReverseEtl

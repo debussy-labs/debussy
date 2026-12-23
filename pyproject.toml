@@ -62,6 +62,10 @@ aws = "debussy.provider.cloud.aws"
 azure = "debussy.provider.cloud.azure"
 nocloud = "debussy.provider.cloud.nocloud"
 actian = "debussy.provider.platform.actian"
+mysql = "debussy.provider.database.mysql"
+postgresql = "debussy.provider.database.postgresql"
+mssql = "debussy.provider.database.mssql"
+sqlite = "debussy.provider.database.sqlite"
 sftp = "debussy.provider.transfer.sftp"
 
 [project.entry-points."debussy.engines"]
@@ -86,6 +90,7 @@ gcp = "debussy.orchestrator.airflow.integrations.gcp"
 aws = "debussy.orchestrator.airflow.integrations.aws"
 azure = "debussy.orchestrator.airflow.integrations.azure"
 sftp = "debussy.orchestrator.airflow.integrations.sftp"
+rdbms = "debussy.orchestrator.airflow.integrations.rdbms"
 
 [project.optional-dependencies]
 # Airflow orchestrator (debussy.orchestrator.airflow).
@@ -243,8 +248,7 @@ ignore = []
 # These modules build SQL from the pipeline's own configuration: values go in as
 # bound parameters, identifiers are quoted (quote, table_name), and the queries
 # in the YAML are the pipeline author's own.
-"src/debussy/engine/pandas/reverse_etl.py" = ["S608"]
-"src/debussy/engine/pandas/staging.py" = ["S608"]
+"src/debussy/provider/database/mssql/dialect.py" = ["S608"]
 "src/debussy/provider/cloud/nocloud/duckdb/jobs.py" = ["S608"]
 "src/debussy/provider/cloud/nocloud/duckdb/tables.py" = ["S608"]
 "src/debussy/provider/platform/actian/data_platform/sql.py" = ["S608"]

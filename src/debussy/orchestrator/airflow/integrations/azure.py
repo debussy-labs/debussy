@@ -10,6 +10,9 @@ from urllib.parse import urlsplit
 #: The package with the Microsoft Azure provider's hooks.
 PROVIDER_PACKAGE = "apache-airflow-providers-microsoft-azure"
 
+#: Airflow provider package -> the Debussy extra that installs it.
+AIRFLOW_EXTRAS = {PROVIDER_PACKAGE: "airflow-azure"}
+
 
 def adls_hook(conn_id):
     """The Data Lake hook of the Airflow connection ``conn_id``."""

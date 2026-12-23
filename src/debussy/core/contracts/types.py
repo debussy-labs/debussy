@@ -14,11 +14,14 @@ until Debussy 3.0. A provider's ``EXTENSION_TYPES`` are types of its own that IS
 not have, valid in every type system.
 """
 
+import logging
 import re
 from dataclasses import dataclass, replace
 from importlib import import_module
 
 from debussy.core.deprecation import deprecated
+
+log = logging.getLogger(__name__)
 
 ISO = "iso"
 #: The type of a column with ``fields``.
@@ -73,6 +76,25 @@ class ColumnType:
         else:
             text = self.name
         return f"{text} ARRAY" if self.array else text
+
+
+@dataclass(frozen=True)
+class NativeColumn:
+    """A column as a database's catalog describes it, for its ``iso_type``.
+
+    What the catalog does not give is ``None``.
+    """
+
+    name: str
+    #: The name of its type in the database, without the parameters.
+    type: str
+    #: Of the character and binary types, in characters or bytes. Below 1 is unbounded.
+    length: int | None = None
+    #: Digits of a number, and how many are after the decimal point.
+    precision: int | None = None
+    scale: int | None = None
+    #: Digits of the fractional seconds.
+    seconds: int | None = None
 
 
 def _quoted(name: str) -> str:
@@ -303,6 +325,53 @@ def too_precise(kind: ColumnType, target: str, most: int) -> str:
     )
 
 
+def iso_spelling(
+    column: NativeColumn, name: str | None, undecidable: str | None = None
+) -> str:
+    """The ISO type ``name`` with the parameters of ``column``.
+
+    A ``name`` that has its own, such as ``CHAR(36)``, keeps them. Raises ``ValueError``
+    when there is no ``name`` (``undecidable`` says why) or when it needs a parameter that
+    the column does not have. Fractional seconds finer than microseconds are lost, with a
+    warning.
+    """
+    reason = undecidable or f"no {ISO} type for {column.type}"
+    if name == "DECIMAL":
+        if column.precision is None:
+            reason = (
+                f"{column.type} without a precision holds numbers of any size; declare "
+                "the DECIMAL(precision, scale) the column needs"
+            )
+            name = None
+        else:
+            # Some databases have a scale over the precision, or below 0.
+            scale = column.scale or 0
+            precision = max(column.precision - min(scale, 0), scale)
+            return str(ColumnType(name, precision=precision, scale=max(scale, 0)))
+    if name is None:
+        raise unsupported({"name": column.name}, reason)
+    if name in ("CHAR", "VARCHAR", "BINARY", "VARBINARY"):
+        length = column.length if column.length and column.length > 0 else None
+        if length is None and not name.startswith("VAR"):
+            name = f"VAR{name}"
+        return str(ColumnType(name, length=length))
+    if name in ("TIME", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE"):
+        seconds = MICROSECONDS if column.seconds is None else column.seconds
+        if seconds > MICROSECONDS:
+            log.warning(
+                "Column %s: %s has %d digits of fractional seconds, and %s keeps %d: the "
+                "others are lost. To keep them, cast the column to text in the query and "
+                "declare a VARCHAR",
+                column.name,
+                column.type,
+                seconds,
+                name,
+                MICROSECONDS,
+            )
+        return str(ColumnType(name, precision=min(seconds, MICROSECONDS)))
+    return name
+
+
 def _declared(name: str) -> dict:
     from debussy.registry.providers import declared
 
@@ -380,7 +449,7 @@ def parse(text: str, type_system: str = ISO) -> ColumnType:
 
 
 def resolve(
-    name: str, text: str, type_system: str, has_fields: bool = False
+    name: str | None, text: str, type_system: str, has_fields: bool = False
 ) -> tuple[str, str | None, list[tuple[str, str]]]:
     """The type of the column ``name`` in ISO, as a table holds it.
 

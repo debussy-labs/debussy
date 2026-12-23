@@ -7,6 +7,7 @@ One package per provider, grouped by kind:
   ``nocloud``, this machine standing in for a cloud (environment type
   ``none``: local folders, DuckDB, local Spark).
 * ``platform/``: data platforms that run on any cloud: ``actian``.
+* ``database/``: relational databases: ``mysql``, ``postgresql``, ``mssql``, ``sqlite``.
 * ``transfer/``: ways to move files that are no cloud's storage: ``sftp``.
 
 The packages that use them name no provider: ``debussy.routing`` picks the provider that
@@ -27,6 +28,8 @@ core and the orchestrators read those declarations, so they name no provider
 
 * ``WAREHOUSES``: warehouse name -> the module with its ``warehouse.*``
   functions (``debussy.routing.warehouse``).
+* ``RDBMS``: relational database name -> the module with its entry: drivers, read-only
+  session, upsert and column types (``debussy.routing.rdbms``).
 * ``TYPE_SYSTEMS``: ``type_system`` of a table definition -> ``"module:MAP"``,
   its type names and their ISO SQL types; ``DEFAULT_TYPE_SYSTEM`` is the ``name`` of the one a
   definition without ``type_system`` has, until 3.0; ``EXTENSION_TYPES`` are the

@@ -26,24 +26,14 @@ connection id (``DEBUSSY__CONNECTION__<ID>``), see
 ``debussy.connections``. It names a JSON object with either ``url``,
 a SQLAlchemy URL, or the parts of one:
 ``host``, ``port``, ``user``, ``password``, and optionally ``database``
-(defaults to the pipeline's ``source_name``) and ``driver``. The default
-drivers are pure Python packages, installed with the database's extra:
+(defaults to the pipeline's ``source_name``) and ``driver``. A database that is a
+file takes ``{"path": ...}``.
 
-=============  =====================  =========================
-source_type    driver                 extra
-=============  =====================  =========================
-mysql          ``mysql+pymysql``      ``debussy[mysql]``
-postgresql     ``postgresql+psycopg`` ``debussy[postgresql]``
-mssql          ``mssql+pymssql``      ``debussy[mssql]``
-sqlite         ``sqlite``             none
-=============  =====================  =========================
-
-For SQLite, ``{"url": "sqlite:///path/to/file.db"}`` or ``{"path": ...}``.
-
-Ingres (``ingres``: Ingres, Actian X, Vector, the Actian Data Platform) is
-read without SQLAlchemy, through a DB-API connection over ODBC or JDBC
-(``debussy.provider.platform.actian.connection``, which documents its keys; extras
-``actian`` and ``actian-jdbc``). ``DBAPI_SOURCES`` lists such sources.
+The database's entry (``debussy.routing.rdbms``) gives the default driver, a
+Python package installed with the database's extra, and the statement that makes
+the session read-only. A database that SQLAlchemy does not read, such as Ingres,
+has a reader of its own there. A ``source_type`` without an entry is read with
+SQLAlchemy when the connection gives the ``url`` or the ``driver``.
 
 ``output_uri`` is a ``gs://`` URI or a local directory
 (``debussy.routing.storage``). Writing to Cloud Storage uses the credentials
@@ -65,11 +55,13 @@ import io
 import logging
 import re
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 from debussy.connections import read_only, resolve_connection
 from debussy.core.contracts import types
 from debussy.engine.casts import arrow_type as arrow_type_of
+from debussy.routing import rdbms as rdbms_routing
 from debussy.routing.storage import replace_directory
 
 log = logging.getLogger(__name__)
@@ -77,17 +69,6 @@ log = logging.getLogger(__name__)
 PARQUET_FILE_NAME = "part-00000.parquet"
 DEFAULT_FILE_FORMAT = "parquet"
 HASH_KEY_COLUMN = "_hash_key"
-
-#: Sources read with a DB-API reader of their own instead of SQLAlchemy:
-#: source type -> ``"module:function"`` taking (settings, database, query).
-DBAPI_SOURCES = {"ingres": "debussy.provider.platform.actian.connection:read_query"}
-
-DEFAULT_DRIVERS = {
-    "mysql": "mysql+pymysql",
-    "postgresql": "postgresql+psycopg",
-    "mssql": "mssql+pymssql",
-    "sqlite": "sqlite",
-}
 
 
 def rdbms_to_storage(
@@ -132,19 +113,24 @@ def prepare_frame(
 def read_frame(source_type: str, settings: dict, database: str, query: str):
     """The result of ``query`` on the source ``settings`` describe.
 
-    It is read with its DB-API reader (``DBAPI_SOURCES``), else with SQLAlchemy.
+    It is read with the database's own reader (``own_reader``), else with SQLAlchemy.
     """
-    reader = DBAPI_SOURCES.get(source_type.lower())
+    reader = own_reader(source_type)
     if reader is not None:
-        from importlib import import_module
-
-        module, _, function = reader.partition(":")
-        return getattr(import_module(module), function)(settings, database, query)
+        return reader(settings, database, query)
     return read_query(
         connection_url(source_type, settings, database),
         query,
         read_only=read_only(settings),
     )
+
+
+def own_reader(source_type: str) -> Callable | None:
+    """The function that reads a database without SQLAlchemy, or ``None``.
+
+    It is its entry's ``read_query`` (``debussy.routing.rdbms``).
+    """
+    return getattr(rdbms_routing.find(source_type), "read_query", None)
 
 
 def connection_url(source_type: str, connection: dict, database: str):
@@ -153,14 +139,14 @@ def connection_url(source_type: str, connection: dict, database: str):
 
     if connection.get("url"):
         return make_url(connection["url"])
-    source_type = source_type.lower()
-    driver = connection.get("driver") or DEFAULT_DRIVERS.get(source_type)
+    entry = rdbms_routing.find(source_type)
+    driver = connection.get("driver") or getattr(entry, "DRIVER", None)
     if driver is None:
         raise ValueError(
-            f"No default driver for source_type {source_type!r}; "
+            f"No default driver for source_type {source_type.lower()!r}; "
             "set driver or url in the secret"
         )
-    if source_type == "sqlite":
+    if getattr(entry, "IS_FILE", False):
         return URL.create(driver, database=connection.get("path") or database)
     port = connection.get("port")
     return URL.create(
@@ -173,23 +159,14 @@ def connection_url(source_type: str, connection: dict, database: str):
     )
 
 
-#: SQL that makes the session's transaction read-only, by SQLAlchemy dialect.
-#: It runs before the query, as the first statement of the transaction. SQL
-#: Server has no equivalent: grant the user only ``SELECT``.
-READ_ONLY_SESSION = {
-    "postgresql": "SET TRANSACTION READ ONLY",
-    "mysql": "SET TRANSACTION READ ONLY",
-    "mariadb": "SET TRANSACTION READ ONLY",
-    "sqlite": "PRAGMA query_only = ON",
-}
-
-
 def make_read_only(connection) -> bool:
-    """Make the SQLAlchemy ``connection``'s session read-only, when its dialect can.
+    """Make the SQLAlchemy ``connection``'s session read-only, when its database can.
 
-    Returns whether it did.
+    The statement is the first one of the transaction, before the query. Returns whether
+    it did.
     """
-    statement = READ_ONLY_SESSION.get(connection.dialect.name)
+    entry = rdbms_routing.find(connection.dialect.name)
+    statement = getattr(entry, "READ_ONLY_SESSION", None)
     if statement is None:
         log.warning(
             "The %s dialect has no read-only session: the extraction query can "

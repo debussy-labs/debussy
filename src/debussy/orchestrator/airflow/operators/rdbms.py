@@ -20,6 +20,7 @@ from airflow.sdk import BaseOperator
 
 from debussy.core.contracts import types
 from debussy.orchestrator.airflow import connections, storages
+from debussy.registry.providers import DEFAULT_DATABASE
 
 
 class RdbmsToStorageOperator(BaseOperator):
@@ -83,7 +84,7 @@ class RdbmsToStorageOperator(BaseOperator):
         """
         from debussy.engine.pandas import rdbms
 
-        if self.source_type.lower() in rdbms.DBAPI_SOURCES:
+        if rdbms.own_reader(self.source_type) is not None:
             # No Airflow provider has a hook for these: read as locally.
             settings = connections.source_settings(
                 self.connection, self.storage_conn_id
@@ -161,7 +162,7 @@ class StorageToRdbmsOperator(BaseOperator):
         storage_conn_id: str | None = None,
         field_delimiter: str = ",",
         file_format: str = "csv",
-        rdbms_type: str = "mysql",
+        rdbms_type: str = DEFAULT_DATABASE,
         batch_size: int | None = None,
         **kwargs,
     ):
@@ -208,15 +209,7 @@ class StorageToRdbmsOperator(BaseOperator):
         with connections.airflow_conn_id(
             self.connection, self.rdbms_type, schema, self.storage_conn_id
         ) as (conn_id, settings):
-            hook = connections.database_hook(conn_id, self.log)
-            if (
-                hook is not None
-                and schema
-                and getattr(hook, "conn_type", None) == "sqlite"
-            ):
-                # SQLite has no schemas: the pandas engine attaches <schema>.db
-                # next to the database file, which the provider's hook cannot.
-                hook = None
+            hook = connections.database_hook(conn_id, self.log, schema)
             if hook is None:
                 from debussy.engine.pandas.reverse_etl import upsert_frames
 

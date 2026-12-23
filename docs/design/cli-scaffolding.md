@@ -56,7 +56,7 @@ No introspection and no table definition: the pipeline is written from a templat
 
 - For each movement (`--movement NAME`, repeatable, or questions): its name and the warehouse query, given as `--query`, `--query-file` or the table to send (`--table`, giving `SELECT * FROM <table>`).
 - `reverse_etl_query` wraps that query with `execution_date` (the run's logical date) and `load_ts`; `reverse_etl_dataset_partition_type: DAY` on `execution_date`; and `extraction_query_from_temp` reads back the run's rows, keeping the latest `load_ts`, so the pipeline is idempotent per run date ([ADR-0022](../adr/0022-backend-neutral-reverse-etl-idempotent-per-run-date.md)). Both are written in the SQL of the environment's warehouse (BigQuery, DuckDB or Actian), as the examples in `examples/reverse_etl/` do.
-- `reverse_etl_warehouse_to_rdbms`: the destination database (a database of the registry, [ADR-0037](../adr/0037-a-database-registry-in-2-0.md)), its table (`schema.table`) and connection name, with the same help to set `DEBUSSY__CONNECTION__<NAME>`; `output_config.format: PARQUET`.
+- `reverse_etl_warehouse_to_rdbms`: the destination database (a database of the registry, [ADR-0045](../adr/0045-each-database-has-one-entry-in-a-registry.md)), its table (`schema.table`) and connection name, with the same help to set `DEBUSSY__CONNECTION__<NAME>`; `output_config.format: PARQUET`.
 - `reverse_etl_warehouse_to_storage`: the destination type (the storages the providers declare), its URI, the file format (`CSV`, with its delimiter, or `PARQUET`) and the connection.
 - It prints the `validate` and `run` commands, and that the query is a placeholder to review.
 
@@ -70,10 +70,10 @@ How a definition is generated:
 
 1. Render the movement's `extraction_query` for the pipeline's first data interval.
 2. Describe its result columns without reading rows, over the source's read-only connection: name, native type, nullability and, when the column comes straight from a table, its comment.
-3. Map each native type to ISO with the database's map ([ADR-0037](../adr/0037-a-database-registry-in-2-0.md)). A type with no mapping is written as `VARCHAR` with a `# TODO` comment and a warning.
+3. Map each native type to ISO with the database's map ([ADR-0045](../adr/0045-each-database-has-one-entry-in-a-registry.md)). A type with no mapping is written as `VARCHAR` with a `# TODO` comment and a warning.
 4. Write `type_system: iso`; the source columns (`REQUIRED` when not nullable, the comment as `description`); then the partition keys of `storage_partition_schema` and `_hash_key`, with their standard descriptions; and `partitioning: {type: time, granularity: DAY, field: _ts_window_start}`.
 
-The registry entry of each database gains `tables(connection, schema)`, `describe(connection, query)` and its native-to-ISO map.
+The registry entry of each database gains `tables(connection, schema)` and `describe(connection, query)`, which returns `NativeColumn` objects for its `iso_type`.
 
 ## The project root and the local home
 
