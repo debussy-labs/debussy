@@ -105,6 +105,7 @@ def test_column_types():
         "DECIMAL(10, 2)": "DECIMAL(10, 2)",
         "REAL": "FLOAT8",
         "DATE": "ANSIDATE",
+        "TIME": "TIME(6)",
         "TIME(3)": "TIME(3)",
         "TIMESTAMP": "TIMESTAMP",
         "TIMESTAMP(9)": "TIMESTAMP(9)",
@@ -249,7 +250,7 @@ def test_load_reads_a_time_as_a_timestamp(database):
         for start in ("CREATE EXTERNAL TABLE", "INSERT INTO")
     )
     assert '("opens_at" TIMESTAMP, "n" BIGINT) USING SPARK' in external
-    assert '("opens_at", "n") SELECT CAST("opens_at" AS TIME), "n" FROM' in insert
+    assert '("opens_at", "n") SELECT CAST("opens_at" AS TIME(6)), "n" FROM' in insert
 
 
 def test_load_reads_a_time_finer_than_microseconds_from_text(database):

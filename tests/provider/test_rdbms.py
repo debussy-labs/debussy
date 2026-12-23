@@ -285,7 +285,7 @@ ROUND_TRIPS = {
         (C("c", "varbinary", 16), "VARBINARY(16)", "VARBYTE(16)"),
         (C("c", "ansidate", 4), "DATE", "ANSIDATE"),
         (C("c", "time", seconds=0), "TIME(0)", "TIME(0)"),
-        (C("c", "time without time zone", seconds=6), "TIME", "TIME"),
+        (C("c", "time without time zone", seconds=6), "TIME", "TIME(6)"),
         (C("c", "timestamp", seconds=6), "TIMESTAMP", "TIMESTAMP"),
         (
             C("c", "timestamp without time zone", seconds=3),

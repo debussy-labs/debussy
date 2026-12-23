@@ -115,6 +115,9 @@ def column_type(column: dict) -> str:
                 column, types.too_precise(kind, "Actian", MAX_PRECISION)
             )
         return str(kind)
+    if kind.name == "TIME":
+        # Without the digits, Actian keeps none of a TIME, and six of a TIMESTAMP.
+        return f"TIME({kind.precision})"
     if kind.name in _TIMES:
         return str(kind)
     if kind.name == "INTERVAL" and kind.qualifier:
