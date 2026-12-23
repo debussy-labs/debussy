@@ -1,9 +1,10 @@
 """The entry of SQL Server in the database registry (``debussy.routing.rdbms``)."""
 
 from debussy.provider.database import split_key
+from debussy.provider.database.mssql.times import exact_times
 from debussy.provider.database.mssql.types import column_type, iso_type
 
-__all__ = ["column_type", "iso_type"]
+__all__ = ["column_type", "exact_times", "iso_type"]
 
 ALIASES = ("sqlserver",)
 #: pymssql (``debussy[mssql]``), which needs no ODBC driver.

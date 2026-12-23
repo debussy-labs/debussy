@@ -13,6 +13,8 @@ MAX_CHARACTERS = 4000
 MAX_BYTES = 8000
 #: The most digits of a ``DECIMAL``.
 MAX_PRECISION = 38
+#: The most digits of fractional seconds, and how many a type declared without them has.
+MAX_SECONDS = 7
 
 #: ISO type name -> SQL Server type, for the types without parameters.
 _TYPES = {
@@ -39,9 +41,7 @@ _TIMES = {
     "TIMESTAMP WITH TIME ZONE": "DATETIMEOFFSET",
 }
 
-#: SQL Server type -> ISO type. ``time``, ``datetime2`` and ``datetimeoffset`` have seven
-#: digits of fractional seconds unless declared with fewer, and no ISO type of Debussy has
-#: more than six: ``iso_type`` drops the seventh, with a warning.
+#: SQL Server type -> ISO type.
 ISO_TYPES = {
     "bit": "BOOLEAN",
     # From 0 to 255.
@@ -102,6 +102,7 @@ def column_type(column: dict) -> str:
             )
         return str(kind)
     if kind.name in _TIMES:
+        kind = types.fit_seconds(column, kind, MAX_SECONDS, "SQL Server")
         # Without the digits, SQL Server takes seven.
         return f"{_TIMES[kind.name]}({kind.precision})"
     if kind.name in _TYPES:

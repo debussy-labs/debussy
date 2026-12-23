@@ -109,6 +109,7 @@ def column_type(column: dict) -> str:
             )
         return str(kind)
     if kind.name in _TIMES:
+        kind = types.fit_seconds(column, kind, types.MICROSECONDS, "MySQL")
         # Without the digits, MySQL keeps no fractional seconds.
         return f"{_TIMES[kind.name]}({kind.precision})"
     if kind.name in _TYPES:

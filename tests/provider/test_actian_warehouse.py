@@ -107,6 +107,7 @@ def test_column_types():
         "DATE": "ANSIDATE",
         "TIME(3)": "TIME(3)",
         "TIMESTAMP": "TIMESTAMP",
+        "TIMESTAMP(9)": "TIMESTAMP(9)",
         "TIMESTAMP(3) WITH TIME ZONE": "TIMESTAMP(3) WITH TIME ZONE",
         "INTERVAL YEAR": "INTERVAL YEAR TO MONTH",
         "INTERVAL HOUR TO SECOND": "INTERVAL DAY TO SECOND",
@@ -249,6 +250,21 @@ def test_load_reads_a_time_as_a_timestamp(database):
     )
     assert '("opens_at" TIMESTAMP, "n" BIGINT) USING SPARK' in external
     assert '("opens_at", "n") SELECT CAST("opens_at" AS TIME), "n" FROM' in insert
+
+
+def test_load_reads_a_time_finer_than_microseconds_from_text(database):
+    kind = "TIMESTAMP(7) WITH TIME ZONE"
+    database.tables["debussy_raw.t"] = [("at", kind), ("opens_at", "TIME(7)")]
+    warehouse.load(
+        "p.debussy_raw.t",
+        source_uris=["gs://b/raw/t/*.parquet"],
+        columns=[{"name": "at", "type": kind}, {"name": "opens_at", "type": "TIME(7)"}],
+        type_system="iso",
+    )
+    [external] = [s for s in database.statements if "EXTERNAL TABLE" in s]
+    [insert] = [s for s in database.statements if s.startswith("INSERT INTO")]
+    assert '("at" VARCHAR(40), "opens_at" VARCHAR(40)) USING SPARK' in external
+    assert f'SELECT CAST("at" AS {kind}), CAST("opens_at" AS TIME(7)) FROM' in insert
 
 
 def test_load_replaces_a_partition_through_an_external_table(database):

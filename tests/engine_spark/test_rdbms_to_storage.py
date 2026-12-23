@@ -6,6 +6,7 @@ import logging
 import sqlite3
 import sys
 from contextlib import contextmanager
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pandas as pd
 import pytest
 
 from debussy.engine import spark as spark_engine
+from debussy.engine.pandas import rdbms
 from debussy.engine.pandas.rdbms import read_connection, with_hash_key
 from debussy.engine.spark import rdbms_to_storage
 
@@ -179,6 +181,75 @@ def test_a_number_that_does_not_fit_fails(
             cast.collect()
     else:
         assert {row.a for row in cast.collect()} == {Decimal(expected), None}
+
+
+DERBY = "org.apache.derby.iapi.jdbc.AutoloadedDriver"
+
+
+@pytest.fixture(scope="module")
+def derby(spark):
+    """A database of the Derby in Spark, whose timestamps have nine digits."""
+    url = "jdbc:derby:memory:debussy;create=true"
+    connection = spark._jvm.java.sql.DriverManager.getConnection(url)
+    statement = connection.createStatement()
+    statement.execute("CREATE TABLE t (id INT, seen TIMESTAMP)")
+    statement.execute(
+        "INSERT INTO t VALUES (1, '2024-01-31 12:00:00.1234567'),"
+        " (2, '9999-12-31 00:00:00'), (3, NULL)"
+    )
+    connection.close()
+    return url
+
+
+@pytest.mark.parametrize(
+    ("spark_type", "expected", "warns"),
+    [
+        (
+            "TIMESTAMP(7)",
+            ["2024-01-31 12:00:00.1234567", "9999-12-31 00:00:00.0", None],
+            False,
+        ),
+        (
+            "TIMESTAMP(7) WITH TIME ZONE",
+            ["2024-01-31 12:00:00.1234567+00:00", "9999-12-31 00:00:00.0+00:00", None],
+            False,
+        ),
+        (
+            "timestamp_ntz",
+            [datetime(2024, 1, 31, 12, 0, 0, 123456), datetime(9999, 12, 31), None],
+            True,
+        ),
+    ],
+)
+def test_the_digits_finer_than_microseconds(
+    spark, derby, tmp_path, caplog, spark_type, expected, warns
+):
+    import pyarrow.parquet as pq
+
+    output = tmp_path / "out"
+    rdbms_to_storage.extract(
+        spark,
+        driver=DERBY,
+        jdbc_url=derby,
+        query="SELECT id, seen FROM t",
+        output_uri=str(output),
+        column_types={"seen": spark_type, "_ts_window_start": "TIMESTAMP(7)"},
+    )
+    rows = pq.read_table(output).sort_by("ID").to_pydict()
+    assert rows["SEEN"] == expected
+    assert ("more than 6 digits of fractional seconds in SEEN" in caplog.text) == warns
+
+
+def test_the_engines_write_the_same_text_for_an_exact_time():
+    """The job cannot import Debussy, so each has its own rules."""
+    theirs = [
+        (pattern, replacement.replace("$", "\\"))
+        for pattern, replacement in (
+            *rdbms_to_storage._EXACT_TEXT,
+            rdbms_to_storage._EXACT_UTC,
+        )
+    ]
+    assert theirs == [*rdbms._EXACT_TEXT, rdbms._EXACT_UTC]
 
 
 def test_main_reads_the_optional_column_types(monkeypatch):

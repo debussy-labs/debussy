@@ -40,13 +40,17 @@ def _cast(text: str, engine: int) -> str | None:
         if kind.precision > MAX_PRECISION:
             return None
         return f"decimal({kind.precision},{kind.scale})"
+    if types.is_exact_time(kind):
+        # Spark's job reads and writes them as text by their ISO type.
+        return ("string", str(kind))[engine]
     return _CASTS.get(kind.name, (None, None))[engine]
 
 
 def spark_types(column_types: dict[str, str]) -> dict[str, str]:
     """Column name -> Spark SQL type, for the columns Spark casts.
 
-    ``column_types`` are ISO types.
+    ``column_types`` are ISO types. A time finer than microseconds keeps its ISO type,
+    such as ``TIMESTAMP(7)``: the Spark jobs write it as text.
     """
     casts = {name: _cast(text, 1) for name, text in column_types.items()}
     return {name: cast for name, cast in casts.items() if cast}

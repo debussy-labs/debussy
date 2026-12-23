@@ -72,7 +72,7 @@ def test_parse(text, canonical):
         ("DATE(3)", "unexpected"),
         ("DECIMAL(5, 6)", "scale must be"),
         ("FLOAT(54)", "between 1 and 53"),
-        ("TIMESTAMP(9)", "up to microseconds"),
+        ("TIMESTAMP(10)", "up to nanoseconds"),
         ("TIME WITH TIME ZONE", "not supported"),
         ("DECFLOAT", "not an ISO SQL type"),
         ("INTEGER ARRAY ARRAY", "nested arrays"),
@@ -86,6 +86,28 @@ def test_parse(text, canonical):
 def test_parse_refuses(text, message):
     with pytest.raises(ValueError, match=message):
         types.parse(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["TIME(9)", "TIMESTAMP(7)", "TIMESTAMP(7) WITH TIME ZONE"]
+)
+def test_fractional_seconds_go_up_to_nanoseconds(text):
+    kind = types.parse(text)
+    assert str(kind) == text
+    assert types.is_exact_time(kind)
+
+
+@pytest.mark.parametrize("text", ["TIMESTAMP", "TIME(6)", "DATE", "DECIMAL(20, 2)"])
+def test_other_types_are_not_exact_times(text):
+    assert not types.is_exact_time(types.parse(text))
+
+
+def test_fit_seconds_drops_what_the_target_does_not_hold(caplog):
+    column, kind = {"name": "c"}, types.parse("TIMESTAMP(7)")
+    assert types.fit_seconds(column, kind, 7, "it") == kind
+    assert not caplog.records
+    assert str(types.fit_seconds(column, kind, 6, "it")) == "TIMESTAMP"
+    assert "Column c: TIMESTAMP(7) has 7 digits" in caplog.text
 
 
 def test_a_bigquery_name_in_iso_says_what_to_use():

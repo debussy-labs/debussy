@@ -78,6 +78,7 @@ def field(column: dict) -> dict:
     if kind.name == "DECIMAL":
         mapped = _decimal(column, kind)
     elif kind.name in _TYPES:
+        types.fit_seconds(column, kind, types.MICROSECONDS, "BigQuery")
         mapped = {"type": _TYPES[kind.name]}
         if kind.length is not None:
             mapped["maxLength"] = str(kind.length)

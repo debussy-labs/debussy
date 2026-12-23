@@ -54,6 +54,8 @@ log = logging.getLogger(__name__)
 STORAGE_CONNECTION_VARIABLE = "DEBUSSY__STORAGE_CONNECTION_ID"
 #: Rows per file of a sharded extract.
 EXTRACT_BATCH_ROWS = 100_000
+#: Longer than any time as text, ``9999-12-31 23:59:59.999999999+14:00``.
+EXACT_TIME_LENGTH = 40
 
 __all__ = [
     "column_type",
@@ -249,6 +251,14 @@ def _check_readable_path(uri: str) -> None:
         )
 
 
+def _file_type(text: str) -> str:
+    """The ISO type of a column of the ISO type ``text`` in the raw vault's files."""
+    kind = types.parse(text)
+    if types.is_exact_time(kind):
+        return f"VARCHAR({EXACT_TIME_LENGTH})"
+    return WAREHOUSE_FILE_TYPES["actian"].get(kind.name, text)
+
+
 def load(
     table: str,
     source_uris: list[str] | str,
@@ -280,14 +290,7 @@ def load(
     file_columns = types.iso_columns(columns, type_system) or []
     if not file_columns:
         raise ValueError(f"Loading {schema}.{name} needs the files' columns")
-    file_types = WAREHOUSE_FILE_TYPES["actian"]
-    stored = [
-        {
-            **column,
-            "type": file_types.get(types.parse(column["type"]).name, column["type"]),
-        }
-        for column in file_columns
-    ]
+    stored = [{**column, "type": _file_type(column["type"])} for column in file_columns]
     partitions = hive_values(source_uri, hive_partitioning_prefix)
     staging = f"debussy_load_{secrets.token_hex(6)}"
 

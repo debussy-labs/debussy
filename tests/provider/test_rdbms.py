@@ -385,23 +385,43 @@ def test_a_native_type_without_a_safe_iso_type_says_so(database, column, reason)
 
 
 @pytest.mark.parametrize(
-    ("database", "native", "seconds"),
+    ("database", "native", "iso", "back"),
     [
-        ("mssql", "time", 7),
-        ("mssql", "datetime2", 7),
-        ("mssql", "datetimeoffset", 7),
-        ("ingres", "timestamp", 9),
+        ("mssql", "time", "TIME(7)", "TIME(7)"),
+        ("mssql", "datetime2", "TIMESTAMP(7)", "DATETIME2(7)"),
+        (
+            "mssql",
+            "datetimeoffset",
+            "TIMESTAMP(7) WITH TIME ZONE",
+            "DATETIMEOFFSET(7)",
+        ),
+        ("ingres", "timestamp", "TIMESTAMP(9)", "TIMESTAMP(9)"),
     ],
 )
-def test_fractional_seconds_finer_than_microseconds_are_dropped_with_a_warning(
-    database, native, seconds, caplog
+def test_fractional_seconds_finer_than_microseconds_round_trip(
+    database, native, iso, back, caplog
 ):
-    column = NativeColumn("c", native, seconds=seconds)
-    known = NativeColumn("c", native, seconds=6)
     entry = rdbms_routing.find(database)
-    assert entry.iso_type(known) == entry.iso_type(column)
-    assert len(caplog.records) == 1
-    assert f"Column c: {native} has {seconds} digits" in caplog.text
+    seconds = 9 if database == "ingres" else 7
+    assert entry.iso_type(NativeColumn("c", native, seconds=seconds)) == iso
+    assert entry.column_type({"name": "c", "type": iso}) == back
+    assert not caplog.records
+
+
+@pytest.mark.parametrize(
+    ("database", "native"),
+    [
+        ("mysql", "DATETIME(6)"),
+        ("postgresql", "TIMESTAMP"),
+        ("mssql", "DATETIME2(7)"),
+    ],
+)
+def test_a_database_drops_the_digits_it_does_not_hold_with_a_warning(
+    database, native, caplog
+):
+    entry = rdbms_routing.find(database)
+    assert entry.column_type({"name": "c", "type": "TIMESTAMP(9)"}) == native
+    assert "Column c: TIMESTAMP(9) has 9 digits" in caplog.text
 
 
 @pytest.mark.parametrize(
