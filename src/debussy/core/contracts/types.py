@@ -357,7 +357,8 @@ def iso_spelling(
             raise unsupported(
                 {"name": column.name},
                 f"{column.type} has {seconds} digits of fractional seconds, and {name} "
-                f"has at most {MICROSECONDS}; declare {name} to drop the others",
+                f"has at most {MICROSECONDS}. To keep them, cast the column to text in "
+                f"the query and declare a VARCHAR; to drop the others, declare {name}",
             )
         return str(ColumnType(name, precision=seconds))
     return name
