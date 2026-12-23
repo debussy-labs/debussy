@@ -16,7 +16,8 @@ name -> ``"module"``. That module is the entry, with these names:
   warehouses' (``debussy.routing.warehouse``), and ``iso_type(column)``: the ISO SQL type
   of a ``NativeColumn`` (``debussy.core.contracts.types``). They are written apart, since
   neither can be derived from the other. Both raise ``ValueError`` when there is no type
-  that holds every value.
+  that holds every value, except for fractional seconds finer than microseconds, which
+  ``iso_type`` drops with a warning.
 
 How the database is reached, one of:
 

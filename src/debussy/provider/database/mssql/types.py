@@ -41,7 +41,7 @@ _TIMES = {
 
 #: SQL Server type -> ISO type. ``time``, ``datetime2`` and ``datetimeoffset`` have seven
 #: digits of fractional seconds unless declared with fewer, and no ISO type of Debussy has
-#: more than six: ``iso_type`` raises for those.
+#: more than six: ``iso_type`` drops the seventh, with a warning.
 ISO_TYPES = {
     "bit": "BOOLEAN",
     # From 0 to 255.

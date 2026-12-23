@@ -77,7 +77,7 @@ Debussy's choices where ISO leaves them to the implementation, or has no type:
 - `INTERVAL` without a qualifier holds every field. BigQuery and DuckDB take it; Actian needs the qualifier.
 - `GEOGRAPHY`, which ISO SQL does not have, is accepted as an extension type. It is `GEOGRAPHY` on BigQuery and text (WKT) on DuckDB and Actian, where spatial functions need a conversion first.
 
-`TIME WITH TIME ZONE`, `DECFLOAT`, `MULTISET`, nested arrays and fractional seconds finer than microseconds are not supported. To keep the seventh digit of a SQL Server `datetime2`, cast the column to text in the extraction query (`CONVERT(VARCHAR(27), created_at, 121)`) and declare it as `VARCHAR(27)`.
+`TIME WITH TIME ZONE`, `DECFLOAT`, `MULTISET`, nested arrays and fractional seconds finer than microseconds are not supported. A column that has them is read with microseconds. To keep the seventh digit of a SQL Server `datetime2`, cast the column to text in the extraction query (`CONVERT(VARCHAR(27), created_at, 121)`) and declare it as `VARCHAR(27)`.
 
 In flow style (`{name: price, data_type: "DECIMAL(10, 2)"}`), quote a type that has a comma.
 

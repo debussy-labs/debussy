@@ -14,11 +14,14 @@ until Debussy 3.0. A provider's ``EXTENSION_TYPES`` are types of its own that IS
 not have, valid in every type system.
 """
 
+import logging
 import re
 from dataclasses import dataclass, replace
 from importlib import import_module
 
 from debussy.core.deprecation import deprecated
+
+log = logging.getLogger(__name__)
 
 ISO = "iso"
 #: The type of a column with ``fields``.
@@ -328,8 +331,9 @@ def iso_spelling(
     """The ISO type ``name`` with the parameters of ``column``.
 
     A ``name`` that has its own, such as ``CHAR(36)``, keeps them. Raises ``ValueError``
-    when there is no ``name`` (``undecidable`` says why), when it needs a parameter that
-    the column does not have, or when the column has more fractional seconds than it holds.
+    when there is no ``name`` (``undecidable`` says why) or when it needs a parameter that
+    the column does not have. Fractional seconds finer than microseconds are lost, with a
+    warning.
     """
     reason = undecidable or f"no {ISO} type for {column.type}"
     if name == "DECIMAL":
@@ -354,13 +358,17 @@ def iso_spelling(
     if name in ("TIME", "TIMESTAMP", "TIMESTAMP WITH TIME ZONE"):
         seconds = MICROSECONDS if column.seconds is None else column.seconds
         if seconds > MICROSECONDS:
-            raise unsupported(
-                {"name": column.name},
-                f"{column.type} has {seconds} digits of fractional seconds, and {name} "
-                f"has at most {MICROSECONDS}. To keep them, cast the column to text in "
-                f"the query and declare a VARCHAR; to drop the others, declare {name}",
+            log.warning(
+                "Column %s: %s has %d digits of fractional seconds, and %s keeps %d: the "
+                "others are lost. To keep them, cast the column to text in the query and "
+                "declare a VARCHAR",
+                column.name,
+                column.type,
+                seconds,
+                name,
+                MICROSECONDS,
             )
-        return str(ColumnType(name, precision=seconds))
+        return str(ColumnType(name, precision=min(seconds, MICROSECONDS)))
     return name
 
 

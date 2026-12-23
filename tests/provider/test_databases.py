@@ -393,12 +393,15 @@ def test_a_native_type_without_a_safe_iso_type_says_so(database, column, reason)
         ("ingres", "timestamp", 9),
     ],
 )
-def test_fractional_seconds_finer_than_microseconds_are_an_error(
-    database, native, seconds
+def test_fractional_seconds_finer_than_microseconds_are_dropped_with_a_warning(
+    database, native, seconds, caplog
 ):
     column = NativeColumn("c", native, seconds=seconds)
-    with pytest.raises(ValueError, match=f"{seconds} digits of fractional seconds"):
-        databases.find(database).iso_type(column)
+    known = NativeColumn("c", native, seconds=6)
+    entry = databases.find(database)
+    assert entry.iso_type(known) == entry.iso_type(column)
+    assert len(caplog.records) == 1
+    assert f"Column c: {native} has {seconds} digits" in caplog.text
 
 
 @pytest.mark.parametrize(
