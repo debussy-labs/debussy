@@ -18,18 +18,13 @@ from uuid import uuid4
 from airflow.sdk import BaseHook
 
 from debussy.connections.orchestrated import SETTINGS
-from debussy.registry.orchestrators import airflow_declarations, airflow_declared
+from debussy.registry.orchestrators import airflow_declared
 from debussy.routing import database as databases
 
 
 def _provider_package(conn_type: str | None) -> str:
     """The Airflow provider package with the hook of a database's ``conn_type``."""
-    for declared_type, module in airflow_declarations(
-        "DATABASE_CONNECTION_TYPES"
-    ).values():
-        if declared_type == conn_type:
-            return module.PROVIDER_PACKAGE
-    return "the Airflow provider"
+    return airflow_declared("HOOK_PACKAGES").get(conn_type, "the Airflow provider")
 
 
 def _entry(conn_type: str | None):

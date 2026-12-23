@@ -47,7 +47,7 @@ To add a database, for example Oracle:
 2. Declare ``DATABASES = {"oracle": "debussy.provider.database.oracle.dialect"}`` in the
    package's ``__init__.py``, and add the package to the entry points
    ``debussy.providers``.
-3. Optionally, on Airflow, add ``integrations/oracle.py``.
+3. Optionally, on Airflow, add its connections to ``integrations/databases.py``.
 
 A product that is both a database and a warehouse declares both in its package.
 """

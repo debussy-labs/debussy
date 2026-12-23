@@ -25,7 +25,7 @@ The top-level packages of `debussy` follow the Acyclic Dependencies Principle: i
 flowchart TB
   cli["<b>cli</b><br/>init, env, plan, validate, run, migrate"]
   subgraph orchestrator
-    integrations["<b>airflow.integrations</b><br/>one module per provider"]
+    integrations["<b>airflow.integrations</b><br/>clouds, sftp, databases"]
     airflow["<b>airflow</b><br/>DAGs, tasks, operators"]
     local["<b>local</b><br/>in-process runs"]
   end
@@ -360,7 +360,7 @@ flowchart LR
   reg --> conn["connections<br/>secrets, staged credentials, drivers"]
   reg --> envdecl["core.config.environment<br/>scaffold, validation"]
   reg --> loc["orchestrator.local<br/>action registry"]
-  integ["entry points debussy.airflow_integrations<br/>orchestrator.airflow.integrations: gcp, aws, azure, sftp,<br/>mysql, postgresql, mssql, sqlite"]
+  integ["entry points debussy.airflow_integrations<br/>orchestrator.airflow.integrations: gcp, aws, azure, sftp,<br/>databases"]
   integ --> afl["orchestrator.airflow<br/>action registry, storages, connections"]
 ```
 

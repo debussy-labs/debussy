@@ -90,10 +90,7 @@ gcp = "debussy.orchestrator.airflow.integrations.gcp"
 aws = "debussy.orchestrator.airflow.integrations.aws"
 azure = "debussy.orchestrator.airflow.integrations.azure"
 sftp = "debussy.orchestrator.airflow.integrations.sftp"
-mysql = "debussy.orchestrator.airflow.integrations.mysql"
-postgresql = "debussy.orchestrator.airflow.integrations.postgresql"
-mssql = "debussy.orchestrator.airflow.integrations.mssql"
-sqlite = "debussy.orchestrator.airflow.integrations.sqlite"
+databases = "debussy.orchestrator.airflow.integrations.databases"
 
 [project.optional-dependencies]
 # Airflow orchestrator (debussy.orchestrator.airflow).
