@@ -110,7 +110,7 @@ def column_type(column: dict) -> str:
             )
         return f"{_STRINGS[kind.name]}({length})"
     if kind.name == "DECIMAL":
-        if kind.precision > MAX_PRECISION:
+        if (kind.precision or 0) > MAX_PRECISION:
             raise types.unsupported(
                 column, types.too_precise(kind, "Actian", MAX_PRECISION)
             )

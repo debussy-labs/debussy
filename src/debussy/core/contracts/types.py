@@ -449,7 +449,7 @@ def parse(text: str, type_system: str = ISO) -> ColumnType:
 
 
 def resolve(
-    name: str, text: str, type_system: str, has_fields: bool = False
+    name: str | None, text: str, type_system: str, has_fields: bool = False
 ) -> tuple[str, str | None, list[tuple[str, str]]]:
     """The type of the column ``name`` in ISO, as a table holds it.
 
