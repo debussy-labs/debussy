@@ -241,6 +241,32 @@ def test_the_digits_finer_than_microseconds(
     assert ("more than 6 digits of fractional seconds in SEEN" in caplog.text) == warns
 
 
+@pytest.mark.parametrize("folder", ["out", "_ts_window_start=2006-02-15 00:00:00"])
+def test_a_second_extraction_replaces_the_files(spark, derby, tmp_path, folder):
+    """Spark alone cannot replace a folder with a ``:`` in its name."""
+    output = tmp_path / folder
+
+    def extract(where):
+        rdbms_to_storage.extract(
+            spark,
+            driver=DERBY,
+            jdbc_url=derby,
+            query=f"SELECT id FROM t WHERE {where}",
+            output_uri=str(output),
+        )
+        return ids()
+
+    def ids():
+        files = [pd.read_parquet(file) for file in output.glob("*.parquet")]
+        return sorted(pd.concat(files)["ID"])
+
+    assert extract("id < 3") == [1, 2]
+    assert extract("id = 3") == [3]
+    with pytest.raises(Exception, match="MISSING"):
+        extract("missing = 1")
+    assert ids() == [3]
+
+
 def test_a_time_of_day_loads_into_duckdb(spark, tmp_path):
     """Spark reads one over JDBC as a timestamp with a time zone, which DuckDB does not
     turn into a time, so the job reads it as text."""
