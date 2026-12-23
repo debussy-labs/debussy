@@ -338,7 +338,7 @@ Each provider declares what it offers, and consumers read the merged declaration
 | `debussy.pipelines` | the pipeline package | a package that declares `COMPOSITION_TYPES` |
 | `debussy.orchestrators` | the orchestrator, and the key of its settings under `pipeline:` | its package |
 | `debussy.task_connections` | a variable the orchestrator's tasks have | the module that reads its connections |
-| `debussy.airflow_integrations` | the provider | the module with what only Airflow has for it |
+| `debussy.airflow_integrations` | the provider, or `databases` for the relational databases | the module with what only Airflow has for it |
 
 ```mermaid
 flowchart LR
@@ -367,6 +367,17 @@ flowchart LR
 The box lists the main declarations read through `declared()` on 2.0.0rc2; the full list, with what each one means, belongs in the wiki's "Where to add things". What only Airflow has for a provider (operators, hooks, its connections) is in the integrations, which `debussy.registry.orchestrators` finds and the Airflow orchestrator loads ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 
 A relational database is declared in `DATABASES`: its name and the module with its aliases, drivers, read-only statement, upsert and column types ([ADR-0045](adr/0045-each-database-has-one-entry-in-a-registry.md)). The engines and the orchestrators ask `debussy.routing.database` for the entry of the type a pipeline or a connection gives, so they name no database.
+
+### Adding a database
+
+Oracle, for example, takes these changes and none in the engines, the pipelines or the local orchestrator:
+
+1. **Its provider**, `src/debussy/provider/database/oracle/`: the entry, with the aliases, the driver, the JDBC class and URL, the read-only statement and the two maps of column types. With an upsert, it is also a destination of the reverse ETL. The package's `__init__.py` declares the entry in `DATABASES`.
+2. **`pyproject.toml`**: the package in the entry points `debussy.providers`, and an extra with the driver (`oracle`). Install the clone again after changing it.
+3. **Airflow**, in `orchestrator/airflow/integrations/databases.py`: the type of its Airflow connections, the Airflow provider package with their hook, and the extra that installs it (`airflow-oracle`). A database with a reader of its own (`read_query`), such as Ingres, skips this step: Airflow reads it as a local run does.
+4. **Tests**: each native type to ISO and back, in `tests/provider/test_databases.py`.
+
+The docstring of `debussy.routing.database` lists every name an entry can have.
 
 ## 7. A data ingestion movement
 
