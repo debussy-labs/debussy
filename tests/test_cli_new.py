@@ -324,6 +324,68 @@ def test_a_reverse_etl_to_a_storage_from_the_answers(project):
     assert run("validate", "pipelines/export/composition.yaml")[0] == 0
 
 
+def test_a_reverse_etl_reads_a_query_file_and_names_a_movement_once(project, capsys):
+    (project / "people.sql").write_text("SELECT id\nFROM refined.people;\n")
+    argv = (
+        *("new", "pipeline", "export", "--no-input"),
+        *("--type", "reverse_etl_warehouse_to_storage", "--destination-type", "local"),
+        *("--destination", "out", "--query-file", "people.sql"),
+    )
+    assert run(*argv, "--movement", "people", "--movement", "People")[0] == 2
+    assert "More than one movement is named people" in capsys.readouterr().err
+    assert run(*argv, "--movement", "people")[0] == 0
+    (movement,) = composition(project, "export")["movements"]
+    query = movement["reverse_etl_query"]
+    assert "FROM refined.people" in query
+    assert ";" not in query
+
+
+def test_a_database_takes_no_file_format(project, capsys):
+    argv = (
+        *("new", "pipeline", "x", "--no-input", "--movement", "m", "--table", "t"),
+        *("--type", "reverse_etl_warehouse_to_rdbms", "--destination-type", "sqlite"),
+        *("--destination", "main.t", "--connection", "crm_db", "--format", "CSV"),
+    )
+    assert run(*argv)[0] == 2
+    assert "--format is for a reverse ETL to a storage" in capsys.readouterr().err
+
+
+def test_a_source_known_by_its_url_or_the_answers(project, monkeypatch):
+    path = project.parent / "shop.db"
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__BY_URL", json.dumps({"url": f"sqlite:///{path}"})
+    )
+    monkeypatch.setenv("DEBUSSY__CONNECTION__UNTYPED", json.dumps({"path": str(path)}))
+    tables = ("--tables", "countries")
+    source = ("--source", "by_url")
+    assert run("new", "pipeline", "url", "--no-input", *source, *tables)[0] == 0
+    code, _ = run(
+        *("new", "pipeline", "asked", "--type", "rdbms_ingestion"),
+        *("--source", "untyped", *tables),
+        answers=["sqlite"],
+    )
+    assert code == 0
+    for name in ("url", "asked"):
+        source = composition(project, name)["source"]
+        assert (source["type"], source["name"]) == ("sqlite", "shop")
+
+
+def test_a_source_without_tables(project, capsys, monkeypatch):
+    path = project.parent / "empty.db"
+    sqlite3.connect(path).close()
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__EMPTY", json.dumps({"type": "sqlite", "path": str(path)})
+    )
+    assert run("new", "pipeline", "x", "--no-input", "--source", "empty")[0] == 2
+    assert "The source has no table there" in capsys.readouterr().err
+
+
+def test_a_start_date_that_is_not_a_date(project, capsys):
+    with pytest.raises(SystemExit):
+        run("new", "pipeline", "x", "--start-date", "tomorrow")
+    assert "'tomorrow' is not a date" in capsys.readouterr().err
+
+
 def test_a_local_file_destination_gets_a_name(project):
     pytest.importorskip("duckdb")
     run(
@@ -347,6 +409,14 @@ def test_a_local_file_destination_gets_a_name(project):
         (
             ("--table", "t", "--destination-type", "sftp", "--destination", "/x"),
             "give it with --connection",
+        ),
+        (("--query-file", os.devnull), "m: the query is empty"),
+        (
+            (
+                *("--table", "t", "--destination-type", "local"),
+                *("--destination", "out", "--format", "xml"),
+            ),
+            "'xml' is not one of CSV, PARQUET",
         ),
     ],
 )

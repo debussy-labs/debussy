@@ -338,6 +338,19 @@ def test_ingres_describes_other_queries_with_the_driver(query, owners):
     ]
 
 
+def test_ingres_columns_without_the_right_to_read_their_comments():
+    class Denied(Ingres):
+        def execute(self, sql):
+            if "iidb_subcomments" in sql:
+                raise RuntimeError("no right")
+            super().execute(sql)
+
+    query = "SELECT id, total, shipped FROM orders"
+    columns = rdbms.find("ingres").describe(Denied(ODBC), query)
+    assert [column.comment for column in columns] == [None, None, None]
+    assert columns[2].type == "ingresdate"
+
+
 def test_ingres_lists_the_tables_of_the_user_or_a_schema():
     entry = rdbms.find("ingres")
     connection = Ingres(ODBC)
@@ -355,3 +368,22 @@ def test_the_ingres_source_is_read_only(monkeypatch):
     monkeypatch.setattr(actian, "connect", lambda settings, database: fake)
     assert actian.open_source({}, "shop") is fake
     assert fake.statements == [actian.READ_ONLY_SESSION]
+
+
+def test_an_ingres_session_that_cannot_be_read_only_is_closed(monkeypatch):
+    from debussy.provider.platform.actian import connection as actian
+
+    class Refusing(Ingres):
+        closed = 0
+
+        def close(self):
+            self.closed += 1
+
+        def execute(self, sql):
+            raise RuntimeError("no")
+
+    fake = Refusing(ODBC)
+    monkeypatch.setattr(actian, "connect", lambda settings, database: fake)
+    with pytest.raises(RuntimeError, match="no"):
+        actian.open_source({}, "shop")
+    assert fake.closed == 2  # the cursor and the connection
