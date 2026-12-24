@@ -82,7 +82,7 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0035](0035-synthetic-data-generation-writes-to-the-source-deterministic-per-data-interval.md) | Synthetic data generation writes to the source, deterministic per data interval | Proposed | 2026-12-17 |
 | [0036](0036-column-types-follow-iso-sql.md) | Column types follow ISO SQL; BigQuery names until 3.0 | Accepted | 2026-12-17 |
 | [0037](0037-a-database-registry-in-2-0.md) | A database registry in 2.0; new databases in 2.1 | Superseded by [0045](0045-each-database-has-one-entry-in-a-registry.md) | 2026-12-17 |
-| [0038](0038-the-cli-scaffolds-projects-and-pipelines-from-the-source.md) | The CLI scaffolds projects and pipelines from the source | Proposed | 2026-12-17 |
+| [0038](0038-the-cli-scaffolds-projects-and-pipelines-from-the-source.md) | The CLI scaffolds projects and pipelines from the source | Accepted | 2026-12-17 |
 | [0039](0039-warehouse-ingestion-replaces-bigquery-ingestion.md) | `warehouse_ingestion` replaces `bigquery_ingestion` | Proposed | 2026-12-17 |
 | [0040](0040-dbt-1-x-runs-on-airflow-and-in-debussy-run.md) | dbt 1.x runs on Airflow and in `debussy run`; dbt v2 later | Accepted | 2026-12-17 |
 | [0041](0041-what-only-an-orchestrator-has-lives-with-it.md) | What only an orchestrator has lives with it | Accepted | 2026-12-22 |

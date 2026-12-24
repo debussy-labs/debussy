@@ -1,0 +1,148 @@
+"""``debussy new``: a project, and the pipelines in it.
+
+``new project`` (``project``) writes the folder with its environment file. ``new
+pipeline`` writes a pipeline in it (``pipeline``): an RDBMS ingestion from the tables of
+the source (``ingestion``), or a reverse ETL from a template (``reverse_etl``). Nothing is
+written before every question has an answer and the source has been read.
+"""
+
+import argparse
+import datetime as dt
+
+from debussy.cli.errors import CliError
+from debussy.cli.new.pipeline import PIPELINE_TYPES, cmd_new_pipeline
+from debussy.cli.new.project import cmd_new_project
+
+
+def _date(text: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a date (YYYY-MM-DD)"
+        ) from None
+
+
+class _AddMovement(argparse.Action):
+    """Start a movement: the options of a movement after it are its own."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        namespace.movements = [*(namespace.movements or []), {"name": values}]
+
+
+class _MovementOption(argparse.Action):
+    """An option of the last ``--movement``, or of every one when it comes first."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if namespace.movements:
+            namespace.movements[-1][self.dest] = values
+        else:
+            defaults = namespace.movement_defaults or {}
+            namespace.movement_defaults = {**defaults, self.dest: values}
+
+
+def add_parser(commands, add_environment_arguments) -> None:
+    new = commands.add_parser("new", help="start a project, or a pipeline in one")
+    kinds = new.add_subparsers(dest="new_command", required=True, metavar="WHAT")
+
+    project = kinds.add_parser(
+        "project",
+        help="create a project folder with its environment file",
+        description="Create a project folder: its environment file, as debussy init "
+        "writes it, the pipelines folder, a README and, for Airflow, the DAGs file.",
+    )
+    project.add_argument(
+        "folder", nargs="?", help="the folder to create (default: it asks)"
+    )
+    add_environment_arguments(project)
+    project.add_argument(
+        "--force", action="store_true", help="write in a folder that is not empty"
+    )
+
+    pipeline = kinds.add_parser(
+        "pipeline",
+        help="create a pipeline in the project, from the source's tables or a template",
+        description="Create pipelines/<id>/ in the project. An rdbms_ingestion is "
+        "written from the tables of the source database, with their table definitions; "
+        "a reverse ETL from a template, to review.",
+    )
+    pipeline.add_argument("id", help="the id of the pipeline, and its folder")
+    pipeline.add_argument(
+        "--type",
+        metavar="TYPE",
+        help=f"{', '.join(PIPELINE_TYPES)} (default: it asks)",
+    )
+    pipeline.add_argument(
+        "--schedule",
+        default="@daily",
+        help="a cron expression, a preset such as @hourly, or none (default: @daily)",
+    )
+    pipeline.add_argument(
+        "--start-date", type=_date, metavar="DATE", help="YYYY-MM-DD (default: today)"
+    )
+    pipeline.add_argument(
+        "--no-input",
+        action="store_true",
+        help="ask nothing: use the options and the defaults",
+    )
+    pipeline.add_argument(
+        "--force", action="store_true", help="overwrite the pipeline if it exists"
+    )
+    ingestion = pipeline.add_argument_group("rdbms_ingestion")
+    ingestion.add_argument(
+        "--source",
+        metavar="CONNECTION",
+        help="the source's connection id (DEBUSSY__CONNECTION__<ID>) or secret URI",
+    )
+    ingestion.add_argument(
+        "--tables",
+        metavar="A,B",
+        help="the tables to ingest, <table> or <schema>.<table> (default: it asks)",
+    )
+    ingestion.add_argument(
+        "--schema", metavar="NAME", help="the tables' schema (default: the source's)"
+    )
+    pipeline.set_defaults(movements=None, movement_defaults=None)
+    reverse = pipeline.add_argument_group(
+        "reverse ETL",
+        "The options after a --movement are of that one, and the ones before the first "
+        "are of all.",
+    )
+    reverse.add_argument(
+        "--movement",
+        action=_AddMovement,
+        dest="movements",
+        metavar="NAME",
+        help="a movement, one per query (repeatable; default: it asks)",
+    )
+    for option, dest, metavar, text in (
+        ("--query", "query", "SQL", "the warehouse query to send"),
+        ("--query-file", "query_file", "FILE", "a file with the query"),
+        ("--table", "table", "TABLE", "a warehouse table to send whole"),
+        (
+            "--destination-type",
+            "destination_type",
+            "TYPE",
+            "the destination database or storage",
+        ),
+        ("--destination", "destination", "WHERE", "<schema>.<table>, or a storage URI"),
+        ("--connection", "connection", "ID", "the destination's connection id"),
+        ("--format", "format", "FORMAT", "CSV (default) or PARQUET, for a storage"),
+        ("--delimiter", "delimiter", "TEXT", "of a CSV (default: ,)"),
+    ):
+        reverse.add_argument(
+            option,
+            dest=dest,
+            action=_MovementOption,
+            metavar=metavar,
+            default=argparse.SUPPRESS,
+            help=text,
+        )
+
+
+def cmd_new(args, out, ask_input=input) -> int:
+    if args.new_command == "project":
+        return cmd_new_project(args, out, ask_input)
+    if args.new_command == "pipeline":
+        return cmd_new_pipeline(args, out, ask_input)
+    raise CliError(f"debussy new has no {args.new_command!r}")

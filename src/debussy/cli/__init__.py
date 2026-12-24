@@ -6,6 +6,9 @@
     debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
     debussy run pipelines/sales.yaml --local
     debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
+    debussy new project shop [--no-input] [--set platform=none]
+    debussy new pipeline shop_orders [--source shop_db] [--tables orders,items]
+    debussy schema generate | check pipelines/shop_orders/composition.yaml
     debussy init [environment.yaml] [--no-input] [--set project=my-project]
     debussy env check | debussy env create [--yes]
 
@@ -25,7 +28,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from debussy import __version__
-from debussy.cli import migrate
+from debussy.cli import migrate, new, schema
 from debussy.cli.environment import (
     ENVIRONMENT_FILE_NAMES,
     ENVIRONMENT_FILE_VARIABLE,
@@ -92,11 +95,30 @@ def _add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_environment_arguments(parser: argparse.ArgumentParser) -> None:
+    """The options of the commands that write an environment file."""
+    parser.add_argument(
+        "--set",
+        dest="values",
+        type=parse_setting,
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="answer a question without asking, e.g. project=my-project or "
+        "platform=none (repeatable)",
+    )
+    parser.add_argument(
+        "--no-input",
+        action="store_true",
+        help="ask nothing: use the --set values and the defaults",
+    )
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="debussy",
         add_help=False,
-        description="Write an environment file and check its buckets and datasets, "
+        description="Start a project and its pipelines, check its buckets and datasets, "
         "then plan, validate and run Debussy pipelines locally, without Airflow. "
         "`debussy migrate` rewrites a 1.x project for 2.0.",
     )
@@ -125,21 +147,7 @@ def make_parser() -> argparse.ArgumentParser:
         default=ENVIRONMENT_FILE_NAMES[0],
         help=f"the file to write (default: {ENVIRONMENT_FILE_NAMES[0]})",
     )
-    init.add_argument(
-        "--set",
-        dest="values",
-        type=parse_setting,
-        action="append",
-        default=[],
-        metavar="KEY=VALUE",
-        help="answer a question without asking, e.g. project=my-project or "
-        "platform=none (repeatable)",
-    )
-    init.add_argument(
-        "--no-input",
-        action="store_true",
-        help="ask nothing: use the --set values and the defaults",
-    )
+    add_environment_arguments(init)
     init.add_argument(
         "--force", action="store_true", help="overwrite the file if it exists"
     )
@@ -231,7 +239,8 @@ def make_parser() -> argparse.ArgumentParser:
         "--summary",
         metavar="FILE",
         help="where to write the JSON run summary (default: "
-        "runs/<pipeline>/<run id>.json in the local home, .debussy/local or "
+        "runs/<pipeline>/<run id>.json in the local home, .debussy/local in the "
+        "project, or "
         f"${LOCAL_HOME_VARIABLE})",
     )
     run.add_argument(
@@ -282,13 +291,15 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--local",
         action="store_true",
-        help="run with no cloud in the local home (.debussy/local, or "
+        help="run with no cloud in the local home (.debussy/local in the project, or "
         f"${LOCAL_HOME_VARIABLE}): --storage-root <home>/data/storage and "
         "--warehouse <home>/data/warehouse.duckdb, unless given",
     )
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
     )
+    new.add_parser(commands, add_environment_arguments)
+    schema.add_parser(commands)
     migrate.add_parser(commands)
     return parser
 
@@ -299,6 +310,8 @@ COMMANDS = {
     "run": cmd_run,
     "init": cmd_init,
     "env": cmd_env,
+    "new": new.cmd_new,
+    "schema": schema.cmd_schema,
     "migrate": migrate.cmd_migrate,
 }
 
@@ -322,7 +335,8 @@ def main(argv: Sequence[str] | None = None, out=None) -> int:
     try:
         return _main(argv, out or sys.stdout)
     except (CliError, FileNotFoundError, ValueError, ImportError) as error:
-        print(f"debussy: error: {error}", file=sys.stderr)
+        message = providers.missing_extra(error) or error
+        print(f"debussy: error: {message}", file=sys.stderr)
         return EXIT_USAGE
 
 

@@ -1,0 +1,141 @@
+"""The source database of an ingestion, as the CLI reads it: its tables and columns.
+
+The session is read-only and no query reads a row. No error shows the connection's host,
+user or password.
+"""
+
+import re
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+from debussy.cli.errors import CliError
+from debussy.connections import read_only
+from debussy.core.contracts.types import NativeColumn
+from debussy.engine.pandas.rdbms import connection_url, make_read_only
+from debussy.registry.providers import missing_extra
+from debussy.routing import rdbms
+
+#: An address, in a driver's message about a host.
+_ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:[0-9a-f]*:){2,}[0-9a-f]+\b")
+#: Below it, a word of the connection is not told from the rest of the message.
+_SHORTEST_SECRET = 3
+
+
+@dataclass(frozen=True)
+class Source:
+    """An open source database."""
+
+    entry: ModuleType
+    connection: Any
+    #: A driver's error, in one line that shows nothing of the connection.
+    explain: Callable[[Exception], str]
+
+    def _ask(self, what: str, function: Callable, *args):
+        try:
+            return function(self.connection, *args)
+        except Exception as error:
+            raise CliError(f"{what}: {self.explain(error)}") from None
+
+    def tables(self, schema: str | None = None) -> list[str]:
+        """The tables of ``schema``, else of the default one."""
+        return self._ask("Cannot list the tables", self.entry.tables, schema)
+
+    def describe(self, query: str, what: str) -> list[NativeColumn]:
+        """The columns of ``query``. ``what`` names it in an error."""
+        query = query.strip().rstrip(";")
+        columns = self._ask(what, self.entry.describe, query)
+        names = [column.name.lower() for column in columns]
+        twice = sorted({name for name in names if names.count(name) > 1})
+        if twice:
+            raise CliError(f"{what}: more than one column is named {', '.join(twice)}")
+        return columns
+
+    def quote(self, name: str) -> str:
+        """``name`` as an identifier in a query."""
+        return self.entry.quote(self.connection, name)
+
+
+def source_entry(source_type: str) -> ModuleType:
+    """The entry of the database ``source_type``."""
+    entry = rdbms.find(source_type)
+    if entry is None:
+        raise CliError(
+            f"No database {source_type!r}: the databases are "
+            f"{', '.join(sorted(rdbms.registered()))}"
+        )
+    return entry
+
+
+@contextmanager
+def open_source(source_type: str, settings: dict, database: str) -> Generator[Source]:
+    """The source the connection ``settings`` describe, with a read-only session."""
+    entry = source_entry(source_type)
+    if hasattr(entry, "open_source"):
+        with _own_source(entry, settings, database) as source:
+            yield source
+        return
+    from sqlalchemy import create_engine
+
+    url = connection_url(source_type, settings, database)
+    explain = _explainer([url.host, url.username, url.password])
+    if getattr(entry, "IS_FILE", False):
+        _check_file(url.database)
+    try:
+        engine = create_engine(url)
+    except Exception as error:
+        raise _not_opened(error, explain) from None
+    try:
+        try:
+            connection = engine.connect()
+        except Exception as error:
+            raise _not_opened(error, explain) from None
+        with connection:
+            if read_only(settings):
+                make_read_only(connection)
+            yield Source(entry, connection, explain)
+    finally:
+        engine.dispose()
+
+
+@contextmanager
+def _own_source(entry: ModuleType, settings: dict, database: str) -> Generator[Source]:
+    explain = _explainer([settings.get(key) for key in ("host", "user", "password")])
+    try:
+        connection = entry.open_source(settings, database)
+    except Exception as error:
+        raise _not_opened(error, explain) from None
+    try:
+        yield Source(entry, connection, explain)
+    finally:
+        connection.close()
+
+
+def _check_file(path: str | None) -> None:
+    """A database that is a file must exist: opening it would create an empty one."""
+    if path and path != ":memory:" and not Path(path).is_file():
+        raise CliError(f"The source connection's file does not exist: {path}")
+
+
+def _not_opened(error: Exception, explain: Callable[[Exception], str]) -> Exception:
+    if isinstance(error, ImportError):
+        return CliError(missing_extra(error) or str(error))
+    return CliError(f"Cannot connect to the source: {explain(error)}")
+
+
+def _explainer(values: list) -> Callable[[Exception], str]:
+    """How to write a driver's error without the ``values`` of its connection."""
+    hidden = [str(v) for v in values if v and len(str(v)) >= _SHORTEST_SECRET]
+
+    def explain(error: Exception) -> str:
+        # SQLAlchemy's error adds the statement, which is not the user's.
+        original = getattr(error, "orig", None) or error
+        text = " ".join(str(original).split())
+        for value in sorted(hidden, key=len, reverse=True):
+            text = text.replace(value, "***")
+        return f"{type(original).__name__}: {_ADDRESS.sub('***', text)}"
+
+    return explain

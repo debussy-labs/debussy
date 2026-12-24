@@ -98,6 +98,10 @@ class NativeColumn:
     scale: int | None = None
     #: Digits of the fractional seconds.
     seconds: int | None = None
+    #: Whether it can be null, as far as the database says.
+    nullable: bool = True
+    #: The comment the database has for it.
+    comment: str | None = None
 
 
 def _quoted(name: str) -> str:

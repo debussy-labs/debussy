@@ -5,6 +5,8 @@ from debussy.core.model.motif import MotifBase
 
 #: Destination types of ``storage.to_storage``.
 DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
+#: The ones whose ``destination_uri`` is the file's; for the others it is a folder.
+FILE_DESTINATIONS = ("gcs", "local")
 
 
 def airflow_only(destination_type: str) -> bool:
@@ -94,11 +96,11 @@ class StorageToStorageMotif(MotifBase):
                     "destination_connection_id": self.destination_connection_id,
                     "storage_conn_id": self.storage_conn_id,
                 },
-                templated={"source_uri", "destination_uri"},
-                requires=(
+                templated=frozenset({"source_uri", "destination_uri"}),
+                requires=frozenset(
                     {Capability.NATIVE_OPERATOR}
                     if airflow_only(self.destination_type)
-                    else set()
+                    else ()
                 ),
             )
         ]

@@ -24,9 +24,10 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from debussy.core.config.composition import ConfigComposition
-from debussy.core.config.shape import COMPOSITION_TYPE_KEY, ENV_PREFIX_KEY
+from debussy.core.config.shape import COMPOSITION_TYPE_KEY, ENV_PREFIX_KEY, load_yaml
 from debussy.registry.pipelines import composition_types, renamed_composition_types
 
 #: A pipeline defined in Python: a config object, or a (config, composition
@@ -99,11 +100,11 @@ def _set_window_variables(env_prefix: str) -> None:
     )
 
 
-def load_yaml_pipeline(
-    path: str | Path, environment_file: str | Path
-) -> tuple[ConfigComposition, type]:
-    """Load a pipeline YAML file: its config and its composition class."""
-    path = Path(path)
+def _open_yaml_pipeline(path: Path) -> tuple[Any, type]:
+    """The config and composition class of a pipeline YAML file, ready to load.
+
+    It sets the variables the file may use.
+    """
     text = path.read_text(encoding="utf-8")
     composition_type = top_level_value(text, COMPOSITION_TYPE_KEY)
     if composition_type is None:
@@ -119,6 +120,28 @@ def load_yaml_pipeline(
     # pipeline names its schema files and dbt project relative to itself,
     # wherever the pipelines are (the Airflow DAGs folder or not).
     os.environ[PIPELINE_FOLDER_VARIABLE] = str(path.resolve().parent)
+    return config_cls, composition_cls
+
+
+def read_yaml_pipeline(
+    path: str | Path, environment_file: str | Path
+) -> tuple[dict, list]:
+    """The fields and the movements of a pipeline YAML file, as written.
+
+    It reads a pipeline that does not load yet, such as one whose table definitions are
+    still to be written.
+    """
+    path = Path(path)
+    config_cls, _ = _open_yaml_pipeline(path)
+    return load_yaml(path, environment_file, config_cls.yaml_shape)
+
+
+def load_yaml_pipeline(
+    path: str | Path, environment_file: str | Path
+) -> tuple[ConfigComposition, type]:
+    """Load a pipeline YAML file: its config and its composition class."""
+    path = Path(path)
+    config_cls, composition_cls = _open_yaml_pipeline(path)
     config = config_cls.load_from_file(
         composition_config_file_path=str(path), env_file_path=str(environment_file)
     )

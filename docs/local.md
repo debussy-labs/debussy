@@ -18,6 +18,9 @@ Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion
 ## Commands
 
 ```bash
+debussy new project shop
+debussy new pipeline shop_orders --source shop_db
+debussy schema check pipelines/shop_orders/composition.yaml
 debussy init environment.yaml
 debussy env check
 debussy env create
@@ -28,7 +31,9 @@ debussy run pipelines/sales.yaml --local
 debussy migrate dags/ [--write] [--check] [--diff]
 ```
 
-- `init` writes a new environment file. It asks for the platform (`gcp`, `aws`, `azure`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
+- `new project` creates a project folder, and `new pipeline` a pipeline in it: see [A new project and its pipelines](#a-new-project-and-its-pipelines).
+- `schema generate` and `schema check` keep an ingestion's table definitions in step with the source: see [Table definitions from the source](#table-definitions-from-the-source).
+- `init` writes a new environment file alone. It asks for the platform (`gcp`, `aws`, `azure`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
 - `env check` lists the buckets and warehouse schemas the environment names, and the Spark engine's job files, credentials folder and its expiry rule (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
 - `plan` prints the tasks in the order they run, with their actions and dependencies. `--format` picks another view: `json` (the plan as data, also `--json`), `tree` (the movements, phrases and motifs as a tree in the terminal, tasks numbered in run order; `after` shows only when a task does not simply follow the line above it), `mermaid` (a flowchart that GitHub, the wiki and VS Code draw: paste it in a ```` ```mermaid ```` block) or `dot` (for Graphviz: `debussy plan pipelines/sales.yaml --format dot | dot -Tsvg -o plan.svg`).
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
@@ -41,7 +46,7 @@ Common options:
 
 | Option | Meaning |
 | --- | --- |
-| `--env FILE` | The environment YAML. Default: `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` next to the pipeline or in a parent folder (`env check` and `env create` start from the current folder). |
+| `--env FILE` | The environment YAML. Default: `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` next to the pipeline or in a parent folder, else in the current folder or a parent (`env check` and `env create` start from the current folder). |
 | `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. Pipelines that name their files with `${DEBUSSY__PIPELINE_FOLDER}` (the folder of the YAML file, as the examples do) need neither. |
 | `--logical-date DATE` | The date the run is for, in ISO format. Default: now, in UTC. |
 | `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
@@ -55,9 +60,82 @@ Common options:
 
 Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
 
+## A new project and its pipelines
+
+```bash
+pip install "debussy[nocloud,mysql]"   # the extras of the environment and of the source database
+debussy new project shop               # asks the environment's questions, writes ./shop
+cd shop
+export DEBUSSY__CONNECTION__SHOP_DB='{"type": "mysql", "host": "...", "user": "...", "password": "...", "database": "..."}'
+debussy new pipeline shop_orders       # asks the connection and the tables, writes pipelines/shop_orders/
+debussy validate pipelines/shop_orders/composition.yaml
+```
+
+No command writes a secret, and none overwrites a file without `--force`. What they write is a starting point: review it, it is yours to change.
+
+### `debussy new project [folder]`
+
+It asks the questions of `debussy init`, with the same `--set KEY=VALUE` and `--no-input`, and whether the pipelines run on Airflow (`--set airflow=yes`; default `no`). Without a folder it asks the project's name. A folder that is not empty needs `--force`, which keeps an existing README and adds to an existing `.gitignore`. It writes:
+
+```
+shop/
+├── environment.yaml       # as debussy init writes it
+├── pipelines/
+├── dags/debussy_dags.py   # with airflow=yes: one DAG per pipeline (load_dags)
+├── .gitignore             # .debussy/
+└── README.md              # the next commands
+```
+
+### `debussy new pipeline <id>`
+
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms` or `reverse_etl_warehouse_to_storage`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+
+**An `rdbms_ingestion`** is written from the source, over its read-only connection:
+
+- `--source` is the connection: an id (`DEBUSSY__CONNECTION__<ID>`, whose JSON has a `type`) or a secret URI.
+- The tables: `--tables orders,sales.items`, or the ones you choose from the source's list. `--schema` names their schema. With `--no-input` and no `--tables`, every table.
+- Each table is loaded incrementally by a timestamp column: `updated_at`, `last_update`, `modified_at`, `last_modified` or `created_at`, else the first timestamp. It asks for another one, or `full`. A table without a timestamp gets a full load.
+- It writes a movement per table, with the extraction query and the partitions, and its [table definition](#table-definitions-from-the-source). A schedule that runs more than once a day gets partitions by hour, so that a run does not replace the one before it. One that runs more than once an hour gets a warning, since its runs share a partition.
+
+**A reverse ETL** is written from a template, in the SQL of the environment's warehouse. The query is yours, and the pipeline keeps its rows with the run's date and reads the last ones back, so a run sends one version of its date's rows ([ADR-0022](adr/0022-backend-neutral-reverse-etl-idempotent-per-run-date.md)). Name each movement with `--movement NAME`; the options after it are its own, and the ones before the first `--movement` are of all:
+
+| Option | Meaning |
+| --- | --- |
+| `--query SQL`, `--query-file FILE`, `--table TABLE` | What to send: a warehouse query, a file with one, or a whole table. |
+| `--destination-type TYPE` | The destination database (`mysql`, `postgresql`...) or storage (`gcs`, `s3`, `sftp`, `local`...). |
+| `--destination WHERE` | `<schema>.<table>`, or the storage's folder. For `gcs` and `local` it is a file; a folder gets the name of the movement's file. |
+| `--connection ID` | The destination's connection id. |
+| `--format FORMAT`, `--delimiter TEXT` | For a storage: `CSV` (default, with `,`) or `PARQUET`. |
+
+```bash
+debussy new pipeline crm_customers --type reverse_etl_warehouse_to_rdbms \
+  --destination-type mysql --connection crm \
+  --movement customers --table debussy_refined.customers --destination crm.customers \
+  --movement orders --query-file orders.sql --destination crm.orders
+```
+
+The destination gets every column of `extraction_query_from_temp`, `execution_date` and `load_ts` included: a table that exists must have them, or list the columns in that query. Create the table of a database with a primary key: Debussy then updates the rows it has already sent, while a table without one, such as the one it creates when there is none, gets them again.
+
+## Table definitions from the source
+
+- `debussy schema generate <pipeline> [--movement NAME] [--force]` writes each movement's table definition at its `raw_table_definition`, or at `table_schemas/<movement>.yaml` next to the pipeline when it has none, and prints the key to add. An existing file is kept unless `--force`.
+- `debussy schema check <pipeline> [--movement NAME]` compares the table definitions with the source, and lists the missing, extra and retyped columns of each movement. It exits with 0 when they match and 1 when they differ, so CI can run it; with 2 when the pipeline or the source cannot be read.
+
+They read `rdbms_ingestion` pipelines, whose source is a database. The database describes the result of the extraction query for the pipeline's first day, without reading a row, in a read-only session. SQL Server has none: it only describes the query, but grant its user only `SELECT`.
+
+A definition has `type_system: iso`, the columns of the query with their ISO types ([Column types](contract.md#column-types)), then the partition keys and `_hash_key`. A column that is never null is `REQUIRED`, and its comment in the database is its `description`. A type is never narrowed: one that needs a choice, such as a `numeric` without a precision, is written as `VARCHAR` with a `# TODO` comment and a warning, and a type that the environment's warehouse cannot hold keeps its name, with the same comment and warning.
+
+`check` reports a column as retyped when its declared type does not hold every value of the source's. So a wider type of your own (`DECIMAL(12, 2)` for a `DECIMAL(10, 2)`) matches, and so does the one you chose for a `# TODO`. It does not compare `constraint`, `description` or the columns Debussy adds.
+
+What each database says differs:
+
+- **SQLite** gives a type only to a column straight from a table: an expression gets a `# TODO`.
+- **MySQL** and **PostgreSQL** are read with the drivers of their extras (PyMySQL and psycopg 3). A PostgreSQL `numeric` expression has no precision: cast it in the query.
+- **Ingres** gives the comments, and tells an `INGRESDATE` from a timestamp, only for a query of one table.
+
 ## The local home
 
-Local runs keep their files in one folder, `.debussy/local` in the current directory, or the folder `DEBUSSY__LOCAL__HOME` names:
+Local runs keep their files in one folder, `.debussy/local` in the project root, or the folder `DEBUSSY__LOCAL__HOME` names. The project root is the folder of `DEBUSSY_ENVIRONMENT_FILE`, else of the nearest `environment.yaml` in the current folder or a parent, so a command run from any folder of a project uses the same files. Outside a project it is the current directory. The first run creates the folder:
 
 ```
 .debussy/local/
@@ -69,7 +147,7 @@ Local runs keep their files in one folder, `.debussy/local` in the current direc
 └── cache/jars/         # JARs the local Spark runner downloads, such as the Cloud Storage connector
 ```
 
-`debussy run --local` uses its storage and warehouse, a run without a warehouse in the environment uses them too (with a warning), and `debussy init --set platform=none` puts the layers' folders under its `data/storage/`. Keep `.debussy/` out of commits.
+`debussy run --local` uses its storage and warehouse, a run without a warehouse in the environment uses them too (with a warning), and `debussy init --set platform=none` puts the layers' folders under its `data/storage/`: a bucket written as `.debussy/local/...` is in the local home wherever that is. Keep `.debussy/` out of commits.
 
 A pipeline names its own files (schemas, a dbt project) with `${DEBUSSY__PIPELINE_FOLDER}`, the folder of the YAML file, so it runs from anywhere without `--root`.
 

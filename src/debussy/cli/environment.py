@@ -4,11 +4,13 @@ import os
 from pathlib import Path
 
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
+from debussy.cli.questions import Questions
 from debussy.core.config.environment import ConfigEnvironment, scaffold
-
-ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
-#: The environment file to use when ``--env`` is not given.
-ENVIRONMENT_FILE_VARIABLE = "DEBUSSY_ENVIRONMENT_FILE"
+from debussy.core.local import (
+    ENVIRONMENT_FILE_NAMES,
+    ENVIRONMENT_FILE_VARIABLE,
+    nearest_environment_file,
+)
 
 
 def find_environment_file(pipeline_file: Path) -> Path | None:
@@ -28,46 +30,60 @@ def find_environment_file(pipeline_file: Path) -> Path | None:
     return None
 
 
-def nearest_environment_file(folder: Path) -> Path | None:
-    """The nearest ``environment.yaml`` in ``folder`` or a parent."""
-    folder = folder.resolve()
-    for candidate_dir in (folder, *folder.parents):
-        for name in ENVIRONMENT_FILE_NAMES:
-            if (candidate_dir / name).is_file():
-                return candidate_dir / name
-    return None
-
-
 def environment_file_given(explicit: str | None) -> Path | None:
     """``--env``, else ``$DEBUSSY_ENVIRONMENT_FILE``, else ``None``."""
     value = explicit or os.environ.get(ENVIRONMENT_FILE_VARIABLE)
     return Path(value).expanduser() if value else None
 
 
+def pipeline_environment_file(path: Path, explicit: str | None) -> Path:
+    """The environment file of the pipeline file ``path``."""
+    if not path.is_file():
+        raise CliError(f"No such file: {path}")
+    found = (
+        environment_file_given(explicit)
+        or find_environment_file(path)
+        or nearest_environment_file(Path.cwd())  # the project's, from a folder in it
+    )
+    if found is None:
+        raise CliError(
+            f"No environment.yaml found next to {path} or in its parent "
+            f"folders; pass --env or set {ENVIRONMENT_FILE_VARIABLE}"
+        )
+    return found
+
+
+def new_environment(
+    given: dict[str, str], questions: Questions, extra: tuple[str, ...] = ()
+) -> dict:
+    """The environment of the answers to the questions of ``debussy init``.
+
+    The ``given`` answers are not asked. ``extra`` are the keys of the command's own
+    questions, for the message about an unknown one.
+    """
+    keys = [*dict.fromkeys(q.key for q in scaffold.questions()), *extra]
+    unknown = sorted(set(given) - set(keys))
+    if unknown:
+        raise CliError(
+            f"There is no question {', '.join(unknown)}: the keys are {', '.join(keys)}"
+        )
+
+    def ask(question, default):
+        return questions.answer(question.text, default, question.choices)
+
+    environment = scaffold.build_environment(scaffold.ask_all(ask, given))
+    # Write only an environment that loads.
+    ConfigEnvironment.load_from_dict(environment, source="The environment")
+    return environment
+
+
 def cmd_init(args, out, ask_input=input) -> int:
     path = Path(args.file)
     if path.exists() and not args.force:
         raise CliError(f"{path} exists: pass --force to overwrite it")
-    given = dict(args.values)
-    keys = list(dict.fromkeys(q.key for q in scaffold.questions()))
-    unknown = sorted(set(given) - set(keys))
-    if unknown:
-        raise CliError(
-            f"init has no question {', '.join(unknown)}: the keys are {', '.join(keys)}"
-        )
-
-    def ask(question, default):
-        if args.no_input:
-            return default
-        choices = f" ({'/'.join(question.choices)})" if question.choices else ""
-        try:
-            return ask_input(f"{question.text}{choices} [{default}]: ").strip()
-        except EOFError:  # input ended: keep the defaults
-            return default
-
-    environment = scaffold.build_environment(scaffold.ask_all(ask, given))
-    # Write only an environment that loads.
-    ConfigEnvironment.load_from_dict(environment, source=str(path))
+    environment = new_environment(
+        dict(args.values), Questions(ask_input, args.no_input)
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(scaffold.render_environment(environment))
     ConfigEnvironment.load_from_file(str(path))

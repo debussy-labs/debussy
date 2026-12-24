@@ -83,15 +83,19 @@ The date a run is for, and the window of data it covers (`data_interval_start` t
 
 The JSON file `debussy run` writes for each run (under `.debussy/local/runs/` by default): each task's params, result and error. `--resume` continues a run from it.
 
+### Project
+
+A folder with one environment file and the pipelines that use it, as `debussy new project` creates it. Its root is the folder of the environment file.
+
 ### Local home
 
-The folder `debussy run` keeps its files in: `.debussy/local`, or the folder `DEBUSSY__LOCAL__HOME` names. It holds the run summaries, downloaded JARs, and, with `--local`, the storage folders and the DuckDB warehouse.
+The folder `debussy run` keeps its files in: `.debussy/local` in the root of the [project](#project), or the folder `DEBUSSY__LOCAL__HOME` names. It holds the run summaries, downloaded JARs, and, with `--local`, the storage folders and the DuckDB warehouse.
 
 ## The environment
 
 ### Environment
 
-The YAML file that says where pipelines run: the platform, the warehouse, the [layers](#layer) and the engines ([ADR-0015](docs/adr/0015-the-environment-file-is-the-platform.md)). One environment serves many pipelines, and a pipeline names no cloud or warehouse of its own. `debussy init` writes one.
+The YAML file that says where pipelines run: the platform, the warehouse, the [layers](#layer) and the engines ([ADR-0015](docs/adr/0015-the-environment-file-is-the-platform.md)). One environment serves many pipelines, and a pipeline names no cloud or warehouse of its own. `debussy new project` and `debussy init` write one.
 
 _Avoid:_ "config" alone; say "environment" or "pipeline YAML".
 

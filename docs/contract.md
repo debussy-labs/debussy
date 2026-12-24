@@ -141,19 +141,20 @@ The sections `platform`, `providers`, `warehouse`, `layers` and `engines`, and t
 
 ## The debussy command
 
-The commands `init`, `env check`, `env create`, `plan`, `validate`, `run` and `migrate`, their options as `debussy <command> --help` shows them, and these outputs:
+The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `init`, `env check`, `env create`, `plan`, `validate`, `run` and `migrate`, their options as `debussy <command> --help` shows them, and these outputs:
 
 - `debussy plan --format json`, and the JSON run summary that `debussy run` writes: a minor release may add fields, but does not remove or rename one.
 - `debussy plan` in the `text`, `tree`, `mermaid` and `dot` formats is for people: its layout may change.
+- The files that `debussy new` and `debussy schema generate` write are valid in the release that writes them. Their text may change in any release.
 - Messages and logs are for people too: do not parse them.
 
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success: the command did what it was asked, every task succeeded, the pipeline is valid, or `migrate --check` found nothing to change. |
-| `1` | The command ran and found a failure: a task failed, `validate` found a problem, `env check` found something missing or unknown, `migrate --check` found files to change. |
-| `2` | The command could not run: a wrong option or argument, a missing or invalid file, a pipeline or environment that does not load, a missing extra. |
+| `0` | Success: the command did what it was asked, every task succeeded, the pipeline is valid, `schema check` found the table definitions as the source, or `migrate --check` found nothing to change. |
+| `1` | The command ran and found a failure: a task failed, `validate` found a problem, `env check` found something missing or unknown, `schema check` found a table definition that differs from the source, `migrate --check` found files to change. |
+| `2` | The command could not run: a wrong option or argument, a missing or invalid file, a pipeline or environment that does not load, a source database that cannot be read, a missing extra. |
 
 `src/debussy/cli/errors.py` defines them.
 
@@ -161,9 +162,9 @@ The commands `init`, `env check`, `env create`, `plan`, `validate`, `run` and `m
 
 | Variable | What it does |
 | --- | --- |
-| `DEBUSSY_ENVIRONMENT_FILE` | The environment file to use. |
+| `DEBUSSY_ENVIRONMENT_FILE` | The environment file to use. Its folder is the project root. |
 | `DEBUSSY__DAGS_FOLDER` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in pipeline files (`debussy run --root`). |
-| `DEBUSSY__LOCAL__HOME` | The local home of `debussy run` (default `.debussy/local`). |
+| `DEBUSSY__LOCAL__HOME` | The local home of `debussy run` (default `.debussy/local` in the project root, the folder of the environment file). |
 | `DEBUSSY__CONNECTION__<ID>` | A connection for local runs, as JSON. |
 | `DEBUSSY__GCP__<ID>`, `DEBUSSY__AWS__<ID>`, `DEBUSSY__AZURE__<ID>` | A cloud connection's settings for local runs, as JSON. |
 | `DEBUSSY__NOCLOUD__STORAGE_ROOT`, `DEBUSSY__NOCLOUD__WAREHOUSE` | Run with local folders and a DuckDB file (`debussy run --storage-root`, `--warehouse`). |

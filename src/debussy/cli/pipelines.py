@@ -14,11 +14,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from debussy.cli.environment import (
-    ENVIRONMENT_FILE_VARIABLE,
-    environment_file_given,
-    find_environment_file,
-)
+from debussy.cli.environment import pipeline_environment_file
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
 from debussy.cli.graph import RENDERERS, render_graph
 from debussy.core.config.loading import (
@@ -75,16 +71,7 @@ def build_plans(
     """
     if _is_yaml(target):
         path = Path(target)
-        if not path.is_file():
-            raise CliError(f"No such file: {target}")
-        environment = environment_file_given(environment_file) or find_environment_file(
-            path
-        )
-        if environment is None:
-            raise CliError(
-                f"No environment.yaml found next to {target} or in its parent "
-                f"folders; pass --env or set {ENVIRONMENT_FILE_VARIABLE}"
-            )
+        environment = pipeline_environment_file(path, environment_file)
         config, composition_cls = load_yaml_pipeline(path, environment)
     else:
         config, composition_cls = python_pipeline(load_python_target(target))

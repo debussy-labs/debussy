@@ -1,0 +1,256 @@
+"""``debussy schema generate`` and ``check``, on a SQLite source."""
+
+import io
+import json
+import sqlite3
+
+import pytest
+import yaml
+
+from debussy import cli
+from debussy.cli.schema import definition
+from debussy.cli.schema.definition import SourceColumn, holds
+from debussy.core.contracts.table import Table
+from debussy.core.contracts.types import NativeColumn, parse
+
+COMPOSITION = """\
+composition_type: rdbms_ingestion
+os_env_prefix: SHOP
+name: shop
+source: {type: sqlite, name: shop, connection: shop_db}
+pipeline: {id: shop, schedule: "@daily", start_date: {year: 2026, month: 1, day: 1}}
+movements:
+  - name: orders
+    extraction_query: >
+      SELECT id, customer, total FROM orders
+      WHERE updated_at >= '{{ ${SHOP_WINDOW_START} }}'
+    extract_connection_id: local
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/orders.yaml
+    data_partitioning:
+      storage_partition_schema: _load_flag=incr/_ts_window_start={{ ${SHOP_WINDOW_START} }}/region=br
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d%H') }}"
+  - name: clients
+    extraction_query: SELECT name FROM clients
+    extract_connection_id: local
+    data_partitioning: {storage_partition_schema: _load_flag=full}
+"""
+ENVIRONMENT = """\
+warehouse: {type: duckdb}
+layers:
+  raw: {raw_vault_bucket: ./lake/raw, raw_dataset: raw}
+  clean: {trusted_dataset: trusted}
+  reverse_etl:
+    {reverse_etl_bucket: ./lake/retl, reverse_etl_dataset: retl, temp_dataset: temp}
+"""
+
+
+def alter(path, sql):
+    connection = sqlite3.connect(path)
+    connection.executescript(sql)
+    connection.close()
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    alter(
+        tmp_path / "shop.db",
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT NOT NULL,"
+        " total NUMERIC, updated_at TIMESTAMP); CREATE TABLE clients (name TEXT);",
+    )
+    (tmp_path / "composition.yaml").write_text(COMPOSITION)
+    (tmp_path / "environment.yaml").write_text(ENVIRONMENT)
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__SHOP_DB",
+        json.dumps({"type": "sqlite", "path": str(tmp_path / "shop.db")}),
+    )
+    return tmp_path
+
+
+def schema(project, action, *argv, pipeline="composition.yaml"):
+    out = io.StringIO()
+    code = cli.main(["schema", action, str(project / pipeline), *argv], out=out)
+    return code, out.getvalue()
+
+
+def test_generate_writes_a_definition_per_movement(project, capsys):
+    code, out = schema(project, "generate")
+    assert code == 0
+    text = (project / "orders.yaml").read_text()
+    assert "data_type: VARCHAR  # TODO: NUMERIC without a precision" in text
+    assert "orders.total is written as VARCHAR with a TODO" in capsys.readouterr().err
+    written = yaml.safe_load(text)
+    assert written["type_system"] == "iso"
+    assert written["fields"][:3] == [
+        {"name": "id", "data_type": "BIGINT", "constraint": "REQUIRED"},
+        {"name": "customer", "data_type": "VARCHAR", "constraint": "REQUIRED"},
+        {"name": "total", "data_type": "VARCHAR"},
+    ]
+    assert [f["name"] for f in written["fields"][3:]] == [
+        "_load_flag",
+        "_ts_window_start",
+        "region",
+        "_hash_key",
+    ]
+    assert written["partitioning"] == {
+        "field": "_ts_window_start",
+        "type": "time",
+        "granularity": "HOUR",
+    }
+    # The movement that names no file gets one, and the key to add.
+    assert (project / "table_schemas/clients.yaml").is_file()
+    assert (
+        "raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/clients.yaml"
+    ) in out
+    assert (
+        Table.load_from_file(str(project / "orders.yaml")).partitioning.type == "HOUR"
+    )
+
+
+def test_generate_keeps_a_file_unless_forced(project):
+    (project / "orders.yaml").write_text("mine")
+    code, out = schema(project, "generate", "--movement", "orders")
+    assert code == 0
+    assert "kept" in out
+    assert (project / "orders.yaml").read_text() == "mine"
+    assert not (project / "table_schemas").exists()
+    schema(project, "generate", "--movement", "orders", "--force")
+    assert "type_system: iso" in (project / "orders.yaml").read_text()
+
+
+def test_check_lists_what_changed_in_the_source(project):
+    schema(project, "generate", "--movement", "orders")
+    assert schema(project, "check", "--movement", "orders") == (0, "orders: ok\n")
+    # The user resolved the TODO.
+    file = project / "orders.yaml"
+    file.write_text(file.read_text().replace("VARCHAR  # TODO", "DECIMAL(12, 2)  #"))
+    assert schema(project, "check", "--movement", "orders")[0] == 0
+    alter(
+        project / "shop.db",
+        "DROP TABLE orders; CREATE TABLE orders"
+        " (id INTEGER, customer BLOB, total NUMERIC, updated_at TIMESTAMP)",
+    )
+    file.write_text(file.read_text().replace("name: id", "name: old_id"))
+    code, out = schema(project, "check", "--movement", "orders")
+    assert code == 1
+    assert out.splitlines() == [
+        "orders: differs",
+        "  missing  id (BIGINT)",
+        "  retyped  customer: VARCHAR, now VARBINARY",
+        "  extra    old_id (BIGINT)",
+    ]
+
+
+def test_a_definition_in_the_pipeline_is_compared_and_not_written(project):
+    inline = COMPOSITION.replace(
+        "raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/orders.yaml",
+        "raw_table_definition: {type_system: iso, fields: [{name: id, data_type: BIGINT}]}",
+    )
+    (project / "inline.yaml").write_text(inline)
+    only = ("--movement", "orders")
+    code, out = schema(project, "generate", *only, pipeline="inline.yaml")
+    assert (code, "in the pipeline" in out) == (0, True)
+    code, out = schema(project, "check", *only, pipeline="inline.yaml")
+    assert code == 1
+    assert "missing  customer (VARCHAR)" in out
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (
+            ("--movement", "nope"),
+            "No movement 'nope': the movements are orders, clients",
+        ),
+        (("--movement", "clients"), "clients has no raw_table_definition"),
+        (("--movement", "orders"), "debussy schema generate writes it"),
+    ],
+)
+def test_what_check_cannot_read_exits_with_2(project, capsys, argv, message):
+    assert schema(project, "check", *argv)[0] == 2
+    assert message in capsys.readouterr().err
+
+
+def test_a_query_that_fails_names_its_movement(project, capsys):
+    text = COMPOSITION.replace("SELECT name FROM", "SELECT nope FROM")
+    (project / "composition.yaml").write_text(text)
+    assert schema(project, "generate")[0] == 2
+    assert "clients: cannot describe the extraction query" in capsys.readouterr().err
+    assert not (project / "orders.yaml").exists()
+
+
+def test_a_pipeline_without_a_source_fails_with_a_message(project, capsys):
+    (project / "composition.yaml").write_text(
+        "composition_type: reverse_etl_warehouse_to_rdbms\n"
+    )
+    assert schema(project, "check")[0] == 2
+    assert "is for rdbms_ingestion" in capsys.readouterr().err
+
+
+def test_a_missing_database_file_is_not_created(project, capsys, monkeypatch):
+    path = project / "nope.db"
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__SHOP_DB",
+        json.dumps({"type": "sqlite", "path": str(path)}),
+    )
+    assert schema(project, "check")[0] == 2
+    assert "does not exist" in capsys.readouterr().err
+    assert not path.exists()
+
+
+def test_a_comment_and_a_type_the_warehouse_lacks():
+    columns = definition.source_columns(
+        [
+            NativeColumn("price$", "x", comment='Net: "${PRICE}"\n# in $$'),
+            NativeColumn("area", "geometry"),
+        ],
+        lambda column: "BIGINT" if column.type == "x" else "DECIMAL(76, 2)",
+        "duckdb",
+    )
+    assert columns[1].type == "DECIMAL(76, 2)"
+    assert "38" in columns[1].reason
+    text = definition.render(columns, [], "DAY")
+    assert "partitioning" not in text
+    from yaml_env_var_parser import load
+
+    field = load(io.StringIO(text))["fields"][0]
+    assert field["name"] == "price$"
+    assert field["description"] == 'Net: "{PRICE}" # in $'
+
+
+@pytest.mark.parametrize(
+    ("declared", "source", "expected"),
+    [
+        ("BIGINT", "INTEGER", True),
+        ("SMALLINT", "INTEGER", False),
+        ("DECIMAL(20, 0)", "BIGINT", True),
+        ("DECIMAL(20, 2)", "BIGINT", False),
+        ("DECIMAL(12, 4)", "DECIMAL(10, 2)", True),
+        ("DECIMAL(10, 4)", "DECIMAL(10, 2)", False),
+        ("VARCHAR", "CHAR(3)", True),
+        ("VARCHAR(20)", "VARCHAR(50)", False),
+        ("VARCHAR(20)", "VARCHAR", False),
+        ("VARCHAR", "JSON", True),
+        ("VARCHAR", "BIGINT", False),
+        ("TIMESTAMP", "TIMESTAMP(3)", True),
+        ("TIMESTAMP(3)", "TIMESTAMP", False),
+        ("TIMESTAMP WITH TIME ZONE", "TIMESTAMP", False),
+        ("DOUBLE PRECISION", "REAL", True),
+        ("REAL", "DOUBLE PRECISION", False),
+        ("INTERVAL YEAR TO MONTH", "INTERVAL DAY TO SECOND", False),
+        ("BIGINT ARRAY", "INTEGER ARRAY", True),
+        ("BIGINT", "INTEGER ARRAY", False),
+    ],
+)
+def test_whether_a_declared_type_holds_the_source_one(declared, source, expected):
+    assert holds(parse(declared), parse(source)) is expected
+
+
+def test_an_array_is_compared_by_its_values():
+    table = Table.load_from_dict(
+        {
+            "type_system": "iso",
+            "fields": [{"name": "tags", "data_type": "VARCHAR ARRAY"}],
+        }
+    )
+    column = SourceColumn("tags", "VARCHAR ARRAY", True, None)
+    assert definition.differences(table, [column], []) == []

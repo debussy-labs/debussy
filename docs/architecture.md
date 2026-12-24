@@ -23,7 +23,7 @@ The top-level packages of `debussy` follow the Acyclic Dependencies Principle: i
 ```mermaid
 %%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 340}}}%%
 flowchart TB
-  cli["<b>cli</b><br/>init, env, plan, validate, run, migrate"]
+  cli["<b>cli</b><br/>new, schema, init, env, plan, validate, run, migrate"]
   subgraph orchestrator
     integrations["<b>airflow.integrations</b><br/>clouds, sftp, rdbms"]
     airflow["<b>airflow</b><br/>DAGs, tasks, operators"]
@@ -352,7 +352,7 @@ flowchart LR
     sftp["transfer.sftp"]
     other["a provider of<br/>another distribution"]
   end
-  decl["Declarations in each package's __init__<br/>WAREHOUSES, WAREHOUSE_CONNECTIONS, RDBMS, BUCKETS, BUCKET_URIS,<br/>FILE_SYSTEMS, STORAGE_SCHEMES, STORAGE_DESTINATIONS,<br/>SPARK_RUNNERS, SPARK_STORAGE, SECRET_STORES,<br/>LOCAL_ACTIONS, SCAFFOLD, ENVIRONMENT, EXTRAS"]
+  decl["Declarations in each package's __init__<br/>WAREHOUSES, WAREHOUSE_SQL, WAREHOUSE_CONNECTIONS, RDBMS, BUCKETS, BUCKET_URIS,<br/>FILE_SYSTEMS, STORAGE_SCHEMES, STORAGE_DESTINATIONS,<br/>SPARK_RUNNERS, SPARK_STORAGE, SECRET_STORES,<br/>LOCAL_ACTIONS, SCAFFOLD, ENVIRONMENT, EXTRAS"]
   reg["debussy.registry.providers.declared(name)<br/>merges the dictionaries"]
   providers --> decl
   decl --> reg
@@ -366,16 +366,16 @@ flowchart LR
 
 The box lists the main declarations read through `declared()` on 2.0.0rc2; the full list, with what each one means, belongs in the wiki's "Where to add things". What only Airflow has for a provider (operators, hooks, its connections) is in the integrations, which `debussy.registry.orchestrators` finds and the Airflow orchestrator loads ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 
-A relational database is declared in `RDBMS`: its name and the module with its aliases, drivers, read-only statement, upsert and column types ([ADR-0045](adr/0045-each-database-has-one-entry-in-a-registry.md)). The engines and the orchestrators ask `debussy.routing.rdbms` for the entry of the type a pipeline or a connection gives, so they name no database.
+A relational database is declared in `RDBMS`: its name and the module with its aliases, drivers, read-only statement, upsert, column types and the functions that list its tables and describe a query, for `debussy new pipeline` and `debussy schema` ([ADR-0045](adr/0045-each-database-has-one-entry-in-a-registry.md)). The engines and the orchestrators ask `debussy.routing.rdbms` for the entry of the type a pipeline or a connection gives, so they name no database.
 
 ### Adding a relational database
 
 Oracle, for example, takes these changes and none in the engines, the pipelines or the local orchestrator:
 
-1. **Its provider**, `src/debussy/provider/database/oracle/`: the entry, with the aliases, the driver, the JDBC class and URL, the read-only statement and the two maps of column types. With an upsert, it is also a destination of the reverse ETL. The package's `__init__.py` declares the entry in `RDBMS`.
+1. **Its provider**, `src/debussy/provider/database/oracle/`: the entry, with the aliases, the driver, the JDBC class and URL, the read-only statement, the two maps of column types, and the functions `tables`, `describe` and `quote`. With an upsert, it is also a destination of the reverse ETL. The package's `__init__.py` declares the entry in `RDBMS`.
 2. **`pyproject.toml`**: the package in the entry points `debussy.providers`, and an extra with the driver (`oracle`). Install the clone again after changing it.
 3. **Airflow**, in `orchestrator/airflow/integrations/rdbms.py`: the type of its Airflow connections, the Airflow provider package with their hook, and the extra that installs it (`airflow-oracle`). A database with a reader of its own (`read_query`), such as Ingres, skips this step: Airflow reads it as a local run does.
-4. **Tests**: each native type to ISO and back, in `tests/provider/test_rdbms.py`.
+4. **Tests**: each native type to ISO and back, in `tests/provider/test_rdbms.py`, and what its catalog says of a query, in `tests/provider/test_rdbms_catalog.py`.
 
 The docstring of `debussy.routing.rdbms` lists every name an entry can have. A document store, such as MongoDB, is not in this registry, whose entries have SQL, JDBC and column types: it needs a declaration and a router of its own.
 

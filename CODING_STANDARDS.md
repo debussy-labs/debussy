@@ -92,7 +92,8 @@ What users may rely on is listed in [docs/contract.md](docs/contract.md). For a 
 - [ty](https://docs.astral.sh/ty/) checks types (`make ty`). It does not block CI yet; do not add new findings.
 - Python 3.11.5 is the floor: use what 3.11 has, not newer syntax.
 - Dependencies are locked in `uv.lock`: after a change to `pyproject.toml`, run `uv lock` and commit it.
-- `make check` runs what the "Lint and test" job runs, with the coverage. Run it before pushing. Coverage is reported on each pull request (Codecov) and does not fail it: new code comes with tests that cover it.
+- `make check` runs what the "Lint and test" job runs, with the coverage. Run it before pushing. New code comes with tests that cover it.
+- Every module (a file of `src/debussy`) keeps at least 90% of its lines covered. A pull request leaves each module that it adds or changes at 90% or more. Codecov reports the coverage, with that of the Spark tests, on each pull request; it does not fail it, so check the numbers before you merge. Cover behavior, not lines: do not exclude code from the measure (`# pragma: no cover`) to reach the number.
 
 ## Documentation
 
