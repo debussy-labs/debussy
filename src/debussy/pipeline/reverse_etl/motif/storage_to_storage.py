@@ -96,11 +96,11 @@ class StorageToStorageMotif(MotifBase):
                     "destination_connection_id": self.destination_connection_id,
                     "storage_conn_id": self.storage_conn_id,
                 },
-                templated={"source_uri", "destination_uri"},
-                requires=(
+                templated=frozenset({"source_uri", "destination_uri"}),
+                requires=frozenset(
                     {Capability.NATIVE_OPERATOR}
                     if airflow_only(self.destination_type)
-                    else set()
+                    else ()
                 ),
             )
         ]

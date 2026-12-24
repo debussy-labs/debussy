@@ -235,8 +235,8 @@ class ConfigEnvironment:
         # Buckets go out as URIs, so a pipeline can write
         # ``${DEBUSSY__ARTIFACT_BUCKET}/path`` whatever form the file uses.
         for key in BUCKET_KEYS:
-            if values.get(key) is not None:
-                values[key] = self.storage_uri(values[key])
+            if (bucket := values.get(key)) is not None:
+                values[key] = self.storage_uri(bucket)
         if self.warehouse is not None:
             values["warehouse"] = self.warehouse.type
         values["catalog"] = self.catalog
@@ -409,7 +409,7 @@ class ConfigEnvironment:
                     f"The {runner} runner runs on a {platform} platform; this "
                     f"environment's platform is {provider_type}"
                 )
-            if platform and not (provider.project and provider.region):
+            if platform and not (provider and provider.project and provider.region):
                 raise EnvironmentConfigError(
                     f"The {runner} runner needs the platform's project and region"
                 )
