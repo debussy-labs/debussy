@@ -60,7 +60,7 @@ Common options:
 
 Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
 
-`validate`, `schema check` and `env check` print their result as JSON with `--json`, for scripts and CI: [the fields](contract.md#json-output).
+`validate`, `schema check` and `env check` print their result as JSON with `--json`, for scripts and CI: [the fields](contract.md#json-output). An AI coding assistant can drive these commands with [the agent skill](agent-skill.md).
 
 ## A new project and its pipelines
 

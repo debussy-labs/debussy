@@ -181,4 +181,5 @@ Without `--no-input`, both ask what to write: the platform and the warehouse, th
 - **A cloud:** `debussy init` without `--set` asks for the platform and the warehouse; `debussy env create` creates the buckets and datasets.
 - **Airflow:** one `load_dags` file builds a DAG for every pipeline ([Deploying to Airflow](https://github.com/debussy-labs/debussy/wiki/User's-Guide#deploying-to-airflow)).
 - **More options:** [local runs](local.md) covers credentials, partial reprocessing (`--only`, `--from`, `--resume`) and what runs only on Airflow.
+- **An AI coding assistant:** [the agent skill](agent-skill.md) teaches it to create, check and run your pipelines.
 - **Questions:** [Discord](https://discord.gg/etUmCjHMSt) or [GitHub issues](https://github.com/debussy-labs/debussy/issues).

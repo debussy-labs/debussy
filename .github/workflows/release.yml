@@ -4,10 +4,13 @@ name: Release
 # PyPI trusted publisher settings: owner debussy-labs, repository debussy,
 # workflow release.yml, environment pypi.
 #
-# After publishing, a GitHub Release with generated notes is created for the tag.
+# After publishing, a GitHub Release with generated notes is created for the tag, and
+# the agent plugin (plugins/debussy) gets its own tag, debussy--v<version>. A final
+# version also moves the branch plugin-release, where the marketplace reads the plugin.
 #
-# To release: set __version__ in src/debussy/__init__.py, merge it, then push a tag
-# that matches it (version 2.0.0 is tag v2.0.0).
+# To release: set __version__ in src/debussy/__init__.py and the version in
+# plugins/debussy/.claude-plugin/plugin.json (a test compares them), merge it,
+# then push a tag that matches it (version 2.0.0 is tag v2.0.0).
 
 on:
   push:
@@ -103,6 +106,36 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             dist/*
+
+  tag-plugin:
+    name: Tag the agent plugin
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the tag and move the branch
+    steps:
+      - uses: actions/checkout@v7
+
+      # Claude Code resolves the version range of a plugin that depends on this one
+      # against the tags <plugin>--v<version> of the repository.
+      - name: Create the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -er .version plugins/debussy/.claude-plugin/plugin.json)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/debussy--v$version" -f "sha=$GITHUB_SHA"
+
+      # .claude-plugin/marketplace.json installs the plugin from this branch: the skill
+      # on main can name a command that is not on PyPI yet.
+      - name: Move the plugin-release branch to a final version
+        if: ${{ !contains(github.ref_name, 'dev') && !contains(github.ref_name, 'a') && !contains(github.ref_name, 'b') && !contains(github.ref_name, 'rc') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/plugin-release" \
+            -f "sha=$GITHUB_SHA" -F force=true
 
   announce:
     name: Announce on Discord
