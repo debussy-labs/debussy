@@ -347,3 +347,24 @@ def test_the_names_and_the_columns_left_out_of_a_query():
     assert {"id", "name", "at", "deleted"} <= names
     assert not {"orders", "upper", "date", "label", "no", "email", "ssn"} & names
     assert query.left_out == {"ssn", "e mail"}
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "-- left out: email, phone",
+        "--Left Out:email,phone",
+        "/* left out: email, phone */",
+        "/* left out:\n   email,\n   phone */",
+        "-- left out: email\n-- left out: phone",
+    ],
+)
+def test_the_columns_left_out_are_in_either_kind_of_comment(comment):
+    query = Query(f"SELECT id\n{comment}\nFROM orders")
+    assert query.left_out == {"email", "phone"}
+    assert query.table == "orders"
+
+
+def test_other_comments_and_texts_leave_no_column_out():
+    sql = "SELECT id, '-- left out: a' AS t -- not left out: b\nFROM orders /* email */"
+    assert Query(sql).left_out == set()

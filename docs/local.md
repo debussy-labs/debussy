@@ -137,9 +137,12 @@ orders: ok
 To ingest it, add it to the query and run `debussy schema generate` with `--force`, or add it to the table definition by hand. To leave it out on purpose, such as personal data, name it in a comment of the query, and `check` no longer reports it:
 
 ```sql
-SELECT id, customer, total /* left out: email, phone */
+SELECT id, customer, total
+-- left out: email, phone
 FROM orders
 ```
+
+`/* left out: email, phone */` is the same. Use it when the YAML folds the query into one line (`extraction_query: >`), where a `--` would comment out the rest of the query.
 
 It looks for new columns when the query is a plain `SELECT` from one table, as `debussy new pipeline` writes it. For a query with a `JOIN`, a `UNION`, a `GROUP BY`, a `WITH` or a subquery in its `FROM`, or a table whose columns the user may not all read, it says that it did not, and the exit code does not change.
 

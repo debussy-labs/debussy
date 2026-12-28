@@ -12,7 +12,10 @@ _TOKEN = re.compile(
     r'|(?P<quoted>"[^"]+"|`[^`]+`|\[[^\]]+\])|(?P<word>\w+)|(?P<symbol>\S)',
     re.DOTALL,
 )
-_LEFT_OUT = re.compile(r"/\*\s*left\s+out\s*:(.*?)\*/", re.DOTALL | re.IGNORECASE)
+#: ``-- left out: a, b`` or ``/* left out: a, b */``.
+_LEFT_OUT = re.compile(
+    r"(?:--|/\*)\s*left\s+out\s*:(.*?)(?:\*/)?", re.DOTALL | re.IGNORECASE
+)
 #: What reads more than the rows of one table, or groups them.
 _NOT_ONE_TABLE = {
     "APPLY",
@@ -32,18 +35,17 @@ class Query:
     """An extraction query, as its text has it."""
 
     def __init__(self, sql: str):
-        #: The names in its ``/* left out: a, b */`` comments, in lower case.
+        tokens = [(match.lastgroup, match[0]) for match in _TOKEN.finditer(sql)]
+        comments = [text for kind, text in tokens if kind == "comment"]
+        #: The names in its ``left out: a, b`` comments, in lower case.
         self.left_out = {
             name.strip().strip('"`[]').lower()
-            for names in _LEFT_OUT.findall(sql)
-            for name in names.split(",")
+            for comment in comments
+            if (match := _LEFT_OUT.fullmatch(comment))
+            for name in match[1].split(",")
             if name.strip()
         }
-        self._tokens = [
-            (match.lastgroup, match[0])
-            for match in _TOKEN.finditer(sql)
-            if match.lastgroup != "comment"
-        ]
+        self._tokens = [token for token in tokens if token[0] != "comment"]
         #: The only table it reads, as written there, or ``None``.
         self.table: str | None = None
         #: The words of the table's name.
