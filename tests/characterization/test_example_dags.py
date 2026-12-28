@@ -24,6 +24,7 @@ pytest.importorskip("airflow")
 from airflow.configuration import conf
 from airflow.sdk import DAG
 
+from debussy import __version__
 from debussy.orchestrator.airflow.dag import loader
 from tests.characterization.dag_snapshot import dag_to_snapshot, dump
 
@@ -41,7 +42,12 @@ FIXED_ENV = {
 # Parsing a DAG must not need any connection: the scheduler may not have them.
 UNSET_ENV = ("AIRFLOW_CONN_GOOGLE_CLOUD_DEBUSSY", "AIRFLOW_CONN_MYSQL_DEV")
 
-DAGS_FOLDER_PLACEHOLDER = "<DAGS_FOLDER>"
+# What changes with the machine or the release, and its name in the snapshots. The
+# version is in the folder of the Spark jobs (tests/test_cli_env.py checks it).
+REPLACEMENTS = (
+    (str(REPO_ROOT), "<DAGS_FOLDER>"),
+    (f"/debussy/{__version__}/", "/debussy/<VERSION>/"),
+)
 
 
 def _example_files():
@@ -101,9 +107,8 @@ def test_every_example_yaml_is_loaded():
 
 @pytest.mark.parametrize("example_file", list(_example_params()))
 def test_example_dag_matches_snapshot(example_environment, example_file):
-    replacements = [(str(REPO_ROOT), DAGS_FOLDER_PLACEHOLDER)]
     for dag_id, dag in sorted(_build_dags(example_file).items()):
-        actual = dump(dag_to_snapshot(dag, replacements))
+        actual = dump(dag_to_snapshot(dag, REPLACEMENTS))
         snapshot_file = SNAPSHOTS_DIR / f"{dag_id}.json"
 
         if UPDATE or not snapshot_file.exists():

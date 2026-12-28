@@ -14,8 +14,10 @@ the result with a JSON snapshot in `snapshots/`. A snapshot records:
   of Python operators
 
 Values that are not plain data are reduced to a stable name, the repository
-path is replaced with `<DAGS_FOLDER>`, and dummy Airflow connections are set
-through environment variables, so the snapshots are the same on every machine.
+path is replaced with `<DAGS_FOLDER>`, Debussy's version in the folder of the
+Spark jobs with `<VERSION>`, and dummy Airflow connections are set through
+environment variables, so the snapshots are the same on every machine and in
+every release.
 
 ## When a snapshot test fails
 
