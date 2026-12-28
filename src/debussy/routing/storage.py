@@ -163,13 +163,8 @@ def copy_file(
         return write_file(
             destination_uri, read_file(source_uri, conn_id=storage_conn_id)
         )
-    destinations = declared("STORAGE_DESTINATIONS")
-    if destination_type not in destinations:
-        known = ", ".join(sorted([*destinations, "local"]))
-        raise ValueError(
-            f"Unsupported destination_type {destination_type!r}: use {known}"
-        )
-    copier = destinations[destination_type]
+    check_destination_type(destination_type)
+    copier = declared("STORAGE_DESTINATIONS")[destination_type]
     if copier is None:
         raise ValueError(
             f"destination_type {destination_type!r} runs on Airflow only for now"
@@ -178,6 +173,23 @@ def copy_file(
     return getattr(import_module(module), function)(
         source_uri, destination_uri, destination_connection_id, storage_conn_id
     )
+
+
+def destination_types() -> tuple[str, ...]:
+    """The ``storage.to_storage`` destination types, sorted.
+
+    They are ``local`` and the ones the providers declare.
+    """
+    return tuple(sorted({"local", *declared("STORAGE_DESTINATIONS")}))
+
+
+def check_destination_type(destination_type: str) -> None:
+    """Raise a ``ValueError`` when no provider declares ``destination_type``."""
+    known = destination_types()
+    if destination_type not in known:
+        raise ValueError(
+            f"Unsupported destination_type {destination_type!r}: use {', '.join(known)}"
+        )
 
 
 def local_destination_types() -> frozenset[str]:

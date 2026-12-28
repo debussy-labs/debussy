@@ -398,6 +398,8 @@ The last task of a `reverse_etl_warehouse_to_storage` pipeline (`storage.to_stor
 
 Where no provider has a transfer operator (`adls`, or any destination when the platform is AWS or Azure, so the exported file is not in Cloud Storage), Debussy's `StorageToStorageOperator` copies the file with the providers' hooks: it downloads it with the source's hook and uploads it with the destination's. It copies between any two of Cloud Storage, S3, Azure Blob Storage, Azure Data Lake Storage Gen2, SFTP and a local path.
 
+A provider of another distribution adds a type by declaring it in `STORAGE_DESTINATIONS` (see the docstring of `debussy.provider`). Its `destination_uri` is a folder. On Airflow, a type that no Airflow integration declares in `STORAGES` runs the provider's own copy in the task.
+
 `azure_blob` runs on Airflow only for now (`debussy validate` says so). Locally it is `debussy.routing.storage.copy_file`: Cloud Storage and S3 copies run in the cloud (or under the storage root with no cloud), S3 and ADLS uploads use boto3 (`debussy[aws]`) and the ADLS Gen2 library (`debussy[azure]`), and SFTP uploads use paramiko (`debussy[sftp]`). The SFTP connection is a JSON object with the keys of Airflow's SSH connections: `host`, `port`, `user`, `password`, and optionally `private_key`, `private_key_passphrase`, `key_file` and `no_host_key_check` (by default the host must be in the system's known hosts):
 
 ```bash

@@ -239,3 +239,81 @@ def test_a_source_outside_cloud_storage_uses_the_generic_operator():
     assert task.keep_file_name is True
     task = operator("gcs", "gs://partner/in/data.parquet", source=source)
     assert (task.destination_type, task.keep_file_name) == ("gcs", False)
+
+
+@pytest.fixture
+def bucket(monkeypatch):
+    """The objects of a fake Cloud Storage bucket, ``exports``: name -> bytes."""
+    from fnmatch import fnmatch
+
+    from airflow.providers.google.cloud.hooks.gcs import GCSHook
+
+    objects = {}
+
+    def download(self, bucket_name, object_name, filename=None):
+        assert (bucket_name, self.gcp_conn_id) == ("exports", "warehouse")
+        if filename is None:
+            return objects[object_name]
+        with open(filename, "wb") as file:
+            file.write(objects[object_name])
+        return filename
+
+    def upload(self, bucket_name, object_name, filename=None, data=None, **kwargs):
+        assert (bucket_name, self.gcp_conn_id) == ("exports", "warehouse")
+        if filename is not None:
+            with open(filename, "rb") as file:
+                data = file.read()
+        objects[object_name] = data
+
+    def list_(self, bucket_name, prefix=None, match_glob=None):
+        return [
+            name
+            for name in objects
+            if name.startswith(prefix or "") and fnmatch(name, match_glob or "*")
+        ]
+
+    monkeypatch.setenv("AIRFLOW_CONN_WAREHOUSE", "google-cloud-platform://")
+    monkeypatch.setattr(GCSHook, "download", download)
+    monkeypatch.setattr(GCSHook, "upload", upload)
+    monkeypatch.setattr(GCSHook, "list", list_)
+    monkeypatch.setattr(GCSHook, "delete", lambda self, _, name: objects.pop(name))
+    return objects
+
+
+def test_the_cloud_storage_hook_copies_reads_and_lists(bucket, tmp_path):
+    from debussy.orchestrator.airflow import storages
+
+    source = tmp_path / "data.csv"
+    source.write_bytes(b"id\n1\n")
+    generic(
+        source_uri=str(source),
+        destination_uri="gs://exports/in/part-1.csv",
+        source_type="local",
+        destination_type="gcs",
+        destination_conn_id="warehouse",
+    ).execute({})
+    bucket["in/part-0.csv"] = b"id\n0\n"
+    bucket["in/other.csv"] = b""
+    assert storages.list_files("gs://exports/in/part-*.csv", "warehouse") == [
+        "gs://exports/in/part-0.csv",
+        "gs://exports/in/part-1.csv",
+    ]
+    assert storages.read("gs://exports/in/part-1.csv", "warehouse") == b"id\n1\n"
+    copy = tmp_path / "copy.csv"
+    storages.download("gs://exports/in/part-0.csv", str(copy), "warehouse")
+    assert copy.read_bytes() == b"id\n0\n"
+
+
+def test_the_cloud_storage_hook_replaces_only_its_directory(bucket):
+    from debussy.orchestrator.airflow import storages
+
+    bucket.update({"raw/films/old.parquet": b"old", "raw/films_2/keep.parquet": b"k"})
+    uri = storages.replace_directory(
+        "gs://exports/raw/films/", "new.parquet", b"new", "warehouse"
+    )
+    assert uri == "gs://exports/raw/films/new.parquet"
+    assert bucket == {"raw/films/new.parquet": b"new", "raw/films_2/keep.parquet": b"k"}
+    storages.delete_directory("gs://exports/raw/films", "warehouse")
+    assert bucket == {"raw/films_2/keep.parquet": b"k"}
+    with pytest.raises(ValueError, match="refusing to empty it"):
+        storages.delete_directory("gs://exports", "warehouse")

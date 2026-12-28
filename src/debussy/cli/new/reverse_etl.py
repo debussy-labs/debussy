@@ -17,12 +17,9 @@ from debussy.cli.new.pipeline import (
     yaml_quoted,
 )
 from debussy.cli.schema.definition import yaml_scalar
-from debussy.pipeline.reverse_etl.motif.storage_to_storage import (
-    DESTINATION_TYPES,
-    FILE_DESTINATIONS,
-)
+from debussy.pipeline.reverse_etl.motif.storage_to_storage import FILE_DESTINATIONS
 from debussy.registry.providers import declared
-from debussy.routing import rdbms
+from debussy.routing import rdbms, storage
 
 TO_DATABASE = "reverse_etl_warehouse_to_rdbms"
 _LOCAL = "local"
@@ -106,7 +103,11 @@ def _movement(request: Request, options: dict) -> Movement:
     name = identifier(options["name"])
     query = _query(name, options, request)
     to_database = request.type == TO_DATABASE
-    kinds = tuple(sorted(rdbms.destinations())) if to_database else DESTINATION_TYPES
+    kinds = (
+        tuple(sorted(rdbms.destinations()))
+        if to_database
+        else storage.destination_types()
+    )
     kind = options.get("destination_type") or questions.require(
         f"{name}: destination type ({'/'.join(kinds)})", "--destination-type"
     )

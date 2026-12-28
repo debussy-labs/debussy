@@ -214,7 +214,10 @@ def test_the_motif_is_a_named_action_with_plain_params():
 
 
 def test_the_motif_refuses_unknown_destination_types():
-    with pytest.raises(ValueError, match="Unsupported destination_type 'ftp'"):
+    message = (
+        "Unsupported destination_type 'ftp': use adls, azure_blob, gcs, local, s3, sftp"
+    )
+    with pytest.raises(ValueError, match=message):
         StorageToStorageMotif(
             destination_type="ftp",
             destination_uri="/x",
