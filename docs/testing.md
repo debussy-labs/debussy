@@ -15,7 +15,6 @@ Every pull request runs `.github/workflows/ci.yml`. Its jobs are:
 | Core without Airflow | The core and the local orchestrator import and run without Airflow installed |
 | Minimal install | `debussy[nocloud]` alone, built and installed as a user does (the other jobs install it in editable mode), with no cloud SDK and no Airflow: `debussy validate` and `debussy run` of the no-cloud examples |
 | No cloud, end to end (3 shards) | The SQLite and DuckDB cases of the end-to-end script (section 5), locally and on Airflow, with pandas and Spark |
-| Agent plugin | `claude plugin validate --strict` on the marketplace and the plugin (`plugins/debussy`). The test suite checks the commands its skill names, and runs them from SQLite to DuckDB (`tests/test_agent_plugin.py`) |
 | Types (ty, not blocking) | `ty check debussy`; its diagnostics do not fail the build yet |
 | Lint and test | Passes when every blocking job above passed: one check that sums them up |
 
@@ -223,7 +222,6 @@ python tests/e2e/matrix.py --rerun-failed
 
 ## 6. Before a release
 
-- The plugin's `version` in `plugins/debussy/.claude-plugin/plugin.json` is the release's, as a semantic version (`2.0.0-rc.3` for `2.0.0rc3`; a test compares them). `release.yml` tags it `debussy--v<version>`.
 - CI is green on the release commit, and `uv build` produces a wheel with the Spark job files (`debussy/engine/spark/*.py`).
 - The end-to-end script passes for every warehouse you can reach.
 - The built wheel installs and runs in a clean virtual environment on the lowest supported Python (3.11), outside the repository. From the repository root:

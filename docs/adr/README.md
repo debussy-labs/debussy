@@ -92,4 +92,3 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0045](0045-each-database-has-one-entry-in-a-registry.md) | Each database has one entry in a registry | Accepted | 2026-12-22 |
 | [0046](0046-times-finer-than-microseconds-are-text-in-the-raw-vault.md) | Times finer than microseconds are text in the raw vault | Accepted | 2026-12-23 |
 | [0047](0047-sql-transformations-run-on-the-warehouse-without-dbt.md) | SQL transformations run on the warehouse, without dbt | Proposed | 2026-12-23 |
-| [0048](0048-the-agent-skill-ships-as-a-plugin-in-this-repository.md) | The agent skill ships as a plugin in this repository | Accepted | 2026-12-24 |

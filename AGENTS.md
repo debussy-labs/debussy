@@ -31,5 +31,4 @@ Run one test file while you work (`pytest tests/test_cli.py -q`), then `make che
 - A change to a generated DAG changes its snapshot on purpose: `DEBUSSY_UPDATE_SNAPSHOTS=1 pytest tests/characterization`, then explain the diff.
 - Pull request titles follow Conventional Commits, `type(scope): description`, for example `fix(spark): pass the JDBC driver to the job`; the types are listed in [CONTRIBUTING.md](CONTRIBUTING.md#pull-requests) and a CI check fails any other title. Pull requests are squash merged, so the title is the commit on `main`; commits inside a branch can use any style. Issue titles are the opposite: an imperative sentence with no prefix.
 - Every pull request adds a `CHANGELOG.md` entry under "Unreleased" and fills in the [pull request template](.github/pull_request_template.md).
-- The agent skill (`plugins/debussy`) is for the users of Debussy, not for work on this repository. A change to a command, its options or its messages changes the skill too; `tests/test_agent_plugin.py` runs its commands.
 - A decision that changes how Debussy is built gets an ADR; a new term gets a glossary entry.

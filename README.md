@@ -83,13 +83,6 @@ sqlite_sakila_ingestion: success (8 success). Summary: .debussy/local/runs/sqlit
 
 The rows are now in DuckDB, in `debussy_raw.sqlite_sakila_film_actor`. The [quickstart guide](https://github.com/debussy-labs/debussy/blob/main/docs/quickstart.md) explains each step and what to try next.
 
-Or let an AI coding assistant do it with you: [the agent skill](https://github.com/debussy-labs/debussy/blob/main/docs/agent-skill.md) takes it from your source database to a pipeline that runs. In Claude Code:
-
-```
-/plugin marketplace add debussy-labs/debussy
-/plugin install debussy@debussy-labs
-```
-
 ## A pipeline
 
 This is the pipeline you just ran ([`composition.yaml`](https://github.com/debussy-labs/debussy/blob/main/examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml), trimmed to its essentials):
@@ -177,7 +170,6 @@ Debussy needs Python 3.11.5+; the Airflow extras need Airflow 3.4+ (Python 3.14 
 | [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) | Install, define an environment and a pipeline, deploy to Airflow, the `debussy` command |
 | [Environment and data layers](https://github.com/debussy-labs/debussy/wiki/Environment-and-data-layers) | The environment file and the TRACER layers |
 | [Local runs](https://github.com/debussy-labs/debussy/blob/main/docs/local.md) | `debussy run` in depth: no cloud, Spark, credentials, partial reprocessing |
-| [Agent skill](https://github.com/debussy-labs/debussy/blob/main/docs/agent-skill.md) | A Claude Code plugin that creates, checks and runs pipelines with you |
 | [Examples](https://github.com/debussy-labs/debussy/tree/main/examples) | Every pipeline type, ready to adapt |
 | [Architecture and decisions](https://github.com/debussy-labs/debussy/blob/main/docs/architecture.md) | How Debussy is built, in diagrams, and the [decision records](https://github.com/debussy-labs/debussy/tree/main/docs/adr) that explain why |
 | [Upgrading from 1.x](https://github.com/debussy-labs/debussy/blob/main/docs/migration.md) | `debussy migrate` and the breaking changes |

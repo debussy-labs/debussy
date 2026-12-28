@@ -173,12 +173,6 @@ The committed JSON of the DAG an example builds (`tests/characterization`). A ch
 
 `tests/e2e/matrix.py`: runs the examples across sources, warehouses, engines, orchestrators and flows. Each case is named `e2e_<orchestrator>_<engine>_<flow>_<from>_<to>`.
 
-### Agent skill
-
-The instructions in `plugins/debussy` that teach an AI coding assistant to create, check and run a project with the `debussy` command. It ships as a Claude Code plugin ([docs/agent-skill.md](docs/agent-skill.md)).
-
-_Avoid:_ "agent" for the skill: the agent is the assistant that reads it.
-
 ### ADR
 
 An Architecture Decision Record in `docs/adr/`: one decision, its context and its consequences. [docs/adr/README.md](docs/adr/README.md) explains how they are written and changed.
