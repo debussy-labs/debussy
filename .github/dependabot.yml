@@ -1,3 +1,5 @@
+# The commit-message prefixes give the pull requests a Conventional Commits title,
+# such as "build(deps): bump ...", which the "Conventional title" check requires.
 version: 2
 updates:
   # Keeps the GitHub Actions used by .github/workflows up to date.
@@ -5,6 +7,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
     groups:
       actions:
         patterns: ["*"]
@@ -19,6 +24,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
     versioning-strategy: lockfile-only
     cooldown:
       default-days: 7
