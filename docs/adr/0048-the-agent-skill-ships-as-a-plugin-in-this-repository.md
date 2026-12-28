@@ -9,4 +9,4 @@
 
 **Consequences.** A pull request that changes a command changes the skill too, and a test fails when it does not. A release bumps two versions, which a test compares. A fix to the skill reaches the users with the next final release, or when a maintainer moves the branch. An MCP server serves clients that cannot run commands, but it is one more process to install and does not teach the workflow: with the JSON output, it can be a thin layer later. The skill's rules on credentials are instructions to an assistant that runs as the user, not a barrier.
 
-**References.** [#213](https://github.com/debussy-labs/debussy/pull/213) (the JSON output), [#205](https://github.com/debussy-labs/debussy/issues/205), [docs/agent-skill.md](../agent-skill.md).
+**References.** [#213](https://github.com/debussy-labs/debussy/pull/213) (the JSON output), [#216](https://github.com/debussy-labs/debussy/pull/216), [#205](https://github.com/debussy-labs/debussy/issues/205), [docs/agent-skill.md](../agent-skill.md).
