@@ -289,7 +289,7 @@
               "gs://my-raw-vault-bucket/mysql/sakila/address/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
               "{\"address_id\": \"bigint\", \"address\": \"string\", \"address2\": \"string\", \"district\": \"string\", \"city_id\": \"bigint\", \"postal_code\": \"string\", \"phone\": \"string\", \"last_update\": \"timestamp\", \"location\": \"binary\", \"_load_flag\": \"string\", \"_ts_window_start\": \"timestamp\", \"_ts_window_end\": \"timestamp\", \"_ts_logical\": \"timestamp\", \"_ts_ingestion\": \"timestamp\", \"_hash_key\": \"string\"}"
             ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/<VERSION>/spark/rdbms_to_storage.py"
           },
           "reference": {
             "project_id": "my-gcp-project"

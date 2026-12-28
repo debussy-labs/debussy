@@ -53,7 +53,7 @@ body:
     attributes:
       label: Debussy version
       description: The output of `debussy --version`.
-      placeholder: debussy 2.0.0rc2
+      placeholder: debussy 2.0.0rc3
     validations:
       required: true
   - type: dropdown
