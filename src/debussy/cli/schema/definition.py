@@ -160,9 +160,30 @@ def render(
     return "\n".join(lines) + "\n"
 
 
+@dataclass(frozen=True)
+class Difference:
+    """A column whose definition differs from the source."""
+
+    #: ``missing`` in the definition, ``retyped`` in the source, or ``extra``: not in the
+    #: source.
+    kind: str
+    column: str
+    #: Its type in the definition, ``None`` when it is missing there.
+    declared: str | None
+    #: Its type in the source, ``None`` when it is not there.
+    source: str | None
+
+    def __str__(self) -> str:
+        if self.declared and self.source:
+            types_ = f": {self.declared}, now {self.source}"
+        else:
+            types_ = f" ({self.declared or self.source})"
+        return f"{self.kind:<8} {self.column}{types_}"
+
+
 def differences(
     table: Table, columns: list[SourceColumn], partition_keys: list[str]
-) -> list[str]:
+) -> list[Difference]:
     """How the definition ``table`` differs from the ``columns`` of the source.
 
     A column declared with a type that holds every value of the source's is the same, and
@@ -174,18 +195,20 @@ def differences(
         for field in table.schema.fields
         if field.name.lower() not in added
     }
-    lines = []
+    found = []
     for column in columns:
         field = declared.pop(column.name.lower(), None)
         if field is None:
-            lines.append(f"missing  {column.name} ({column.type})")
+            found.append(Difference("missing", column.name, None, column.type))
         elif column.is_known:
             array = (field.mode or "").upper() == types.REPEATED
             kind = types.parse(f"{field.type} ARRAY" if array else field.type)
             if not holds(kind, types.parse(column.type)):
-                lines.append(f"retyped  {column.name}: {kind}, now {column.type}")
-    lines += [f"extra    {field.name} ({field.type})" for field in declared.values()]
-    return lines
+                found.append(Difference("retyped", column.name, str(kind), column.type))
+    found += [
+        Difference("extra", field.name, field.type, None) for field in declared.values()
+    ]
+    return found
 
 
 #: The integers, with the digits of their values.

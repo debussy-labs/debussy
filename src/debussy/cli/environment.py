@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
+from debussy.cli.output import print_json
 from debussy.cli.questions import Questions
 from debussy.core.config.environment import ConfigEnvironment, scaffold
 from debussy.core.local import (
@@ -94,15 +95,14 @@ def cmd_init(args, out, ask_input=input) -> int:
     return EXIT_OK
 
 
-def _environment_for_env_command(args, out) -> ConfigEnvironment:
+def _environment_file(args) -> Path:
     path = environment_file_given(args.env) or nearest_environment_file(Path.cwd())
     if path is None:
         raise CliError(
             "No environment.yaml in this folder or its parents; pass --env or "
             f"set {ENVIRONMENT_FILE_VARIABLE}"
         )
-    print(f"Environment: {path.resolve()}", file=out)
-    return ConfigEnvironment.load_from_file(str(path))
+    return path.resolve()
 
 
 def _print_resources(found, out) -> None:
@@ -114,12 +114,37 @@ def _print_resources(found, out) -> None:
         print(line, file=out)
 
 
+def _resources_json(path: Path, found, ok: bool) -> dict:
+    return {
+        "ok": ok,
+        "environment": str(path),
+        "resources": [
+            {
+                "state": resource.state,
+                "kind": resource.kind,
+                "name": resource.name,
+                "keys": resource.keys,
+                "error": resource.error,
+            }
+            for resource in found
+        ],
+    }
+
+
 def cmd_env(args, out, ask_input=input) -> int:
     from debussy.routing import resources
 
-    found = resources.environment_resources(_environment_for_env_command(args, out))
+    path = _environment_file(args)
+    as_json = args.env_command == "check" and args.json
+    if not as_json:
+        print(f"Environment: {path}", file=out)
+    found = resources.environment_resources(ConfigEnvironment.load_from_file(str(path)))
     for resource in found:
         resource.check()
+    if as_json:
+        ok = all(resource.state == resources.OK for resource in found)
+        print_json(_resources_json(path, found, ok), out)
+        return EXIT_OK if ok else EXIT_FAILED
     _print_resources(found, out)
     missing = [r for r in found if r.state == resources.MISSING]
     unknown = [r for r in found if r.state == resources.UNKNOWN]

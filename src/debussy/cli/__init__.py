@@ -1,6 +1,6 @@
 """The ``debussy`` command: validate, plan and run pipelines locally.
 
-    debussy validate pipelines/sales.yaml
+    debussy validate pipelines/sales.yaml [--json]
     debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot]
     debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
     debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
@@ -8,9 +8,10 @@
     debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
     debussy new project shop [--no-input] [--set platform=none]
     debussy new pipeline shop_orders [--source shop_db] [--tables orders,items]
-    debussy schema generate | check pipelines/shop_orders/composition.yaml
+    debussy schema generate pipelines/shop_orders/composition.yaml
+    debussy schema check pipelines/shop_orders/composition.yaml [--strict] [--json]
     debussy init [environment.yaml] [--no-input] [--set project=my-project]
-    debussy env check | debussy env create [--yes]
+    debussy env check [--json] | debussy env create [--yes]
 
 A pipeline is a YAML file with a ``composition_type`` key, or a pipeline
 defined in Python, given as ``path/to/file.py:name`` or ``package.module:name``
@@ -38,6 +39,7 @@ from debussy.cli.environment import (
     find_environment_file,
 )
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, EXIT_USAGE, CliError
+from debussy.cli.output import add_json_argument
 from debussy.cli.pipelines import (
     PLAN_FORMATS,
     build_plan,
@@ -174,6 +176,8 @@ def make_parser() -> argparse.ArgumentParser:
             action.add_argument(
                 "--yes", action="store_true", help="create without asking"
             )
+        else:
+            add_json_argument(action)
 
     plan = commands.add_parser(
         "plan",
@@ -205,6 +209,7 @@ def make_parser() -> argparse.ArgumentParser:
         "validate", help="check that the pipeline loads and can run locally"
     )
     _add_pipeline_arguments(validate)
+    add_json_argument(validate)
 
     run = commands.add_parser("run", help="run the pipeline in this process")
     _add_pipeline_arguments(run)

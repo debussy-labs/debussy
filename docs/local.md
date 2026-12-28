@@ -20,12 +20,12 @@ Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion
 ```bash
 debussy new project shop
 debussy new pipeline shop_orders --source shop_db
-debussy schema check pipelines/shop_orders/composition.yaml
+debussy schema check pipelines/shop_orders/composition.yaml [--json]
 debussy init environment.yaml
-debussy env check
+debussy env check [--json]
 debussy env create
 debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot]
-debussy validate pipelines/sales.yaml
+debussy validate pipelines/sales.yaml [--json]
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 debussy run pipelines/sales.yaml --local
 debussy migrate dags/ [--write] [--check] [--diff]
@@ -59,6 +59,8 @@ Common options:
 `debussy -h` (also `--help`, or `debussy` alone) lists the commands, `debussy <command> -h` shows a command's options, and `debussy -v` (`--version`) prints the version.
 
 Exit codes: 0 when the run succeeded or the pipeline is valid, 1 when it failed or is not valid, 2 for a usage or loading error.
+
+`validate`, `schema check` and `env check` print their result as JSON with `--json`, for scripts and CI: [the fields](contract.md#json-output).
 
 ## A new project and its pipelines
 
@@ -119,7 +121,7 @@ The destination gets every column of `extraction_query_from_temp`, `execution_da
 ## Table definitions from the source
 
 - `debussy schema generate <pipeline> [--movement NAME] [--force]` writes each movement's table definition at its `raw_table_definition`, or at `table_schemas/<movement>.yaml` next to the pipeline when it has none, and prints the key to add. An existing file is kept unless `--force`.
-- `debussy schema check <pipeline> [--movement NAME] [--strict]` compares the table definitions with the source, and lists the missing, extra and retyped columns of each movement, and the new ones of its source table. It exits with 0 when they match and 1 when they differ, so CI can run it; with 2 when the pipeline or the source cannot be read. A new column alone exits with 0, or with 1 with `--strict`.
+- `debussy schema check <pipeline> [--movement NAME] [--strict] [--json]` compares the table definitions with the source, and lists the missing, extra and retyped columns of each movement, and the new ones of its source table. It exits with 0 when they match and 1 when they differ, so CI can run it; with 2 when the pipeline or the source cannot be read. A new column alone exits with 0, or with 1 with `--strict`.
 
 They read `rdbms_ingestion` pipelines, whose source is a database. The database describes the result of the extraction query for the pipeline's first day, without reading a row, in a read-only session. SQL Server has none: it only describes the query, but grant its user only `SELECT`.
 

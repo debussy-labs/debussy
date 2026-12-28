@@ -2,6 +2,7 @@
 the CLI picks (``--env``, ``$DEBUSSY_ENVIRONMENT_FILE``, the nearest file)."""
 
 import io
+import json
 import sys
 from types import SimpleNamespace
 
@@ -85,6 +86,34 @@ def test_check_lists_each_bucket_once_with_its_keys(fake_gcp):
     assert "4 missing: debussy env create creates them." in out
 
 
+def test_check_json(fake_gcp):
+    BUCKETS.add("lake")
+    code, out = env("check", "--json")
+    assert code == cli.EXIT_FAILED
+    result = json.loads(out)
+    assert result["ok"] is False
+    assert result["environment"] == str(fake_gcp.resolve())
+    assert result["resources"][:2] == [
+        {
+            "state": "ok",
+            "kind": "bucket",
+            "name": "gs://lake",
+            "keys": ["landing_bucket", "raw_vault_bucket"],
+            "error": None,
+        },
+        {
+            "state": "missing",
+            "kind": "bucket",
+            "name": "gs://out",
+            "keys": ["reverse_etl_bucket"],
+            "error": None,
+        },
+    ]
+    env("create", "--yes")
+    code, out = env("check", "--json")
+    assert (code, json.loads(out)["ok"]) == (cli.EXIT_OK, True)
+
+
 def test_create_asks_and_creates_only_what_is_missing(fake_gcp):
     BUCKETS.add("lake")
     code, out = env("create", answer="n")
@@ -111,6 +140,11 @@ def test_a_check_that_fails_is_unknown_not_missing(fake_gcp, monkeypatch):
     assert "unknown  bucket  gs://lake" in out
     assert "PermissionError: 403 storage.buckets.get denied" in out
     assert "Long details" not in out
+    code, out = env("check", "--json")
+    assert code == cli.EXIT_FAILED
+    bucket = json.loads(out)["resources"][0]
+    assert bucket["state"] == "unknown"
+    assert bucket["error"] == "PermissionError: 403 storage.buckets.get denied"
 
 
 def test_a_schema_the_warehouse_cannot_create_says_so(fake_gcp, monkeypatch):
