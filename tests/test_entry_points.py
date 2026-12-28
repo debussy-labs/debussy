@@ -180,3 +180,75 @@ def test_an_airflow_integration_of_another_distribution_reads_its_connections(in
     )
     assert connections.connection_reader("acme")("lake") == "lake"
     assert storages.storage_type("acme://bucket/file") == "acme"
+
+
+@pytest.fixture
+def tape(install, tmp_path):
+    """A provider that copies files to a storage destination of its own, ``tape``."""
+    install(
+        "acme-debussy",
+        {
+            "acme_debussy.provider": (
+                "STORAGE_DESTINATIONS = {'tape': 'acme_debussy.storage:copy_to'}\n"
+            ),
+            "acme_debussy.storage": (
+                "from debussy.routing.storage import read_file\n"
+                "def copy_to(source_uri, destination_uri, connection_id, conn_id):\n"
+                "    data = read_file(source_uri, conn_id)\n"
+                "    return f'{destination_uri}/{connection_id}: {data.decode()}'\n"
+            ),
+        },
+        {"debussy.providers": {"acme": "acme_debussy.provider"}},
+    )
+    source = tmp_path / "exported.csv"
+    source.write_text("id")
+    return str(source)
+
+
+def _copy_to_tape(source_uri):
+    from debussy.pipeline.reverse_etl.motif.storage_to_storage import (
+        StorageToStorageMotif,
+    )
+    from tests.resource.workflow_for_testing import WorkflowServiceForTesting
+
+    motif = StorageToStorageMotif(
+        workflow_service=WorkflowServiceForTesting(),
+        config=None,
+        name="copy",
+        destination_type="tape",
+        destination_uri="vault",
+        destination_connection_id="acme",
+    )
+    motif.setup(storage_uri_prefix=source_uri)
+    (spec,) = motif.tasks()
+    return spec
+
+
+def test_a_reverse_etl_copies_to_a_destination_of_another_distribution(tape):
+    from debussy.core.contracts.tasks import Capability
+    from debussy.orchestrator.local.actions import actions
+    from debussy.routing import storage
+
+    assert storage.destination_types() == (
+        *("adls", "azure_blob", "gcs", "local", "s3", "sftp", "tape"),
+    )
+    spec = _copy_to_tape(tape)
+    assert Capability.NATIVE_OPERATOR not in spec.required_capabilities
+    assert actions.resolve(spec.action)(**spec.params) == "vault/acme: id"
+
+
+@pytest.mark.parametrize("scheme", ["", "gs://exports/"])
+def test_airflow_copies_to_a_destination_without_an_integration(tape, scheme):
+    pytest.importorskip("airflow.providers.google")
+    import datetime as dt
+
+    from airflow.sdk import DAG
+
+    from debussy.orchestrator.airflow.tasks.build import build_task
+
+    dag = DAG(dag_id="copy", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    task = build_task(_copy_to_tape(f"{scheme}{tape}"), dag=dag)
+    assert type(task).__name__ == "DebussyActionOperator"
+    assert set(task.templated_params) == {"source_uri", "destination_uri"}
+    if not scheme:
+        assert task.execute({}) == "vault/acme: id"

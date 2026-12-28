@@ -2,10 +2,10 @@ from debussy.core.contracts.actions import storage
 from debussy.core.contracts.tasks import Capability, TaskSpec
 from debussy.core.deprecation import deprecated
 from debussy.core.model.motif import MotifBase
+from debussy.routing.storage import check_destination_type, local_destination_types
 
-#: Destination types of ``storage.to_storage``.
-DESTINATION_TYPES = ("gcs", "s3", "azure_blob", "adls", "sftp", "local")
-#: The ones whose ``destination_uri`` is the file's; for the others it is a folder.
+#: The destination types whose ``destination_uri`` is the file's; for the others it is a
+#: folder.
 FILE_DESTINATIONS = ("gcs", "local")
 
 
@@ -14,15 +14,14 @@ def airflow_only(destination_type: str) -> bool:
 
     See ``debussy.routing.storage.local_destination_types``.
     """
-    from debussy.routing.storage import local_destination_types
-
     return destination_type not in local_destination_types()
 
 
 class StorageToStorageMotif(MotifBase):
     """Copy the exported file to its destination.
 
-    It is the ``storage.to_storage`` action, with plain params.
+    It is the ``storage.to_storage`` action, with plain params. ``destination_type`` is
+    ``local`` or a type a provider declares in ``STORAGE_DESTINATIONS``. Debussy's own:
 
     * ``gcs``: ``destination_uri`` is the object ``gs://<bucket>/<name>``. The
       copy runs with the credentials of ``destination_connection_id``, which
@@ -40,13 +39,16 @@ class StorageToStorageMotif(MotifBase):
     * ``local``: ``destination_uri`` is a file path on the machine that runs
       the task.
 
+    For a type of another distribution's provider, ``destination_uri`` is a folder.
+
     Except for ``gcs``, ``storage_conn_id`` reads the exported file and
     ``destination_connection_id`` writes it (an AWS, Azure Blob, Azure Data
     Lake or SFTP connection; unused for ``local``).
 
     On Airflow each type is a provider transfer operator, or
     ``StorageToStorageOperator`` on the providers' hooks where there is none
-    (``adls``, or a source outside Cloud Storage). Locally it is
+    (``adls``, or a source outside Cloud Storage). A type with no Airflow integration
+    runs its local copy in the task. Locally it is
     ``debussy.routing.storage.copy_file``, for every type but
     ``azure_blob``, which runs on Airflow only for now.
     """
@@ -71,11 +73,7 @@ class StorageToStorageMotif(MotifBase):
             storage_conn_id = storage_conn_id or kwargs.pop("gcp_conn_id")
         super().__init__(name=name, **kwargs)
         destination_type = destination_type.lower()
-        if destination_type not in DESTINATION_TYPES:
-            raise ValueError(
-                f"Unsupported destination_type {destination_type!r}: use "
-                f"{', '.join(DESTINATION_TYPES)}"
-            )
+        check_destination_type(destination_type)
         self.destination_type = destination_type
         self.destination_uri = destination_uri
         self.destination_connection_id = destination_connection_id

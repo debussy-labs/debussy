@@ -42,7 +42,8 @@ core and the orchestrators read those declarations, so they name no provider
   its files (``debussy.routing.storage``).
 * ``STORAGE_DESTINATIONS``: ``storage.to_storage`` destination type ->
   ``"module:function"`` that copies a file there, locally
-  (``debussy.routing.storage.copy_file``).
+  (``debussy.routing.storage.copy_file``), or ``None`` when only Airflow copies to it.
+  The reverse ETL accepts the types declared here.
 * ``STORAGE_SCHEMES``: platform type -> the scheme of its storage URIs
   (``ConfigEnvironment.storage_uri``); ``none`` gives the scheme used when the
   environment has no platform.

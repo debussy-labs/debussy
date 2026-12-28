@@ -171,7 +171,8 @@ def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
     provider), ``GCSToSFTPOperator`` (``sftp``, needs the SFTP provider) or
     ``GCSToLocalFilesystemOperator`` (``local``). A destination without a transfer
     operator (``adls``) gets ``StorageToStorageOperator``, built on the providers'
-    hooks. See ``StorageToStorageMotif`` for the params.
+    hooks, and one that no Airflow integration declares runs its provider's own copy in
+    the task. See ``StorageToStorageMotif`` for the params.
     """
     params = spec.params
     destination_type = params["destination_type"]
@@ -180,7 +181,7 @@ def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
     if not params["source_uri"].startswith("gs://"):
         # The platform is not Google Cloud (s3://, abfss://...): no transfer
         # operator starts there, so the providers' hooks copy the file.
-        return _copy_with_hooks(params, destination_type, common)
+        return _copy_without_transfer(spec, common)
     bucket, name = split_gcs_uri(params["source_uri"])
     if destination_type == "gcs":
         from airflow.providers.google.cloud.transfers.gcs_to_gcs import (
@@ -261,22 +262,36 @@ def storage_to_storage(spec, *, dag, task_group, **operator_kwargs):
             flatten_structure=True,
             **common,
         )
-    if destination_type == "adls":
-        return _copy_with_hooks(params, destination_type, common)
-    raise ValueError(f"Unsupported destination_type {destination_type!r}")
+    return _copy_without_transfer(spec, common)
 
 
-def _copy_with_hooks(params: dict, destination_type: str, common: dict):
-    """``StorageToStorageOperator``: the file downloaded with the source's hook.
+def _copy_without_transfer(spec, common: dict):
+    """The copy to a destination that has no transfer operator.
 
-    It is uploaded with the destination's. Every destination but ``gcs`` and ``local``
-    is a folder where the file keeps its name.
+    It is ``StorageToStorageOperator``: the file is downloaded with the source's hook
+    and uploaded with the destination's. Every destination but ``gcs`` and ``local`` is
+    a folder where the file keeps its name. A destination that a provider copies to, but
+    no Airflow integration declares, runs that copy in the task.
     """
     from debussy.orchestrator.airflow.operators.storage import (
         StorageToStorageOperator,
     )
-    from debussy.orchestrator.airflow.storages import storage_type
+    from debussy.orchestrator.airflow.storages import storage_type, storages
+    from debussy.orchestrator.airflow.tasks.fallback import DebussyActionOperator
+    from debussy.routing.storage import local_destination_types
 
+    params = spec.params
+    destination_type = params["destination_type"]
+    if (
+        destination_type not in storages()
+        and destination_type in local_destination_types()
+    ):
+        return DebussyActionOperator(
+            action=spec.action,
+            action_params=dict(params),
+            templated=frozenset(spec.templated),
+            **common,
+        )
     return StorageToStorageOperator(
         source_uri=params["source_uri"],
         destination_uri=params["destination_uri"],
