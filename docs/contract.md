@@ -7,6 +7,7 @@ What a project that uses Debussy may depend on: the files it writes, the command
 - [Column types](#column-types)
 - [The environment file](#the-environment-file)
 - [The debussy command](#the-debussy-command)
+- [The agent plugin](#the-agent-plugin)
 - [Environment variables](#environment-variables)
 - [Python](#python)
 - [Extending Debussy](#extending-debussy)
@@ -143,10 +144,66 @@ The sections `platform`, `providers`, `warehouse`, `layers` and `engines`, and t
 
 The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `init`, `env check`, `env create`, `plan`, `validate`, `run` and `migrate`, their options as `debussy <command> --help` shows them, and these outputs:
 
-- `debussy plan --format json`, and the JSON run summary that `debussy run` writes: a minor release may add fields, but does not remove or rename one.
+- `debussy plan --format json`, the [JSON output](#json-output) of the checks, and the JSON run summary that `debussy run` writes: a minor release may add fields, but does not remove or rename one.
 - `debussy plan` in the `text`, `tree`, `mermaid` and `dot` formats is for people: its layout may change.
 - The files that `debussy new` and `debussy schema generate` write are valid in the release that writes them. Their text may change in any release.
 - Messages and logs are for people too: do not parse them.
+
+### JSON output
+
+`debussy validate`, `debussy schema check` and `debussy env check` take `--json`, and print one object on the standard output. Its `ok` says what the exit code says: `true` with 0, `false` with 1. With 2 there is no JSON, and the error is on the standard error, where the warnings are too.
+
+`debussy validate --json`, with one of `workflows` for the pipeline, or one per movement with `split_by_movement: true`:
+
+```json
+{
+  "ok": false,
+  "workflows": [
+    {
+      "id": "shop_orders",
+      "ok": false,
+      "tasks": 8,
+      "problems": [{"task_id": "...", "message": "..."}]
+    }
+  ]
+}
+```
+
+`debussy schema check --json`:
+
+```json
+{
+  "ok": false,
+  "movements": [
+    {
+      "name": "orders",
+      "ok": false,
+      "differences": [{"kind": "retyped", "column": "total", "declared": "DECIMAL(10, 2)", "source": "DECIMAL(12, 2)"}],
+      "new_columns": [{"column": "email", "source": "VARCHAR(80)"}],
+      "new_columns_error": null
+    }
+  ]
+}
+```
+
+- `kind` is `missing` (not in the definition, so `declared` is `null`), `retyped`, or `extra` (not in the source, so `source` is `null`).
+- `new_columns` are the columns of the source table that the extraction query does not name. They make `ok` false only with `--strict`.
+- `new_columns_error` says why the command did not look for new columns, or is `null`.
+
+`debussy env check --json`:
+
+```json
+{
+  "ok": false,
+  "environment": "/path/to/environment.yaml",
+  "resources": [
+    {"state": "missing", "kind": "schema", "name": "my-gcp-project.debussy_raw", "keys": ["raw_dataset"], "error": null}
+  ]
+}
+```
+
+- `state` is `ok`, `missing` or `unknown`: it could not be checked, and `error` says why.
+- `kind` is `bucket`, `folder`, `schema`, `file`, `rule` or `spark`, and `keys` are the environment's keys that name the resource. A minor release may add kinds.
 
 ### Exit codes
 
@@ -157,6 +214,10 @@ The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `
 | `2` | The command could not run: a wrong option or argument, a missing or invalid file, a pipeline or environment that does not load, a source database that cannot be read, a missing extra. |
 
 `src/debussy/cli/errors.py` defines them.
+
+## The agent plugin
+
+The name of the [plugin](agent-skill.md), `debussy`, that of its marketplace, `debussy-labs`, and that of its skill, `pipelines`, and the tag `debussy--v<version>` of each release. The text of the skill may change in any release.
 
 ## Environment variables
 

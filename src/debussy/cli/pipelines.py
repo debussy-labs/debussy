@@ -4,7 +4,6 @@ They load a pipeline, build its local plan, and check, show or run it.
 """
 
 import argparse
-import json
 import logging
 import os
 import re
@@ -17,6 +16,7 @@ from pathlib import Path
 from debussy.cli.environment import pipeline_environment_file
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
 from debussy.cli.graph import RENDERERS, render_graph
+from debussy.cli.output import print_json
 from debussy.core.config.loading import (
     YAML_SUFFIXES,
     import_object,
@@ -177,8 +177,14 @@ def render_plan(plan: Plan) -> str:
 
 
 def cmd_validate(args, out) -> int:
+    plans = build_plans(args.pipeline, args.env, args.movement)
+    if args.json:
+        workflows = [_validation_json(plan) for plan in plans]
+        ok = all(workflow["ok"] for workflow in workflows)
+        print_json({"ok": ok, "workflows": workflows}, out)
+        return EXIT_OK if ok else EXIT_FAILED
     code = EXIT_OK
-    for plan in build_plans(args.pipeline, args.env, args.movement):
+    for plan in plans:
         problems = validate_plan(plan)
         if problems:
             print(
@@ -195,11 +201,28 @@ def cmd_validate(args, out) -> int:
     return code
 
 
+def _validation_json(plan: Plan) -> dict:
+    problems = _problems_json(plan)
+    return {
+        "id": plan.dag_id,
+        "ok": not problems,
+        "tasks": len(plan.tasks),
+        "problems": problems,
+    }
+
+
+def _problems_json(plan: Plan) -> list[dict]:
+    return [
+        {"task_id": problem.task_id, "message": problem.message}
+        for problem in validate_plan(plan)
+    ]
+
+
 def cmd_plan(args, out) -> int:
     plans = build_plans(args.pipeline, args.env, args.movement)
     if args.format == "json":
         data = [_plan_json(plan) for plan in plans]
-        print(json.dumps(data[0] if len(data) == 1 else data, indent=2), file=out)
+        print_json(data[0] if len(data) == 1 else data, out)
         return EXIT_OK
     for index, plan in enumerate(plans):
         if index:
@@ -216,10 +239,7 @@ def cmd_plan(args, out) -> int:
 
 def _plan_json(plan: Plan) -> dict:
     data = plan.to_dict()
-    data["problems"] = [
-        {"task_id": problem.task_id, "message": problem.message}
-        for problem in validate_plan(plan)
-    ]
+    data["problems"] = _problems_json(plan)
     return data
 
 

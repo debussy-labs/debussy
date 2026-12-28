@@ -8,13 +8,14 @@ result of each movement's extraction query (``source``) and give its columns ISO
 
 import datetime as dt
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import jinja2
 
 from debussy.cli.environment import pipeline_environment_file
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
+from debussy.cli.output import add_json_argument, print_json
 from debussy.cli.schema import definition
 from debussy.cli.schema.query import Query
 from debussy.cli.schema.source import Source, open_source
@@ -66,6 +67,7 @@ def add_parser(commands) -> None:
                 help="also exit with 1 when the source table has a column that the "
                 "extraction query does not read",
             )
+            add_json_argument(action)
 
 
 @dataclass(frozen=True)
@@ -245,24 +247,63 @@ def _load_definition(movement: Movement) -> Table:
     return Table.load_from_file(movement.definition)
 
 
-def _check(movements: list[Movement], strict: bool, out) -> int:
-    code = EXIT_OK
-    tables = [_load_definition(movement) for movement in movements]
-    for movement, table in zip(movements, tables, strict=True):
-        found = definition.differences(table, movement.columns, movement.partition_keys)
-        differs = bool(found or (strict and movement.not_read))
-        print(f"{movement.name}: {'differs' if differs else 'ok'}", file=out)
-        found += [
-            f"new      {column.name} ({column.type}): in the source table, not in the "
+@dataclass(frozen=True)
+class Comparison:
+    """The table definition of a movement, compared with the source."""
+
+    movement: Movement
+    differences: list[definition.Difference]
+    #: Whether a column of the source's table that the query does not name also differs.
+    strict: bool
+
+    @property
+    def ok(self) -> bool:
+        return not (self.differences or (self.strict and self.movement.not_read))
+
+    def lines(self) -> list[str]:
+        """What to tell a person."""
+        lines = [f"{self.movement.name}: {'ok' if self.ok else 'differs'}"]
+        lines += [f"  {difference}" for difference in self.differences]
+        lines += [
+            f"  new      {column.name} ({column.type}): in the source table, not in the "
             "extraction query"
-            for column in movement.not_read
+            for column in self.movement.not_read
         ]
-        if movement.not_compared:
-            found.append(f"not checked for new columns: {movement.not_compared}")
-        for line in found:
-            print(f"  {line}", file=out)
-        code = EXIT_FAILED if differs else code
-    return code
+        if self.movement.not_compared:
+            lines.append(f"  not checked for new columns: {self.movement.not_compared}")
+        return lines
+
+    def to_dict(self) -> dict:
+        """The same, as data."""
+        return {
+            "name": self.movement.name,
+            "ok": self.ok,
+            "differences": [asdict(difference) for difference in self.differences],
+            "new_columns": [
+                {"column": column.name, "source": column.type}
+                for column in self.movement.not_read
+            ],
+            "new_columns_error": self.movement.not_compared,
+        }
+
+
+def _check(movements: list[Movement], strict: bool, as_json: bool, out) -> int:
+    tables = [_load_definition(movement) for movement in movements]
+    compared = [
+        Comparison(
+            movement,
+            definition.differences(table, movement.columns, movement.partition_keys),
+            strict,
+        )
+        for movement, table in zip(movements, tables, strict=True)
+    ]
+    ok = all(comparison.ok for comparison in compared)
+    if as_json:
+        print_json({"ok": ok, "movements": [c.to_dict() for c in compared]}, out)
+    else:
+        for comparison in compared:
+            print("\n".join(comparison.lines()), file=out)
+    return EXIT_OK if ok else EXIT_FAILED
 
 
 def cmd_schema(args, out) -> int:
@@ -270,5 +311,5 @@ def cmd_schema(args, out) -> int:
     is_check = args.schema_command == "check"
     movements = read_movements(path, args.env, args.movement, new_columns=is_check)
     if is_check:
-        return _check(movements, args.strict, out)
+        return _check(movements, args.strict, args.json, out)
     return _generate(path, movements, args.force, out)

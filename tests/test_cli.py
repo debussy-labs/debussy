@@ -40,6 +40,15 @@ def test_validate_a_pipeline_that_runs_locally():
     assert out == "demo: valid, 3 tasks can run locally\n"
 
 
+def test_validate_json():
+    code, out = run_cli("validate", DEMO, "--json")
+    assert code == 0
+    assert json.loads(out) == {
+        "ok": True,
+        "workflows": [{"id": "demo", "ok": True, "tasks": 3, "problems": []}],
+    }
+
+
 def test_plan_prints_the_tasks_in_order():
     code, out = run_cli("plan", DEMO)
     assert code == 0
@@ -138,6 +147,15 @@ def test_yaml_pipeline_with_actions_missing_locally(monkeypatch):
     assert "sakila_transformation: 1 problem(s)" in out
     assert "no local implementation of action 'dbt.run'" in out
 
+    code, out = run_cli("validate", DBT_EXAMPLE, "--root", str(REPO_ROOT), "--json")
+    assert code == 1
+    result = json.loads(out)
+    (workflow,) = result["workflows"]
+    assert (result["ok"], workflow["ok"]) == (False, False)
+    (problem,) = workflow["problems"]
+    assert problem["task_id"].endswith("dbt_run")
+    assert "no local implementation of action 'dbt.run'" in problem["message"]
+
     code, out = run_cli("plan", DBT_EXAMPLE, "--root", str(REPO_ROOT))
     assert code == 0
     assert "Cannot run locally (1 problem(s))" in out
@@ -148,6 +166,9 @@ def test_yaml_pipeline_with_actions_missing_locally(monkeypatch):
 
 
 def test_load_errors_exit_with_2(capsys, tmp_path):
+    assert run_cli("validate", "missing.yaml", "--json") == (2, "")  # no JSON
+    assert "No such file: missing.yaml" in capsys.readouterr().err
+
     assert run_cli("plan", "missing.yaml")[0] == 2
     assert "No such file: missing.yaml" in capsys.readouterr().err
 

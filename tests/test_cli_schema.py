@@ -141,6 +141,39 @@ def test_check_lists_what_changed_in_the_source(project):
         "  retyped  customer: VARCHAR, now VARBINARY",
         "  extra    old_id (BIGINT)",
     ]
+    code, out = schema(project, "check", "--movement", "orders", "--json")
+    assert code == 1
+    assert json.loads(out) == {
+        "ok": False,
+        "movements": [
+            {
+                "name": "orders",
+                "ok": False,
+                "differences": [
+                    {
+                        "kind": "missing",
+                        "column": "id",
+                        "declared": None,
+                        "source": "BIGINT",
+                    },
+                    {
+                        "kind": "retyped",
+                        "column": "customer",
+                        "declared": "VARCHAR",
+                        "source": "VARBINARY",
+                    },
+                    {
+                        "kind": "extra",
+                        "column": "old_id",
+                        "declared": "BIGINT",
+                        "source": None,
+                    },
+                ],
+                "new_columns": [],
+                "new_columns_error": None,
+            }
+        ],
+    }
 
 
 def test_a_definition_in_the_pipeline_is_compared_and_not_written(project):
@@ -278,6 +311,14 @@ def test_check_warns_of_a_new_column_and_strict_fails(project):
     assert schema(project, "check") == (0, f"orders: ok\n{new}\nclients: ok\n")
     code, out = schema(project, "check", "--strict")
     assert (code, out) == (1, f"orders: differs\n{new}\nclients: ok\n")
+    for strict in ((), ("--strict",)):
+        code, out = schema(project, "check", "--json", *strict)
+        result = json.loads(out)
+        assert (code, result["ok"]) == ((1, False) if strict else (0, True))
+        assert result["movements"][0]["new_columns"] == [
+            {"column": "email", "source": "VARCHAR"}
+        ]
+        assert result["movements"][1]["ok"] is True
     # A column left out on purpose is not reported.
     left_out = text.replace("total FROM", "total /* left out: Email, ssn */ FROM")
     assert left_out != text
@@ -297,6 +338,10 @@ def test_check_says_when_it_cannot_look_for_new_columns(project, monkeypatch):
         0,
         "clients: ok\n  not checked for new columns: cannot describe clients: denied\n",
     )
+    code, out = schema(project, "check", *only, "--json")
+    (movement,) = json.loads(out)["movements"]
+    assert (code, movement["ok"]) == (0, True)
+    assert movement["new_columns_error"] == "cannot describe clients: denied"
     joined = "SELECT c.name FROM clients c JOIN orders o ON o.customer = c.name"
     (project / "composition.yaml").write_text(
         text.replace("SELECT name FROM clients", joined)
