@@ -6,7 +6,7 @@ user or password.
 
 import re
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -53,6 +53,17 @@ class Source:
         if twice:
             raise CliError(f"{what}: more than one column is named {', '.join(twice)}")
         return columns
+
+    def describe_table(self, table: str) -> list[NativeColumn]:
+        """The columns of ``table``, a name as a query has it.
+
+        An error, such as a column the user may not read, leaves the transaction usable.
+        """
+        nested = getattr(self.connection, "begin_nested", nullcontext)
+        with nested():
+            # The name is as the user's own query has it.
+            query = f"SELECT * FROM {table}"  # noqa: S608
+            return self.describe(query, f"cannot describe {table}")
 
     def quote(self, name: str) -> str:
         """``name`` as an identifier in a query."""

@@ -2,12 +2,13 @@
 
 ``generate`` writes them and ``check`` compares them with the source. Both describe the
 result of each movement's extraction query (``source``) and give its columns ISO types
-(``definition``).
+(``definition``). ``check`` also looks for columns of the source's table that the query
+(``query``) does not name.
 """
 
 import datetime as dt
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import jinja2
@@ -15,12 +16,14 @@ import jinja2
 from debussy.cli.environment import pipeline_environment_file
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
 from debussy.cli.schema import definition
-from debussy.cli.schema.source import open_source
+from debussy.cli.schema.query import Query
+from debussy.cli.schema.source import Source, open_source
 from debussy.connections import resolve_connection
 from debussy.core.config.loading import composition_type_of, read_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks.context import RunContext
+from debussy.core.contracts.types import NativeColumn
 
 #: The only pipeline type whose table definitions come from a source the CLI reads.
 PIPELINE_TYPE = "rdbms_ingestion"
@@ -56,6 +59,13 @@ def add_parser(commands) -> None:
             action.add_argument(
                 "--force", action="store_true", help="overwrite the files that exist"
             )
+        else:
+            action.add_argument(
+                "--strict",
+                action="store_true",
+                help="also exit with 1 when the source table has a column that the "
+                "extraction query does not read",
+            )
 
 
 @dataclass(frozen=True)
@@ -68,6 +78,10 @@ class Movement:
     columns: list[definition.SourceColumn]
     partition_keys: list[str]
     granularity: str
+    #: The columns of the source's table that the query does not name.
+    not_read: list[definition.SourceColumn] = field(default_factory=list)
+    #: Why ``not_read`` is not known, or ``None``.
+    not_compared: str | None = None
 
     def render(self) -> str:
         return definition.render(self.columns, self.partition_keys, self.granularity)
@@ -95,9 +109,12 @@ def first_interval(pipeline: ConfigPipeline) -> RunContext:
 
 
 def read_movements(
-    path: Path, env: str | None, only: str | None = None
+    path: Path, env: str | None, only: str | None = None, new_columns: bool = False
 ) -> list[Movement]:
-    """The movements of the pipeline ``path``, with their columns in the source."""
+    """The movements of the pipeline ``path``, with their columns in the source.
+
+    With ``new_columns``, also the columns of its tables that the queries do not read.
+    """
     environment_file = pipeline_environment_file(path, env)
     kind = composition_type_of(path)
     if kind is not None and kind != PIPELINE_TYPE:
@@ -127,12 +144,20 @@ def read_movements(
     context = first_interval(config["pipeline"])
     with open_source(source_type, settings, source_name) as source:
         return [
-            _read_movement(movement, source, context, warehouse and warehouse.type)
+            _read_movement(
+                movement, source, context, warehouse and warehouse.type, new_columns
+            )
             for movement in movements
         ]
 
 
-def _read_movement(movement: dict, source, context: RunContext, warehouse):
+def _read_movement(
+    movement: dict,
+    source: Source,
+    context: RunContext,
+    warehouse: str | None,
+    new_columns: bool,
+) -> Movement:
     name = movement["name"]
     partitioning = movement.get("data_partitioning") or {}
     try:
@@ -141,6 +166,17 @@ def _read_movement(movement: dict, source, context: RunContext, warehouse):
     except jinja2.TemplateError as error:
         raise CliError(f"{name}: cannot render the extraction query: {error}") from None
     native = source.describe(query, f"{name}: cannot describe the extraction query")
+    not_read, not_compared = [], None
+    if new_columns:
+        try:
+            missed = _not_read(
+                source, query, {column.name.lower() for column in native}
+            )
+            not_read = definition.source_columns(
+                missed, source.entry.iso_type, warehouse
+            )
+        except CliError as error:
+            not_compared = str(error)
     return Movement(
         name=name,
         definition=movement.get(DEFINITION_KEY),
@@ -149,7 +185,22 @@ def _read_movement(movement: dict, source, context: RunContext, warehouse):
             partitioning.get("storage_partition_schema")
         ),
         granularity=definition.granularity(partition),
+        not_read=not_read,
+        not_compared=not_compared,
     )
+
+
+def _not_read(source: Source, sql: str, returned: set[str]) -> list[NativeColumn]:
+    """The columns of the table of the query ``sql`` that it does not name.
+
+    ``returned`` has the names of its result, which a ``*`` does not say.
+    """
+    query = Query(sql)
+    if query.table is None:
+        raise CliError("the query is not a plain SELECT from one table")
+    known = returned | query.names() | query.left_out
+    columns = source.describe_table(query.table)
+    return [column for column in columns if column.name.lower() not in known]
 
 
 def _generate(path: Path, movements: list[Movement], force: bool, out) -> int:
@@ -194,21 +245,30 @@ def _load_definition(movement: Movement) -> Table:
     return Table.load_from_file(movement.definition)
 
 
-def _check(movements: list[Movement], out) -> int:
+def _check(movements: list[Movement], strict: bool, out) -> int:
     code = EXIT_OK
     tables = [_load_definition(movement) for movement in movements]
     for movement, table in zip(movements, tables, strict=True):
         found = definition.differences(table, movement.columns, movement.partition_keys)
-        print(f"{movement.name}: {'differs' if found else 'ok'}", file=out)
+        differs = bool(found or (strict and movement.not_read))
+        print(f"{movement.name}: {'differs' if differs else 'ok'}", file=out)
+        found += [
+            f"new      {column.name} ({column.type}): in the source table, not in the "
+            "extraction query"
+            for column in movement.not_read
+        ]
+        if movement.not_compared:
+            found.append(f"not checked for new columns: {movement.not_compared}")
         for line in found:
             print(f"  {line}", file=out)
-        code = EXIT_FAILED if found else code
+        code = EXIT_FAILED if differs else code
     return code
 
 
 def cmd_schema(args, out) -> int:
     path = Path(args.pipeline)
-    movements = read_movements(path, args.env, args.movement)
-    if args.schema_command == "check":
-        return _check(movements, out)
+    is_check = args.schema_command == "check"
+    movements = read_movements(path, args.env, args.movement, new_columns=is_check)
+    if is_check:
+        return _check(movements, args.strict, out)
     return _generate(path, movements, args.force, out)

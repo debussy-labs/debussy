@@ -119,13 +119,32 @@ The destination gets every column of `extraction_query_from_temp`, `execution_da
 ## Table definitions from the source
 
 - `debussy schema generate <pipeline> [--movement NAME] [--force]` writes each movement's table definition at its `raw_table_definition`, or at `table_schemas/<movement>.yaml` next to the pipeline when it has none, and prints the key to add. An existing file is kept unless `--force`.
-- `debussy schema check <pipeline> [--movement NAME]` compares the table definitions with the source, and lists the missing, extra and retyped columns of each movement. It exits with 0 when they match and 1 when they differ, so CI can run it; with 2 when the pipeline or the source cannot be read.
+- `debussy schema check <pipeline> [--movement NAME] [--strict]` compares the table definitions with the source, and lists the missing, extra and retyped columns of each movement, and the new ones of its source table. It exits with 0 when they match and 1 when they differ, so CI can run it; with 2 when the pipeline or the source cannot be read. A new column alone exits with 0, or with 1 with `--strict`.
 
 They read `rdbms_ingestion` pipelines, whose source is a database. The database describes the result of the extraction query for the pipeline's first day, without reading a row, in a read-only session. SQL Server has none: it only describes the query, but grant its user only `SELECT`.
 
 A definition has `type_system: iso`, the columns of the query with their ISO types ([Column types](contract.md#column-types)), then the partition keys and `_hash_key`. A column that is never null is `REQUIRED`, and its comment in the database is its `description`. A type is never narrowed: one that needs a choice, such as a `numeric` without a precision, is written as `VARCHAR` with a `# TODO` comment and a warning, and a type that the environment's warehouse cannot hold keeps its name, with the same comment and warning.
 
 `check` reports a column as retyped when its declared type does not hold every value of the source's. So a wider type of your own (`DECIMAL(12, 2)` for a `DECIMAL(10, 2)`) matches, and so does the one you chose for a `# TODO`. It does not compare `constraint`, `description` or the columns Debussy adds.
+
+`check` also reports as new a column of the source table that the extraction query does not name:
+
+```
+orders: ok
+  new      email (VARCHAR(80)): in the source table, not in the extraction query
+```
+
+To ingest it, add it to the query and run `debussy schema generate` with `--force`, or add it to the table definition by hand. To leave it out on purpose, such as personal data, name it in a comment of the query, and `check` no longer reports it:
+
+```sql
+SELECT id, customer, total
+-- left out: email, phone
+FROM orders
+```
+
+`/* left out: email, phone */` is the same. Use it when the YAML folds the query into one line (`extraction_query: >`), where a `--` would comment out the rest of the query.
+
+It looks for new columns when the query is a plain `SELECT` from one table, as `debussy new pipeline` writes it. For a query with a `JOIN`, a `UNION`, a `GROUP BY`, a `WITH` or a subquery in its `FROM`, or a table whose columns the user may not all read, it says that it did not, and the exit code does not change.
 
 What each database says differs:
 

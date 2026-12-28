@@ -8,8 +8,11 @@ import pytest
 import yaml
 
 from debussy import cli
+from debussy.cli.errors import CliError
 from debussy.cli.schema import definition
 from debussy.cli.schema.definition import SourceColumn, holds
+from debussy.cli.schema.query import Query
+from debussy.cli.schema.source import Source
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
 
@@ -254,3 +257,114 @@ def test_an_array_is_compared_by_its_values():
     )
     column = SourceColumn("tags", "VARCHAR ARRAY", True, None)
     assert definition.differences(table, [column], []) == []
+
+
+def define(project):
+    schema(project, "generate")
+    text = COMPOSITION.replace(
+        "    data_partitioning: {storage",
+        "    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/clients.yaml\n"
+        "    data_partitioning: {storage",
+    )
+    (project / "composition.yaml").write_text(text)
+    return text
+
+
+def test_check_warns_of_a_new_column_and_strict_fails(project):
+    text = define(project)
+    assert schema(project, "check", "--strict") == (0, "orders: ok\nclients: ok\n")
+    alter(project / "shop.db", "ALTER TABLE orders ADD COLUMN email VARCHAR(80)")
+    new = "  new      email (VARCHAR): in the source table, not in the extraction query"
+    assert schema(project, "check") == (0, f"orders: ok\n{new}\nclients: ok\n")
+    code, out = schema(project, "check", "--strict")
+    assert (code, out) == (1, f"orders: differs\n{new}\nclients: ok\n")
+    # A column left out on purpose is not reported.
+    left_out = text.replace("total FROM", "total /* left out: Email, ssn */ FROM")
+    assert left_out != text
+    (project / "composition.yaml").write_text(left_out)
+    assert schema(project, "check", "--strict") == (0, "orders: ok\nclients: ok\n")
+
+
+def test_check_says_when_it_cannot_look_for_new_columns(project, monkeypatch):
+    text = define(project)
+    only = ("--strict", "--movement", "clients")
+
+    def denied(source, table):
+        raise CliError(f"cannot describe {table}: denied")
+
+    monkeypatch.setattr(Source, "describe_table", denied)
+    assert schema(project, "check", *only) == (
+        0,
+        "clients: ok\n  not checked for new columns: cannot describe clients: denied\n",
+    )
+    joined = "SELECT c.name FROM clients c JOIN orders o ON o.customer = c.name"
+    (project / "composition.yaml").write_text(
+        text.replace("SELECT name FROM clients", joined)
+    )
+    assert schema(project, "check", *only) == (
+        0,
+        "clients: ok\n"
+        "  not checked for new columns: the query is not a plain SELECT from one table\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("sql", "table"),
+    [
+        ("select id from orders", "orders"),
+        ("SELECT * FROM shop.orders AS o WHERE a IN (1, 2)", "shop.orders"),
+        (
+            "SELECT [id] FROM [db].[dbo].[My Orders] o ORDER BY 1, 2",
+            "[db].[dbo].[My Orders]",
+        ),
+        ("SELECT `id` FROM `my-shop`.`orders`", "`my-shop`.`orders`"),
+        ("SELECT EXTRACT(YEAR FROM at) AS y FROM orders -- FROM x", "orders"),
+        ("SELECT id FROM a WHERE id IN (SELECT id FROM b)", "a"),
+        ("SELECT 'it''s FROM b' AS t FROM a", "a"),
+        ("SELECT id FROM a, b", None),
+        ("SELECT id FROM a x, b", None),
+        ("SELECT id FROM a CROSS JOIN b", None),
+        ("SELECT id FROM a UNION ALL SELECT id FROM b", None),
+        ("SELECT id FROM a GROUP BY id", None),
+        ("SELECT id FROM (SELECT id FROM a) q", None),
+        ("SELECT id FROM read_rows('a')", None),
+        ("WITH q AS (SELECT 1 AS id) SELECT id FROM q", None),
+        ("SELECT 1", None),
+        ("SELECT 1 FROM", None),
+        ("", None),
+    ],
+)
+def test_the_table_of_a_query(sql, table):
+    assert Query(sql).table == table
+
+
+def test_the_names_and_the_columns_left_out_of_a_query():
+    query = Query(
+        'SELECT o.id, UPPER("Name") AS label, CAST(at AS date) d /* left out: SSN, [e mail] */'
+        " FROM orders o WHERE deleted = 'no' /* email */"
+    )
+    names = query.names()
+    assert {"id", "name", "at", "deleted"} <= names
+    assert not {"orders", "upper", "date", "label", "no", "email", "ssn"} & names
+    assert query.left_out == {"ssn", "e mail"}
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "-- left out: email, phone",
+        "--Left Out:email,phone",
+        "/* left out: email, phone */",
+        "/* left out:\n   email,\n   phone */",
+        "-- left out: email\n-- left out: phone",
+    ],
+)
+def test_the_columns_left_out_are_in_either_kind_of_comment(comment):
+    query = Query(f"SELECT id\n{comment}\nFROM orders")
+    assert query.left_out == {"email", "phone"}
+    assert query.table == "orders"
+
+
+def test_other_comments_and_texts_leave_no_column_out():
+    sql = "SELECT id, '-- left out: a' AS t -- not left out: b\nFROM orders /* email */"
+    assert Query(sql).left_out == set()
