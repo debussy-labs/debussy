@@ -4,7 +4,7 @@ All notable changes to Debussy are documented here. The format follows [Keep a C
 
 ## [Unreleased] - 2.0.0
 
-Pre-releases: 2.0.0.dev1 (2026-11-27), 2.0.0.dev2 (2026-11-28), 2.0.0rc1 (local orchestrator and `debussy` command), 2.0.0rc2 (orchestrator-neutral reverse ETL, neutral warehouse with DuckDB and Actian, the Spark engine, the data platform on Google Cloud, AWS or Azure, Ingres sources and `debussy migrate`).
+Pre-releases: 2.0.0.dev1 (2026-11-27), 2.0.0.dev2 (2026-11-28), 2.0.0rc1 (local orchestrator and `debussy` command), 2.0.0rc2 (orchestrator-neutral reverse ETL, neutral warehouse with DuckDB and Actian, the Spark engine, the data platform on Google Cloud, AWS or Azure, Ingres sources and `debussy migrate`), 2.0.0rc3 (`debussy new` and `debussy schema`, JSON output for the checks, ISO SQL column types, dbt with the local orchestrator, one workflow per movement and `debussy plan` as a graph).
 
 ### Breaking changes
 

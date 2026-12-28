@@ -389,7 +389,7 @@
               "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.28/mysql-connector-java-8.0.28.jar",
               "gs://spark-lib/bigquery/spark-bigquery-latest_2.12.jar"
             ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc3/spark/rdbms_to_storage.py"
           }
         },
         "batch_id": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_serverless', task_ids='DataIngestionMovement_film.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-film",
@@ -818,7 +818,7 @@
               "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.28/mysql-connector-java-8.0.28.jar",
               "gs://spark-lib/bigquery/spark-bigquery-latest_2.12.jar"
             ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc3/spark/rdbms_to_storage.py"
           }
         },
         "batch_id": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_serverless', task_ids='DataIngestionMovement_film_actor.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmactor",
@@ -1147,7 +1147,7 @@
               "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.28/mysql-connector-java-8.0.28.jar",
               "gs://spark-lib/bigquery/spark-bigquery-latest_2.12.jar"
             ],
-            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc2/spark/rdbms_to_storage.py"
+            "main_python_file_uri": "gs://my-artifacts-bucket/debussy/2.0.0rc3/spark/rdbms_to_storage.py"
           }
         },
         "batch_id": "dby{{ ti.xcom_pull(dag_id='mysql_sakila_ingestion_serverless', task_ids='DataIngestionMovement_film_category.IngestionSourceToRawVaultStoragePhrase.SparkExportRdbmsTableToStorageMotif.spark_id') }}-sakila-filmcatego",
