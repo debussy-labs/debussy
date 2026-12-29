@@ -155,6 +155,13 @@ def add_parser(commands, add_environment_arguments) -> None:
         ("--key", "NAME", str, "the primary key (default: customer_id for customers)"),
         ("--rows", "N", int, "the rows at the start (default: 1000)"),
         ("--per-day", "N", float, "the new rows of a day, on average (default: 0)"),
+        (
+            "--per-parent",
+            "N-M",
+            str,
+            "instead of the two above, the rows for each row of its first reference, "
+            "such as 1-5",
+        ),
     ):
         synthetic.add_argument(
             option,

@@ -125,7 +125,8 @@ debussy new pipeline shop_data --type synthetic_to_rdbms \
   --destination-type postgresql --connection shop_write \
   --movement customers --columns "name varchar(100), email varchar(200)" \
   --movement orders --columns "total decimal(10,2), status varchar(20)" \
-    --references customers --rows 5000 --per-day 80
+    --references customers --rows 5000 --per-day 80 \
+  --movement order_items --columns "quantity int" --references orders --per-parent 1-5
 ```
 
 | Option of a `--movement` | Meaning |
@@ -134,8 +135,9 @@ debussy new pipeline shop_data --type synthetic_to_rdbms \
 | `--references A,B` | The movements it has a foreign key to. Its own name is a reference to the same table. |
 | `--key NAME` | The primary key, a sequence. Default: `customer_id` for `customers`. |
 | `--rows N`, `--per-day N` | The rows at the start (default 1,000), over the year before `--start-date`, and the new ones of a day (default 0). |
+| `--per-parent N-M` | Instead of the two above: how many rows each row of the first `--references` has, such as `1-5` items for each order, created with it. |
 
-`--destination-type` and `--connection` are the database it writes to, the same for every table. Without a `--movement` it asks for the tables one by one. Each column gets a first generator by its name and its type, such as an e-mail for `email`. The ones marked `TODO`, such as the values of `status`, are provisional. For rows for each parent, listed rows, seasons or updates, edit the YAML.
+`--destination-type` and `--connection` are the database it writes to, the same for every table. Without a `--movement` it asks for the tables one by one. Each column gets a first generator by its name and its type, such as an e-mail for `email`. The ones marked `TODO`, such as the values of `status`, are provisional. For listed rows, seasons or updates, edit the YAML.
 
 ## Table definitions from the source
 

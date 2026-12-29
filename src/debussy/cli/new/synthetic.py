@@ -25,9 +25,11 @@ from debussy.core.contracts import types
 from debussy.engine.synthetic.definitions import read_tables
 from debussy.routing import rdbms
 
-OPTIONS = ("columns", "references", "key", "rows", "per_day")
+OPTIONS = ("columns", "references", "key", "rows", "per_day", "per_parent")
+_OWN_VOLUME = ("rows", "per_day")
 _TARGET_OPTIONS = ("destination_type", "connection")
 DEFAULT_ROWS = 1000
+MAX_PER_PARENT = 100
 _KEY_TYPE = types.ColumnType("BIGINT")
 _MOMENT = types.ColumnType("TIMESTAMP")
 _CONNECTION_EXAMPLE = (
@@ -49,6 +51,8 @@ class NewTable:
     references: tuple[str, ...]
     rows: int
     per_day: float
+    #: How many rows each row of the first reference may have, instead of the two above.
+    per_parent: tuple[int, ...] = ()
 
     @property
     def key_type(self) -> types.ColumnType:
@@ -64,7 +68,7 @@ def write(request: Request) -> dict[str, str]:
         )
     given = request.args.movements or []
     defaults = request.args.movement_defaults or {}
-    options = [{**defaults, **movement} for movement in given]
+    options = [_with_defaults(movement, defaults) for movement in given]
     for table in options or [defaults]:
         _check_options(table)
     database = _database(request, options or [defaults])
@@ -114,12 +118,41 @@ def read_columns(text: str) -> dict[str, types.ColumnType]:
     return found
 
 
+def read_range(text: str) -> tuple[int, ...]:
+    """The numbers of ``1-5``, or of ``3``; none of an empty text."""
+    if not text:
+        return ()
+    found = re.fullmatch(r"(\d+)(?:-(\d+))?", text.strip())
+    low, high = (int(n) for n in (found[1], found[2] or found[1])) if found else (1, 0)
+    if not low <= high or not 1 <= high <= MAX_PER_PARENT:
+        raise CliError(
+            f"{text!r} is not a number of rows for each parent: give one, or a range "
+            f"such as 1-5, up to {MAX_PER_PARENT}"
+        )
+    return tuple(range(low, high + 1))
+
+
+def _names(text: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(filter(None, re.split(r"[,\s]+", text))))
+
+
 def _check_options(options: dict) -> None:
     allowed = ("name", *_TARGET_OPTIONS, *OPTIONS)
     for option in options:
         if option not in allowed:
             shown = option.replace("_", "-")
             raise CliError(f"--{shown} is not for synthetic_to_rdbms")
+
+
+def _with_defaults(movement: dict, defaults: dict) -> dict:
+    """The options of a movement, whose own kind of volume replaces the default one."""
+    ignored: tuple[str, ...] = ()
+    if "per_parent" in movement:
+        ignored = _OWN_VOLUME
+    elif any(option in movement for option in _OWN_VOLUME):
+        ignored = ("per_parent",)
+    kept = {k: v for k, v in defaults.items() if k not in ignored}
+    return {**kept, **movement}
 
 
 def _one(option: str, tables: list[dict]) -> str | None:
@@ -152,32 +185,43 @@ def _asked(request: Request, defaults: dict) -> list[NewTable]:
     while name:
         options = {"name": name, **defaults}
         if "columns" not in options:
-            options["columns"] = _valid(request, "  Columns, as name type, ...", "")
+            options["columns"] = _valid(
+                lambda text: questions.require(text, "--columns"),
+                "  Columns, as name type, ...",
+                read_columns,
+            )
         if tables and "references" not in options:
             names = ", ".join(table.name for table in tables)
             text = f"  Tables it references, of {names} (Enter: none)"
             options["references"] = questions.answer(text, "")
+        volume = ("per_parent", *_OWN_VOLUME)
+        parents = _names(options.get("references") or "")
+        if parents and not any(key in options for key in volume):
+            text = (
+                f"  Rows for each row of {parents[0]}, such as 1-5 (Enter: not by it)"
+            )
+            options["per_parent"] = _valid(
+                lambda text: questions.answer(text, ""), text, read_range
+            )
         for option, text, default, kind in (
             ("rows", "  Rows at the start", DEFAULT_ROWS, int),
             ("per_day", "  New rows a day", 0, float),
         ):
-            if option not in options:
+            if option not in options and not options.get("per_parent"):
                 options[option] = _number(request, text, default, kind)
         tables.append(_table(request, options))
         name = questions.answer("Another table (Enter: no more)", "")
     return tables
 
 
-def _valid(request: Request, text: str, default: str) -> str:
-    """An answer that ``read_columns`` takes, asked again until it is one."""
+def _valid(ask: Callable[[str], str], text: str, read: Callable) -> str:
+    """An answer that ``read`` takes, asked again until it is one."""
     shown = text
     while True:
-        answer = request.questions.require(shown, "--columns")
+        answer = ask(shown)
         try:
-            read_columns(answer)
+            read(answer)
         except CliError as error:
-            if request.questions.no_input:
-                raise
             shown = f"  {error}.\n{text}"
         else:
             return answer
@@ -200,7 +244,14 @@ def _table(request: Request, options: dict) -> NewTable:
     columns = options.get("columns") or request.questions.require(
         f"{name}: columns, as name type, ...", "--columns"
     )
-    references = re.split(r"[,\s]+", options.get("references") or "")
+    references = _names(options.get("references") or "")
+    per_parent = read_range(options.get("per_parent") or "")
+    if per_parent and any(option in options for option in _OWN_VOLUME):
+        raise CliError(f"{name}: give --per-parent, or --rows and --per-day")
+    if per_parent and not references:
+        raise CliError(
+            f"{name}: --per-parent counts the rows of the first of its --references"
+        )
     rows, per_day = options.get("rows", DEFAULT_ROWS), options.get("per_day", 0)
     if rows < 0 or not 0 <= per_day < math.inf or not rows + per_day:
         raise CliError(
@@ -210,9 +261,10 @@ def _table(request: Request, options: dict) -> NewTable:
         name=name,
         key=options.get("key") or f"{singular(name)}_id",
         columns=read_columns(columns),
-        references=tuple(dict.fromkeys(filter(None, references))),
+        references=references,
         rows=rows,
         per_day=int(per_day) if per_day == int(per_day) else per_day,
+        per_parent=per_parent,
     )
 
 
@@ -276,7 +328,10 @@ def _table_lines(table: NewTable, tables: dict[str, NewTable]) -> list[str]:
             found = guess(table.name, name, kind)
             columns.append(_column(name, kind, found.generator, found.review))
     volume = f"initial: {table.rows}, history: 365d"
-    if table.per_day:
+    if table.per_parent:
+        values = ", ".join(str(number) for number in table.per_parent)
+        volume = f"per_parent: {{movement: {table.references[0]}, values: [{values}]}}"
+    elif table.per_day:
         volume += f", per_day: {{poisson: {{lam: {table.per_day}}}}}"
     lines = [f"  - name: {yaml_scalar(table.name)}", f"    primary_key: [{table.key}]"]
     if foreign:

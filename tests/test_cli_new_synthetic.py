@@ -66,7 +66,8 @@ def test_from_the_answers(shop, monkeypatch):
         answers=[
             *("postgres", "shop_write"),
             *("customers", "name", "name varchar(100)", "many", "", "10"),
-            *("orders", "total decimal(8,2)", "customers", "5", "0.5"),
+            *("orders", "total decimal(8,2)", "customers", "", "5", "0.5"),
+            *("items", "quantity int", "orders", "5-1", "1-3"),
             "",
         ],
     )
@@ -74,7 +75,10 @@ def test_from_the_answers(shop, monkeypatch):
     assert "The connection shop_write is not set" in out
     found = composition(shop, "data")
     assert found["target"]["type"] == "postgresql"
-    customers, orders = _movements(shop).values()
+    customers, orders, items = _movements(shop).values()
+    assert items["volume"] == {
+        "per_parent": {"movement": "orders", "values": [1, 2, 3]}
+    }
     assert customers["volume"] == {
         "initial": 1000,
         "history": "365d",
@@ -91,6 +95,40 @@ def test_the_options_leave_only_the_rest_to_ask(shop):
     argv = (*NEW, *START, *TARGET, *defaults, "--force")
     assert run(*argv, answers=["a", "b", "a", ""])[0] == 0
     assert _columns(_movements(shop)["b"])[:2] == ["b_id", "a_id"]
+
+
+def test_the_rows_for_each_parent(shop):
+    pytest.importorskip("faker")
+    code, _ = run(
+        *(*NEW, *START, *TARGET, "--no-input", "--rows", "40", *CUSTOMERS),
+        *("--movement", "orders", "--references", "customers", "--per-day", "9"),
+        *("--columns", "status varchar(9)"),
+        *("--movement", "items", "--references", "orders,customers"),
+        *("--per-parent", "2-4", "--columns", "quantity int"),
+    )
+    assert code == 0
+    file = str(shop / "pipelines/data/composition.yaml")
+    day = ("--logical-date", "2026-01-01", "--data-interval-end", "2026-01-02")
+    assert run("run", file, "-q", *day)[0] == 0
+    made = sqlite3.connect(shop / "made.db")
+    query = "SELECT count(*) FROM items GROUP BY order_id"
+    counts = [count for (count,) in made.execute(query)]
+    assert set(counts) == {2, 3, 4}
+    assert made.execute("SELECT count(*) FROM orders").fetchone() == (len(counts),)
+    made.close()
+
+
+def test_a_movement_chooses_its_own_kind_of_volume(shop):
+    code, _ = run(
+        *(*NEW, *START, *TARGET, "--no-input", "--columns", "x int"),
+        *("--per-parent", "2", "--movement", "a", "--rows", "9"),
+        *("--movement", "b", "--references", "a"),
+    )
+    assert code == 0
+    assert [movement["volume"] for movement in _movements(shop).values()] == [
+        {"initial": 9, "history": "365d"},
+        {"per_parent": {"movement": "a", "values": [2]}},
+    ]
 
 
 def test_the_keys(shop):
@@ -124,6 +162,18 @@ def test_the_keys(shop):
         ((*TARGET, "--movement", "a b"), "'a b' is not a table name"),
         ((*TARGET, *CUSTOMERS, *CUSTOMERS), "Two tables have the same name"),
         ((*TARGET, *CUSTOMERS, "--references", "x"), "references x, which is not one"),
+        ((*TARGET, *CUSTOMERS, "--per-parent", "2"), "the first of its --references"),
+        ((*TARGET, *CUSTOMERS, "--per-parent", "0"), "'0' is not a number of rows"),
+        ((*TARGET, *CUSTOMERS, "--per-parent", "1-101"), "up to 100"),
+        ((*TARGET, *CUSTOMERS, "--per-parent", "x"), "or a range such as 1-5"),
+        (
+            (*TARGET, *CUSTOMERS, "--per-parent", "2", "--rows", "5"),
+            "give --per-parent, or --rows and --per-day",
+        ),
+        (
+            (*(*TARGET, *CUSTOMERS, "--per-parent", "2"), "--references", "customers"),
+            "per_parent needs one foreign key to customers, another",
+        ),
         ((*TARGET, *CUSTOMERS, "--rows", "0"), "and not both 0"),
         ((*TARGET, *CUSTOMERS, "--per-day", "inf"), "must be 0 or more"),
         (
