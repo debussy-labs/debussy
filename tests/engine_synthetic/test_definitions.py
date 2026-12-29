@@ -137,7 +137,7 @@ def test_a_column_that_is_refused(movement, message):
     ("volume", "message"),
     [
         ("many", "volume must be a mapping"),
-        ({"history": "30d"}, "give initial, or one of per_minute"),
+        ({"history": "30d"}, "give initial, per_parent, or one of"),
         ({"initial": -1}, "initial must be a number of rows"),
         ({"initial": True}, "initial must be a number of rows"),
         ({"per_hour": 1, "per_day": 2}, "give one rate, not per_hour and per_day"),

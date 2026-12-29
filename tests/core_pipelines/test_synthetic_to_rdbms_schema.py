@@ -126,6 +126,36 @@ def _drop_volume(p):
     del _movement(p, "orders")["volume"]
 
 
+def _rows_and_a_volume(p):
+    _movement(p, "orders")["rows"] = [{"order_id": 1}]
+
+
+def _rows_of_a_file_without_a_name(p):
+    del _movement(p, "orders")["volume"]
+    _movement(p, "orders")["rows"] = {"path": "rows.csv"}
+
+
+def _children_and_a_rate(p):
+    _movement(p, "orders")["volume"]["per_parent"] = {
+        "movement": "customers",
+        "values": [1],
+    }
+
+
+def _children_without_a_number(p):
+    _movement(p, "orders")["volume"] = {"per_parent": {"movement": "customers"}}
+
+
+def _reference_with_zipf_and_weights(p):
+    _column(_movement(p, "orders"), "customer_id")["generator"] = {
+        "reference": {"zipf": {"a": 2}, "weights": "weight"}
+    }
+
+
+def _shrinks_to_nothing(p):
+    _movement(p, "orders")["volume"]["growth"] = -1
+
+
 def _drop_start_date(p):
     del p["pipeline"]["start_date"]
 
@@ -169,6 +199,12 @@ def _foreign_key_without_movement(p):
         _callable_movement,
         _column_without_generator,
         _drop_volume,
+        _rows_and_a_volume,
+        _rows_of_a_file_without_a_name,
+        _children_and_a_rate,
+        _children_without_a_number,
+        _reference_with_zipf_and_weights,
+        _shrinks_to_nothing,
         _drop_start_date,
         _negative_seed,
         _unknown_key,

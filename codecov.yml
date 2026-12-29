@@ -2,6 +2,12 @@
 # "Test Spark jobs" jobs in ci.yml, merged.
 # Informational only: the project and patch checks report the numbers on each
 # pull request but never fail it.
+codecov:
+  notify:
+    # One upload from each of the two jobs: with only the first, the lines that the
+    # other job covers look uncovered.
+    after_n_builds: 2
+
 coverage:
   status:
     project:
@@ -14,3 +20,4 @@ coverage:
 comment:
   layout: "condensed_header, diff, files"
   require_changes: true
+  after_n_builds: 2

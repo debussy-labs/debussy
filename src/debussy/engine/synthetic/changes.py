@@ -13,7 +13,7 @@ import numpy as np
 
 from debussy.engine.synthetic import draws
 from debussy.engine.synthetic.definitions import Table
-from debussy.engine.synthetic.timeline import Timeline, microseconds
+from debussy.engine.synthetic.timeline import ChildTimeline, Timeline, microseconds
 
 #: The most rows, and pairs of a row and an earlier interval, checked at a time.
 _CHUNK = 1_000_000
@@ -84,7 +84,7 @@ class Changes:
 
 def changes(
     table: Table,
-    timeline: Timeline,
+    timeline: Timeline | ChildTimeline,
     seed: int,
     windows: Windows,
     start: int,

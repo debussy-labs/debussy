@@ -1,5 +1,7 @@
-# Synthetic data whose values follow from one another: the orders of a shop, with a code,
-# a delivery date and a note made by Python functions (generators.py).
+# Synthetic data whose rows and values follow from one another: the orders of a shop, more
+# of them each year and in some months, with 1 to 4 items each, of the listed products
+# (products.csv), and a code, a delivery date and a note made by Python functions
+# (generators.py).
 # README.md in this folder runs it:
 #
 #   debussy run examples/data_generation/sqlite_orders_generation/composition.yaml \
@@ -40,10 +42,21 @@ pipeline:
     default_args:
       owner: debussy
 movements:
+  - name: products
+    description: What the shop sells.
+    primary_key: [product_id]
+    # Listed rows, of a CSV file with a header or here in the YAML. A column without a
+    # generator takes the field of its name.
+    rows: {file: products.csv}
+    columns:
+      - {name: product_id, type: BIGINT}
+      - {name: category, type: VARCHAR(20)}
+      - {name: name, type: VARCHAR(60)}
+      - {name: price, type: "DECIMAL(8, 2)"}
   - name: customers
     description: The people who buy in the shop.
     primary_key: [customer_id]
-    volume: {initial: 500, history: 366d}
+    volume: {initial: 500, history: 731d}
     columns:
       - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
       - {name: name, type: VARCHAR(100), generator: {faker: name}}
@@ -62,9 +75,14 @@ movements:
     foreign_keys:
       - {columns: [customer_id], references: {movement: customers, columns: [customer_id]}}
     volume:
-      initial: 2000
-      history: 365d
-      per_day: {poisson: {lam: 40}}
+      initial: 10000
+      history: 730d
+      # At start_date: there were fewer before, and there are more later.
+      per_day: {poisson: {lam: 20}}
+      growth: 0.5
+      seasonality:
+        weekday: [0.9, 0.9, 1, 1, 1.2, 1.1, 0.9]
+        month: [0.8, 0.8, 0.9, 0.9, 1, 1, 0.9, 0.9, 1, 1.1, 1.4, 1.3]
     columns:
       # A function gets the values of the columns above its own.
       - {name: order_id, type: BIGINT, generator: {sequence: {}}}
@@ -95,3 +113,24 @@ movements:
       - name: customer_id
         type: BIGINT
         generator: {reference: {zipf: {a: 1.1}}}
+  - name: order_items
+    description: The items of each order, numbered from 1.
+    primary_key: [order_id, item_number]
+    foreign_keys:
+      - {columns: [order_id], references: {movement: orders, columns: [order_id]}}
+      - {columns: [product_id], references: {movement: products, columns: [product_id]}}
+    volume:
+      # How many rows each order has. They are created with it.
+      per_parent: {movement: orders, values: [1, 2, 3, 4], weights: [0.4, 0.3, 0.2, 0.1]}
+    columns:
+      - {name: order_id, type: BIGINT, generator: {reference: {}}}
+      - {name: item_number, type: SMALLINT, generator: {position: {}}}
+      - name: product_id
+        type: BIGINT
+        description: As likely as the weight of the product in products.csv.
+        generator: {reference: {weights: weight}}
+      - name: quantity
+        type: INTEGER
+        generator:
+          choice: {values: [1, 2, 3], weights: [0.7, 0.2, 0.1]}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}

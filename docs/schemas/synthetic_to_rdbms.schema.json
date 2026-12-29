@@ -57,15 +57,27 @@
     "movement": {
       "description": "One table, with the name of the movement.",
       "type": "object",
-      "required": ["name", "primary_key", "volume", "columns"],
+      "required": ["name", "primary_key", "columns"],
       "additionalProperties": false,
       "properties": {
         "name": {"$ref": "#/$defs/identifier"},
         "description": {"type": "string", "description": "The comment of the table in the database."},
-        "primary_key": {"$ref": "#/$defs/columnList", "description": "One of the columns has to be a sequence or have unique: true."},
+        "primary_key": {"$ref": "#/$defs/columnList", "description": "One of the columns has to be a sequence or have unique: true, unless rows gives it a value for each row, or the key has the reference to the parent and the position."},
         "foreign_keys": {
           "type": "array",
           "items": {"$ref": "#/$defs/foreignKey"}
+        },
+        "rows": {
+          "description": "The rows of a table that does not grow, instead of volume: a list, or a CSV file with a header, whose path is relative to the pipeline's. A column without a generator takes the field of its name; the other fields are not written.",
+          "oneOf": [
+            {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"type": "object"}},
+            {
+              "type": "object",
+              "required": ["file"],
+              "additionalProperties": false,
+              "properties": {"file": {"type": "string", "minLength": 1}}
+            }
+          ]
         },
         "volume": {"$ref": "#/$defs/volume"},
         "columns": {
@@ -75,7 +87,11 @@
         },
         "updates": {"$ref": "#/$defs/updates"},
         "soft_deletes": {"$ref": "#/$defs/softDeletes"}
-      }
+      },
+      "oneOf": [
+        {"required": ["volume"], "properties": {"columns": {"items": {"required": ["generator"]}}}},
+        {"required": ["rows"]}
+      ]
     },
     "foreignKey": {
       "description": "A FOREIGN KEY constraint to the primary key of another movement, which is written before this one, or of the same one. Its columns have the generator reference.",
@@ -96,7 +112,7 @@
       }
     },
     "volume": {
-      "description": "How many rows the table has over time: initial, a rate, or both. The rows of a data interval are the ones created in it.",
+      "description": "How many rows the table has over time: initial, a rate, or both; or per_parent alone. The rows of a data interval are the ones created in it.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -118,10 +134,18 @@
               "description": "7 weights, from Monday to Sunday.",
               "type": "array", "minItems": 7, "maxItems": 7,
               "items": {"type": "number", "minimum": 0}
+            },
+            "month": {
+              "description": "12 weights, from January to December.",
+              "type": "array", "minItems": 12, "maxItems": 12,
+              "items": {"type": "number", "minimum": 0}
             }
           }
-        }
+        },
+        "growth": {"type": "number", "exclusiveMinimum": -1, "default": 0, "description": "The part by which the rows grow each year: 0.5 is half more. The rate is the one at start_date."},
+        "per_parent": {"$ref": "#/$defs/perParent"}
       },
+      "dependentSchemas": {"per_parent": {"maxProperties": 1}},
       "not": {
         "anyOf": [
           {"required": ["per_minute", "per_hour"]},
@@ -129,6 +153,20 @@
           {"required": ["per_hour", "per_day"]}
         ]
       }
+    },
+    "perParent": {
+      "description": "How many rows each row of another movement has, created with it: one of the values, by the weights, or a Poisson distribution. The table has one foreign key to that movement.",
+      "type": "object",
+      "required": ["movement"],
+      "additionalProperties": false,
+      "properties": {
+        "movement": {"$ref": "#/$defs/identifier"},
+        "values": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0}},
+        "weights": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0}},
+        "poisson": {"$ref": "#/$defs/poisson"}
+      },
+      "dependentRequired": {"weights": ["values"]},
+      "oneOf": [{"required": ["values"]}, {"required": ["poisson"]}]
     },
     "rate": {
       "description": "New rows per unit of time: a mean, or a Poisson distribution around it.",
@@ -144,7 +182,7 @@
     },
     "column": {
       "type": "object",
-      "required": ["name", "type", "generator"],
+      "required": ["name", "type"],
       "additionalProperties": false,
       "properties": {
         "name": {"$ref": "#/$defs/identifier"},
@@ -219,10 +257,11 @@
         "poisson": {"$ref": "#/$defs/poisson"},
         "zipf": {"$ref": "#/$defs/zipf"},
         "reference": {
-          "description": "A value of the column a foreign key of the movement references: uniform by default, or skewed with zipf.",
+          "description": "A value of the column a foreign key of the movement references: uniform by default, skewed with zipf, or with weights: the field of the parent's rows that has the weight of each.",
           "type": "object",
+          "maxProperties": 1,
           "additionalProperties": false,
-          "properties": {"zipf": {"$ref": "#/$defs/zipf"}}
+          "properties": {"zipf": {"$ref": "#/$defs/zipf"}, "weights": {"$ref": "#/$defs/identifier"}}
         },
         "created_at": {
           "description": "When the row was created, in UTC: inside the data interval, or inside volume.history for the initial rows.",
@@ -235,6 +274,11 @@
           "additionalProperties": false
         },
         "constant": {"description": "The same value on every row."},
+        "position": {
+          "description": "The place of the row among the ones of its parent, from 1. For a volume with per_parent.",
+          "type": "object",
+          "additionalProperties": false
+        },
         "callable": {
           "description": "A Python function, called for each row with a random generator, the columns declared before this one, and the params. It runs the code it names.",
           "type": "object",
@@ -263,7 +307,8 @@
         {"required": ["created_at"]},
         {"required": ["updated_at"]},
         {"required": ["constant"]},
-        {"required": ["callable"]}
+        {"required": ["callable"]},
+        {"required": ["position"]}
       ]
     },
     "poisson": {

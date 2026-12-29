@@ -107,8 +107,15 @@ def test_running_an_interval_again_writes_the_same_rows(path):
     ]
 
 
-def test_the_new_rows_do_not_depend_on_the_length_of_the_intervals(path):
-    movement = child("orders", "items", volume={"initial": 9, "per_hour": 80})
+@pytest.mark.parametrize(
+    "volume",
+    [
+        {"initial": 9, "per_hour": 80, "growth": 0.5},
+        {"per_parent": {"movement": "orders", "values": [0, 1, 4]}},
+    ],
+)
+def test_the_new_rows_do_not_depend_on_the_length_of_the_intervals(path, volume):
+    movement = child("orders", "items", volume=volume)
     movements = [movement, table("orders", volume={"initial": 9, "per_hour": 50})]
     _prepare(movements)
     for name in ("orders", "items"):

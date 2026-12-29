@@ -30,6 +30,7 @@ GENERATORS = (
     "updated_at",
     "constant",
     "callable",
+    "position",
 )
 #: What changes the values of a generator.
 MODIFIERS = ("unique", "round", "min", "max")
@@ -71,12 +72,7 @@ def read_column(item, where: str) -> Column:
     reading.known_keys(
         item, ("name", "type", "description", "null_fraction", "generator"), where
     )
-    try:
-        kind = types.parse(item.get("type"))
-    except ValueError as error:
-        raise ValueError(f"{where}: {error}") from None
-    if kind.name not in convert.SUPPORTED or kind.array:
-        raise ValueError(f"{where}: synthetic data has no values of the type {kind}")
+    kind = _read_type(item, where)
     given = reading.mapping(item.get("generator"), f"{where}: generator")
     reading.known_keys(given, (*GENERATORS, *MODIFIERS), f"{where}: generator")
     kinds = [key for key in given if key in GENERATORS]
@@ -103,6 +99,38 @@ def read_column(item, where: str) -> Column:
     _check_modifiers(column, where)
     _check_type(column, where)
     return column
+
+
+def given_column(item: dict, rows: tuple[dict, ...], where: str) -> Column:
+    """A column with no generator: its values are the ones of ``rows``."""
+    name = reading.identifier(item.get("name"), f"{where}: columns: name")
+    where = f"{where}, column {name}"
+    reading.known_keys(item, ("name", "type", "description"), f"{where}, from rows")
+    kind = _read_type(item, where)
+    values = []
+    for number, row in enumerate(rows, start=1):
+        if name not in row:
+            raise ValueError(
+                f"{where}: row {number} of rows has no {name}. Give the column a "
+                "generator, or every row a value"
+            )
+        value = row[name]
+        if kind.name == "BOOLEAN" and str(value).lower() in ("true", "false"):
+            value = str(value).lower() == "true"
+        values.append(checked_value(value, kind, f"{where}: row {number}"))
+    return Column(
+        name, kind, "given", {"values": values}, description=item.get("description")
+    )
+
+
+def _read_type(item, where: str) -> types.ColumnType:
+    try:
+        kind = types.parse(item.get("type"))
+    except ValueError as error:
+        raise ValueError(f"{where}: {error}") from None
+    if kind.name not in convert.SUPPORTED or kind.array:
+        raise ValueError(f"{where}: synthetic data has no values of the type {kind}")
+    return kind
 
 
 def _no_options(value, kind, where: str) -> dict:
@@ -186,10 +214,16 @@ def _numeric_options(generator: str) -> Callable:
 
 def _reference_options(value, kind, where: str) -> dict:
     options = reading.mapping(value or {}, f"{where}: reference")
-    reading.known_keys(options, ("zipf",), f"{where}: reference")
-    if "zipf" not in options:
-        return {}
-    return _OPTIONS["zipf"](options["zipf"], kind, f"{where}: reference")
+    where = f"{where}: reference"
+    reading.known_keys(options, ("zipf", "weights"), where)
+    if len(options) > 1:
+        raise ValueError(f"{where}: give zipf or weights, not both")
+    if "weights" in options:
+        name = options["weights"]
+        return {"weights": reading.identifier(name, f"{where}: weights")}
+    if "zipf" in options:
+        return _OPTIONS["zipf"](options["zipf"], kind, where)
+    return {}
 
 
 def checked_value(value, kind: types.ColumnType, where: str):
@@ -243,6 +277,8 @@ def _check_type(column: Column, where: str) -> None:
         allowed = convert.NUMBERS
     elif column.generator == "sequence":
         allowed = (*convert.INTEGERS, "DECIMAL", *convert.TEXTS)
+    elif column.generator == "position":
+        allowed = tuple(convert.INTEGERS)
     elif column.generator in ("created_at", "updated_at"):
         allowed = convert.MOMENTS
     if allowed and column.type.name not in allowed:

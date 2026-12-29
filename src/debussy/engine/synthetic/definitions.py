@@ -4,7 +4,6 @@
 objects. Every mistake is a ``ValueError`` that names the movement and the column.
 """
 
-import datetime as dt
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
@@ -14,29 +13,15 @@ from debussy.engine.synthetic.columns import (
     NUMERIC,
     Column,
     checked_value,
+    given_column,
     read_column,
 )
+from debussy.engine.synthetic.volumes import DEFAULT_HISTORY, Volume, read_volume
 
-#: The period of the initial rows of a table without ``volume.history``.
-DEFAULT_HISTORY = "365d"
+#: The most rows a pipeline may list: every task carries them.
+MAX_GIVEN_ROWS = 10_000
 #: The longest text in a key: SQL Server indexes 900 bytes, of two each.
 MAX_KEY_LENGTH = 450
-
-_RATES = {"per_minute": "minute", "per_hour": "hour", "per_day": "day"}
-
-
-@dataclass(frozen=True)
-class Volume:
-    """How many rows a table has over time."""
-
-    initial: int
-    history: dt.timedelta
-    #: The new rows of each ``per`` (``minute``, ``hour`` or ``day``), on average.
-    rate: float = 0
-    per: str = "day"
-    poisson: bool = False
-    hour_of_day: tuple[float, ...] = ()
-    weekday: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,6 +49,8 @@ class Table:
     updates: dict[str, dict | None] = field(default_factory=dict)
     delete_fraction: float = 0
     deleted_at: str | None = None
+    #: The rows the pipeline lists, when it does. All of them exist at any time.
+    rows: tuple[dict, ...] = ()
 
     @property
     def parents(self) -> set[str]:
@@ -79,6 +66,8 @@ class Table:
 
         The first row has no earlier one to reference, and a function may return none.
         """
+        if column.generator == "given":
+            return None in column.options["values"]
         key = self.foreign_key_of(column.name)
         own = key is not None and key.table == self.name
         returned = column.generator == "callable"
@@ -118,6 +107,7 @@ def _read_table(movement: dict) -> Table:
             "description",
             "primary_key",
             "foreign_keys",
+            "rows",
             "volume",
             "columns",
             "updates",
@@ -125,9 +115,13 @@ def _read_table(movement: dict) -> Table:
         ),
         where,
     )
+    rows = _read_rows(movement["rows"], where) if "rows" in movement else ()
     columns: dict[str, Column] = {}
     for item in reading.items(movement.get("columns"), f"{where}: columns"):
-        column = read_column(item, where)
+        if rows and isinstance(item, dict) and "generator" not in item:
+            column = given_column(item, rows, where)
+        else:
+            column = read_column(item, where)
         if column.name in columns:
             raise ValueError(f"{where}: two columns are named {column.name!r}")
         columns[column.name] = column
@@ -145,12 +139,13 @@ def _read_table(movement: dict) -> Table:
             _read_foreign_key(item, where)
             for item in movement.get("foreign_keys") or []
         ),
-        volume=_read_volume(movement.get("volume"), f"{where}: volume"),
+        volume=_volume(movement, rows, where),
         columns=columns,
         update_fraction=_window_fraction(updates, "columns", f"{where}: updates"),
         updates=_read_updates(updates, columns, f"{where}: updates"),
         delete_fraction=_window_fraction(deletes, "column", f"{where}: soft_deletes"),
         deleted_at=deletes.get("column"),
+        rows=rows,
     )
     _check_keys(table, where)
     _check_changes(table, where)
@@ -158,48 +153,21 @@ def _read_table(movement: dict) -> Table:
     return table
 
 
-def _read_volume(value, where: str) -> Volume:
-    volume = reading.mapping(value, where)
-    reading.known_keys(volume, ("initial", "history", *_RATES, "seasonality"), where)
-    rates = [key for key in _RATES if key in volume]
-    if len(rates) > 1:
-        raise ValueError(f"{where}: give one rate, not {' and '.join(rates)}")
-    initial = volume.get("initial", 0)
-    if isinstance(initial, bool) or not isinstance(initial, int) or initial < 0:
-        raise ValueError(f"{where}: initial must be a number of rows, not {initial!r}")
-    if not (initial or rates):
-        raise ValueError(f"{where}: give initial, or one of {', '.join(_RATES)}")
-    rate, poisson = volume.get(rates[0]) if rates else 0, False
-    if isinstance(rate, dict):
-        reading.known_keys(rate, ("poisson",), f"{where}: {rates[0]}")
-        options = reading.mapping(rate.get("poisson"), f"{where}: {rates[0]}: poisson")
-        reading.known_keys(options, ("lam",), f"{where}: {rates[0]}: poisson")
-        rate, poisson = options.get("lam"), True
-    seasonality = reading.mapping(
-        volume.get("seasonality") or {}, f"{where}: seasonality"
-    )
-    reading.known_keys(seasonality, ("hour_of_day", "weekday"), f"{where}: seasonality")
-    return Volume(
-        initial=initial,
-        history=reading.duration(
-            volume.get("history", DEFAULT_HISTORY), f"{where}: history"
-        ),
-        rate=reading.number(rate, f"{where}: {rates[0] if rates else 'rate'}", low=0),
-        per=_RATES[rates[0]] if rates else "day",
-        poisson=poisson,
-        hour_of_day=_weights(seasonality, "hour_of_day", 24, where),
-        weekday=_weights(seasonality, "weekday", 7, where),
-    )
+def _read_rows(value, where: str) -> tuple[dict, ...]:
+    where = f"{where}: rows"
+    rows = tuple(reading.mapping(row, where) for row in reading.items(value, where))
+    if len(rows) > MAX_GIVEN_ROWS:
+        raise ValueError(f"{where}: at most {MAX_GIVEN_ROWS} rows, not {len(rows)}")
+    return rows
 
 
-def _weights(seasonality: dict, key: str, count: int, where: str) -> tuple[float, ...]:
-    if key not in seasonality:
-        return ()
-    where = f"{where}: seasonality: {key}"
-    weights = reading.items(seasonality[key], where)
-    if len(weights) != count:
-        raise ValueError(f"{where} needs {count} weights, not {len(weights)}")
-    return reading.weights(weights, where)
+def _volume(movement: dict, rows: tuple[dict, ...], where: str) -> Volume:
+    if not rows:
+        return read_volume(movement.get("volume"), f"{where}: volume")
+    if "volume" in movement:
+        raise ValueError(f"{where}: a table with rows has no volume")
+    history = reading.duration(DEFAULT_HISTORY, where)
+    return Volume(initial=len(rows), history=history)
 
 
 def _read_foreign_key(item, where: str) -> ForeignKey:
@@ -240,14 +208,17 @@ def _check_keys(table: Table, where: str) -> None:
             raise ValueError(
                 f"{where}, column {column.name}: a primary key is never null"
             )
-    if not any(column.generator == "sequence" or column.unique for column in key):
+    if not _never_repeats(table, key):
         raise ValueError(
             f"{where}: primary_key needs a column that never repeats, with the "
-            "generator sequence or with unique: true"
+            "generator sequence or with unique: true (or a value for each of the rows, "
+            "or the key of the parent and the position)"
         )
     if len(set(foreign)) != len(foreign):
         raise ValueError(f"{where}: a column is in two foreign keys")
     for column in table.columns.values():
+        if column.generator == "given":
+            continue
         if (column.generator == "reference") != (column.name in foreign):
             raise ValueError(
                 f"{where}, column {column.name}: the columns of foreign_keys, and only "
@@ -262,7 +233,37 @@ def _check_keys(table: Table, where: str) -> None:
             )
 
 
+def _never_repeats(table: Table, key: list[Column]) -> bool:
+    if any(column.generator == "sequence" or column.unique for column in key):
+        return True
+    given = [column.options["values"] for column in key if column.generator == "given"]
+    if given and len(set(zip(*given, strict=True))) == len(table.rows):
+        return True
+    children, names = table.volume.children, {column.name for column in key}
+    return (
+        children is not None
+        and any(column.generator == "position" for column in key)
+        and any(
+            other.table == children.parent and names.issuperset(other.columns)
+            for other in table.foreign_keys
+        )
+    )
+
+
 def _check_references(table: Table, tables: dict[str, Table]) -> None:
+    children = table.volume.children
+    named = [key.table for key in table.foreign_keys if key.table != table.name]
+    if children and named.count(children.parent) != 1:
+        raise ValueError(
+            f"Movement {table.name}: volume: per_parent needs one foreign key to "
+            f"{children.parent}, another movement"
+        )
+    for column in table.columns.values():
+        if column.generator == "position" and not children:
+            raise ValueError(
+                f"Movement {table.name}, column {column.name}: the generator position "
+                "is for a table whose volume is per_parent"
+            )
     for key in table.foreign_keys:
         where = f"Movement {table.name}: foreign key ({', '.join(key.columns)})"
         parent = tables.get(key.table)
@@ -281,6 +282,50 @@ def _check_references(table: Table, tables: dict[str, Table]) -> None:
                 raise ValueError(
                     f"{where}: {name} is {own}, and {parent.name}.{referenced} is {other}"
                 )
+        _check_reference_values(table, key, parent, where)
+
+
+def _check_reference_values(
+    table: Table, key: ForeignKey, parent: Table, where: str
+) -> None:
+    columns = [table.columns[name] for name in key.columns]
+    if children := table.volume.children:
+        fixed = any(c.options or c.null_fraction for c in columns)
+        if children.parent == parent.name and fixed:
+            raise ValueError(
+                f"{where}: the volume is per_parent of {parent.name}, so the reference "
+                "takes no options and is never null"
+            )
+    options = columns[0].options or {}
+    if columns[0].generator == "reference" and "weights" in options:
+        parent_weights(parent, options["weights"], where)
+    parents = [parent.columns[name] for name in key.references]
+    if any(c.generator != "given" for c in (*columns, *parents)):
+        return
+    known = set(zip(*(c.options["values"] for c in parents), strict=True))
+    for value in zip(*(c.options["values"] for c in columns), strict=True):
+        if None not in value and value not in known:
+            shown = ", ".join(map(str, value))
+            raise ValueError(f"{where}: {parent.name} has no row with the key {shown}")
+
+
+def parent_weights(parent: Table, name: str, where: str) -> tuple[float, ...]:
+    """The weight of each of the rows of ``parent``: its field ``name``."""
+    if not parent.rows:
+        raise ValueError(
+            f"{where}: weights are for a reference to a movement with rows, and "
+            f"{parent.name} has none"
+        )
+    found = [_number(row.get(name)) for row in parent.rows]
+    return reading.weights(found, f"{where}: the field {name} of {parent.name}'s rows")
+
+
+def _number(value):
+    """The number of a CSV file, which has texts only."""
+    try:
+        return float(value) if isinstance(value, str) else value
+    except ValueError:
+        return value
 
 
 def _window_fraction(section: dict, other: str, where: str) -> float:
@@ -371,8 +416,9 @@ def _check_unique_choices(table: Table, where: str) -> None:
         values = column.options["values"]
         if len({str(value) for value in values}) != len(values):
             raise ValueError(f"{where}, column {column.name}: a value repeats")
-        if table.volume.rate or table.volume.initial > len(values):
+        volume = table.volume
+        if volume.rate or volume.children or volume.initial > len(values):
             raise ValueError(
                 f"{where}, column {column.name}: a unique choice of {len(values)} "
-                f"values needs a volume of initial: {len(values)} at most, and no rate"
+                f"values needs a volume of initial: {len(values)} at most, and no rate or per_parent"
             )

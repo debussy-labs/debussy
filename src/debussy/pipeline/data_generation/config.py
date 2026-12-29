@@ -4,9 +4,11 @@
 what validates a pipeline and writes the errors; the tests keep the two in step.
 """
 
+import csv
 import dataclasses
 from dataclasses import dataclass, field
 from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 
 from debussy.core.config.composition import ConfigComposition, MovementParametersBase
@@ -148,13 +150,37 @@ class ConfigSyntheticToRdbms(ConfigComposition):
             )
             config["movements_parameters"] = [
                 DataGenerationMovementParameters(
-                    name=movement.get("name"), table=movement
+                    name=movement.get("name"),
+                    table=_with_rows(movement, Path(composition_config_file_path)),
                 )
                 for movement in movements or []
             ]
             return cls(**config)
         except ValueError as error:
             raise ValueError(f"{composition_config_file_path}: {error}") from None
+
+
+def _with_rows(movement: dict, pipeline_file: Path) -> dict:
+    """``movement`` with the rows of the CSV file it names, if it names one.
+
+    The path is relative to the file of the pipeline, and an empty cell is a null.
+    """
+    rows = movement.get("rows")
+    if not isinstance(rows, dict):
+        return movement
+    where = f"Movement {movement.get('name')}: rows"
+    if set(rows) != {"file"} or not isinstance(rows["file"], str):
+        raise ValueError(f"{where} must be a list, or {{file: rows.csv}}")
+    path = pipeline_file.parent / rows["file"]
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            found = [
+                {name: value or None for name, value in row.items()}
+                for row in csv.DictReader(file, strict=True)
+            ]
+    except (OSError, UnicodeDecodeError, csv.Error) as error:
+        raise ValueError(f"{where}: cannot read {path}: {error}") from None
+    return movement | {"rows": found}
 
 
 def _section(cls, value, name: str):
