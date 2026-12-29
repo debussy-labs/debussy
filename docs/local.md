@@ -498,7 +498,7 @@ movements:
 - A pipeline with foreign keys builds one workflow (no `split_by_movement`), and a table can reference itself but not be part of a cycle.
 - Another version of Faker may give other values for the same seed: pin it if they have to stay.
 
-**Speed.** Writing 100,000 rows of five columns took from 2 to 3 seconds on SQLite, and on MySQL 8.4 and PostgreSQL 17 in local containers. SQL Server 2022 took about 4 seconds per 1,000 rows, since its upsert is one `MERGE` per row: keep the volumes small there. Its driver also keeps only the milliseconds of a time.
+**Speed.** Writing 100,000 rows of five columns took from 2 to 3 seconds on SQLite, and on MySQL 8.4 and PostgreSQL 17 in local containers. SQL Server 2022 took 40 seconds, since its upsert is one `MERGE` per row. Its driver also keeps only the milliseconds of a time.
 
 ## With no cloud
 
