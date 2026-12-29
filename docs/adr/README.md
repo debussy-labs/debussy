@@ -93,3 +93,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0046](0046-times-finer-than-microseconds-are-text-in-the-raw-vault.md) | Times finer than microseconds are text in the raw vault | Accepted | 2026-12-23 |
 | [0047](0047-sql-transformations-run-on-the-warehouse-without-dbt.md) | SQL transformations run on the warehouse, without dbt | Proposed | 2026-12-23 |
 | [0049](0049-synthetic-data-is-numbered-rows-written-to-the-source.md) | Synthetic data is numbered rows, written to the source | Accepted | 2026-12-29 |
+| [0050](0050-a-python-function-may-give-a-synthetic-value.md) | A Python function may give a synthetic value | Accepted | 2026-12-29 |

@@ -39,6 +39,28 @@ def convert(value: Any, kind: ColumnType, strict: bool = False) -> Any:
     return found
 
 
+def checked(value: Any, kind: ColumnType) -> Any:
+    """``value`` as ``kind``, or a ``ValueError`` when it is out of the type's range.
+
+    For a value from the author's code: a number may lose the digits the type has no place
+    for, as the result of a division does.
+    """
+    found = convert(value, kind)
+    if found is None:
+        return None
+    if kind.name in INTEGERS or kind.name == "DECIMAL":
+        fits = abs(Decimal(str(value)) - found) < 1
+    elif kind.name in BYTES:
+        fits = len(value if isinstance(value, bytes) else str(value).encode()) == len(
+            found
+        )
+    else:
+        fits = not _loses(value, found, kind)
+    if not fits:
+        raise ValueError(f"{value!r} does not fit in the type {kind}")
+    return found
+
+
 def _loses(value, found, kind: ColumnType) -> bool:
     if kind.name in INTEGERS or kind.name == "DECIMAL":
         return Decimal(str(value)) != found

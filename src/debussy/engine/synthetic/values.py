@@ -9,8 +9,9 @@ import math
 
 import numpy as np
 
-from debussy.engine.synthetic import convert, draws, fakes
-from debussy.engine.synthetic.definitions import Column, ForeignKey, Table
+from debussy.engine.synthetic import convert, draws, fakes, functions
+from debussy.engine.synthetic.columns import Column
+from debussy.engine.synthetic.definitions import ForeignKey, Table
 from debussy.engine.synthetic.timeline import Timeline
 
 _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
@@ -48,7 +49,7 @@ class Values:
         import pandas as pd
 
         versions = np.broadcast_to(np.asarray(versions, dtype=np.int64), rows.shape)
-        columns = {}
+        columns: dict[str, list] = {}
         for column in table.columns.values():
             if column.generator == "updated_at" and moments is not None:
                 values = _moments(moments, column)
@@ -56,12 +57,29 @@ class Values:
                 times = _moments(moments, column)
                 pairs = zip(times, deleted, strict=True)
                 values = [time if gone else None for time, gone in pairs]
+            elif column.generator == "callable":
+                turns = versions if column.name in table.updates else 0
+                values = self._returned(table, column, rows, turns, columns)
             elif column.name in table.updates:
                 values = self._changed(table, column, rows, versions)
             else:
                 values = self.column(table, column, rows)
-            columns[column.name] = pd.Series(values, dtype=object)
-        return pd.DataFrame(columns)
+            columns[column.name] = values
+        return pd.DataFrame(
+            {name: pd.Series(found, dtype=object) for name, found in columns.items()}
+        )
+
+    def _returned(self, table: Table, column: Column, rows, turns, earlier) -> list:
+        """What the function of ``column`` returns, given the ``earlier`` columns."""
+        found = functions.values(
+            column,
+            self._stream(table, column.name),
+            rows,
+            turns,
+            earlier,
+            f"Movement {table.name}, column {column.name}",
+        )
+        return self._with_nulls(table, column, column.name, rows, turns, found)
 
     def _changed(self, table: Table, column: Column, rows, versions) -> list:
         if table.updates[column.name] is None:
@@ -99,14 +117,18 @@ class Values:
             values = self._generated(table, column, rows, turns)
         # The columns of a foreign key are null together.
         shared = "+".join(key.columns) if key else column.name
-        if column.null_fraction:
-            part = self._stream(table, shared, "null").uniform(rows, turns)
-            nulls = part < column.null_fraction
-            values = [
-                None if null else value
-                for null, value in zip(nulls, values, strict=True)
-            ]
-        return values
+        return self._with_nulls(table, column, shared, rows, turns, values)
+
+    def _with_nulls(
+        self, table: Table, column: Column, shared: str, rows, turns, values: list
+    ) -> list:
+        if not column.null_fraction:
+            return values
+        part = self._stream(table, shared, "null").uniform(rows, turns)
+        nulls = part < column.null_fraction
+        return [
+            None if null else value for null, value in zip(nulls, values, strict=True)
+        ]
 
     def _generated(self, table: Table, column: Column, rows, turns) -> list:
         generator, options = column.generator, column.options

@@ -38,10 +38,14 @@ class Stream:
 
         ``turns`` gives other numbers for the same rows, such as one for each update.
         """
+        bits = self.bits(rows, turns)
+        return (bits >> np.uint64(11)).astype(np.float64) * 2.0**-53
+
+    def bits(self, rows, turns=0):
+        """The numbers of ``rows`` as integers of 64 bits."""
         rows = np.atleast_1d(np.asarray(rows)).astype(np.uint64)
         turns = np.atleast_1d(np.asarray(turns)).astype(np.uint64)
-        bits = _mix(_mix(self._key + rows * _ROW) + turns * _TURN)
-        return (bits >> np.uint64(11)).astype(np.float64) * 2.0**-53
+        return _mix(_mix(self._key + rows * _ROW) + turns * _TURN)
 
 
 def normal(first, second):
