@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from debussy.core.config.loading import load_yaml_pipeline
-from debussy.engine.synthetic import definitions
+from debussy.engine.synthetic import columns, definitions
 from debussy.routing import rdbms
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -53,10 +53,10 @@ def test_the_examples_follow_the_schema(validator, path):
 def test_the_schema_has_the_names_of_the_code():
     schema = json.loads(SCHEMA_FILE.read_text())
     generator = schema["$defs"]["generator"]
-    names = (*definitions.GENERATORS, *definitions.MODIFIERS)
+    names = (*columns.GENERATORS, *columns.MODIFIERS)
     assert set(generator["properties"]) == set(names)
     kinds = {kind["required"][0] for kind in generator["oneOf"]}
-    assert kinds == set(definitions.GENERATORS)
+    assert kinds == set(columns.GENERATORS)
     databases = schema["properties"]["target"]["properties"]["type"]["enum"]
     assert databases == sorted(rdbms.destinations())
     volume = schema["$defs"]["volume"]["properties"]
@@ -106,9 +106,9 @@ def _fraction_above_one(p):
     _column(_movement(p, "customers"), "email")["null_fraction"] = 1.5
 
 
-def _callable_generator(p):
-    _column(_movement(p, "orders"), "status")["generator"] = {
-        "callable": {"function": "package.module:function"}
+def _callable_without_a_module(p):
+    _column(_movement(p, "orders"), "total")["generator"] = {
+        "callable": {"function": "function"}
     }
 
 
@@ -165,7 +165,7 @@ def _foreign_key_without_movement(p):
         _unknown_generator,
         _unknown_column_type,
         _fraction_above_one,
-        _callable_generator,
+        _callable_without_a_module,
         _callable_movement,
         _column_without_generator,
         _drop_volume,

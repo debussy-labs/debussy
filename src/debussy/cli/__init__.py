@@ -356,7 +356,11 @@ def _main(argv: Sequence[str] | None, out) -> int:
         or os.environ.get("DEBUSSY__DAGS_FOLDER")
         or os.getcwd()
     )
-    os.environ["DEBUSSY__DAGS_FOLDER"] = str(Path(root).resolve())
+    root = str(Path(root).resolve())
+    os.environ["DEBUSSY__DAGS_FOLDER"] = root
+    if root not in sys.path:
+        # As on Airflow, a pipeline can name Python code of the DAGs folder.
+        sys.path.append(root)
     with warnings.catch_warnings():
         # Python hides DeprecationWarnings raised by library code.
         warnings.simplefilter("default", DebussyDeprecationWarning)

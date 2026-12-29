@@ -1,0 +1,97 @@
+# Synthetic data whose values follow from one another: the orders of a shop, with a code,
+# a delivery date and a note made by Python functions (generators.py).
+# README.md in this folder runs it:
+#
+#   debussy run examples/data_generation/sqlite_orders_generation/composition.yaml \
+#     --data-interval-start 2026-01-01 --data-interval-end 2026-01-02
+#
+# The keys of this pipeline type are provisional in Debussy 2.0 (docs/contract.md).
+composition_type: synthetic_to_rdbms
+name: sqlite_orders_generation
+target:
+  type: sqlite
+  name: orders
+  # A JSON object such as {"path": "orders.db"}, in an environment variable.
+  connection: env:ORDERS_WRITE_CONNECTION
+generator:
+  seed: 42
+  locale: en_US
+pipeline:
+  id: sqlite_orders_generation
+  description: Synthetic orders of a shop, in a SQLite database.
+  schedule: "@daily"
+  start_date:
+    year: 2026
+    month: 1
+    day: 1
+  end_date:
+    year: 2026
+    month: 1
+    day: 8
+  tags:
+    - framework:debussy
+    - project:example
+    - target:sqlite
+    - type:generation
+    - tier:5
+  airflow:
+    # Every interval has to run, from the first one.
+    catchup: true
+    default_args:
+      owner: debussy
+movements:
+  - name: customers
+    description: The people who buy in the shop.
+    primary_key: [customer_id]
+    volume: {initial: 500, history: 366d}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: name, type: VARCHAR(100), generator: {faker: name}}
+      - name: email
+        type: VARCHAR(120)
+        description: Made from the name.
+        generator:
+          callable:
+            # module:function, from the DAGs folder (locally --root, by default the
+            # current directory) or an installed package.
+            function: examples.data_generation.sqlite_orders_generation.generators:email
+            params: {domain: example.com}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+  - name: orders
+    primary_key: [order_id]
+    foreign_keys:
+      - {columns: [customer_id], references: {movement: customers, columns: [customer_id]}}
+    volume:
+      initial: 2000
+      history: 365d
+      per_day: {poisson: {lam: 40}}
+    columns:
+      # A function gets the values of the columns above its own.
+      - {name: order_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - name: code
+        type: VARCHAR(30)
+        description: The day of the order and its number.
+        generator:
+          callable:
+            function: examples.data_generation.sqlite_orders_generation.generators:code
+      - name: channel
+        type: VARCHAR(20)
+        generator:
+          choice: {values: [web, app, phone], weights: [0.5, 0.4, 0.1]}
+      - name: deliver_on
+        type: DATE
+        description: From 1 to 10 days after the order.
+        generator:
+          callable:
+            function: examples.data_generation.sqlite_orders_generation.generators:deliver_on
+            params: {most_days: 10}
+      - name: note
+        type: VARCHAR(200)
+        description: A text about the channel, or null.
+        generator:
+          callable:
+            function: examples.data_generation.sqlite_orders_generation.generators:note
+      - name: customer_id
+        type: BIGINT
+        generator: {reference: {zipf: {a: 1.1}}}

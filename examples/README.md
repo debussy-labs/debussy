@@ -12,6 +12,7 @@ Ready-to-use pipelines for every pipeline type. Each one is a folder with its co
 | [`duckdb_to_sqlite`](reverse_etl/duckdb_to_sqlite) | Reverse ETL: the films per actor, from DuckDB back to SQLite (run the ingestion first) | pandas | `nocloud` |
 | [`duckdb_to_sqlite_spark`](reverse_etl/duckdb_to_sqlite_spark) | The same, loaded with Spark into a staging table and merged in one transaction | Spark | `nocloud`, `spark`, Java |
 | [`sqlite_retail_generation`](data_generation/sqlite_retail_generation) | Synthetic data: the related tables of a small shop, with new rows and changes every day, in SQLite, MySQL, PostgreSQL or SQL Server | synthetic | `nocloud`, `synthetic` |
+| [`sqlite_orders_generation`](data_generation/sqlite_orders_generation) | Synthetic data whose values follow from one another, made by Python functions | synthetic | `nocloud`, `synthetic` |
 | [`sqlite_retail_ingestion`](data_ingestion/sqlite_retail_ingestion) | Ingests two of those tables: a full load on the first day, then what changed | pandas | `nocloud` |
 | [`ingres_sakila_ingestion`](data_ingestion/ingres_sakila_ingestion) | Ingests an Ingres table (also Actian X, Vector, the Actian Data Platform) | pandas; Spark in `composition_spark.yaml` | `nocloud`, `actian` or `actian-jdbc`, an Ingres database (Docker works) |
 

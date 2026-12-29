@@ -235,6 +235,16 @@
           "additionalProperties": false
         },
         "constant": {"description": "The same value on every row."},
+        "callable": {
+          "description": "A Python function, called for each row with a random generator, the columns declared before this one, and the params. It runs the code it names.",
+          "type": "object",
+          "required": ["function"],
+          "additionalProperties": false,
+          "properties": {
+            "function": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$", "description": "module:name, importable where the task runs."},
+            "params": {"type": "object", "propertyNames": {"$ref": "#/$defs/identifier"}, "description": "Its keyword arguments."}
+          }
+        },
         "unique": {"type": "boolean"},
         "round": {"type": "integer", "minimum": 0},
         "min": {"type": "number"},
@@ -252,7 +262,8 @@
         {"required": ["reference"]},
         {"required": ["created_at"]},
         {"required": ["updated_at"]},
-        {"required": ["constant"]}
+        {"required": ["constant"]},
+        {"required": ["callable"]}
       ]
     },
     "poisson": {

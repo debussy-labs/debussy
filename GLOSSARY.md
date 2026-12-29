@@ -47,7 +47,7 @@ _Avoid:_ "ingestion" for it, and "destination", which is the reverse ETL's word.
 
 ### Generator
 
-What gives a column of synthetic data its values: `sequence`, `faker`, `reference`... The `generator:` section of a pipeline holds what they share, the seed and the locale.
+What gives a column of synthetic data its values: `sequence`, `faker`, `reference`, a Python function... The `generator:` section of a pipeline holds what they share, the seed and the locale.
 
 ### Template
 

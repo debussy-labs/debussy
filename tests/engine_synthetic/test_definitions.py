@@ -91,7 +91,17 @@ def _numeric(**generator) -> dict:
         (_with_column(null_fraction=2), "null_fraction must be from 0 to 1"),
         (_with_column(generator="faker"), "generator must be a mapping"),
         (_with_column(generator={}), "generator needs one of sequence, faker"),
-        (_numeric(callable={}), "unknown callable .valid: sequence, faker"),
+        (_numeric(script={}), "unknown script .valid: sequence, faker"),
+        (_numeric(callable={}), "function must be module:name, .* not None"),
+        (_numeric(callable={"function": "shop.values"}), "function must be module"),
+        (_numeric(callable={"function": "a:b()"}), "function must be module:name"),
+        (_numeric(callable={"function": "a:b", "args": {}}), "unknown args"),
+        (_numeric(callable={"function": "a:b", "params": [1]}), "must be a mapping"),
+        (
+            _numeric(callable={"function": "a:b", "params": {"x y": 1}}),
+            "params: a name must be a name of letters",
+        ),
+        (_numeric(callable={"function": "a:b"}, unique=True), "unique is for"),
         (_numeric(constant=1, sequence={}), "not constant and sequence"),
         (_numeric(constant="many"), "'many' is not a value of the type BIGINT"),
         (_numeric(constant=1.5), "1.5 does not fit in the type BIGINT"),
@@ -157,6 +167,10 @@ def _keyed(kind: str, generator: dict, **more) -> dict:
         (_keyed("VARCHAR", {"faker": "name", "unique": True}), "length of at most 450"),
         (_keyed("BIGINT", {"sequence": {}}, null_fraction=0.1), "is never null"),
         (_keyed("BIGINT", {"poisson": {"lam": 3}}), "a column that never repeats"),
+        (
+            _keyed("BIGINT", {"callable": {"function": "a:b"}}),
+            "column code: a function cannot make a primary key",
+        ),
         (
             table(
                 volume={"initial": 3},

@@ -47,7 +47,7 @@ Common options:
 | Option | Meaning |
 | --- | --- |
 | `--env FILE` | The environment YAML. Default: `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` next to the pipeline or in a parent folder, else in the current folder or a parent (`env check` and `env create` start from the current folder). |
-| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. Pipelines that name their files with `${DEBUSSY__PIPELINE_FOLDER}` (the folder of the YAML file, as the examples do) need neither. |
+| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML, and where a pipeline's Python functions are found. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. Pipelines that name their files with `${DEBUSSY__PIPELINE_FOLDER}` (the folder of the YAML file, as the examples do) need neither. |
 | `--logical-date DATE` | The date the run is for, in ISO format. Default: now, in UTC. |
 | `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
 | `--param KEY=VALUE` | A run parameter, available in templates as `{{ params.KEY }}`. Numbers and `true`/`false` are typed; everything else is a string. |
@@ -484,6 +484,7 @@ movements:
 | `reference` | A key of the table that the column's foreign key names; `{zipf: {a: ...}}` makes a few rows get most of the references |
 | `created_at`, `updated_at` | When the row was created, or last changed, in UTC |
 | `constant` | The same value on every row; `null` too |
+| `callable` | What a [Python function](#python-functions) of your own returns |
 
 `round`, `min` and `max` adjust a number, `unique: true` makes a text different on every row, and `null_fraction` leaves some rows without a value.
 
@@ -499,6 +500,32 @@ movements:
 - Another version of Faker may give other values for the same seed: pin it if they have to stay.
 
 **Speed.** Writing 100,000 rows of five columns took from 2 to 3 seconds on SQLite, and on MySQL 8.4 and PostgreSQL 17 in local containers. SQL Server 2022 took 40 seconds, since its upsert is one `MERGE` per row. Its driver also keeps only the milliseconds of a time.
+
+### Python functions
+
+For a value that follows from others, or a rule that no generator has, name a function of your own:
+
+```yaml
+- {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+- name: deliver_on
+  type: DATE
+  generator:
+    callable: {function: "shop.generators:deliver_on", params: {most_days: 10}}
+```
+
+```python
+def deliver_on(random, row, most_days):
+    return row["created_at"].date() + timedelta(days=random.randint(1, most_days))
+```
+
+- It is called once per row with a [`random.Random`](https://docs.python.org/3/library/random.html), a dictionary with the columns declared **before** its own, and the `params`. A time in the row is in UTC, and has no time zone in a `TIMESTAMP`.
+- **Draw from that generator only.** It is seeded for the row, so every run gives the same data. The current time, a file that changes or another random generator would break that, with no error.
+- It may return `None`: the column accepts nulls. A value that the column's type cannot hold fails the task, except for decimal places it has no room for.
+- It cannot make a primary key. When an update changes a row it is called again, so its value follows the change; with `regenerate`, it gets other random numbers.
+- The module has to be importable where the task runs: from an installed package, or from the DAGs folder (`--root` in `debussy run`). `debussy validate` checks only the form of the name.
+- **A pipeline file runs the functions it names**, so give it the same trust as a DAG file.
+
+[`examples/data_generation/sqlite_orders_generation`](../examples/data_generation/sqlite_orders_generation) has four of them.
 
 ## With no cloud
 
