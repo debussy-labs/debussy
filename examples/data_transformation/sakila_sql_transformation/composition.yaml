@@ -1,0 +1,31 @@
+# SQL transformation, without dbt: two tables from the raw table that
+# examples/data_ingestion/sqlite_sakila_ingestion loads. Its SQL runs unchanged on DuckDB,
+# BigQuery and Actian. See README.md in this folder:
+#
+#   debussy run examples/data_transformation/sakila_sql_transformation/composition.yaml --local
+composition_type: sql_transformation
+name: sakila_sql_transformation
+pipeline:
+  id: sakila_sql_transformation
+  description: The films per actor from the raw sakila table, with SQL alone
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2022, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - type:transformation
+  airflow:
+    catchup: false
+    default_args: {owner: debussy}
+movements:
+  # It reads the table that film_actor writes, so it runs after it, wherever it is here.
+  - name: films_per_actor
+    query: >
+      SELECT actor_id, count(*) AS films
+      FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_film_actor
+      GROUP BY actor_id
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_films_per_actor
+  - name: film_actor
+    query_file: film_actor.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_film_actor

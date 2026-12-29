@@ -24,7 +24,7 @@ def settings(tmp_path):
 
 def test_every_combination_is_a_case():
     cases = matrix.all_cases()
-    assert len(cases) == 2 * 3 * 2 * 2 + 3 * 2 * 2 + 2
+    assert len(cases) == 2 * 3 * 2 * 2 + 3 * 2 * 2 + 3 * 2 + 2
     assert len({case.id for case in cases}) == len(cases)
     assert matrix.Case("ingestion", "actian", "spark", "airflow", "ingres").id == (
         "e2e_airflow_spark_ingestion_ingres_actian"
@@ -34,6 +34,9 @@ def test_every_combination_is_a_case():
     )
     assert matrix.Case("data_generation", "duckdb", "pandas", "airflow").id == (
         "e2e_airflow_pandas_data_generation_sqlite"
+    )
+    assert matrix.Case("sql_transformation", "actian", "pandas", "local").id == (
+        "e2e_local_pandas_sql_transformation_actian"
     )
     # Local first, then Airflow; in each, pandas then Spark; ingestions first.
     assert [case.id for case in cases[:7]] == [
@@ -98,6 +101,10 @@ def test_cases_are_skipped_with_a_reason(settings, monkeypatch):
         for warehouse in matrix.WAREHOUSES
         for engine in matrix.ENGINES
     ]
+    + [
+        matrix.Case("sql_transformation", warehouse, "pandas", "local")
+        for warehouse in matrix.WAREHOUSES
+    ]
     + [matrix.Case("data_generation", "duckdb", "pandas", "local")],
     ids=lambda case: case.id,
 )
@@ -131,6 +138,22 @@ def test_the_commands_of_a_case(settings):
     assert airflow[1].variables["DEBUSSY_TEST_PIPELINES"] == (
         "tests/e2e/e2e_airflow_pandas_reverse_etl_duckdb_sqlite"
     )
+
+
+def test_a_sql_transformation_reads_the_ingestion_of_its_orchestrator(settings):
+    case = matrix.Case("sql_transformation", "duckdb", "pandas", "airflow")
+    films, film_actor = matrix.transformation_pipeline(case, settings)["movements"]
+    trusted = "${DEBUSSY__TRUSTED_DATASET}."
+    versions = f"{trusted}sakila_film_actor_e2e_pandas_airflow"
+    assert film_actor["destination_table"] == versions
+    assert "query_file" not in film_actor
+    assert ".sqlite_sakila_e2e_pandas_airflow" in film_actor["query"]
+    assert versions in films["query"]
+    assert films["destination_table"] == (
+        f"{trusted}sakila_films_per_actor_e2e_pandas_airflow"
+    )
+    chosen = matrix.select([case], {})
+    assert [other.flow for other in chosen] == ["ingestion", "sql_transformation"]
 
 
 def test_a_data_generation_runs_its_first_day_twice(settings):

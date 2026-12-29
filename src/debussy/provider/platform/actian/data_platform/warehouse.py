@@ -340,6 +340,23 @@ def load(
 
 
 # -- queries --------------------------------------------------------------
+def _create_as(cursor, target: str, text: str) -> None:
+    """Create the table ``target``, empty, with the columns of the query ``text``."""
+    # The line break ends a comment on the last line.
+    cursor.execute(
+        f"CREATE TABLE {target} AS SELECT * FROM ({text}\n) debussy_query WHERE 1 = 0"
+    )
+
+
+def _query_layout(cursor, schema: str, text: str) -> list[tuple]:
+    """The columns a table made of the query ``text`` has (``sql.table_layout``)."""
+    name = f"debussy_query_{secrets.token_hex(6)}"
+    _create_as(cursor, table_name(schema, name), text)
+    layout = db.table_layout(cursor, schema, name)
+    cursor.execute(f"DROP TABLE {table_name(schema, name)}")
+    return layout
+
+
 def query(
     sql: str,
     destination_table: str | None = None,
@@ -354,7 +371,8 @@ def query(
 
     With ``destination_table``, write its rows there (``write_mode`` ``append``,
     ``truncate`` or ``empty``, the default, on the table or on its ``partition``),
-    creating the table if needed. Returns the number of rows written, or ``0`` without a
+    creating the table if needed. ``truncate`` without a partition replaces the table,
+    with the columns of the query. Returns the number of rows written, or ``0`` without a
     destination.
 
     The tables the SQL names as ``<dataset>.<table>`` (or
@@ -371,17 +389,28 @@ def query(
             return 0
         schema, name = db.resolve(destination_table, connection_id)
         target = table_name(schema, name)
-        if not db.table_columns(cursor, schema, name):
-            if create_mode == "never":
-                raise ValueError(f"Table {schema}.{name} does not exist")
+        exists = bool(db.table_columns(cursor, schema, name))
+        columns = ""
+        if exists:
+            layout = _query_layout(cursor, schema, text)
+            replaces = write_mode == "truncate" and not partition
+            if replaces and layout != db.table_layout(cursor, schema, name):
+                log.info("%s gets the new columns of its query", target)
+                cursor.execute(f"DROP TABLE {target}")
+                exists = False
+            else:
+                # By name: the query may give the columns in another order.
+                columns = f" ({', '.join(quote(column[0]) for column in layout)})"
+        elif create_mode == "never":
+            raise ValueError(f"Table {schema}.{name} does not exist")
+        if not exists:
             db.ensure_schema(cursor, schema)
-            cursor.execute(
-                f"CREATE TABLE {target} AS SELECT * FROM ({text}) debussy_query "
-                "WHERE 1 = 0"
-            )
+            _create_as(cursor, target, text)
             db.save_partitioning(cursor, schema, name, partitioning)
         db.prepare_write(cursor, schema, name, partition, write_mode)
-        cursor.execute(f"INSERT INTO {target} SELECT * FROM ({text}) debussy_query")
+        cursor.execute(
+            f"INSERT INTO {target}{columns} SELECT * FROM ({text}\n) debussy_query"
+        )
         return cursor.rowcount
 
     rows = _run(connection_id, work)

@@ -268,7 +268,7 @@ warehouse: {type: actian, connection_id: actian_warehouse, catalog: my-database}
 - Queries are Actian SQL (`CURRENT_TIMESTAMP`, not `now()`).
 - Extracts read the rows over the connection and write the files with the platform's credentials (`DEBUSSY__STORAGE_CONNECTION_ID`), as BigQuery shards them (`<name>-000000000000.parquet`), 100,000 rows per file.
 - On Airflow, no provider has Actian operators: the actions run in the task (`DebussyActionOperator`), so the workers need the driver (the Actian Client for ODBC, or Java for JDBC). On Cloud Composer neither can be installed; run Actian pipelines locally or on an Airflow you manage.
-- dbt transformations on Actian are not supported yet: there is no dbt adapter for Actian.
+- dbt transformations on Actian are not supported yet: there is no dbt adapter for Actian. Use a [`sql_transformation`](#sql-transformations).
 
 ## RDBMS ingestion with pandas
 
@@ -407,6 +407,41 @@ A provider of another distribution adds a type by declaring it in `STORAGE_DESTI
 ```bash
 export DEBUSSY__CONNECTION__PARTNER_SFTP='{"host": "sftp.example.com", "user": "etl", "password": "..."}'
 ```
+
+## SQL transformations
+
+A `sql_transformation` pipeline writes tables from the ones already in the warehouse, with SQL alone: no dbt project, no extra. Each movement is one table and one `SELECT` (the `warehouse.query` action), so it runs on every warehouse, locally and on Airflow ([ADR-0047](adr/0047-sql-transformations-run-on-the-warehouse-without-dbt.md)).
+
+```yaml
+composition_type: sql_transformation
+name: shop_trusted
+pipeline: {id: shop_trusted, schedule: "@daily", start_date: {year: 2026, month: 1, day: 1}}
+movements:
+  - name: customers
+    query: SELECT customer_id, name FROM ${DEBUSSY__RAW_DATASET}.customers
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.customers
+  - name: customer_orders
+    query_file: customer_orders.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.customer_orders
+    partitioning: {type: time, field: order_date, granularity: DAY}
+```
+
+| Key of a movement | What it is |
+| --- | --- |
+| `name` | Letters, digits, `_` and `-` |
+| `query` or `query_file` | The `SELECT`, or a file with it, whose path is relative to the pipeline's folder. Both take the pipeline's templates (`{{ logical_date }}`) and variables (`${DEBUSSY__RAW_DATASET}`, `${NAME\|default}`) |
+| `destination_table` | `<schema>.<table>`; add the catalog in front for one that is not the environment's |
+| `partitioning` | Optional: the time partitioning, with the keys of a table definition. A run then writes one partition |
+| `depends_on` | Optional: a list of movements to run after, for what the SQL does not show |
+
+- **The order comes from the SQL.** A movement whose SQL names the `destination_table` of another runs after it, wherever they are in the YAML; the others may run at the same time on Airflow. `debussy plan` shows the order. Debussy looks for the names, quoted or not, outside strings and comments, and does not parse the SQL: a table read through a view, or named by a `{{ }}` template, needs `depends_on`. A table of the pipeline named without its schema gets a warning.
+- **A run replaces, and never appends**, so running it again is safe. Without `partitioning` it replaces the whole table, with the columns the `SELECT` has now. With it, it replaces the partition of the run's logical date, so the `SELECT` must give the rows of that date only (`WHERE order_date = DATE '{{ ds }}'`), and a new column has to be added to the table first. A query that fails leaves the table as it was.
+- **The SQL is in the warehouse's dialect.** Debussy does not translate it, so another warehouse may need other SQL.
+- **A raw table keeps every version of a row** that incremental loads brought. To keep the last one, number them by the table's key: `ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, _ts_ingestion DESC)`, and take the number 1.
+- `debussy validate` refuses movements that depend on each other in a cycle (or on the table they write), an unknown name in `depends_on`, two movements that write the same table, and `pipeline.split_by_movement: true` when there are dependencies.
+- Data tests, views, merges and incremental models are left out: dbt does them.
+
+[`examples/data_transformation/sakila_sql_transformation`](../examples/data_transformation/sakila_sql_transformation) runs on the table the SQLite ingestion loads, with SQL that DuckDB, BigQuery and Actian all accept; CI runs it on DuckDB, on both orchestrators.
 
 ## dbt transformations
 

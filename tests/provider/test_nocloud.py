@@ -3,6 +3,7 @@ directory for Cloud Storage and DuckDB for BigQuery."""
 
 import json
 import sqlite3
+from decimal import Decimal
 from importlib import import_module
 from pathlib import Path
 
@@ -458,6 +459,29 @@ def test_query_truncates_only_its_partition(lake):
         ("20220101",),
         ("20220102",),
     ]
+
+
+def test_query_truncate_replaces_the_columns_of_the_table(lake):
+    def replace(sql):
+        return warehouse.query(sql, "p.out.t", write_mode="truncate")
+
+    replace("SELECT 1 AS a, 'x' AS b")
+    replace("SELECT 'y' AS b, 1.5 AS a, 2 AS c -- a comment on the last line")
+    assert query("SELECT * FROM out.t") == [("y", Decimal("1.5"), 2)]
+
+
+@pytest.mark.parametrize("partition", [None, "20220101"])
+def test_a_query_that_fails_leaves_the_table_as_it_was(lake, partition):
+    write = {
+        "destination_table": "p.out.t",
+        "write_mode": "truncate",
+        "partitioning": {"type": "DAY", "field": "d"},
+        "partition": partition,
+    }
+    warehouse.query("SELECT '1' AS a, DATE '2022-01-01' AS d", **write)
+    with pytest.raises(duckdb.ConversionException):
+        warehouse.query("SELECT CAST('x' AS INT) AS a, DATE '2022-01-01' AS d", **write)
+    assert query("SELECT a FROM out.t") == [("1",)]
 
 
 def test_the_logical_date_partition_of_each_partition_type():

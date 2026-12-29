@@ -22,6 +22,9 @@ A case is one flow on one combination:
   SQLite ingestion case of the same warehouse, engine and orchestrator, which
   runs first (``--only`` adds it): a filter such as ``engine=spark`` runs no
   case of another engine or orchestrator.
+* ``sql_transformation``: two tables from the raw table of the SQLite ingestion, on every
+  warehouse and either orchestrator. It uses no engine: its cases are in the ``pandas``
+  shard, whose ingestion they read.
 * ``data_generation``: synthetic data -> SQLite, on either orchestrator. It uses no
   warehouse or engine: its cases run with the ``duckdb`` environment, in the ``pandas``
   shard.
@@ -32,6 +35,8 @@ Each case writes its pipeline YAML under ``<home>/pipelines/tests/e2e/<case>/``
 * ingestion: the raw table has the source's rows for the window, each with a
   ``_hash_key``; and every case of the same source got the same hash keys;
 * reverse ETL: the SQLite destination has one row per actor of the raw table;
+* SQL transformation: one row per actor of the raw table, after two runs, and the second
+  table was written after the one it reads;
 * data generation: two runs of the same day leave the rows of that day once, with no
   foreign key broken; and both orchestrators wrote the same rows.
 
@@ -84,6 +89,7 @@ import hashlib
 import itertools
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -106,7 +112,7 @@ SOURCES = ("sqlite", "ingres")
 WAREHOUSES = ("duckdb", "bigquery", "actian")
 ENGINES = ("pandas", "spark")
 ORCHESTRATORS = ("local", "airflow")
-FLOWS = ("ingestion", "reverse_etl", "data_generation")
+FLOWS = ("ingestion", "reverse_etl", "sql_transformation", "data_generation")
 AXES = ("flow", "source", "warehouse", "engine", "orchestrator")
 
 #: The rows of sakila.sql in the window 2006-02-15 (both sources).
@@ -133,6 +139,8 @@ class Case:
             ends = ["sqlite"]
         elif self.flow == "ingestion":
             ends = [self.source, self.warehouse]
+        elif self.flow == "sql_transformation":
+            ends = [self.warehouse]
         else:
             ends = [self.warehouse, "sqlite"]
         return "_".join(["e2e", self.orchestrator, self.engine, self.flow, *ends])
@@ -164,13 +172,17 @@ def all_cases() -> list[Case]:
             for warehouse in WAREHOUSES
         ]
         if engine == "pandas":
+            cases += [
+                Case("sql_transformation", warehouse, engine, orchestrator)
+                for warehouse in WAREHOUSES
+            ]
             cases.append(Case("data_generation", "duckdb", engine, orchestrator))
     return cases
 
 
 def dependency(case: Case) -> Case | None:
-    """The ingestion a reverse ETL case reads from."""
-    if case.flow != "reverse_etl":
+    """The ingestion a reverse ETL or a SQL transformation case reads from."""
+    if case.flow not in ("reverse_etl", "sql_transformation"):
         return None
     return Case("ingestion", case.warehouse, case.engine, case.orchestrator, "sqlite")
 
@@ -197,7 +209,7 @@ def select(cases: list[Case], wanted: dict[str, set[str]]) -> list[Case]:
         and not (case.flow != "ingestion" and "source" in wanted)
     ]
     needed = [d for case in chosen if (d := dependency(case)) and d not in chosen]
-    # A reverse ETL case reads an ingestion that must run before it.
+    # Such a case reads an ingestion that must run before it.
     return list(dict.fromkeys(needed + chosen))
 
 
@@ -344,8 +356,11 @@ REVERSE_ETL_EXAMPLES = {
     ("actian", "pandas"): "reverse_etl/actian_to_sqlite/composition.yaml",
     ("actian", "spark"): "reverse_etl/actian_to_sqlite_spark/composition.yaml",
 }
+TRANSFORMATION_EXAMPLE = (
+    "data_transformation/sakila_sql_transformation/composition.yaml"
+)
 GENERATION_EXAMPLE = "data_generation/sqlite_retail_generation/composition.yaml"
-#: The raw table the reverse ETL examples read (the SQLite ingestion's).
+#: The raw table the reverse ETL and SQL transformation examples read (the SQLite ingestion's).
 EXAMPLE_RAW_TABLE = "sqlite_sakila_film_actor"
 #: The connections the examples name: the SQLite source (a variable) and the
 #: reverse ETL destination (a connection id).
@@ -362,6 +377,8 @@ class ExampleChanged(Exception):
 def example_file(case: Case) -> Path:
     if case.flow == "data_generation":
         return EXAMPLES / GENERATION_EXAMPLE
+    if case.flow == "sql_transformation":
+        return EXAMPLES / TRANSFORMATION_EXAMPLE
     if case.flow == "ingestion":
         return EXAMPLES / INGESTION_EXAMPLES[case.source, case.engine]
     return EXAMPLES / REVERSE_ETL_EXAMPLES[case.warehouse, case.engine]
@@ -386,7 +403,8 @@ def _load_example(case: Case) -> tuple[Path, dict, str]:
 
     path = example_file(case)
     pipeline = yaml.safe_load(path.read_text())
-    if case.flow != "data_generation" and len(pipeline.get("movements", [])) != 1:
+    one_movement = case.flow in ("ingestion", "reverse_etl")
+    if one_movement and len(pipeline.get("movements", [])) != 1:
         raise ExampleChanged(
             f"{path.relative_to(REPO)}: the script expects one movement"
         )
@@ -512,6 +530,44 @@ def reverse_etl_pipeline(case: Case, settings: Settings) -> dict:
     return pipeline
 
 
+#: The tables of the SQL transformation example, the second read from the first.
+TRANSFORMED_TABLES = ("sakila_film_actor", "sakila_films_per_actor")
+
+
+def transformed_table(case: Case, table: str) -> str:
+    return f"{table}_{case.movement}"
+
+
+def transformation_pipeline(case: Case, settings: Settings) -> dict:
+    """The SQL transformation example with tables of its own, reading the raw table of
+    the ingestion it depends on. The SQL of its files goes in the pipeline."""
+    path, pipeline, _ = _load_example(case)
+    names = {
+        f"${{DEBUSSY__TRUSTED_DATASET}}.{table}": transformed_table(case, table)
+        for table in TRANSFORMED_TABLES
+    }
+    raw = f"${{DEBUSSY__RAW_DATASET}}.{EXAMPLE_RAW_TABLE}"
+    text = ""
+    for movement in pipeline["movements"]:
+        if "query_file" in movement:
+            file = path.parent / movement.pop("query_file")
+            movement["query"] = file.read_text()
+        text += movement["query"]
+        for key in ("query", "destination_table"):
+            for old, new in names.items():
+                movement[key] = re.sub(
+                    rf"{re.escape(old)}\b",
+                    f"${{DEBUSSY__TRUSTED_DATASET}}.{new}",
+                    movement[key],
+                )
+            movement[key] = movement[key].replace(
+                raw, f"${{DEBUSSY__RAW_DATASET}}.{dependency(case).raw_table}"
+            )
+    for old in (raw, next(iter(names))):
+        _replace(text, old, old, path, "its SQL")
+    return pipeline
+
+
 def generation_pipeline(case: Case, settings: Settings) -> dict:
     """The data generation example with a name of its own."""
     path, pipeline, _ = _load_example(case)
@@ -527,6 +583,7 @@ def generation_pipeline(case: Case, settings: Settings) -> dict:
 PIPELINES = {
     "ingestion": ingestion_pipeline,
     "reverse_etl": reverse_etl_pipeline,
+    "sql_transformation": transformation_pipeline,
     "data_generation": generation_pipeline,
 }
 
@@ -624,8 +681,9 @@ def steps(case: Case, settings: Settings) -> list[Step]:
 
 def runs(case: Case) -> int:
     """A reverse ETL runs twice: the second run writes into the table the
-    first one created (an upsert where the table has a key). So does a data
-    generation: the second run writes the same rows."""
+    first one created (an upsert where the table has a key). So do a SQL
+    transformation, which replaces its tables, and a data generation, whose second run
+    writes the same rows."""
     return 1 if case.flow == "ingestion" else 2
 
 
@@ -758,19 +816,19 @@ def setup_airflow(settings: Settings, log, dry_run: bool) -> None:
 
 
 def _query(case: Case, settings: Settings, sql: str) -> list[tuple]:
-    """Rows of ``sql`` on the case's warehouse; ``{raw}`` is the raw schema
-    (with its catalog where the warehouse needs one)."""
+    """Rows of ``sql`` on the case's warehouse; ``{raw}`` and ``{trusted}`` are the
+    schemas of these layers (with their catalog where the warehouse needs one)."""
     from debussy.core.config.environment import ConfigEnvironment
 
     environment = ConfigEnvironment.load_from_file(
         str(settings.env_file(case.warehouse))
     )
-    raw = environment.raw_dataset
+    schemas = {"raw": environment.raw_dataset, "trusted": environment.trusted_dataset}
     if case.warehouse == "duckdb":
         import duckdb
 
         with duckdb.connect(str(settings.duckdb_file), read_only=True) as connection:
-            return connection.execute(sql.format(raw=raw)).fetchall()
+            return connection.execute(sql.format(**schemas)).fetchall()
     if case.warehouse == "bigquery":
         from google.cloud import bigquery
 
@@ -782,7 +840,12 @@ def _query(case: Case, settings: Settings, sql: str) -> list[tuple]:
         client = bigquery.Client(
             project=project or environment.catalog, credentials=credentials
         )
-        query = sql.format(raw=f"`{environment.catalog}.{raw}`")
+        query = sql.format(
+            **{
+                layer: f"`{environment.catalog}.{schema}`"
+                for layer, schema in schemas.items()
+            }
+        )
         return [tuple(row.values()) for row in client.query(query).result()]
     from debussy.provider.platform.actian.data_platform import sql as actian
 
@@ -790,7 +853,7 @@ def _query(case: Case, settings: Settings, sql: str) -> list[tuple]:
     try:
         cursor = connection.cursor()
         owner = actian.owner(environment.warehouse_connection_id)
-        cursor.execute(actian.rewrite(sql.format(raw=raw), owner))
+        cursor.execute(actian.rewrite(sql.format(**schemas), owner))
         return [tuple(row) for row in cursor.fetchall()]
     finally:
         connection.close()
@@ -843,6 +906,25 @@ def check_reverse_etl(case: Case, settings: Settings) -> tuple[bool, str, list]:
     return True, f"{rows} rows, {count} actors in {table} after {runs(case)} runs", []
 
 
+def check_sql_transformation(case: Case, settings: Settings) -> tuple[bool, str, list]:
+    """The rows of both tables are the ones of the raw table, once."""
+    versions, films = (transformed_table(case, name) for name in TRANSFORMED_TABLES)
+    expected, found = (
+        _query(case, settings, f"SELECT actor_id, {films_of} ORDER BY actor_id")
+        for films_of in (
+            "count(DISTINCT film_id) AS films "
+            f"FROM {{raw}}.{dependency(case).raw_table} GROUP BY actor_id",
+            f"films FROM {{trusted}}.{films}",
+        )
+    )
+    if [tuple(row) for row in found] != [tuple(row) for row in expected]:
+        return False, f"{found} in {films}, expected {expected}", []
+    rows = _query(case, settings, f"SELECT count(*) FROM {{trusted}}.{versions}")[0][0]
+    if rows != EXPECTED_ROWS:
+        return False, f"{rows} rows in {versions}, expected {EXPECTED_ROWS}", []
+    return True, f"{len(found)} rows in {films} after {runs(case)} runs", []
+
+
 def check_data_generation(case: Case, settings: Settings) -> tuple[bool, str, list]:
     """The rows the example declares for its first day, whole and related. The last
     value is a hash of each table, which every orchestrator should get."""
@@ -871,6 +953,7 @@ def check_data_generation(case: Case, settings: Settings) -> tuple[bool, str, li
 CHECKS = {
     "ingestion": check_ingestion,
     "reverse_etl": check_reverse_etl,
+    "sql_transformation": check_sql_transformation,
     "data_generation": check_data_generation,
 }
 
