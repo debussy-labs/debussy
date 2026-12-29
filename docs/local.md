@@ -90,7 +90,7 @@ shop/
 
 ### `debussy new pipeline <id>`
 
-It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms` or `reverse_etl_warehouse_to_storage`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
 
 **An `rdbms_ingestion`** is written from the source, over its read-only connection:
 
@@ -117,6 +117,25 @@ debussy new pipeline crm_customers --type reverse_etl_warehouse_to_rdbms \
 ```
 
 The destination gets every column of `extraction_query_from_temp`, `execution_date` and `load_ts` included: a table that exists must have them, or list the columns in that query. Create the table of a database with a primary key: Debussy then updates the rows it has already sent, while a table without one, such as the one it creates when there is none, gets them again.
+
+**[Synthetic data](#synthetic-data)** (`synthetic_to_rdbms`) is written from the tables you name, and runs as it is:
+
+```bash
+debussy new pipeline shop_data --type synthetic_to_rdbms \
+  --destination-type postgresql --connection shop_write \
+  --movement customers --columns "name varchar(100), email varchar(200)" \
+  --movement orders --columns "total decimal(10,2), status varchar(20)" \
+    --references customers --rows 5000 --per-day 80
+```
+
+| Option of a `--movement` | Meaning |
+| --- | --- |
+| `--columns "NAME TYPE, ..."` | Its columns, with ISO types. The keys, `created_at` and `updated_at` are added to them. |
+| `--references A,B` | The movements it has a foreign key to. Its own name is a reference to the same table. |
+| `--key NAME` | The primary key, a sequence. Default: `customer_id` for `customers`. |
+| `--rows N`, `--per-day N` | The rows at the start (default 1,000), over the year before `--start-date`, and the new ones of a day (default 0). |
+
+`--destination-type` and `--connection` are the database it writes to, the same for every table. Without a `--movement` it asks for the tables one by one. Each column gets a first generator by its name and its type, such as an e-mail for `email`. The ones marked `TODO`, such as the values of `status`, are provisional. For rows for each parent, listed rows, seasons or updates, edit the YAML.
 
 ## Table definitions from the source
 
@@ -467,7 +486,7 @@ movements:
       columns: {total: {regenerate: true}}
 ```
 
-[`examples/data_generation/sqlite_retail_generation`](../examples/data_generation/sqlite_retail_generation) is a complete one, with the ingestion that reads it, and [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) lists every key.
+[`examples/data_generation/sqlite_retail_generation`](../examples/data_generation/sqlite_retail_generation) is a complete one, with the ingestion that reads it, and [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) lists every key. [`debussy new pipeline --type synthetic_to_rdbms`](#debussy-new-pipeline-id) writes a first version from the names of your tables and columns.
 
 **The database.** Give the pipeline a database of its own and a user that may create tables in it, with another connection than the ingestion's. The first task creates the tables, with their keys, indexes and `NOT NULL`, and writes each `description` as a comment (SQLite has none). A table that exists gets its new columns, which have to be nullable and in no foreign key; other changes need a new table.
 

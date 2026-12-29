@@ -2,8 +2,9 @@
 
 ``new project`` (``project``) writes the folder with its environment file. ``new
 pipeline`` writes a pipeline in it (``pipeline``): an RDBMS ingestion from the tables of
-the source (``ingestion``), or a reverse ETL from a template (``reverse_etl``). Nothing is
-written before every question has an answer and the source has been read.
+the source (``ingestion``), a reverse ETL from a template (``reverse_etl``), or synthetic
+data from the tables the user names (``synthetic``). Nothing is written before every
+question has an answer and the source has been read.
 """
 
 import argparse
@@ -61,10 +62,12 @@ def add_parser(commands, add_environment_arguments) -> None:
 
     pipeline = kinds.add_parser(
         "pipeline",
-        help="create a pipeline in the project, from the source's tables or a template",
+        help="create a pipeline in the project, from the source's tables, a template or "
+        "the tables you name",
         description="Create pipelines/<id>/ in the project. An rdbms_ingestion is "
         "written from the tables of the source database, with their table definitions; "
-        "a reverse ETL from a template, to review.",
+        "a reverse ETL from a template, to review; and synthetic_to_rdbms from the "
+        "tables you name.",
     )
     pipeline.add_argument("id", help="the id of the pipeline, and its folder")
     pipeline.add_argument(
@@ -104,8 +107,9 @@ def add_parser(commands, add_environment_arguments) -> None:
     )
     pipeline.set_defaults(movements=None, movement_defaults=None)
     reverse = pipeline.add_argument_group(
-        "reverse ETL",
-        "The options after a --movement are of that one, and the ones before the first "
+        "reverse ETL, and synthetic_to_rdbms",
+        "synthetic_to_rdbms takes --movement, --destination-type and --connection. The "
+        "options after a --movement are of that one, and the ones before the first "
         "are of all.",
     )
     reverse.add_argument(
@@ -113,7 +117,8 @@ def add_parser(commands, add_environment_arguments) -> None:
         action=_AddMovement,
         dest="movements",
         metavar="NAME",
-        help="a movement, one per query (repeatable; default: it asks)",
+        help="a movement, one per query or synthetic table (repeatable; default: it "
+        "asks)",
     )
     for option, dest, metavar, text in (
         ("--query", "query", "SQL", "the warehouse query to send"),
@@ -135,6 +140,27 @@ def add_parser(commands, add_environment_arguments) -> None:
             dest=dest,
             action=_MovementOption,
             metavar=metavar,
+            default=argparse.SUPPRESS,
+            help=text,
+        )
+    synthetic = pipeline.add_argument_group("synthetic_to_rdbms, for each --movement")
+    for option, metavar, kind, text in (
+        (
+            "--columns",
+            "COLUMNS",
+            str,
+            'such as "name varchar(100), price decimal(8,2)"',
+        ),
+        ("--references", "A,B", str, "the movements it has a foreign key to"),
+        ("--key", "NAME", str, "the primary key (default: customer_id for customers)"),
+        ("--rows", "N", int, "the rows at the start (default: 1000)"),
+        ("--per-day", "N", float, "the new rows of a day, on average (default: 0)"),
+    ):
+        synthetic.add_argument(
+            option,
+            action=_MovementOption,
+            metavar=metavar,
+            type=kind,
             default=argparse.SUPPRESS,
             help=text,
         )

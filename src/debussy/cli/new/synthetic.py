@@ -1,0 +1,315 @@
+"""A new pipeline of synthetic data, from the tables the user names.
+
+Each table gets a key, its references, a first generator for each column
+(``generators``), and the times an incremental ingestion reads.
+"""
+
+import math
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import yaml
+
+from debussy.cli.errors import CliError
+from debussy.cli.new.generators import guess
+from debussy.cli.new.pipeline import (
+    PIPELINE_FILE,
+    Request,
+    connection_help,
+    yaml_quoted,
+)
+from debussy.cli.schema.definition import yaml_scalar
+from debussy.core.contracts import types
+from debussy.engine.synthetic.definitions import read_tables
+from debussy.routing import rdbms
+
+OPTIONS = ("columns", "references", "key", "rows", "per_day")
+_TARGET_OPTIONS = ("destination_type", "connection")
+DEFAULT_ROWS = 1000
+_KEY_TYPE = types.ColumnType("BIGINT")
+_MOMENT = types.ColumnType("TIMESTAMP")
+_CONNECTION_EXAMPLE = (
+    '{{"type": "{type}", "host": "...", "user": "...", "password": "...", '
+    '"database": "..."}}'
+)
+_SQLITE_EXAMPLE = '{"type": "sqlite", "path": "..."}'
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_NO_INTERVALS = (None, "@once", "@continuous")
+
+
+@dataclass(frozen=True)
+class NewTable:
+    """A table as the user gave it."""
+
+    name: str
+    key: str
+    columns: dict[str, types.ColumnType]
+    references: tuple[str, ...]
+    rows: int
+    per_day: float
+
+    @property
+    def key_type(self) -> types.ColumnType:
+        return self.columns.get(self.key, _KEY_TYPE)
+
+
+def write(request: Request) -> dict[str, str]:
+    """The files of the pipeline."""
+    if request.schedule in _NO_INTERVALS:
+        raise CliError(
+            "Synthetic data needs a --schedule with intervals, such as @daily: each run "
+            "writes the rows of one"
+        )
+    given = request.args.movements or []
+    defaults = request.args.movement_defaults or {}
+    options = [{**defaults, **movement} for movement in given]
+    for table in options or [defaults]:
+        _check_options(table)
+    database = _database(request, options or [defaults])
+    connection = _one("connection", options or [defaults]) or request.questions.require(
+        "Connection id, of a user that may create tables", "--connection"
+    )
+    tables = (
+        [_table(request, table) for table in options]
+        if given
+        else _asked(request, defaults)
+    )
+    text = _composition(request, database, connection, tables)
+    try:
+        read_tables(yaml.safe_load(text)["movements"])
+    except ValueError as error:
+        raise CliError(str(error)) from None
+    _explain(request, database, connection, text)
+    return {PIPELINE_FILE: text}
+
+
+def singular(name: str) -> str:
+    """The English singular of ``name``, for the name of its key."""
+    if name.endswith("ies"):
+        return f"{name[:-3]}y"
+    if re.search(r"(s|x|z|ch|sh)es$", name):
+        return name[:-2]
+    return name[:-1] if name.endswith("s") and not name.endswith("ss") else name
+
+
+def read_columns(text: str) -> dict[str, types.ColumnType]:
+    """The columns of ``name varchar(100), total decimal(10, 2)``."""
+    found: dict[str, types.ColumnType] = {}
+    # The commas outside of the parentheses.
+    for item in re.split(r",(?![^(]*\))", text):
+        name, _, kind = item.strip().partition(" ")
+        if not _NAME.fullmatch(name) or not kind.strip():
+            raise CliError(
+                f"{item.strip()!r} is not a column: give its name and type, such as "
+                "name varchar(100)"
+            )
+        if name in found:
+            raise CliError(f"Two columns are named {name}")
+        try:
+            found[name] = types.parse(kind.strip())
+        except ValueError as error:
+            raise CliError(f"Column {name}: {error}") from None
+    return found
+
+
+def _check_options(options: dict) -> None:
+    allowed = ("name", *_TARGET_OPTIONS, *OPTIONS)
+    for option in options:
+        if option not in allowed:
+            shown = option.replace("_", "-")
+            raise CliError(f"--{shown} is not for synthetic_to_rdbms")
+
+
+def _one(option: str, tables: list[dict]) -> str | None:
+    """The value of an option that is the same for the whole pipeline."""
+    values = {table[option] for table in tables if table.get(option)}
+    if len(values) > 1:
+        shown = option.replace("_", "-")
+        raise CliError(f"A pipeline has one --{shown}, not {', '.join(sorted(values))}")
+    return values.pop() if values else None
+
+
+def _database(request: Request, tables: list[dict]) -> str:
+    names = rdbms.destinations()
+    kinds = tuple(sorted(set(names.values())))
+    kind = _one("destination_type", tables) or request.questions.require(
+        f"Destination type ({'/'.join(kinds)})", "--destination-type"
+    )
+    if kind.lower() not in names:
+        raise CliError(f"{kind!r} is not one of {', '.join(kinds)}")
+    return names[kind.lower()]
+
+
+def _asked(request: Request, defaults: dict) -> list[NewTable]:
+    """The tables, asked one by one until an empty name."""
+    questions = request.questions
+    if questions.no_input:
+        raise CliError("Name the tables with --movement NAME")
+    tables: list[NewTable] = []
+    name = questions.require("Table name", "--movement")
+    while name:
+        options = {"name": name, **defaults}
+        if "columns" not in options:
+            options["columns"] = _valid(request, "  Columns, as name type, ...", "")
+        if tables and "references" not in options:
+            names = ", ".join(table.name for table in tables)
+            text = f"  Tables it references, of {names} (Enter: none)"
+            options["references"] = questions.answer(text, "")
+        for option, text, default, kind in (
+            ("rows", "  Rows at the start", DEFAULT_ROWS, int),
+            ("per_day", "  New rows a day", 0, float),
+        ):
+            if option not in options:
+                options[option] = _number(request, text, default, kind)
+        tables.append(_table(request, options))
+        name = questions.answer("Another table (Enter: no more)", "")
+    return tables
+
+
+def _valid(request: Request, text: str, default: str) -> str:
+    """An answer that ``read_columns`` takes, asked again until it is one."""
+    shown = text
+    while True:
+        answer = request.questions.require(shown, "--columns")
+        try:
+            read_columns(answer)
+        except CliError as error:
+            if request.questions.no_input:
+                raise
+            shown = f"  {error}.\n{text}"
+        else:
+            return answer
+
+
+def _number(request: Request, text: str, default: int, kind: Callable) -> Any:
+    shown = text
+    while True:
+        answer = request.questions.answer(shown, str(default))
+        try:
+            return kind(answer)
+        except ValueError:
+            shown = f"  {answer!r} is not a number.\n{text}"
+
+
+def _table(request: Request, options: dict) -> NewTable:
+    name = options["name"]
+    if not _NAME.fullmatch(name):
+        raise CliError(f"{name!r} is not a table name: use letters, digits and _")
+    columns = options.get("columns") or request.questions.require(
+        f"{name}: columns, as name type, ...", "--columns"
+    )
+    references = re.split(r"[,\s]+", options.get("references") or "")
+    rows, per_day = options.get("rows", DEFAULT_ROWS), options.get("per_day", 0)
+    if rows < 0 or not 0 <= per_day < math.inf or not rows + per_day:
+        raise CliError(
+            f"{name}: --rows and --per-day must be 0 or more, and not both 0"
+        )
+    return NewTable(
+        name=name,
+        key=options.get("key") or f"{singular(name)}_id",
+        columns=read_columns(columns),
+        references=tuple(dict.fromkeys(filter(None, references))),
+        rows=rows,
+        per_day=int(per_day) if per_day == int(per_day) else per_day,
+    )
+
+
+def _composition(
+    request: Request, database: str, connection: str, tables: list[NewTable]
+) -> str:
+    named = {table.name: table for table in tables}
+    if len(named) != len(tables):
+        raise CliError("Two tables have the same name")
+    lines = [
+        "# Synthetic data written by `debussy new pipeline`. Review the generators, first",
+        "# the ones with a TODO: they were chosen by the name and the type of the column.",
+        "# Every key: https://github.com/debussy-labs/debussy/blob/main/docs/local.md"
+        "#synthetic-data",
+        f"composition_type: {request.type}",
+        f"name: {request.name}",
+        "target:",
+        f"  type: {database}",
+        "  # The database, when the connection names none.",
+        f"  name: {request.name}",
+        f"  connection: {yaml_scalar(connection)}",
+        "generator: {seed: 42, locale: en_US}",
+        *request.header(
+            (f"target:{database}", "type:generation"), f"Synthetic data in {database}"
+        ),
+        "  airflow:",
+        "    # Every interval has to run, from the first one.",
+        "    catchup: true",
+        "movements:",
+    ]
+    for table in tables:
+        lines += _table_lines(table, named)
+    return "\n".join(lines) + "\n"
+
+
+def _table_lines(table: NewTable, tables: dict[str, NewTable]) -> list[str]:
+    foreign: dict[str, NewTable] = {}
+    for reference in table.references:
+        if reference not in tables:
+            raise CliError(
+                f"{table.name} references {reference}, which is not one of the tables: "
+                f"{', '.join(tables)}"
+            )
+        parent = tables[reference]
+        own = f"parent_{parent.key}" if parent is table else parent.key
+        if own in foreign or own == table.key:
+            raise CliError(
+                f"{table.name}: the reference to {reference} needs the column {own}, "
+                "which is another key: name the key of one of them with --key"
+            )
+        foreign[own] = parent
+    columns = [_column(table.key, table.key_type, "{sequence: {}}")]
+    columns += [
+        _column(name, parent.key_type, "{reference: {}}")
+        for name, parent in foreign.items()
+    ]
+    given = {"created_at": _MOMENT, "updated_at": _MOMENT}
+    ordered = {k: v for k, v in table.columns.items() if k not in given}
+    for name, kind in {**ordered, **given, **table.columns}.items():
+        if name != table.key and name not in foreign:
+            found = guess(table.name, name, kind)
+            columns.append(_column(name, kind, found.generator, found.review))
+    volume = f"initial: {table.rows}, history: 365d"
+    if table.per_day:
+        volume += f", per_day: {{poisson: {{lam: {table.per_day}}}}}"
+    lines = [f"  - name: {yaml_scalar(table.name)}", f"    primary_key: [{table.key}]"]
+    if foreign:
+        lines.append("    foreign_keys:")
+        lines += [
+            f"      - {{columns: [{name}], references: "
+            f"{{movement: {parent.name}, columns: [{parent.key}]}}}}"
+            for name, parent in foreign.items()
+        ]
+    return [*lines, f"    volume: {{{volume}}}", "    columns:", *columns]
+
+
+def _column(
+    name: str, kind: types.ColumnType, generator: str, review: str | None = None
+) -> str:
+    shown = yaml_quoted(str(kind)) if "," in str(kind) else str(kind)
+    comment = f"  # TODO: {review}" if review else ""
+    return (
+        f"      - {{name: {yaml_scalar(name)}, type: {shown}, generator: {generator}}}"
+        f"{comment}"
+    )
+
+
+def _explain(request: Request, database: str, connection: str, text: str) -> None:
+    example = (
+        _SQLITE_EXAMPLE
+        if database == "sqlite"
+        else _CONNECTION_EXAMPLE.format(type=database)
+    )
+    if help_ := connection_help(connection, example):
+        print(
+            f"The connection {connection} is not set. Before a local run:\n  {help_}",
+            file=request.out,
+        )
+    if reviews := text.count("  # TODO: "):
+        print(f"Review the generators with a TODO: {reviews}.", file=request.out)
