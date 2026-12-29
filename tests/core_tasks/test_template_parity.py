@@ -82,6 +82,7 @@ def test_templates_render_like_airflow():
         "run_id": "scheduled__2026-03-04T05:06:07+00:00",
         "dag_run": SimpleNamespace(start_date=start),
         "macros": macros,
+        "params": {},
         # No task ran, so every xcom_pull returns None on both sides.
         "ti": SimpleNamespace(id=ti_id, xcom_pull=lambda **_: None),
     }

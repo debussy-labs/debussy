@@ -13,7 +13,7 @@ pip install "debussy[nocloud]" # the core, the CLI and DuckDB, to run with no cl
 
 The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra. A task that needs a missing extra fails naming it: `No module named 'google': pip install "debussy[gcp]"`.
 
-Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)), and `dbt` (BigQuery) or `dbt-duckdb` for [dbt transformations](#dbt-transformations).
+Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)), `dbt` (BigQuery) or `dbt-duckdb` for [dbt transformations](#dbt-transformations), and `synthetic` (Faker) for [synthetic data](#synthetic-data).
 
 ## Commands
 
@@ -427,6 +427,78 @@ pip install "debussy[dbt-duckdb]"  # dbt-core, dbt-duckdb and DuckDB, with no cl
 - Debussy runs `dbt run` only: the tests of the project (`tests:` in its YAML files, and the `tests/` folder) do not run in the pipeline. Run `dbt test` or `dbt build` in the project's folder to check them. Running them from the pipeline, model by model, is planned with the transformation engines of 2.1 ([#121](https://github.com/debussy-labs/debussy/issues/121)).
 
 [`examples/data_transformation/duckdb_sakila_transformation`](../examples/data_transformation/duckdb_sakila_transformation) runs dbt-duckdb on the tables the SQLite ingestion loads; CI runs it on every change. [`sakila_transformation`](../examples/data_transformation/sakila_transformation) is the BigQuery one.
+
+## Synthetic data
+
+A `synthetic_to_rdbms` pipeline fills a database with data that looks real, for demos, workshops and tests: related tables with primary and foreign keys, a history, and new rows and changes on every run. An ordinary `rdbms_ingestion` then reads it as any other source. It needs the `synthetic` extra and writes to SQLite, MySQL, PostgreSQL or SQL Server (`target.type`: `sqlite`, `mysql`, `postgresql`, `mssql`) through the driver of that database (`pip install "debussy[synthetic,postgresql]"`). Its YAML keys are provisional in Debussy 2.0 ([contract](contract.md#pipeline-files)).
+
+```yaml
+composition_type: synthetic_to_rdbms
+name: shop
+target: {type: postgresql, name: shop, connection: env:SHOP_WRITE_CONNECTION}
+generator: {seed: 42, locale: en_US}
+pipeline:
+  id: shop
+  schedule: "@daily"
+  start_date: {year: 2026, month: 1, day: 1}
+  airflow: {catchup: true}
+movements:
+  - name: customers
+    description: The people who buy in the shop.
+    primary_key: [customer_id]
+    volume: {initial: 1000, history: 365d, per_day: 20}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: name, type: VARCHAR(100), generator: {faker: name}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+  - name: orders
+    primary_key: [order_id]
+    foreign_keys:
+      - {columns: [customer_id], references: {movement: customers, columns: [customer_id]}}
+    volume: {initial: 5000, per_day: {poisson: {lam: 80}}}
+    columns:
+      - {name: order_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: customer_id, type: BIGINT, generator: {reference: {zipf: {a: 1.2}}}}
+      - {name: total, type: "DECIMAL(10, 2)", generator: {lognormal: {mean: 3.5, sigma: 0.8}}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}
+    updates:
+      fraction_per_window: 0.02
+      columns: {total: {regenerate: true}}
+```
+
+[`examples/data_generation/sqlite_retail_generation`](../examples/data_generation/sqlite_retail_generation) is a complete one, with the ingestion that reads it, and [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) lists every key.
+
+**The database.** Give the pipeline a database of its own and a user that may create tables in it, with another connection than the ingestion's. The first task creates the tables, with their keys, indexes and `NOT NULL`, and writes each `description` as a comment (SQLite has none). A table that exists gets its new columns, which have to be nullable and in no foreign key; other changes need a new table.
+
+**Volume.** `initial` rows are written by the first run, with a `created_at` spread over the `history` before `start_date`. Each run adds the rows of its data interval, at a rate `per_minute`, `per_hour` or `per_day`: a mean, or `{poisson: {lam: ...}}` around it. `seasonality` weighs the hours of the day (`hour_of_day`, 24 weights) and the days of the week (`weekday`, 7 weights from Monday).
+
+**Generators.** Each column has one:
+
+| Generator | Value |
+| --- | --- |
+| `sequence` | The number of the row: `start` (1), `start` + `step`... |
+| `faker` | A [Faker](https://faker.readthedocs.io) provider: `name`, or `{provider: ..., args: {...}}`, in the `locale` of the pipeline. The values come from a pool of 10,000 per column |
+| `choice` | One of `values`, by its `weights` |
+| `uniform`, `normal`, `lognormal`, `poisson`, `zipf` | A number of that distribution |
+| `reference` | A key of the table that the column's foreign key names; `{zipf: {a: ...}}` makes a few rows get most of the references |
+| `created_at`, `updated_at` | When the row was created, or last changed, in UTC |
+| `constant` | The same value on every row; `null` too |
+
+`round`, `min` and `max` adjust a number, `unique: true` makes a text different on every row, and `null_fraction` leaves some rows without a value.
+
+**Changes.** `updates` changes a fraction of the older rows in each run: `transitions` moves a value to one of the ones listed for it, and `regenerate` draws a new one. `soft_deletes` writes the time of the deletion in a column. Both set `updated_at`, which an incremental ingestion reads. No row is deleted.
+
+**Runs.** The data depends only on the YAML and its `seed`, on both orchestrators. This is what it asks for:
+
+- The schedule is regular (`@daily`, `@hourly`, every 15 minutes...), and every interval runs, in order, from `start_date`: on Airflow, set `catchup: true`, and locally give `--data-interval-start` and `--data-interval-end`.
+- **The first ingestion of a generated source is a full load**, since the initial rows have dates before its first window. The following ones can be incremental. [`examples/data_ingestion/sqlite_retail_ingestion`](../examples/data_ingestion/sqlite_retail_ingestion) does both with one query.
+- Running an interval again writes the same rows. After an older one, run the ones that follow it again too: it takes the rows it writes back to that moment.
+- After a change to the seed, a volume or a generator, empty the tables with the parameter `reset` and start from the first interval: `debussy run shop.yaml --param reset=true ...`. It deletes every row of the pipeline's tables.
+- A pipeline with foreign keys builds one workflow (no `split_by_movement`), and a table can reference itself but not be part of a cycle.
+- Another version of Faker may give other values for the same seed: pin it if they have to stay.
+
+**Speed.** Writing 100,000 rows of five columns took from 2 to 3 seconds on SQLite, and on MySQL 8.4 and PostgreSQL 17 in local containers. SQL Server 2022 took 40 seconds, since its upsert is one `MERGE` per row. Its driver also keeps only the milliseconds of a time.
 
 ## With no cloud
 

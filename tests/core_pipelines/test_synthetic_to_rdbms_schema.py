@@ -1,23 +1,27 @@
 """``docs/schemas/synthetic_to_rdbms.schema.json``: the published shape of the
-``synthetic_to_rdbms`` pipeline YAML of ADR-0035 (Proposed).
+``synthetic_to_rdbms`` pipeline YAML (ADR-0049).
 
-No release reads this pipeline type yet. These tests keep the schema a valid
-JSON Schema, check that the pipeline of the test resources and the sketch in the
-spec (docs/design/synthetic-data-generation.md) follow it, and pin what it refuses.
+The config class validates a pipeline; the schema is for editors, tools and assistants.
+These tests keep the schema a valid JSON Schema, check that the pipelines of the examples
+and of the test resources follow it, and that it and the config class refuse the same.
 """
 
 import copy
 import json
-import re
 from pathlib import Path
 
 import pytest
 import yaml
 
+from debussy.core.config.loading import load_yaml_pipeline
+from debussy.engine.synthetic import definitions
+from debussy.routing import rdbms
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_FILE = REPO_ROOT / "docs/schemas/synthetic_to_rdbms.schema.json"
 PIPELINE_FILE = REPO_ROOT / "tests/resource/yaml/synthetic_to_rdbms/retail_oltp.yaml"
-SPEC_FILE = REPO_ROOT / "docs/design/synthetic-data-generation.md"
+EXAMPLES = sorted((REPO_ROOT / "examples/data_generation").rglob("composition*.yaml"))
+ENVIRONMENT_FILE = REPO_ROOT / "examples/environment.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -41,11 +45,22 @@ def test_the_test_pipeline_follows_the_schema(validator, pipeline):
     assert _errors(validator, pipeline) == []
 
 
-def test_the_spec_sketch_follows_the_schema(validator):
-    blocks = re.findall(r"```yaml\n(.*?)```", SPEC_FILE.read_text(), re.DOTALL)
-    assert blocks, "the spec has a YAML sketch"
-    for block in blocks:
-        assert _errors(validator, yaml.safe_load(block)) == []
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.parent.name)
+def test_the_examples_follow_the_schema(validator, path):
+    assert _errors(validator, yaml.safe_load(path.read_text())) == []
+
+
+def test_the_schema_has_the_names_of_the_code():
+    schema = json.loads(SCHEMA_FILE.read_text())
+    generator = schema["$defs"]["generator"]
+    names = (*definitions.GENERATORS, *definitions.MODIFIERS)
+    assert set(generator["properties"]) == set(names)
+    kinds = {kind["required"][0] for kind in generator["oneOf"]}
+    assert kinds == set(definitions.GENERATORS)
+    databases = schema["properties"]["target"]["properties"]["type"]["enum"]
+    assert databases == sorted(rdbms.destinations())
+    volume = schema["$defs"]["volume"]["properties"]
+    assert volume["history"]["default"] == definitions.DEFAULT_HISTORY
 
 
 def _movement(pipeline: dict, name: str) -> dict:
@@ -91,16 +106,36 @@ def _fraction_above_one(p):
     _column(_movement(p, "customers"), "email")["null_fraction"] = 1.5
 
 
-def _inline_code(p):
-    _movement(p, "payments")["generator"]["callable"]["function"] = (
-        "lambda ctx: ctx.rows"
-    )
+def _callable_generator(p):
+    _column(_movement(p, "orders"), "status")["generator"] = {
+        "callable": {"function": "package.module:function"}
+    }
 
 
-def _file_path_callable(p):
-    _movement(p, "payments")["generator"]["callable"]["function"] = (
-        "./generators.py:payments"
-    )
+def _callable_movement(p):
+    _movement(p, "orders")["generator"] = {
+        "callable": {"function": "package.module:function"}
+    }
+
+
+def _column_without_generator(p):
+    del _column(_movement(p, "orders"), "total")["generator"]
+
+
+def _drop_volume(p):
+    del _movement(p, "orders")["volume"]
+
+
+def _drop_start_date(p):
+    del p["pipeline"]["start_date"]
+
+
+def _negative_seed(p):
+    p["generator"]["seed"] = -1
+
+
+def _unknown_key(p):
+    p["engine"] = "pandas"
 
 
 def _two_rates(p):
@@ -130,15 +165,24 @@ def _foreign_key_without_movement(p):
         _unknown_generator,
         _unknown_column_type,
         _fraction_above_one,
-        _inline_code,
-        _file_path_callable,
+        _callable_generator,
+        _callable_movement,
+        _column_without_generator,
+        _drop_volume,
+        _drop_start_date,
+        _negative_seed,
+        _unknown_key,
         _two_rates,
         _short_seasonality,
         _bad_duration,
         _foreign_key_without_movement,
     ],
 )
-def test_the_schema_refuses(validator, pipeline, change):
+def test_the_schema_and_debussy_refuse(validator, pipeline, change, tmp_path):
     broken = copy.deepcopy(pipeline)
     change(broken)
     assert _errors(validator, broken)
+    path = tmp_path / "composition.yaml"
+    path.write_text(yaml.safe_dump(broken, sort_keys=False))
+    with pytest.raises((TypeError, ValueError)):
+        load_yaml_pipeline(path, ENVIRONMENT_FILE)

@@ -113,3 +113,12 @@ def destinations() -> dict[str, str]:
         for name, database in names().items()
         if hasattr(find(database), "upsert_statement")
     }
+
+
+def destination(name: str) -> ModuleType:
+    """The entry of the database ``name``, one of the ``destinations``."""
+    entry = find(name)
+    if entry is None or not hasattr(entry, "upsert_statement"):
+        databases = ", ".join(sorted(destinations()))
+        raise ValueError(f"{name!r} is not a database to write to: {databases}")
+    return entry

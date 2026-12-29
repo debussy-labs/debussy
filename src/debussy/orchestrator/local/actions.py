@@ -8,6 +8,7 @@ from debussy.core import lifecycle
 from debussy.core.config.loading import import_object
 from debussy.core.contracts.actions import credentials, dbt, rdbms, storage, warehouse
 from debussy.core.contracts.actions import spark as spark_actions
+from debussy.core.contracts.actions import synthetic as synthetic_actions
 from debussy.core.contracts.tasks import ActionRegistry, Capability, RunContext
 from debussy.engine.dbt.run import run as dbt_run
 from debussy.engine.pandas.rdbms import rdbms_to_storage
@@ -112,6 +113,27 @@ def _spark(name: str):
 
 for _name in spark_actions.ACTIONS:
     actions.register(_name, _spark(_name))
+
+
+def _synthetic(name: str):
+    """The ``synthetic.*`` action ``name``, run by the synthetic data engine.
+
+    The engine is imported when the action runs, since NumPy takes a while to load.
+    """
+    function = name.rpartition(".")[2]
+
+    def action(**params):
+        from debussy.engine.synthetic import run
+
+        return getattr(run, function)(**params)
+
+    action.__name__ = function
+    action.__doc__ = f"{name} on the database the params name."
+    return action
+
+
+for _name in synthetic_actions.ACTIONS:
+    actions.register(_name, _synthetic(_name))
 
 # The actions each provider declares (``debussy.provider``).
 for _name, _path in declared("LOCAL_ACTIONS").items():

@@ -2447,9 +2447,13 @@ sftp = [
 spark = [
     { name = "pyspark" },
 ]
+synthetic = [
+    { name = "faker" },
+]
 
 [package.dev-dependencies]
 dev = [
+    { name = "faker" },
     { name = "jsonschema" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -2485,6 +2489,7 @@ requires-dist = [
     { name = "debussy", extras = ["airflow", "sftp"], marker = "extra == 'airflow-sftp'" },
     { name = "debussy", extras = ["nocloud"], marker = "extra == 'dbt-duckdb'" },
     { name = "duckdb", marker = "extra == 'nocloud'", specifier = ">=1.1" },
+    { name = "faker", marker = "extra == 'synthetic'", specifier = ">=30" },
     { name = "google-cloud-bigquery", marker = "extra == 'gcp'", specifier = ">=3.20,<4" },
     { name = "google-cloud-dataproc", marker = "extra == 'gcp'", specifier = ">=5.9,<6" },
     { name = "google-cloud-secret-manager", marker = "extra == 'gcp'", specifier = ">=2.16,<3" },
@@ -2504,10 +2509,11 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0,<3" },
     { name = "yaml-env-var-parser" },
 ]
-provides-extras = ["airflow", "gcp", "airflow-gcp", "dbt", "dbt-duckdb", "mysql", "airflow-mysql", "postgresql", "airflow-postgresql", "mssql", "actian", "actian-jdbc", "airflow-mssql", "aws", "azure", "airflow-aws", "airflow-azure", "nocloud", "spark", "sftp", "airflow-sftp"]
+provides-extras = ["airflow", "gcp", "airflow-gcp", "dbt", "dbt-duckdb", "mysql", "airflow-mysql", "postgresql", "airflow-postgresql", "mssql", "actian", "actian-jdbc", "airflow-mssql", "aws", "azure", "airflow-aws", "airflow-azure", "nocloud", "synthetic", "spark", "sftp", "airflow-sftp"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "faker", specifier = ">=30" },
     { name = "jsonschema" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -2660,6 +2666,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/c0/4d/f5e9d9de19f4b8f9e33d802fe3efb0ef96e88d4d6d45d604f335bef2f1ef/email_validator-2.4.0.tar.gz", hash = "sha256:be487bc50bc3bd832a98515a55a15649d9bec06d954fa178663190714b6c4ee1", size = 55168, upload-time = "2026-11-14T20:21:28.125Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b8/8b/99e715c59560afa0bf68f21ed16eec794d94293945f57934b70c5255d741/email_validator-2.4.0-py3-none-any.whl", hash = "sha256:4454e41c4e1c6b6caee34a1dc71d5e736791562be8fd179b02e298f796522684", size = 36810, upload-time = "2026-11-14T20:21:27.14Z" },
+]
+
+[[package]]
+name = "faker"
+version = "40.83.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/2d/f340b04ecfbaa0e3e74669eb5b1e5a3a99f2827aabda3fd22115bcb4b998/faker-40.83.0.tar.gz", hash = "sha256:f3eccb1df45a24323b374a7a4c9a3bf2ed3cac6d22b82651a6e0f312cf662c73", size = 2052136, upload-time = "2026-12-17T18:08:06.333Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ed/5f/9400d7011cb65f18de9fd74fe47596bf03a2b2a91e5df25f64d649b6960a/faker-40.83.0-py3-none-any.whl", hash = "sha256:0e801b48607cb527c5b8758fb69f07fd5e627ac022e86882fbfb97e7db4273dc", size = 2081735, upload-time = "2026-12-17T18:08:04.742Z" },
 ]
 
 [[package]]

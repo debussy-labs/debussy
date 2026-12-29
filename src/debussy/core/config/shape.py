@@ -60,8 +60,9 @@ _UNTIL = " It works until Debussy 3.0; `debussy migrate` rewrites it."
 class YamlShape:
     """What a config class calls the shared YAML keys."""
 
-    #: The old YAML key of the movements list, and the name the loader reads.
-    movements_key: str
+    #: The old YAML key of the movements list, and the name the loader reads. A pipeline
+    #: type newer than ``movements`` has none.
+    movements_key: str = MOVEMENTS_KEY
     #: The config's engine field (``extraction_engine``, ``load_engine``), or
     #: None if the pipeline type has no engine.
     engine_key: str | None = None
@@ -79,6 +80,8 @@ class YamlShape:
 
 def _movements(config: dict, shape: YamlShape, where: str) -> None:
     old = shape.movements_key
+    if old == MOVEMENTS_KEY and old in config:
+        return
     if MOVEMENTS_KEY in config and old in config:
         raise ValueError(f"{where}Set {MOVEMENTS_KEY} only: {old} is its old name")
     if old in config:

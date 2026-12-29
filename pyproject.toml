@@ -72,6 +72,7 @@ sftp = "debussy.provider.transfer.sftp"
 spark = "debussy.engine.spark"
 
 [project.entry-points."debussy.pipelines"]
+data_generation = "debussy.pipeline.data_generation"
 data_ingestion = "debussy.pipeline.data_ingestion"
 data_transformation = "debussy.pipeline.data_transformation"
 reverse_etl = "debussy.pipeline.reverse_etl"
@@ -170,6 +171,8 @@ airflow-azure = [
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse).
 nocloud = ["duckdb>=1.1"]
+# Synthetic data (synthetic_to_rdbms): the realistic values of the faker generator.
+synthetic = ["Faker>=30"]
 # The local Spark runner (debussy run with engines.spark.runner: local):
 # PySpark runs the Spark jobs with spark-submit on this machine. Needs Java.
 # Clusters (Dataproc...) bring their own Spark and need nothing here.
@@ -186,7 +189,7 @@ airflow-sftp = [
 # Keep the ruff pin in sync with RUFF_VERSION in .github/workflows/ci.yml and
 # with .pre-commit-config.yaml, so local runs match CI.
 [dependency-groups]
-dev = ["jsonschema", "pytest", "pytest-cov", "ruff==0.17.6", "ty"]
+dev = ["Faker>=30", "jsonschema", "pytest", "pytest-cov", "ruff==0.17.6", "ty"]
 
 [tool.coverage.run]
 source = ["debussy"]

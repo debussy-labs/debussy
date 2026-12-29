@@ -192,6 +192,22 @@ def test_warehouse_actions_on_duckdb_run_in_the_task(monkeypatch):
     assert operator.templated_params == {"sql": "select {{ ds }}"}
 
 
+def test_synthetic_actions_run_in_the_task():
+    dag = DAG(dag_id="synthetic", schedule=None, start_date=dt.datetime(2026, 1, 1))
+    spec = TaskSpec(
+        name="generate",
+        action="synthetic.generate",
+        params={"seed": 1, "data_interval_start": "{{ data_interval_start }}"},
+        templated={"data_interval_start"},
+    )
+    operator = build_task(spec, dag=dag)
+    assert type(operator).__qualname__ == "DebussyActionOperator"
+    assert operator.action == "synthetic.generate"
+    assert operator.templated_params == {
+        "data_interval_start": "{{ data_interval_start }}"
+    }
+
+
 def test_a_column_the_warehouse_has_no_type_for_fails_the_dag_build(monkeypatch):
     monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
     monkeypatch.setenv("DEBUSSY__WAREHOUSE", "actian")

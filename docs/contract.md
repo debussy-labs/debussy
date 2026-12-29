@@ -29,12 +29,14 @@ Supported: Python 3.11.5 and later, Airflow 3.4 and later on the Airflow extras,
 A pipeline YAML file is public in full: every key the [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) and the [examples](../examples/README.md) show. In particular:
 
 - The shared keys: `composition_type`, `name`, `pipeline` (with `id`, `description`, `tags`, `schedule`, `timezone`, `start_date`, `end_date`, `max_active_runs`, `retries`, `retry_delay`, `split_by_movement`, and `airflow` for Airflow-only settings), `source`, `engine`, `movements` and `os_env_prefix`.
-- The composition types: `rdbms_ingestion`, `bigquery_ingestion`, `dbt_transformation`, `reverse_etl_warehouse_to_rdbms` and `reverse_etl_warehouse_to_storage`.
+- The composition types: `rdbms_ingestion`, `bigquery_ingestion`, `dbt_transformation`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` and, provisional, `synthetic_to_rdbms`.
 - Each pipeline type's movement keys.
 - The values a pipeline can use in templates: `logical_date`, `data_interval_start`, `data_interval_end`, `run_start` and `params`; `${<os_env_prefix>_WINDOW_START}` and `${<os_env_prefix>_WINDOW_END}`; `${DEBUSSY__PIPELINE_FOLDER}`, `${DEBUSSY__DAGS_FOLDER}`, and the environment's values as `${DEBUSSY__<KEY>}` (for example `${DEBUSSY__RAW_DATASET}`).
 - The id of what a pipeline builds: one workflow named `pipeline.id`, or with `split_by_movement: true` one per movement named `<pipeline id>.<movement name>`. Task ids may change in a minor release when a step is added; the changelog says so.
 
 A YAML file that loads in one 2.x release loads in every later 2.x release, perhaps with a deprecation warning.
+
+The exception is `synthetic_to_rdbms` ([Synthetic data](local.md#synthetic-data)), which is provisional: a minor release may change its keys, and the values that a seed gives. Each change is in the changelog, under "Changed", with what to do. [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) is the JSON Schema of its YAML, for editors and other tools.
 
 ## Column types
 

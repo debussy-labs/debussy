@@ -37,7 +37,17 @@ The model's public verb ([ADR-0034](docs/adr/0034-play-is-the-models-public-verb
 
 ### Pipeline type
 
-A family of compositions that Debussy ships: data ingestion, data transformation and reverse ETL, one package each under `src/debussy/pipeline/`. Each package holds its compositions, configs, movements, phrases and motifs.
+A family of compositions that Debussy ships: data ingestion, data transformation, reverse ETL and [data generation](#data-generation), one package each under `src/debussy/pipeline/`. Each package holds its compositions, configs, movements, phrases and motifs.
+
+### Data generation
+
+The pipeline type that writes synthetic data into a relational database, for an ingestion to read (`synthetic_to_rdbms`, [ADR-0049](docs/adr/0049-synthetic-data-is-numbered-rows-written-to-the-source.md)). Its database is the _target_.
+
+_Avoid:_ "ingestion" for it, and "destination", which is the reverse ETL's word.
+
+### Generator
+
+What gives a column of synthetic data its values: `sequence`, `faker`, `reference`... The `generator:` section of a pipeline holds what they share, the seed and the locale.
 
 ### Template
 
@@ -57,7 +67,7 @@ _Avoid:_ "engine" for an orchestrator.
 
 ### Engine
 
-What processes the data inside a task: pandas in the task's own process, Spark on a [runner](#runner), dbt for transformations. An engine that runs outside the task has an `engines.<name>` section in the environment.
+What processes the data inside a task: pandas in the task's own process, Spark on a [runner](#runner), dbt for transformations, and the synthetic data engine. An engine that runs outside the task has an `engines.<name>` section in the environment.
 
 ### Runner
 

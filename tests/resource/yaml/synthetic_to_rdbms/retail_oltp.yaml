@@ -1,6 +1,6 @@
-# The synthetic_to_rdbms pipeline of ADR-0035 (Proposed), checked against
-# docs/schemas/synthetic_to_rdbms.schema.json. No release reads it yet: it is a
-# test resource, not an example, so the example snapshots skip it.
+# A synthetic_to_rdbms pipeline with most of what the type has, checked against
+# docs/schemas/synthetic_to_rdbms.schema.json and run by the tests. It is a test
+# resource, not an example, so the example snapshots skip it.
 composition_type: synthetic_to_rdbms
 name: retail_oltp
 target:
@@ -21,7 +21,7 @@ movements:
     columns:
       - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
       - {name: name, type: VARCHAR, generator: {faker: name}}
-      - {name: email, type: VARCHAR, generator: {faker: email, unique: true}, null_fraction: 0.01}
+      - {name: email, type: VARCHAR(120), generator: {faker: email, unique: true}, null_fraction: 0.01}
       - name: segment
         type: VARCHAR
         generator:
@@ -71,14 +71,12 @@ movements:
     foreign_keys:
       - {columns: [order_id], references: {movement: orders, columns: [order_id]}}
     volume: {per_hour: 760}
-    generator:
-      callable:
-        function: retail_demo.generators:payments
-        params: {fraud_rate: 0.003}
     columns:
-      - {name: payment_id, type: BIGINT}
-      - {name: order_id, type: BIGINT}
-      - {name: amount, type: "DECIMAL(10, 2)"}
-      - {name: is_fraud, type: BOOLEAN}
-      - {name: created_at, type: TIMESTAMP}
-      - {name: updated_at, type: TIMESTAMP}
+      - {name: payment_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: order_id, type: BIGINT, generator: {reference: {}}}
+      - {name: amount, type: "DECIMAL(10, 2)", generator: {uniform: {low: 1, high: 500}}}
+      - name: is_fraud
+        type: BOOLEAN
+        generator: {choice: {values: [true, false], weights: [0.003, 0.997]}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}
