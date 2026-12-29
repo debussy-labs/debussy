@@ -10,6 +10,7 @@ import threading
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from functools import cache
+from typing import Any
 
 from debussy.engine.synthetic import draws
 
@@ -102,8 +103,12 @@ def _today(today: dt.datetime) -> Generator[None]:
 
 
 @cache
-def _stopped(kind: type, today: dt.datetime) -> type:
-    """``dt.date`` or ``dt.datetime``, whose current time is ``today``."""
+def _stopped(kind: Any, today: dt.datetime) -> type:
+    """``dt.date`` or ``dt.datetime``, whose current time is ``today``.
+
+    ``kind`` is ``Any`` because a type checker cannot follow a base class that is a
+    parameter.
+    """
 
     class AnyOf(type):
         def __instancecheck__(cls, value) -> bool:
