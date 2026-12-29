@@ -30,8 +30,13 @@ def test_the_registered_databases_and_their_other_names():
     assert rdbms_routing.find("nosuchdb") is None
 
 
-def test_ingres_is_only_a_source():
-    assert set(rdbms_routing.names()) - set(rdbms_routing.destinations()) == {"ingres"}
+def test_every_database_is_a_destination_but_ingres():
+    """A new database needs an ``upsert_statement`` (``CODING_STANDARDS.md``)."""
+    only_sources = set(rdbms_routing.names()) - set(rdbms_routing.destinations())
+    assert only_sources == {"ingres"}
+
+
+def test_a_database_that_is_only_a_source_is_refused_as_a_destination():
     with pytest.raises(ValueError, match="Unsupported database type 'ingres'"):
         reverse_etl.database_type({"type": "ingres"}, "mysql")
 
