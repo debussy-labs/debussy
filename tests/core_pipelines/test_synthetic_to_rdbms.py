@@ -1,6 +1,7 @@
 """The ``synthetic_to_rdbms`` pipelines: their config and the workflows they build."""
 
 import dataclasses
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -155,3 +156,41 @@ def test_the_names_of_faker_are_checked_where_it_is_installed(load, monkeypatch)
         "provider": "nmae",
         "args": {},
     }
+
+
+def _listed(rows) -> dict:
+    columns = [
+        {"name": "area_id", "type": "BIGINT"},
+        {"name": "name", "type": "VARCHAR(20)"},
+        {"name": "price", "type": "DECIMAL(5, 2)"},
+    ]
+    return {
+        "name": "areas",
+        "primary_key": ["area_id"],
+        "rows": rows,
+        "columns": columns,
+    }
+
+
+def test_the_rows_of_a_csv_file(load, tmp_path):
+    text = 'area_id,name,price,weight\n1,"North, upper",1.50,3\n2,,2,1\n'
+    (tmp_path / "areas.csv").write_text(text, encoding="utf-8-sig")
+    config, _ = load(_pipeline(_listed({"file": "areas.csv"})))
+    columns = config.tables()["areas"].columns
+    assert columns["area_id"].options["values"] == [1, 2]
+    assert columns["name"].options["values"] == ["North, upper", None]
+    assert columns["price"].options["values"] == [Decimal("1.50"), Decimal("2.00")]
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ({"path": "x"}, r"rows must be a list, or \{file: rows.csv\}"),
+        ({"file": "none.csv"}, "Movement areas: rows: cannot read .*none.csv"),
+        ({"file": "empty.csv"}, "rows must be a list with at least one item"),
+    ],
+)
+def test_a_csv_file_that_is_refused(load, tmp_path, rows, message):
+    (tmp_path / "empty.csv").write_text("area_id,name,price\n")
+    with pytest.raises(ValueError, match=message):
+        load(_pipeline(_listed(rows)))

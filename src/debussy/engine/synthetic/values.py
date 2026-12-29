@@ -6,13 +6,18 @@ for each update. ``Values`` gives the columns of the rows asked for, whatever ru
 
 import datetime as dt
 import math
+from typing import cast
 
 import numpy as np
 
 from debussy.engine.synthetic import convert, draws, fakes, functions
 from debussy.engine.synthetic.columns import Column
-from debussy.engine.synthetic.definitions import ForeignKey, Table
-from debussy.engine.synthetic.timeline import Timeline
+from debussy.engine.synthetic.definitions import (
+    ForeignKey,
+    Table,
+    parent_weights,
+)
+from debussy.engine.synthetic.timeline import ChildTimeline, Timeline
 
 _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 #: The most distinct values of a ``zipf`` column.
@@ -25,7 +30,7 @@ class Values:
     def __init__(
         self,
         tables: dict[str, Table],
-        timelines: dict[str, Timeline],
+        timelines: dict[str, Timeline | ChildTimeline],
         seed: int,
         locale: str,
         today: dt.datetime,
@@ -111,7 +116,7 @@ class Values:
         if not len(rows):
             return []
         key = table.foreign_key_of(column.name)
-        if key is not None:
+        if key is not None and column.generator == "reference":
             values = self._reference(table, column, key, rows)
         else:
             values = self._generated(table, column, rows, turns)
@@ -141,7 +146,10 @@ class Values:
             return [
                 _sequence_value(number, table, column) for number in numbers.tolist()
             ]
-        if generator == "choice" and column.unique:
+        if generator == "position":
+            positions = self._children(table).positions(rows).tolist()
+            return [convert.convert(position, column.type) for position in positions]
+        if generator == "given" or (generator == "choice" and column.unique):
             return [options["values"][row - 1] for row in rows.tolist()]
         part = self._stream(table, column.name).uniform(rows, turns)
         if generator == "choice":
@@ -160,23 +168,37 @@ class Values:
 
     def _reference(self, table: Table, column: Column, key: ForeignKey, rows) -> list:
         parent = self._tables[key.table]
-        if parent is table:
-            # Only an earlier row: the first one has none, and stays null.
-            most = rows - 1
-        else:
-            created = self._timelines[table.name].created(rows)
-            most = np.maximum(self._timelines[parent.name].rows_before(created), 1)
-        part = self._stream(table, "+".join(key.columns)).uniform(rows)
-        ranks = np.maximum(most, 1)
-        if column.options:
-            referenced = draws.zipf(part, column.options["a"], ranks)
-        else:
-            referenced = (part * ranks).astype(np.int64) + 1
+        most, referenced = self._referenced(table, column, key, parent, rows)
         name = key.references[key.columns.index(column.name)]
         values = self.column(parent, parent.columns[name], referenced)
         return [
             value if count else None for value, count in zip(values, most, strict=True)
         ]
+
+    def _referenced(self, table, column, key, parent, rows):
+        """The rows of ``parent`` that ``rows`` reference, and how many there were."""
+        children = table.volume.children
+        if children and children.parent == parent.name:
+            return np.ones(len(rows)), self._children(table).parents(rows)
+        if parent is table:
+            # Only an earlier row: the first one has none, and stays null.
+            most = rows - 1
+        elif parent.rows:
+            most = np.full(len(rows), len(parent.rows))
+        else:
+            created = self._timelines[table.name].created(rows)
+            most = np.maximum(self._timelines[parent.name].rows_before(created), 1)
+        part = self._stream(table, "+".join(key.columns)).uniform(rows)
+        ranks = np.maximum(most, 1)
+        if "weights" in column.options:
+            weights = parent_weights(parent, column.options["weights"], parent.name)
+            return most, draws.pick(part, weights) + 1
+        if "a" in column.options:
+            return most, draws.zipf(part, column.options["a"], ranks)
+        return most, (part * ranks).astype(np.int64) + 1
+
+    def _children(self, table: Table) -> ChildTimeline:
+        return cast(ChildTimeline, self._timelines[table.name])
 
     def _pool(self, table: Table, column: Column) -> list:
         name = (table.name, column.name)

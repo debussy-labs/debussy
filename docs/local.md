@@ -471,9 +471,24 @@ movements:
 
 **The database.** Give the pipeline a database of its own and a user that may create tables in it, with another connection than the ingestion's. The first task creates the tables, with their keys, indexes and `NOT NULL`, and writes each `description` as a comment (SQLite has none). A table that exists gets its new columns, which have to be nullable and in no foreign key; other changes need a new table.
 
-**Volume.** `initial` rows are written by the first run, with a `created_at` spread over the `history` before `start_date`. Each run adds the rows of its data interval, at a rate `per_minute`, `per_hour` or `per_day`: a mean, or `{poisson: {lam: ...}}` around it. `seasonality` weighs the hours of the day (`hour_of_day`, 24 weights) and the days of the week (`weekday`, 7 weights from Monday).
+**Volume.** `initial` rows are written by the first run, with a `created_at` spread over the `history` before `start_date`. Each run adds the rows of its data interval, at a rate `per_minute`, `per_hour` or `per_day`: a mean, or `{poisson: {lam: ...}}` around it. `seasonality` weighs the hours of the day (`hour_of_day`, 24 weights), the days of the week (`weekday`, 7 weights from Monday) and the months (`month`, 12 weights from January). `growth: 0.5` makes half more rows each year: the rate is the one at `start_date`, with less before it and more after it. Both shape the history too.
 
-**Generators.** Each column has one:
+**Rows for each parent.** With `volume: {per_parent: {movement: orders, values: [1, 2, 3], weights: [5, 3, 2]}}`, each order has from 1 to 3 rows, which are created with it and have its `created_at`. `poisson: {lam: 2}` instead of `values` draws any number. The table needs one foreign key to that movement, with the generator `{reference: {}}`, and the generator `position` numbers the rows of each parent from 1. The two may be the primary key. A row that joins its parent later is not generated.
+
+**Listed rows.** A table that does not grow, such as a list of categories, has `rows` instead of `volume`: a list in the YAML, or `{file: categories.csv}`, a CSV file with a header whose path is relative to the pipeline's. A column without a `generator` takes the field of its name, and an empty cell is a null. The other fields are not written, and a reference can use one as the weight of each row: `{reference: {weights: weight}}`. All the rows exist from the first run, whatever their dates, and there are at most 10,000, since every task that needs them carries them.
+
+```yaml
+- name: categories
+  primary_key: [category_id]
+  rows:
+    - {category_id: 1, name: Toys, weight: 3}
+    - {category_id: 2, name: Books, weight: 1}
+  columns:
+    - {name: category_id, type: BIGINT}
+    - {name: name, type: VARCHAR(50)}
+```
+
+**Generators.** Each column has one, except those of listed rows:
 
 | Generator | Value |
 | --- | --- |
@@ -481,9 +496,10 @@ movements:
 | `faker` | A [Faker](https://faker.readthedocs.io) provider: `name`, or `{provider: ..., args: {...}}`, in the `locale` of the pipeline. The values come from a pool of 10,000 per column |
 | `choice` | One of `values`, by its `weights` |
 | `uniform`, `normal`, `lognormal`, `poisson`, `zipf` | A number of that distribution |
-| `reference` | A key of the table that the column's foreign key names; `{zipf: {a: ...}}` makes a few rows get most of the references |
+| `reference` | A key of the table that the column's foreign key names; `{zipf: {a: ...}}` makes a few rows get most of the references, and `{weights: <field>}` is for listed rows |
 | `created_at`, `updated_at` | When the row was created, or last changed, in UTC |
 | `constant` | The same value on every row; `null` too |
+| `position` | The place of the row among the ones of its parent, from 1 |
 | `callable` | What a [Python function](#python-functions) of your own returns |
 
 `round`, `min` and `max` adjust a number, `unique: true` makes a text different on every row, and `null_fraction` leaves some rows without a value.
@@ -525,7 +541,7 @@ def deliver_on(random, row, most_days):
 - The module has to be importable where the task runs: from an installed package, or from the DAGs folder (`--root` in `debussy run`). `debussy validate` checks only the form of the name.
 - **A pipeline file runs the functions it names**, so give it the same trust as a DAG file.
 
-[`examples/data_generation/sqlite_orders_generation`](../examples/data_generation/sqlite_orders_generation) has four of them.
+[`examples/data_generation/sqlite_orders_generation`](../examples/data_generation/sqlite_orders_generation) has four of them, with listed rows, rows for each parent and growth.
 
 ## With no cloud
 

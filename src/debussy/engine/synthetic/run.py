@@ -16,7 +16,7 @@ from debussy.engine.pandas.rdbms import connection_url
 from debussy.engine.pandas.reverse_etl import database_type, upsert_frames
 from debussy.engine.synthetic import changes, fakes, values
 from debussy.engine.synthetic.definitions import Table, read_tables
-from debussy.engine.synthetic.timeline import Timeline, microseconds
+from debussy.engine.synthetic.timeline import microseconds, timelines
 from debussy.routing import rdbms
 
 log = logging.getLogger(__name__)
@@ -86,18 +86,15 @@ def generate(
     table = tables[movement]
     windows = changes.Windows(anchor, start, end, timezone)
     first, last = microseconds(start), microseconds(end)
-    timelines = {
-        name: Timeline(t.volume, seed, name, microseconds(anchor), last, timezone)
-        for name, t in tables.items()
-    }
-    timeline = timelines[movement]
+    lines = timelines(tables, seed, microseconds(anchor), last, timezone)
+    timeline = lines[movement]
     before, until = timeline.rows_before([first, last]).tolist()
     if windows.number == 0:
         before = 0
     if until > before:
-        _check_parents(table, timelines, last)
+        _check_parents(table, lines, last)
     changed = changes.changes(table, timeline, seed, windows, first, last)
-    maker = values.Values(tables, timelines, seed, locale, anchor)
+    maker = values.Values(tables, lines, seed, locale, anchor)
     changed = _really_changed(maker, table, changed)
 
     settings, db_type = _target(target_type, connection, database, storage_conn_id)
@@ -150,9 +147,9 @@ def _check_interval(anchor: dt.datetime, start: dt.datetime, end: dt.datetime) -
         )
 
 
-def _check_parents(table: Table, timelines: dict[str, Timeline], until: int) -> None:
+def _check_parents(table: Table, lines: dict, until: int) -> None:
     for name in sorted(table.parents):
-        if not timelines[name].rows_before(until)[0]:
+        if not lines[name].rows_before(until)[0]:
             raise ValueError(
                 f"Movement {table.name} references {name}, which has no rows yet: give "
                 f"the volume of {name} a number of initial rows"

@@ -1,13 +1,21 @@
-# Synthetic data made by Python functions
+# Synthetic data whose rows and values follow from one another
 
-A `synthetic_to_rdbms` pipeline whose values follow from one another: the orders of a shop. The YAML names functions of [`generators.py`](generators.py) for what the built-in generators cannot make:
+A `synthetic_to_rdbms` pipeline for data with more structure than the built-in generators give on their own: the orders of a shop.
+
+[`composition.yaml`](composition.yaml) says how many rows there are:
+
+- the products are listed in [`products.csv`](products.csv), with the weight of each in the sales,
+- the orders grow by half each year and change with the month and the weekday,
+- each order has from 1 to 4 items, numbered and created with it.
+
+It also names functions of [`generators.py`](generators.py) for the values that no built-in generator makes:
 
 - an order code with the day of the order,
 - a delivery date, some days after the order,
 - a note that depends on the channel of the order,
 - an e-mail made from the name.
 
-[Synthetic data](../../../docs/local.md#python-functions) explains what a function receives and what it must respect.
+In [Synthetic data](../../../docs/local.md#synthetic-data), "Rows for each parent" and "Listed rows" explain the first list, and [Python functions](../../../docs/local.md#python-functions) the second.
 
 From the repository root:
 
