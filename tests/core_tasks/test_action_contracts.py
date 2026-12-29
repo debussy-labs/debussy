@@ -10,10 +10,11 @@ from debussy.core.contracts.actions import (
     rdbms,
     spark,
     storage,
+    synthetic,
     warehouse,
 )
 
-CONTRACTS = [credentials, dbt, rdbms, spark, storage, warehouse]
+CONTRACTS = [credentials, dbt, rdbms, spark, storage, synthetic, warehouse]
 
 
 @pytest.mark.parametrize("contract", CONTRACTS, ids=lambda m: m.__name__)

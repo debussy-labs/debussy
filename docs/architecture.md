@@ -29,9 +29,9 @@ flowchart TB
     airflow["<b>airflow</b><br/>DAGs, tasks, operators"]
     local["<b>local</b><br/>in-process runs"]
   end
-  pipeline["<b>pipeline</b><br/>ingestion, transformation, reverse ETL"]
+  pipeline["<b>pipeline</b><br/>ingestion, transformation, reverse ETL, synthetic data"]
   provider["<b>provider</b><br/>clouds, platforms, databases"]
-  engine["<b>engine</b><br/>pandas, dbt, Spark"]
+  engine["<b>engine</b><br/>pandas, dbt, Spark, synthetic data"]
   connections["<b>connections</b><br/>settings and secrets of a connection"]
   routing["<b>routing</b><br/>picks the provider of each request"]
   core["<b>core</b><br/>config, model, contracts"]
@@ -320,10 +320,12 @@ flowchart TD
   cloud -- yes --> prov["Provider operator<br/>(BigQuery, Dataproc, GCS, S3...)"]
   cloud -- no --> fb["DebussyActionOperator<br/>runs the local implementation in the task<br/>(warning: no deferrable mode, job links, OpenLineage)"]
   reg -. "neutral actions<br/>(rdbms.*, credentials.*, storage.to_rdbms)" .-> own["Debussy's own operator"]
+  reg -. "synthetic.*" .-> task["DebussyActionOperator"]
   py --> opts
   prov --> opts
   fb --> opts
   own --> opts
+  task --> opts
   opts["doc_md, retries<br/>always_run: trigger_rule all_done"] --> done(["Operator in the DAG"])
 ```
 

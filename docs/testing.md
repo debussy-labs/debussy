@@ -92,8 +92,8 @@ Then, for every branch: install it in both (extras can change between branches),
 
 ```bash
 git fetch origin && git checkout <branch> && git pull
-uv pip install --python "$VENV_LOCAL/bin/python" -e ".[gcp,nocloud,spark]"
-uv pip install --python "$VENV_AIRFLOW/bin/python" -e ".[airflow-gcp,nocloud,spark]" apache-airflow-providers-sqlite
+uv pip install --python "$VENV_LOCAL/bin/python" -e ".[gcp,nocloud,spark,synthetic]"
+uv pip install --python "$VENV_AIRFLOW/bin/python" -e ".[airflow-gcp,nocloud,spark,synthetic]" apache-airflow-providers-sqlite
 mkdir -p "$D/pipelines/tests" "$D/local/data/sources"
 rsync -a --delete examples/ "$D/pipelines/examples/"
 rm -rf "$D/local/data/storage" "$D/local/data/warehouse.duckdb" "$D/local/data/sources/sakila.db" "$D/local/data/sources/reverse_etl.db"
@@ -202,7 +202,7 @@ DuckDB takes one writer at a time: don't run local and Airflow tests on the same
 
 ## 5. The end-to-end script
 
-`tests/e2e/matrix.py` runs the ingestion and the reverse ETL for every combination of source (`sqlite`, `ingres`), warehouse (`duckdb`, `bigquery`, `actian`), engine (`pandas`, `spark`) and orchestrator (`local`, `airflow`), and checks the results: each raw table has the source's rows with a `_hash_key`, every case of a source got the same hash keys, and the reverse ETL destination has one row per actor after two runs for the same date. Each case runs its example from `examples/`, renamed so it loads its own table; SQLite and DuckDB use their own files under `$D/e2e`.
+`tests/e2e/matrix.py` runs the ingestion and the reverse ETL for every combination of source (`sqlite`, `ingres`), warehouse (`duckdb`, `bigquery`, `actian`), engine (`pandas`, `spark`) and orchestrator (`local`, `airflow`), and checks the results: each raw table has the source's rows with a `_hash_key`, every case of a source got the same hash keys, and the reverse ETL destination has one row per actor after two runs for the same date. It also runs the synthetic data example twice for the same day, on each orchestrator, and checks its rows and foreign keys, and that both orchestrators wrote the same rows. Each case runs its example from `examples/`, renamed so it loads its own table; SQLite and DuckDB use their own files under `$D/e2e`.
 
 Its settings live outside the repository, in `~/.debussy-e2e.toml`: the folders of section 2, and one table per source or warehouse to run (a missing one is skipped, so the warehouses that cost money run only when listed). They hold variable names, never values: the script checks that each variable is set, and passes your environment on to the runs. The module's docstring documents every key.
 

@@ -79,7 +79,7 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0032](0032-environment-values-are-exported-as-debussy-variables.md) | Environment values are exported as `DEBUSSY__*` variables | Proposed | 2026-12-16 (behavior since #77) |
 | [0033](0033-column-types-use-the-bigquery-standard-sql-names.md) | Column types use the BigQuery Standard SQL names | Superseded by [0036](0036-column-types-follow-iso-sql.md) | 2026-12-16 (behavior since #76) |
 | [0034](0034-play-is-the-models-public-verb-one-workflow-per-movement-on-request.md) | `play` is the model's public verb; one workflow per movement on request | Accepted | 2026-12-16 |
-| [0035](0035-synthetic-data-generation-writes-to-the-source-deterministic-per-data-interval.md) | Synthetic data generation writes to the source, deterministic per data interval | Proposed | 2026-12-17 |
+| [0035](0035-synthetic-data-generation-writes-to-the-source-deterministic-per-data-interval.md) | Synthetic data generation writes to the source, deterministic per data interval | Superseded by [0049](0049-synthetic-data-is-numbered-rows-written-to-the-source.md) | 2026-12-17 |
 | [0036](0036-column-types-follow-iso-sql.md) | Column types follow ISO SQL; BigQuery names until 3.0 | Accepted | 2026-12-17 |
 | [0037](0037-a-database-registry-in-2-0.md) | A database registry in 2.0; new databases in 2.1 | Superseded by [0045](0045-each-database-has-one-entry-in-a-registry.md) | 2026-12-17 |
 | [0038](0038-the-cli-scaffolds-projects-and-pipelines-from-the-source.md) | The CLI scaffolds projects and pipelines from the source | Accepted | 2026-12-17 |
@@ -92,3 +92,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0045](0045-each-database-has-one-entry-in-a-registry.md) | Each database has one entry in a registry | Accepted | 2026-12-22 |
 | [0046](0046-times-finer-than-microseconds-are-text-in-the-raw-vault.md) | Times finer than microseconds are text in the raw vault | Accepted | 2026-12-23 |
 | [0047](0047-sql-transformations-run-on-the-warehouse-without-dbt.md) | SQL transformations run on the warehouse, without dbt | Proposed | 2026-12-23 |
+| [0049](0049-synthetic-data-is-numbered-rows-written-to-the-source.md) | Synthetic data is numbered rows, written to the source | Accepted | 2026-12-29 |

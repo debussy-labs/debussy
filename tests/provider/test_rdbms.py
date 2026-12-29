@@ -251,7 +251,7 @@ ROUND_TRIPS = {
         (
             C("c", "timestamp with time zone"),
             "TIMESTAMP WITH TIME ZONE",
-            "TIMESTAMP WITH TIME ZONE",
+            "TIMESTAMP",  # in UTC
         ),
         (C("c", "json"), "JSON", "JSON"),
     ],
@@ -473,6 +473,23 @@ def test_sqlite_creates_a_table_with_the_types_of_the_map():
         connection.execute(f"CREATE TABLE t ({columns})")
         found = connection.execute("PRAGMA table_info(t)").fetchall()
     assert len(found) == len(names)
+
+
+def test_sqlalchemy_reads_the_sqlite_types_back():
+    """It takes a type it does not know for a number, and then writes no time to it."""
+    from sqlalchemy.dialects.sqlite.base import SQLiteDialect
+
+    entry = rdbms_routing.find("sqlite")
+    for iso in ("TIMESTAMP", "TIMESTAMP WITH TIME ZONE"):
+        found = SQLiteDialect()._resolve_type_affinity(entry.column_type({"type": iso}))
+        assert found.__visit_name__ == "TIMESTAMP"
+
+
+def test_a_destination_is_a_database_with_an_upsert():
+    assert rdbms_routing.destination("sqlserver") is rdbms_routing.find("mssql")
+    for name in ("ingres", "nosuchdb"):
+        with pytest.raises(ValueError, match=f"'{name}' is not a database to write"):
+            rdbms_routing.destination(name)
 
 
 def test_the_entries_are_the_modules_the_providers_declare():

@@ -83,6 +83,16 @@ def test_a_sqlite_schema_is_an_attached_file_next_to_the_database(destination):
     assert len(rows(attached)) == 3
 
 
+def test_a_null_in_a_json_column_is_a_null(destination):
+    """And not the JSON value ``null``, which is a text in SQLite."""
+    path, csv = destination
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE scores (id INT PRIMARY KEY, name JSON)")
+    csv.write_text("id,name\n1,\n")
+    storage_to_rdbms(str(csv), "scores", "env:DEST_DB")
+    assert rows(path) == [(1, None)]
+
+
 def test_a_sqlite_schema_needs_a_file_and_a_plain_name(monkeypatch, tmp_path):
     from sqlalchemy import create_engine
 
@@ -225,6 +235,13 @@ def test_sql_server_upserts_with_a_merge_by_primary_key():
     )
     rows = [{"id": 1, "name": "a"}]
     assert upsert_parameters(["id", "name"], rows) == [{"p0": 1, "p1": "a"}]
+
+
+def test_sql_server_takes_bytes_as_a_binary_literal():
+    """pymssql writes ``bytes`` as a text, which a binary column refuses."""
+    (row,) = upsert_parameters(["id", "photo"], [{"id": 1, "photo": b"\x00\xff"}])
+    assert row == {"p0": 1, "p1": bytearray(b"\x00\xff")}
+    assert isinstance(row["p1"], bytearray)
 
 
 def test_sql_server_merges_quote_names_and_keep_key_only_rows():

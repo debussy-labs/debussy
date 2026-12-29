@@ -4,8 +4,9 @@ The cloud-neutral actions are registered here: Debussy's own operators
 (``debussy.noop``, ``debussy.begin``, ``dbt.run``, ``rdbms.to_storage``,
 ``storage.to_rdbms``, ``credentials.stage``, ``credentials.delete``), the
 ``warehouse.*`` actions, which run on the configured warehouse
-(``warehouse_action``), and the ``spark.*`` actions, which run on the runner
-their params name (``spark_action``). The cloud actions come from the Airflow side of each
+(``warehouse_action``), the ``spark.*`` actions, which run on the runner
+their params name (``spark_action``), and the ``synthetic.*`` actions, whose local
+function runs in the task (``in_task``). The cloud actions come from the Airflow side of each
 provider (the entry points ``debussy.airflow_integrations``): each module declares
 ``OPERATOR_ACTIONS`` (action -> ``"module:OperatorClass"``) and ``FACTORIES``
 (action -> a function that builds the operator), and they are registered
@@ -23,7 +24,7 @@ import logging
 from importlib import import_module
 
 from debussy.core import lifecycle
-from debussy.core.contracts.actions import credentials, dbt, rdbms, storage
+from debussy.core.contracts.actions import credentials, dbt, rdbms, storage, synthetic
 from debussy.core.contracts.actions import spark as spark_actions
 from debussy.core.contracts.actions import warehouse as warehouse_actions
 from debussy.orchestrator.airflow.tasks.fallback import (
@@ -74,6 +75,19 @@ def operator_factory(path: str):
 
     build.operator_path = path
     return build
+
+
+def in_task(spec, *, dag, task_group, **operator_kwargs):
+    """A ``DebussyActionOperator``, which runs the action's local function in the task."""
+    return DebussyActionOperator(
+        task_id=spec.name,
+        action=spec.action,
+        action_params=dict(spec.params),
+        templated=frozenset(spec.templated),
+        dag=dag,
+        task_group=task_group,
+        **operator_kwargs,
+    )
 
 
 def _missing_provider(error: ImportError) -> bool:
@@ -164,15 +178,7 @@ def warehouse_action(spec, *, dag, task_group, **operator_kwargs):
             spec, dag=dag, task_group=task_group, **operator_kwargs
         )
     log.info("Task %s: the %s warehouse runs in the task", spec.name, name)
-    return DebussyActionOperator(
-        task_id=spec.name,
-        action=spec.action,
-        action_params=dict(spec.params),
-        templated=frozenset(spec.templated),
-        dag=dag,
-        task_group=task_group,
-        **operator_kwargs,
-    )
+    return in_task(spec, dag=dag, task_group=task_group, **operator_kwargs)
 
 
 for _name in warehouse_actions.ACTIONS:
@@ -210,19 +216,15 @@ def spark_action(spec, *, dag, task_group, **operator_kwargs):
             spec, dag=dag, task_group=task_group, **operator_kwargs
         )
     log.info("Task %s: the %s Spark runner runs in the task", spec.name, runner)
-    return DebussyActionOperator(
-        task_id=spec.name,
-        action=spec.action,
-        action_params=dict(spec.params),
-        templated=frozenset(spec.templated),
-        dag=dag,
-        task_group=task_group,
-        **operator_kwargs,
-    )
+    return in_task(spec, dag=dag, task_group=task_group, **operator_kwargs)
 
 
 for _name in spark_actions.ACTIONS:
     actions.register(_name, spark_action)
+
+
+for _name in synthetic.ACTIONS:
+    actions.register(_name, in_task)
 
 
 @actions.register(lifecycle.BEGIN)

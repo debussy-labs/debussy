@@ -340,19 +340,19 @@ jobs:
       # The Airflow shards install the pins that follow Airflow's constraints.
       # The local shard does not use Airflow: it installs DuckDB and PySpark
       # from uv.lock.
-      - name: Install Airflow (pinned), DuckDB and PySpark
+      - name: Install Airflow (pinned), DuckDB, PySpark and Faker
         if: matrix.pins != ''
         run: |
           uv venv --python 3.14 .venv
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           uv pip install -r "${{ matrix.pins }}"
-          uv pip install -e ".[nocloud,spark]"
+          uv pip install -e ".[nocloud,spark,synthetic]"
 
-      - name: Install DuckDB and PySpark (uv.lock)
+      - name: Install DuckDB, PySpark and Faker (uv.lock)
         if: matrix.pins == ''
         run: |
-          uv sync --locked --python 3.14 --no-dev --extra nocloud --extra spark
+          uv sync --locked --python 3.14 --no-dev --extra nocloud --extra spark --extra synthetic
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 

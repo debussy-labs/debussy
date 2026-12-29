@@ -24,13 +24,16 @@ def settings(tmp_path):
 
 def test_every_combination_is_a_case():
     cases = matrix.all_cases()
-    assert len(cases) == 2 * 3 * 2 * 2 + 3 * 2 * 2
+    assert len(cases) == 2 * 3 * 2 * 2 + 3 * 2 * 2 + 2
     assert len({case.id for case in cases}) == len(cases)
     assert matrix.Case("ingestion", "actian", "spark", "airflow", "ingres").id == (
         "e2e_airflow_spark_ingestion_ingres_actian"
     )
     assert matrix.Case("reverse_etl", "duckdb", "pandas", "local").id == (
         "e2e_local_pandas_reverse_etl_duckdb_sqlite"
+    )
+    assert matrix.Case("data_generation", "duckdb", "pandas", "airflow").id == (
+        "e2e_airflow_pandas_data_generation_sqlite"
     )
     # Local first, then Airflow; in each, pandas then Spark; ingestions first.
     assert [case.id for case in cases[:7]] == [
@@ -94,7 +97,8 @@ def test_cases_are_skipped_with_a_reason(settings, monkeypatch):
         matrix.Case("reverse_etl", warehouse, engine, "local")
         for warehouse in matrix.WAREHOUSES
         for engine in matrix.ENGINES
-    ],
+    ]
+    + [matrix.Case("data_generation", "duckdb", "pandas", "local")],
     ids=lambda case: case.id,
 )
 def test_the_pipelines_plan(case, settings, monkeypatch):
@@ -127,6 +131,19 @@ def test_the_commands_of_a_case(settings):
     assert airflow[1].variables["DEBUSSY_TEST_PIPELINES"] == (
         "tests/e2e/e2e_airflow_pandas_reverse_etl_duckdb_sqlite"
     )
+
+
+def test_a_data_generation_runs_its_first_day_twice(settings):
+    settings.venv_airflow = settings.venv_local
+    local = matrix.Case("data_generation", "duckdb", "pandas", "local")
+    steps = matrix.steps(local, settings)
+    assert len(steps) == 2
+    assert "2026-01-01" in steps[0].command
+    assert "2026-01-02" in steps[0].command
+    assert str(settings.retail(local)) in steps[0].variables[matrix.RETAIL_VARIABLE]
+    airflow = matrix.Case("data_generation", "duckdb", "pandas", "airflow")
+    assert matrix.steps(airflow, settings)[1].command[-1] == "2026-01-02"
+    assert settings.retail(airflow) != settings.retail(local)
 
 
 def test_setup_airflow_prepares_the_dags_folder(settings, monkeypatch):

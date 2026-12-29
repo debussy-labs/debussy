@@ -22,13 +22,18 @@ A case is one flow on one combination:
   SQLite ingestion case of the same warehouse, engine and orchestrator, which
   runs first (``--only`` adds it): a filter such as ``engine=spark`` runs no
   case of another engine or orchestrator.
+* ``data_generation``: synthetic data -> SQLite, on either orchestrator. It uses no
+  warehouse or engine: its cases run with the ``duckdb`` environment, in the ``pandas``
+  shard.
 
 Each case writes its pipeline YAML under ``<home>/pipelines/tests/e2e/<case>/``
 (the guide's Airflow loader reads it from there), runs it, then checks:
 
 * ingestion: the raw table has the source's rows for the window, each with a
   ``_hash_key``; and every case of the same source got the same hash keys;
-* reverse ETL: the SQLite destination has one row per actor of the raw table.
+* reverse ETL: the SQLite destination has one row per actor of the raw table;
+* data generation: two runs of the same day leave the rows of that day once, with no
+  foreign key broken; and both orchestrators wrote the same rows.
 
 The settings come from a TOML file kept outside the repository (``--config``,
 default ``~/.debussy-e2e.toml``)::
@@ -75,6 +80,7 @@ latest one.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -100,13 +106,14 @@ SOURCES = ("sqlite", "ingres")
 WAREHOUSES = ("duckdb", "bigquery", "actian")
 ENGINES = ("pandas", "spark")
 ORCHESTRATORS = ("local", "airflow")
-FLOWS = ("ingestion", "reverse_etl")
+FLOWS = ("ingestion", "reverse_etl", "data_generation")
 AXES = ("flow", "source", "warehouse", "engine", "orchestrator")
 
 #: The rows of sakila.sql in the window 2006-02-15 (both sources).
 EXPECTED_ROWS = 5
 INGESTION_DATES = ("2006-02-15", "2006-02-16")
 REVERSE_ETL_DATE = "2022-01-01"
+GENERATION_DATES = ("2026-01-01", "2026-01-02")
 
 
 @dataclass(frozen=True)
@@ -122,7 +129,9 @@ class Case:
         """``e2e_<orchestrator>_<engine>_<flow>_<from>_<to>``, in the
         direction of the data: ``..._ingestion_sqlite_duckdb``,
         ``..._reverse_etl_duckdb_sqlite``."""
-        if self.flow == "ingestion":
+        if self.flow == "data_generation":
+            ends = ["sqlite"]
+        elif self.flow == "ingestion":
             ends = [self.source, self.warehouse]
         else:
             ends = [self.warehouse, "sqlite"]
@@ -154,6 +163,8 @@ def all_cases() -> list[Case]:
             Case("reverse_etl", warehouse, engine, orchestrator)
             for warehouse in WAREHOUSES
         ]
+        if engine == "pandas":
+            cases.append(Case("data_generation", "duckdb", engine, orchestrator))
     return cases
 
 
@@ -183,7 +194,7 @@ def select(cases: list[Case], wanted: dict[str, set[str]]) -> list[Case]:
         case
         for case in cases
         if all(case.value(axis) in values for axis, values in wanted.items())
-        and not (case.flow == "reverse_etl" and "source" in wanted)
+        and not (case.flow != "ingestion" and "source" in wanted)
     ]
     needed = [d for case in chosen if (d := dependency(case)) and d not in chosen]
     # A reverse ETL case reads an ingestion that must run before it.
@@ -231,6 +242,10 @@ class Settings:
     @property
     def destination(self) -> Path:
         return self.e2e / "sources" / "reverse_etl.db"
+
+    def retail(self, case: Case) -> Path:
+        """The database a data generation case writes."""
+        return self.e2e / "sources" / f"retail_{case.orchestrator}.db"
 
     @property
     def duckdb_file(self) -> Path:
@@ -329,12 +344,15 @@ REVERSE_ETL_EXAMPLES = {
     ("actian", "pandas"): "reverse_etl/actian_to_sqlite/composition.yaml",
     ("actian", "spark"): "reverse_etl/actian_to_sqlite_spark/composition.yaml",
 }
+GENERATION_EXAMPLE = "data_generation/sqlite_retail_generation/composition.yaml"
 #: The raw table the reverse ETL examples read (the SQLite ingestion's).
 EXAMPLE_RAW_TABLE = "sqlite_sakila_film_actor"
 #: The connections the examples name: the SQLite source (a variable) and the
 #: reverse ETL destination (a connection id).
 SQLITE_SOURCE_VARIABLE = "SQLITE_SAKILA_CONNECTION"
 DESTINATION_CONNECTION = "sqlite_reverse_etl"
+#: The connection of the data generation example (a variable).
+RETAIL_VARIABLE = "RETAIL_WRITE_CONNECTION"
 
 
 class ExampleChanged(Exception):
@@ -342,6 +360,8 @@ class ExampleChanged(Exception):
 
 
 def example_file(case: Case) -> Path:
+    if case.flow == "data_generation":
+        return EXAMPLES / GENERATION_EXAMPLE
     if case.flow == "ingestion":
         return EXAMPLES / INGESTION_EXAMPLES[case.source, case.engine]
     return EXAMPLES / REVERSE_ETL_EXAMPLES[case.warehouse, case.engine]
@@ -366,7 +386,7 @@ def _load_example(case: Case) -> tuple[Path, dict, str]:
 
     path = example_file(case)
     pipeline = yaml.safe_load(path.read_text())
-    if len(pipeline.get("movements", [])) != 1:
+    if case.flow != "data_generation" and len(pipeline.get("movements", [])) != 1:
         raise ExampleChanged(
             f"{path.relative_to(REPO)}: the script expects one movement"
         )
@@ -492,6 +512,25 @@ def reverse_etl_pipeline(case: Case, settings: Settings) -> dict:
     return pipeline
 
 
+def generation_pipeline(case: Case, settings: Settings) -> dict:
+    """The data generation example with a name of its own."""
+    path, pipeline, _ = _load_example(case)
+    if pipeline["target"]["connection"] != f"env:{RETAIL_VARIABLE}":
+        raise ExampleChanged(
+            f"{path.relative_to(REPO)}: the target's connection is not "
+            f"env:{RETAIL_VARIABLE}"
+        )
+    return pipeline
+
+
+#: How each flow's pipeline is written.
+PIPELINES = {
+    "ingestion": ingestion_pipeline,
+    "reverse_etl": reverse_etl_pipeline,
+    "data_generation": generation_pipeline,
+}
+
+
 def pipeline_file(case: Case, settings: Settings) -> Path:
     return settings.home / "pipelines" / "tests" / "e2e" / case.id / "composition.yaml"
 
@@ -499,7 +538,7 @@ def pipeline_file(case: Case, settings: Settings) -> Path:
 def write_pipeline(case: Case, settings: Settings) -> Path:
     import yaml
 
-    build = ingestion_pipeline if case.flow == "ingestion" else reverse_etl_pipeline
+    build = PIPELINES[case.flow]
     path = pipeline_file(case, settings)
     path.parent.mkdir(parents=True, exist_ok=True)
     header = f"# Written by tests/e2e/matrix.py for case {case.id}: do not edit.\n"
@@ -538,6 +577,9 @@ def common_variables(settings: Settings) -> dict[str, str]:
 def steps(case: Case, settings: Settings) -> list[Step]:
     path = pipeline_file(case, settings)
     variables = common_variables(settings)
+    if case.flow == "data_generation":
+        variables[RETAIL_VARIABLE] = json.dumps({"path": str(settings.retail(case))})
+    intervals = {"ingestion": INGESTION_DATES, "data_generation": GENERATION_DATES}
     env = settings.env_file(case.warehouse)
     if case.orchestrator == "local":
         command = [
@@ -547,13 +589,9 @@ def steps(case: Case, settings: Settings) -> list[Step]:
             "--env",
             str(env),
         ]
-        if case.flow == "ingestion":
-            command += [
-                "--logical-date",
-                INGESTION_DATES[0],
-                "--data-interval-end",
-                INGESTION_DATES[1],
-            ]
+        if case.flow in intervals:
+            start, end = intervals[case.flow]
+            command += ["--logical-date", start, "--data-interval-end", end]
         else:
             command += ["--logical-date", REVERSE_ETL_DATE]
         if case.warehouse == "duckdb":
@@ -577,7 +615,7 @@ def steps(case: Case, settings: Settings) -> list[Step]:
         variables["DEBUSSY__NOCLOUD__WAREHOUSE"] = str(settings.duckdb_file)
     airflow = settings.tool(settings.venv_airflow, "airflow")
     # A manual run covers the interval before its date: 2006-02-15 -> 16.
-    date = INGESTION_DATES[1] if case.flow == "ingestion" else REVERSE_ETL_DATE
+    _, date = intervals.get(case.flow, (None, REVERSE_ETL_DATE))
     return [
         Step([airflow, "dags", "reserialize"], variables),
         *[Step([airflow, "dags", "test", case.id, date], variables)] * runs(case),
@@ -586,8 +624,9 @@ def steps(case: Case, settings: Settings) -> list[Step]:
 
 def runs(case: Case) -> int:
     """A reverse ETL runs twice: the second run writes into the table the
-    first one created (an upsert where the table has a key)."""
-    return 2 if case.flow == "reverse_etl" else 1
+    first one created (an upsert where the table has a key). So does a data
+    generation: the second run writes the same rows."""
+    return 1 if case.flow == "ingestion" else 2
 
 
 def run_step(step: Step, log, dry_run: bool) -> bool:
@@ -620,6 +659,7 @@ def prepare(
             settings.duckdb_file,
             settings.destination,
             settings.sakila,
+            *(settings.retail(c) for c in cases if c.flow == "data_generation"),
         ):
             if path.is_dir():
                 shutil.rmtree(path)
@@ -803,6 +843,38 @@ def check_reverse_etl(case: Case, settings: Settings) -> tuple[bool, str, list]:
     return True, f"{rows} rows, {count} actors in {table} after {runs(case)} runs", []
 
 
+def check_data_generation(case: Case, settings: Settings) -> tuple[bool, str, list]:
+    """The rows the example declares for its first day, whole and related. The last
+    value is a hash of each table, which every orchestrator should get."""
+    with sqlite3.connect(settings.retail(case)) as connection:
+        tables = {
+            table: connection.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
+            for table in ("customers", "products", "orders", "order_items")
+        }
+        broken = connection.execute("PRAGMA foreign_key_check").fetchall()
+    counts = {table: len(rows) for table, rows in tables.items()}
+    expected = {"customers": 1005, "products": 150, "order_items": 12200}
+    if any(counts[table] != rows for table, rows in expected.items()):
+        return False, f"{counts}, expected {expected}", []
+    if counts["orders"] <= 5000:
+        return False, f"no order of the day in {counts['orders']} rows", []
+    if broken:
+        return False, f"{len(broken)} rows with a broken foreign key", []
+    keys = [
+        [table, hashlib.sha256(repr(rows).encode()).hexdigest()]
+        for table, rows in tables.items()
+    ]
+    return True, f"{sum(counts.values())} rows after {runs(case)} runs", keys
+
+
+#: How each flow's result is checked.
+CHECKS = {
+    "ingestion": check_ingestion,
+    "reverse_etl": check_reverse_etl,
+    "data_generation": check_data_generation,
+}
+
+
 # --- Running ------------------------------------------------------------------
 
 
@@ -860,9 +932,8 @@ def run_case(
                 )
     if dry_run:
         return Result(case.id, "DRY", f"commands in {log_path}")
-    check = check_ingestion if case.flow == "ingestion" else check_reverse_etl
     try:
-        passed, detail, keys = check(case, settings)
+        passed, detail, keys = CHECKS[case.flow](case, settings)
     except Exception as error:  # the check names what it could not read
         passed, detail, keys = (
             False,
@@ -870,15 +941,15 @@ def run_case(
             [],
         )
     status = "PASS" if passed else "FAIL"
-    return Result(
-        case.id, status, detail, time.monotonic() - started, keys, case.source
-    )
+    source = "generated" if case.flow == "data_generation" else case.source
+    return Result(case.id, status, detail, time.monotonic() - started, keys, source)
 
 
 def compare_hash_keys(results: list[Result]) -> list[Result]:
-    """One result per source: every passed ingestion case got the same keys."""
+    """One result per source: every passed ingestion case got the same keys, and
+    every data generation the same rows."""
     found = []
-    for source in SOURCES:
+    for source in (*SOURCES, "generated"):
         passed = [
             r
             for r in results
@@ -894,7 +965,7 @@ def compare_hash_keys(results: list[Result]) -> list[Result]:
                 "FAIL" if different else "PASS",
                 f"differ from {reference.case}: {', '.join(different)}"
                 if different
-                else f"same _hash_key in {len(passed)} cases",
+                else f"same rows in {len(passed)} cases",
             )
         )
     return found

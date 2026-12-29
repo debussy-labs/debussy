@@ -57,8 +57,17 @@ def upsert_statement(table, columns: list[str], source=None):
 
 
 def upsert_parameters(columns: list[str], rows: list[dict]) -> list[dict]:
-    """The ``rows`` as the parameters of ``upsert_statement``."""
+    """The ``rows`` as the parameters of ``upsert_statement``.
+
+    pymssql writes ``bytes`` as a text, which a binary column refuses, and a
+    ``bytearray`` as a binary literal.
+    """
     return [
-        {f"p{index}": row[column] for index, column in enumerate(columns)}
+        {
+            f"p{index}": bytearray(row[column])
+            if isinstance(row[column], bytes)
+            else row[column]
+            for index, column in enumerate(columns)
+        }
         for row in rows
     ]

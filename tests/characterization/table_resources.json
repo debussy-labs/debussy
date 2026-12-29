@@ -285,6 +285,34 @@
   "last_update": "TIMESTAMP",
   "name": "STRING"
  },
+ "examples/data_ingestion/sqlite_retail_ingestion/table_schemas/sqlite_retail_customers.yaml": {
+  "_hash_key": "STRING",
+  "_load_flag": "STRING",
+  "_ts_ingestion": "TIMESTAMP",
+  "_ts_logical": "TIMESTAMP",
+  "_ts_window_end": "TIMESTAMP",
+  "_ts_window_start": "TIMESTAMP",
+  "created_at": "DATETIME",
+  "customer_id": "INT64",
+  "deleted_at": "DATETIME",
+  "email": "STRING",
+  "name": "STRING",
+  "segment": "STRING",
+  "updated_at": "DATETIME"
+ },
+ "examples/data_ingestion/sqlite_retail_ingestion/table_schemas/sqlite_retail_orders.yaml": {
+  "_hash_key": "STRING",
+  "_load_flag": "STRING",
+  "_ts_ingestion": "TIMESTAMP",
+  "_ts_logical": "TIMESTAMP",
+  "_ts_window_end": "TIMESTAMP",
+  "_ts_window_start": "TIMESTAMP",
+  "created_at": "DATETIME",
+  "customer_id": "INT64",
+  "order_id": "INT64",
+  "status": "STRING",
+  "updated_at": "DATETIME"
+ },
  "examples/data_ingestion/sqlite_sakila_ingestion/table_schemas/sqlite_sakila_actor.yaml": {
   "_hash_key": "STRING",
   "_load_flag": "STRING",

@@ -1,6 +1,6 @@
 # ADR-0035: Synthetic data generation writes to the source, deterministic per data interval
 
-- **Status**: Proposed
+- **Status**: Superseded by [ADR-0049](0049-synthetic-data-is-numbered-rows-written-to-the-source.md)
 - **Date**: 2026-12-17
 
 **Context.** Demos, workshops and tests of ingestion pipelines need a transactional source that looks real: related tables, realistic values and distributions, and new rows and updates arriving over time. Today such a source is built with one-off scripts outside Debussy. Those scripts are not incremental and not idempotent, and they rarely create the primary and foreign keys that data catalogs read from a source to show relationships. Debussy already has what such a generator needs around it: data intervals, both orchestrators, connections that keep secrets out of files ([ADR-0016](0016-secrets-never-in-files-credentials-staged-per-run.md)) and a batched upsert into MySQL, PostgreSQL and SQLite ([ADR-0022](0022-backend-neutral-reverse-etl-idempotent-per-run-date.md)). [#143](https://github.com/debussy-labs/debussy/issues/143) asks for it.
