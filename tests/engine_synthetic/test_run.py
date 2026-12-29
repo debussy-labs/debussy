@@ -122,6 +122,19 @@ def test_the_new_rows_do_not_depend_on_the_length_of_the_intervals(path):
     assert _rows(path, "SELECT * FROM items") == before
 
 
+def test_a_database_without_a_json_type_gets_its_text(path, monkeypatch):
+    """As SQL Server, whose column is an ``NVARCHAR(MAX)``."""
+    from debussy.provider.database.sqlite import types
+
+    monkeypatch.setitem(types._TYPES, "JSON", "TEXT")
+    _prepare([ORDERS])
+    _generate([ORDERS], "orders", 0, 1)
+    assert set(_rows(path, "SELECT DISTINCT tags FROM orders")) == {
+        ('["a"]',),
+        ('{"b": 1}',),
+    }
+
+
 def test_a_row_with_no_transition_left_does_not_change(path):
     movement = table(
         columns=[column("status", "VARCHAR(9)", {"constant": "new"})],
