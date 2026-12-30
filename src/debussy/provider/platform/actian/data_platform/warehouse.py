@@ -123,23 +123,46 @@ def _external_reference(external: dict) -> str:
 
 
 def _comments(connection_id, table, columns, description):
-    """Commit schema changes before attempting comments, which may need more grants."""
+    """Set each comment in a transaction of its own, after the schema changes.
+
+    A comment may need more grants than the table. One that fails loses neither the
+    others nor the schema changes.
+    """
     comments = actions.descriptions(description, columns, COMMENT_LENGTH)
     if not comments:
         return
-
-    def work(cursor):
-        for name, text in comments.items():
-            target = (
-                f"TABLE {table}" if name is None else f"COLUMN {table}.{quote(name)}"
-            )
-            cursor.execute(f"COMMENT ON {target} IS {db.literal(text)}")
-
+    failed = []
     try:
-        _run(connection_id, work)
+        connection = db.open_connection(connection_id)
+        try:
+            for name, text in comments.items():
+                target = "TABLE " if name is None else "COLUMN "
+                target += table if name is None else f"{table}.{quote(name)}"
+                if not _comment(connection, target, text):
+                    failed.append("the table" if name is None else f"column {name}")
+        finally:
+            connection.close()
     except Exception:
         # The driver error can contain the text and the physical schema is a user.
-        log.warning("Could not set the table or column comments on Actian")
+        log.warning("Could not set the table and column comments on Actian")
+        return
+    if failed:
+        log.warning("Could not set the comment on Actian of %s", ", ".join(failed))
+
+
+def _comment(connection, target, text) -> bool:
+    """Set and commit one comment. Returns whether it did."""
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(f"COMMENT ON {target} IS {db.literal(text)}")
+        finally:
+            cursor.close()
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        return False
+    return True
 
 
 def create_table(

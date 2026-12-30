@@ -266,6 +266,48 @@ def test_comment_failure_keeps_the_schema_change(database, monkeypatch, caplog):
     assert "private note" not in caplog.text
 
 
+def test_a_failed_comment_does_not_lose_the_others(database, monkeypatch, caplog):
+    kept, pending = [], []
+
+    def answer(statement, parameters):
+        if statement.startswith("COMMENT ON"):
+            if '"last_update"' in statement:
+                raise PermissionError("private note")
+            pending.append(statement)
+        return [], -1
+
+    def commit():
+        kept.extend(pending)
+        pending.clear()
+
+    monkeypatch.setattr(database, "answer", answer)
+    monkeypatch.setattr(database, "commit", commit)
+    monkeypatch.setattr(database, "rollback", pending.clear)
+    columns = [{**column, "description": "private note"} for column in COLUMNS]
+    warehouse.create_table(TABLE, columns, type_system="iso", description="Films")
+    table = '"debussy_raw"."film_actor"'
+    assert kept == [
+        f"COMMENT ON TABLE {table} IS 'Films'",
+        f"COMMENT ON COLUMN {table}.\"actor_id\" IS 'private note'",
+        f"COMMENT ON COLUMN {table}.\"_hash_key\" IS 'private note'",
+    ]
+    assert "of column last_update" in caplog.text
+    assert "actor_id" not in caplog.text
+    assert "private note" not in caplog.text
+
+
+def test_a_lost_connection_for_the_comments_keeps_the_table(
+    database, monkeypatch, caplog
+):
+    connections = iter([database])
+    monkeypatch.setattr(db, "open_connection", lambda connection_id: next(connections))
+    assert (
+        warehouse.create_table(TABLE, COLUMNS, type_system="iso", description="Films")
+        == "debussy_raw.film_actor"
+    )
+    assert "Could not set the table and column comments" in caplog.text
+
+
 def test_external_tables_read_their_prefix_with_spark(database):
     database.schemas.add("debussy_raw")
     warehouse.create_table(
