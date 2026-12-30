@@ -586,7 +586,7 @@ def chain_pipeline(case: Case, example: str) -> str:
     pipeline = yaml.safe_load(path.read_text())
     pipeline["name"] = pipeline["pipeline"]["id"] = chain_id(case, example)
     pipeline["pipeline"]["tags"] = [*pipeline["pipeline"].get("tags", []), "e2e"]
-    for movement in pipeline["movements"]:
+    for movement in pipeline.get("movements", []):
         if "query_file" in movement:
             movement["query"] = (path.parent / movement.pop("query_file")).read_text()
         partitioning = movement.get("data_partitioning")
@@ -599,6 +599,12 @@ def chain_pipeline(case: Case, example: str) -> str:
     if example == RETAIL_INGESTION:
         # The source's name is in the names of its raw tables.
         pipeline["source"]["name"] = f"retail_{case.orchestrator}"
+    if example == SAKILA_VAULT:
+        pipeline["prefix"] = f"sakila_{case.orchestrator}_"
+        pipeline["table_definitions"] = [
+            str((path.parent / folder).resolve())
+            for folder in pipeline["table_definitions"]
+        ]
     text = yaml.safe_dump(pipeline, sort_keys=False, width=1000)
     text = text.replace("${DEBUSSY__PIPELINE_FOLDER}", str(path.parent))
     text = text.replace(".sqlite_retail_", f".sqlite_retail_{case.orchestrator}_")

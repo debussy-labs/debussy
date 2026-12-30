@@ -63,6 +63,8 @@ class YamlShape:
     #: The old YAML key of the movements list, and the name the loader reads. A pipeline
     #: type newer than ``movements`` has none.
     movements_key: str = MOVEMENTS_KEY
+    #: Whether the YAML lists the movements. A type that works them out has no such key.
+    has_movements: bool = True
     #: The config's engine field (``extraction_engine``, ``load_engine``), or
     #: None if the pipeline type has no engine.
     engine_key: str | None = None
@@ -80,6 +82,11 @@ class YamlShape:
 
 def _movements(config: dict, shape: YamlShape, where: str) -> None:
     old = shape.movements_key
+    if not shape.has_movements:
+        if MOVEMENTS_KEY in config:
+            raise ValueError(f"{where}this pipeline type has no {MOVEMENTS_KEY}")
+        config[old] = []
+        return
     if old == MOVEMENTS_KEY and old in config:
         return
     if MOVEMENTS_KEY in config and old in config:
