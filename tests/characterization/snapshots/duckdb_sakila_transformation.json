@@ -56,7 +56,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigTransformComposition name=duckdb_sakila_transformation>"
+          "config": "<config ConfigDbtTransformation name=duckdb_sakila_transformation>"
         },
         "templates_dict": null
       },

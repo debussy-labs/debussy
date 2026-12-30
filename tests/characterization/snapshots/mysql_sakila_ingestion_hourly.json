@@ -4,7 +4,7 @@
   "default_args": {
     "owner": "debussy"
   },
-  "description": "Mysql ingestion for sakila sample relational database.",
+  "description": "The addresses of the stores and customers of sakila, in MySQL.",
   "end_date": "2014-09-25T23:00:00+00:00",
   "max_active_runs": 1,
   "schedule": "@hourly",

@@ -13,7 +13,9 @@ Ready-to-use pipelines for every pipeline type. Each one is a folder with its co
 | [`duckdb_to_sqlite_spark`](reverse_etl/duckdb_to_sqlite_spark) | The same, loaded with Spark into a staging table and merged in one transaction | Spark | `nocloud`, `spark`, Java |
 | [`sqlite_retail_generation`](data_generation/sqlite_retail_generation) | Synthetic data: the related tables of a small shop, with new rows and changes every day, in SQLite, MySQL, PostgreSQL or SQL Server | synthetic | `nocloud`, `synthetic` |
 | [`sqlite_orders_generation`](data_generation/sqlite_orders_generation) | Synthetic data whose rows and values follow from one another: listed rows, rows for each parent, growth, and Python functions | synthetic | `nocloud`, `synthetic` |
-| [`sqlite_retail_ingestion`](data_ingestion/sqlite_retail_ingestion) | Ingests two of those tables: a full load on the first day, then what changed | pandas | `nocloud` |
+| [`sqlite_retail_ingestion`](data_ingestion/sqlite_retail_ingestion) | Ingests the tables of that shop: a full load on the first day, then what changed | pandas | `nocloud` |
+| [`retail_star_schema`](data_transformation/retail_star_schema) | SQL transformation, without dbt: cleans the raw tables of that shop, then joins them into dimensions and a fact (run the ingestion first) | the warehouse | `nocloud`, `synthetic` |
+| [`sakila_data_vault`](data_transformation/sakila_data_vault), then [`sakila_star_schema`](data_transformation/sakila_star_schema) | SQL transformations: a data vault that reconciles the stores (MySQL), the film catalog (PostgreSQL) and the CRM and billing (SQL Server), then a star schema that reads only the vault | the warehouse | `nocloud` (a file has sample raw rows) |
 | [`ingres_sakila_ingestion`](data_ingestion/ingres_sakila_ingestion) | Ingests an Ingres table (also Actian X, Vector, the Actian Data Platform) | pandas; Spark in `composition_spark.yaml` | `nocloud`, `actian` or `actian-jdbc`, an Ingres database (Docker works) |
 
 CI runs the SQLite and DuckDB examples on every change, locally and on Airflow.
@@ -27,12 +29,12 @@ They read the project and the buckets from [`environment.yaml`](environment.yaml
 | [`bigquery_ingestion_full`](data_ingestion/bigquery_ingestion_full) | A BigQuery query to a raw table, full load: one fixed partition, always overwritten | BigQuery |
 | [`bigquery_ingestion_incr`](data_ingestion/bigquery_ingestion_incr) | The same, incremental: each run overwrites its logical date's partition | BigQuery |
 | [`bigquery_ingestion_policy_tags`](data_ingestion/bigquery_ingestion_policy_tags) | A raw table with BigQuery policy tags on its columns | BigQuery |
-| [`mysql_sakila_ingestion`](data_ingestion/mysql_sakila_ingestion) | MySQL to BigQuery, in three windows: daily, hourly and every 15 minutes | Spark on Dataproc |
+| [`mysql_sakila_ingestion`](data_ingestion/mysql_sakila_ingestion) | The stores of sakila, MySQL to BigQuery, in three windows: daily, hourly and every 15 minutes | Spark on Dataproc |
 | [`mysql_sakila_ingestion_yamless.py`](data_ingestion/mysql_sakila_ingestion/mysql_sakila_ingestion_yamless.py) | The same pipeline built in Python instead of YAML (needs `airflow`) | Spark on Dataproc |
-| [`mysql_sakila_ingestion_serverless`](data_ingestion/mysql_sakila_ingestion_serverless) | MySQL to BigQuery on Dataproc Serverless | Spark on Dataproc Serverless |
-| [`postgresql_sakila_ingestion`](data_ingestion/postgresql_sakila_ingestion) | PostgreSQL to BigQuery | Spark on Dataproc |
-| [`mssql_sakila_ingestion`](data_ingestion/mssql_sakila_ingestion) | SQL Server to BigQuery | Spark on Dataproc |
-| [`sakila_transformation`](data_transformation/sakila_transformation) | A dbt project that builds `denormalized_city` from the SQL Server raw tables in BigQuery (`dbt` extra) | dbt |
+| [`mysql_sakila_ingestion_serverless`](data_ingestion/mysql_sakila_ingestion_serverless) | The same database to BigQuery on Dataproc Serverless | Spark on Dataproc Serverless |
+| [`postgresql_sakila_ingestion`](data_ingestion/postgresql_sakila_ingestion) | The film catalog of sakila, PostgreSQL to BigQuery | Spark on Dataproc |
+| [`mssql_sakila_ingestion`](data_ingestion/mssql_sakila_ingestion) | The customers and the payments of sakila, SQL Server to BigQuery | Spark on Dataproc |
+| [`sakila_transformation`](data_transformation/sakila_transformation) | A dbt project that builds `denormalized_city` from the MySQL raw tables in BigQuery (`dbt` extra) | dbt |
 | [`duckdb_sakila_transformation`](data_transformation/duckdb_sakila_transformation) | dbt-duckdb builds the films per actor from the SQLite raw tables, with no cloud (`dbt-duckdb` extra) | dbt |
 | [`bigquery_to_sqlite`](reverse_etl/bigquery_to_sqlite) | Reverse ETL: the films per actor from BigQuery to SQLite | pandas; Spark in [`bigquery_to_sqlite_spark`](reverse_etl/bigquery_to_sqlite_spark) |
 | [`bigquery_to_mysql`](reverse_etl/bigquery_to_mysql) | Reverse ETL from BigQuery to a MySQL table | pandas |

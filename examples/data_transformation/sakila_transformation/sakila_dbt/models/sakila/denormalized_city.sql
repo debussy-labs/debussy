@@ -1,11 +1,11 @@
 with city as (
     SELECT city_id, city, country_id
-    FROM {{ source('sakila', 'mssql_sakila_city') }}
+    FROM {{ source('sakila', 'mysql_sakila_city') }}
     QUALIFY ROW_NUMBER() OVER (PARTITION BY city_id ORDER BY _ts_ingestion DESC) = 1
 ),
 country as (
     SELECT country_id, country
-    FROM {{ source('sakila', 'mssql_sakila_country') }}
+    FROM {{ source('sakila', 'mysql_sakila_country') }}
     QUALIFY ROW_NUMBER() OVER (PARTITION BY country_id ORDER BY _ts_ingestion DESC) = 1
 ),
 denormalized as (

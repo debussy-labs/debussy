@@ -14,7 +14,7 @@ engine:  # the job; engines.spark.runner in the environment picks where it runs
     parallelism: 60
 pipeline:
   id: mysql_sakila_ingestion_daily
-  description: Mysql ingestion for sakila sample relational database.
+  description: The stores of sakila, in MySQL. Their addresses and rentals are in the hourly and the 15-minute pipelines.
   schedule: "@daily"
   max_active_runs: 1
   start_date:
@@ -37,14 +37,14 @@ pipeline:
     default_args:
       owner: debussy
 movements:
-  - name: film_actor
+  - name: country
     extraction_query: >
-      SELECT actor_id, film_id, last_update
-      FROM sakila.film_actor
+      SELECT country_id, country, last_update
+      FROM sakila.country
       WHERE last_update >= '{{ ${MYSQL_SAKILA_DAILY_WINDOW_START} }}'
         AND last_update <  '{{ ${MYSQL_SAKILA_DAILY_WINDOW_END} }}'
     extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_film_actor.yaml
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_country.yaml
     data_partitioning:
       storage_partition_schema: >-
         _load_flag=incr/_ts_window_start={{ ${MYSQL_SAKILA_DAILY_WINDOW_START}
@@ -52,14 +52,14 @@ movements:
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
-  - name: film_category
+  - name: city
     extraction_query: >
-      SELECT film_id, category_id, last_update
-      FROM sakila.film_category
+      SELECT city_id, city, country_id, last_update
+      FROM sakila.city
       WHERE last_update >= '{{ ${MYSQL_SAKILA_DAILY_WINDOW_START} }}'
         AND last_update <  '{{ ${MYSQL_SAKILA_DAILY_WINDOW_END} }}'
     extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_film_category.yaml
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_city.yaml
     data_partitioning:
       storage_partition_schema: >-
         _load_flag=incr/_ts_window_start={{ ${MYSQL_SAKILA_DAILY_WINDOW_START}
@@ -67,27 +67,61 @@ movements:
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
-  - name: film
+  - name: store
     extraction_query: >
-      SELECT
-          film_id
-        , title
-        , description
-        , release_year
-        , language_id
-        , original_language_id
-        , rental_duration
-        , rental_rate
-        , `length`
-        , replacement_cost
-        , rating
-        , special_features
-        , last_update
-      FROM sakila.film
+      SELECT store_id, manager_staff_id, address_id, last_update
+      FROM sakila.store
       WHERE last_update >= '{{ ${MYSQL_SAKILA_DAILY_WINDOW_START} }}'
         AND last_update <  '{{ ${MYSQL_SAKILA_DAILY_WINDOW_END} }}'
     extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_film.yaml
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_store.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${MYSQL_SAKILA_DAILY_WINDOW_START}
+        }}/_ts_window_end={{ ${MYSQL_SAKILA_DAILY_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  # The query leaves out the picture, the user name and the password of the staff.
+  - name: staff
+    extraction_query: >
+      SELECT staff_id, first_name, last_name, address_id, email, store_id, active, last_update
+      FROM sakila.staff
+      WHERE last_update >= '{{ ${MYSQL_SAKILA_DAILY_WINDOW_START} }}'
+        AND last_update <  '{{ ${MYSQL_SAKILA_DAILY_WINDOW_END} }}'
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_staff.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${MYSQL_SAKILA_DAILY_WINDOW_START}
+        }}/_ts_window_end={{ ${MYSQL_SAKILA_DAILY_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: inventory
+    extraction_query: >
+      SELECT inventory_id, film_id, store_id, last_update
+      FROM sakila.inventory
+      WHERE last_update >= '{{ ${MYSQL_SAKILA_DAILY_WINDOW_START} }}'
+        AND last_update <  '{{ ${MYSQL_SAKILA_DAILY_WINDOW_END} }}'
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_inventory.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${MYSQL_SAKILA_DAILY_WINDOW_START}
+        }}/_ts_window_end={{ ${MYSQL_SAKILA_DAILY_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  # What the stores know of a customer. The CRM, in SQL Server, has the rest.
+  - name: customer
+    extraction_query: >
+      SELECT customer_id, first_name, last_name, email, active, last_update
+      FROM sakila.customer
+      WHERE last_update >= '{{ ${MYSQL_SAKILA_DAILY_WINDOW_START} }}'
+        AND last_update <  '{{ ${MYSQL_SAKILA_DAILY_WINDOW_END} }}'
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_customer.yaml
     data_partitioning:
       storage_partition_schema: >-
         _load_flag=incr/_ts_window_start={{ ${MYSQL_SAKILA_DAILY_WINDOW_START}

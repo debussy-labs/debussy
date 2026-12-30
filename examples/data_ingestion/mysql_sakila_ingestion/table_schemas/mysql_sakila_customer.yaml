@@ -1,11 +1,20 @@
 type_system: iso
 fields:
-  - name: film_id
+  - name: customer_id
     data_type: BIGINT
-    description: A foreign key identifying the film
-  - name: category_id
-    data_type: BIGINT
-    description: A foreign key identifying the category
+    description: A surrogate primary key used to uniquely identify each customer in the table
+  - name: first_name
+    data_type: VARCHAR
+    description: The customer's first name
+  - name: last_name
+    data_type: VARCHAR
+    description: The customer's last name
+  - name: email
+    data_type: VARCHAR
+    description: The customer's email address
+  - name: active
+    data_type: BOOLEAN
+    description: Whether the customer is an active customer
   - name: last_update
     data_type: TIMESTAMP WITH TIME ZONE
     description: When the row was created or most recently updated

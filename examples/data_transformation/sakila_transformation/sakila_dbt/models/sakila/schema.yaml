@@ -4,8 +4,8 @@ sources:
   - name: sakila
     schema: "{{ env_var('DEBUSSY__RAW_DATASET') }}"
     tables:
-      - name: mssql_sakila_city
-      - name: mssql_sakila_country
+      - name: mysql_sakila_city
+      - name: mysql_sakila_country
 
 models:
   - name: denormalized_city
