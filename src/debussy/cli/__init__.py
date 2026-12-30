@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from debussy import __version__
-from debussy.cli import migrate, new, schema
+from debussy.cli import mcp, migrate, new, schema
 from debussy.cli.environment import (
     ENVIRONMENT_FILE_NAMES,
     ENVIRONMENT_FILE_VARIABLE,
@@ -306,6 +306,7 @@ def make_parser() -> argparse.ArgumentParser:
     new.add_parser(commands, add_environment_arguments)
     schema.add_parser(commands)
     migrate.add_parser(commands)
+    mcp.add_parser(commands)
     return parser
 
 
@@ -318,6 +319,7 @@ COMMANDS = {
     "new": new.cmd_new,
     "schema": schema.cmd_schema,
     "migrate": migrate.cmd_migrate,
+    "mcp": mcp.cmd_mcp,
 }
 
 

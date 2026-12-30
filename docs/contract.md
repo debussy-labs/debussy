@@ -150,6 +150,8 @@ The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `
 - The files that `debussy new` and `debussy schema generate` write are valid in the release that writes them. Their text may change in any release.
 - Messages and logs are for people too: do not parse them.
 
+The local [`debussy mcp` server](mcp.md) is provisional. Its tools, inputs, results and desktop bundle can change in a minor release. The CLI commands they use retain the contracts on this page.
+
 ### JSON output
 
 `debussy validate`, `debussy schema check` and `debussy env check` take `--json`, and print one object on the standard output. Its `ok` says what the exit code says: `true` with 0, `false` with 1. With 2 there is no JSON, and the error is on the standard error, where the warnings are too.

@@ -94,6 +94,8 @@ sftp = "debussy.orchestrator.airflow.integrations.sftp"
 rdbms = "debussy.orchestrator.airflow.integrations.rdbms"
 
 [project.optional-dependencies]
+# Local stdio tools for desktop assistants.
+mcp = ["mcp>=1.26,<2"]
 # Airflow orchestrator (debussy.orchestrator.airflow).
 airflow = [
     "apache-airflow>=3.4,<4",
