@@ -12,8 +12,8 @@ FROM (
     SELECT
       film_id, category_id,
       _ts_ingestion AS load_date,
-      'mysql_sakila_film_category' AS record_source
-    FROM ${DEBUSSY__RAW_DATASET}.mysql_sakila_film_category
+      'postgresql_sakila_film_category' AS record_source
+    FROM ${DEBUSSY__RAW_DATASET}.postgresql_sakila_film_category
   ) sources
 ) keys_seen
 WHERE seen = 1

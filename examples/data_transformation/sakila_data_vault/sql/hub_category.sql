@@ -1,4 +1,4 @@
--- The categories that PostgreSQL or MySQL know.
+-- The categories of the catalog.
 SELECT category_id, load_date, record_source
 FROM (
   SELECT
@@ -18,8 +18,8 @@ FROM (
     SELECT
       category_id,
       _ts_ingestion AS load_date,
-      'mysql_sakila_film_category' AS record_source
-    FROM ${DEBUSSY__RAW_DATASET}.mysql_sakila_film_category
+      'postgresql_sakila_film_category' AS record_source
+    FROM ${DEBUSSY__RAW_DATASET}.postgresql_sakila_film_category
   ) sources
 ) keys_seen
 WHERE seen = 1

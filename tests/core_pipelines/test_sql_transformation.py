@@ -210,11 +210,11 @@ def test_the_raw_sample_of_the_data_vault_has_the_columns_of_the_ingestions():
         examples / "data_transformation/sakila_data_vault/raw_sample.sql"
     ).read_text()
     tables = re.findall(r"TABLE debussy_raw\.(\w+) \((.*?)\n\);", text, re.DOTALL)
-    assert len(tables) == 7
+    assert len(tables) == 14
     for table, columns in tables:
         source = table.split("_")[0]
         folder = examples / f"data_ingestion/{source}_sakila_ingestion/table_schemas"
         definition = yaml.safe_load((folder / f"{table}.yaml").read_text())
         names = re.findall(r"(?:^|,)\s*(\w+) (?=[A-Z])", columns)
-        assert len(names) > 3
+        assert len(names) > 4
         assert set(names) <= {field["name"] for field in definition["fields"]}

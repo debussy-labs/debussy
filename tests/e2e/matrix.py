@@ -1013,40 +1013,38 @@ def check_sql_transformation(case: Case, settings: Settings) -> tuple[bool, str,
     return True, f"{found[0][0][0]} sales, as in the source", []
 
 
-#: The films (the last price, and the category) and the rentals (the film, the store and
-#: whether it was returned) of ``raw_sample.sql``.
-VAULT_FILMS = [
-    (1, 1.99, "Documentary"),
-    (2, 4.99, "Horror"),
-    (3, 2.99, "Documentary"),
-    (4, None, None),
-]
-VAULT_RENTALS = [(1, 1, 1, 1), (2, 3, 2, 0), (3, 2, 1, 0)]
+#: What the star schema has for ``raw_sample.sql``: the last price of a film, the CRM's email
+#: over the one of the stores, and the store of a payment, which another system has.
+VAULT_ROWS = {
+    "SELECT film_id, CAST(rental_rate AS VARCHAR), category FROM {table}_dim_film": [
+        (1, "1.990000000", "Documentary"),
+        (2, "4.990000000", "Horror"),
+        (3, "2.990000000", "Documentary"),
+        (4, None, None),
+    ],
+    "SELECT customer_id, email, emails_differ, country FROM {table}_dim_customer": [
+        (1, "mary.smith@example.com", 1, "Japan"),
+        (2, "patricia@example.com", 0, "United States"),
+        (3, "linda@example.com", 0, None),
+    ],
+    "SELECT rental_id, customer_id, film_id, store_id, is_returned "
+    "FROM {table}_fact_rental": [(1, 1, 1, 1, 1), (2, 2, 3, 2, 0), (3, 3, 2, 1, 0)],
+    "SELECT payment_id, rental_id, film_id, store_id, CAST(amount AS VARCHAR) "
+    "FROM {table}_fact_payment": [
+        (1, 1, 1, 1, "0.990000000"),
+        (2, 2, 3, 2, "2.990000000"),
+        (3, None, None, None, "1.500000000"),
+    ],
+}
 
 
 def check_data_vault(case: Case, settings: Settings) -> tuple[bool, str, list]:
     table = f"{{refined}}.sakila_{case.orchestrator}"
-    films = [
-        (film, None if rate is None else float(rate), category)
-        for film, rate, category in _query(
-            case,
-            settings,
-            f"SELECT film_id, rental_rate, category FROM {table}_dim_film ORDER BY 1",
-        )
-    ]
-    rentals = _query(
-        case,
-        settings,
-        "SELECT rental_id, film_id, store_id, is_returned "
-        f"FROM {table}_fact_rental ORDER BY 1",
-    )
-    if (films, rentals) != (VAULT_FILMS, VAULT_RENTALS):
-        return False, f"{films} and {rentals}", []
-    return (
-        True,
-        f"{len(films)} films and {len(rentals)} rentals, from three sources",
-        [],
-    )
+    for query, expected in VAULT_ROWS.items():
+        rows = _query(case, settings, f"{query.format(table=table)} ORDER BY 1")
+        if rows != expected:
+            return False, f"{rows}, expected {expected}", []
+    return True, "films, customers, rentals and payments of three systems", []
 
 
 def check_data_generation(case: Case, settings: Settings) -> tuple[bool, str, list]:

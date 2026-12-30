@@ -1,4 +1,5 @@
--- The films as they are now, with the category that PostgreSQL gives.
+-- The films as they are now, with their category. A film that a store has and the catalog
+-- does not is here too, with no title.
 SELECT
   h.film_id,
   f.title,

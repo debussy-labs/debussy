@@ -1,6 +1,6 @@
-# A data vault that reconciles three databases, with SQL alone. Each one has a part of
-# sakila: MySQL the films and the rentals, PostgreSQL the categories, SQL Server the stores
-# and their inventory. The vault joins them by their keys, in the trusted dataset, and
+# A data vault that reconciles three systems of one company, with SQL alone: the stores in
+# MySQL, the film catalog in PostgreSQL, the CRM and the billing in SQL Server. The vault
+# joins them by their keys, in the trusted dataset, and
 # examples/data_transformation/sakila_star_schema reads only the vault. See README.md in
 # this folder:
 #
@@ -22,26 +22,38 @@ pipeline:
     catchup: false
     default_args: {owner: debussy}
 movements:
-  # Hubs: the keys, from every source that knows them.
+  # Hubs: the keys, from every source that has them.
   - name: hub_film
     query_file: sql/hub_film.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_film
+  - name: hub_actor
+    query_file: sql/hub_actor.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_actor
   - name: hub_category
     query_file: sql/hub_category.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_category
-  - name: hub_inventory
-    query_file: sql/hub_inventory.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_inventory
   - name: hub_store
     query_file: sql/hub_store.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_store
+  - name: hub_inventory
+    query_file: sql/hub_inventory.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_inventory
   - name: hub_address
     query_file: sql/hub_address.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_address
+  - name: hub_customer
+    query_file: sql/hub_customer.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_customer
   - name: hub_rental
     query_file: sql/hub_rental.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_rental
+  - name: hub_payment
+    query_file: sql/hub_payment.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_payment
   # Links: how the keys relate.
+  - name: link_film_actor
+    query_file: sql/link_film_actor.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_film_actor
   - name: link_film_category
     query_file: sql/link_film_category.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_film_category
@@ -51,19 +63,44 @@ movements:
   - name: link_store_address
     query_file: sql/link_store_address.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_store_address
+  - name: link_customer_address
+    query_file: sql/link_customer_address.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_customer_address
   - name: link_rental
     query_file: sql/link_rental.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_rental
-  # Satellites: what is known of each key, with its history.
+  - name: link_payment
+    query_file: sql/link_payment.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment
+  - name: link_payment_rental
+    query_file: sql/link_payment_rental.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment_rental
+  # Satellites: what each source says about a key, with its history.
   - name: sat_film
     query_file: sql/sat_film.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_film
+  - name: sat_actor
+    query_file: sql/sat_actor.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_actor
   - name: sat_category
     query_file: sql/sat_category.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_category
   - name: sat_address
     query_file: sql/sat_address.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_address
+  - name: sat_customer_crm
+    query_file: sql/sat_customer_crm.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_customer_crm
+  - name: sat_customer_store
+    query_file: sql/sat_customer_store.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_customer_store
   - name: sat_rental
     query_file: sql/sat_rental.sql
     destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_rental
+  - name: sat_payment
+    query_file: sql/sat_payment.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_payment
+  # Reference tables: codes, as they are now.
+  - name: ref_city
+    query_file: sql/ref_city.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_ref_city

@@ -1,11 +1,26 @@
 type_system: iso
 fields:
-  - name: actor_id
+  - name: staff_id
     data_type: BIGINT
-    description: A foreign key identifying the actor
-  - name: film_id
+    description: A surrogate primary key that uniquely identifies the staff member
+  - name: first_name
+    data_type: VARCHAR
+    description: The first name of the staff member
+  - name: last_name
+    data_type: VARCHAR
+    description: The last name of the staff member
+  - name: address_id
     data_type: BIGINT
-    description: A foreign key identifying the film
+    description: A foreign key to the staff member address in the address table
+  - name: email
+    data_type: VARCHAR
+    description: The staff member email address
+  - name: store_id
+    data_type: BIGINT
+    description: The staff member “home store.” The employee can work at other stores but is generally assigned to the store listed
+  - name: active
+    data_type: BOOLEAN
+    description: Whether this is an active employee. If employees leave, their rows are not deleted from this table; instead, this column is set to FALSE
   - name: last_update
     data_type: TIMESTAMP WITH TIME ZONE
     description: When the row was created or most recently updated

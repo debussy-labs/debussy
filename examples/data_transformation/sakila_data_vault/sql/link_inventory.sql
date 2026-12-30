@@ -12,8 +12,8 @@ FROM (
     SELECT
       inventory_id, film_id, store_id,
       _ts_ingestion AS load_date,
-      'mssql_sakila_inventory' AS record_source
-    FROM ${DEBUSSY__RAW_DATASET}.mssql_sakila_inventory
+      'mysql_sakila_inventory' AS record_source
+    FROM ${DEBUSSY__RAW_DATASET}.mysql_sakila_inventory
   ) sources
 ) keys_seen
 WHERE seen = 1

@@ -26,6 +26,12 @@ movements:
   - name: dim_store
     query_file: sql/dim_store.sql
     destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_store
+  - name: dim_customer
+    query_file: sql/dim_customer.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_customer
   - name: fact_rental
     query_file: sql/fact_rental.sql
     destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_fact_rental
+  - name: fact_payment
+    query_file: sql/fact_payment.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_fact_payment

@@ -1,4 +1,5 @@
--- Every version of a category. A version that was loaded twice has the same _hash_key.
+-- Every version of a category. A version that was loaded twice has the
+-- same _hash_key.
 SELECT
   category_id,
   load_date,

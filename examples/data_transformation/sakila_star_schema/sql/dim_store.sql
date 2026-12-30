@@ -1,8 +1,10 @@
--- The stores of SQL Server, with the address that MySQL gives.
+-- The stores, with their address.
 SELECT
   h.store_id,
   a.address,
-  a.district
+  a.district,
+  c.city,
+  c.country
 FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_store h
 LEFT JOIN (
   SELECT store_id, address_id
@@ -17,10 +19,10 @@ LEFT JOIN (
   WHERE version_number = 1
 ) l ON l.store_id = h.store_id
 LEFT JOIN (
-  SELECT address_id, address, district
+  SELECT address_id, address, district, city_id
   FROM (
     SELECT
-      address_id, address, district,
+      address_id, address, district, city_id,
       ROW_NUMBER() OVER (
         PARTITION BY address_id ORDER BY load_date DESC, source_updated_at DESC
       ) AS version_number
@@ -28,3 +30,4 @@ LEFT JOIN (
   ) versions
   WHERE version_number = 1
 ) a ON a.address_id = l.address_id
+LEFT JOIN ${DEBUSSY__TRUSTED_DATASET}.sakila_ref_city c ON c.city_id = a.city_id

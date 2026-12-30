@@ -1,4 +1,4 @@
--- The copies of the films that SQL Server or MySQL know.
+-- The copies of the films, in the stores.
 SELECT inventory_id, load_date, record_source
 FROM (
   SELECT
@@ -12,8 +12,8 @@ FROM (
     SELECT
       inventory_id,
       _ts_ingestion AS load_date,
-      'mssql_sakila_inventory' AS record_source
-    FROM ${DEBUSSY__RAW_DATASET}.mssql_sakila_inventory
+      'mysql_sakila_inventory' AS record_source
+    FROM ${DEBUSSY__RAW_DATASET}.mysql_sakila_inventory
     UNION ALL
     SELECT
       inventory_id,

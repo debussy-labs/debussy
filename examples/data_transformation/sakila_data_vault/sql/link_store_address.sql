@@ -12,8 +12,8 @@ FROM (
     SELECT
       store_id, address_id,
       _ts_ingestion AS load_date,
-      'mssql_sakila_store' AS record_source
-    FROM ${DEBUSSY__RAW_DATASET}.mssql_sakila_store
+      'mysql_sakila_store' AS record_source
+    FROM ${DEBUSSY__RAW_DATASET}.mysql_sakila_store
   ) sources
 ) keys_seen
 WHERE seen = 1

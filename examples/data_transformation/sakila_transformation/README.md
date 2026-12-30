@@ -1,7 +1,7 @@
 # dbt transformation (BigQuery)
 
 A `dbt_transformation` pipeline that builds `denormalized_city` from the raw tables
-`mssql_sakila_city` and `mssql_sakila_country`, which the `mssql_sakila_ingestion`
+`mysql_sakila_city` and `mysql_sakila_country`, which the `mysql_sakila_ingestion`
 example loads.
 
 - It is written for BigQuery: its profile (`bigquery_warehouse`) is a BigQuery one, and
