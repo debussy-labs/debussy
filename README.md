@@ -139,6 +139,7 @@ The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) co
 | **Warehouses** | BigQuery, Actian Data Platform, DuckDB | Snowflake, Databricks |
 | **Sources** | MySQL, PostgreSQL, SQL Server, SQLite, Ingres / Actian, BigQuery | Oracle, Db2, Informix and more |
 | **Reverse ETL to** | MySQL, PostgreSQL, SQL Server, SQLite, Cloud Storage, S3, ADLS, Azure Blob Storage (Airflow), SFTP, a local path | |
+| **Transformations** | SQL on every warehouse (`sql_transformation`), dbt 1.x on BigQuery and DuckDB | |
 | **Synthetic data in** | SQLite, MySQL, PostgreSQL, SQL Server (provisional) | MongoDB |
 
 The [roadmap](https://github.com/orgs/debussy-labs/projects/1) and the [integrations page](https://github.com/debussy-labs/debussy/wiki/Integrations) have the details.
@@ -147,7 +148,7 @@ The [roadmap](https://github.com/orgs/debussy-labs/projects/1) and the [integrat
 
 **Not there yet:**
 
-- dbt on Actian is not supported: there is no dbt adapter for Actian.
+- dbt on Actian is not supported: there is no dbt adapter for Actian. A `sql_transformation` pipeline runs there.
 - Reverse ETL into a table without a primary key appends: rerunning a date inserts its rows again. Give the destination table a primary key.
 - The DuckDB warehouse reads only local paths, so it suits runs with no cloud.
 - Linux and macOS only; on Windows, use WSL 2.

@@ -14,7 +14,7 @@ engine:  # the job; engines.spark.runner in the environment picks where it runs
     parallelism: 60
 pipeline:
   id: mysql_sakila_ingestion_quarter_hour
-  description: Mysql ingestion for sakila sample relational database.
+  description: The rentals of sakila, in MySQL.
   schedule: "*/15 * * * *" # every 15 minutes (quarter-hour)
   max_active_runs: 1
   start_date:

@@ -1,7 +1,11 @@
+"""The parameters of the movements of the data transformations."""
+
+import re
 from dataclasses import dataclass
 
 from debussy.core.config.composition import MovementParametersBase
 from debussy.core.contracts.actions.dbt import check_flags
+from debussy.core.contracts.table import TimePartitioning
 
 
 @dataclass(frozen=True)
@@ -60,3 +64,36 @@ class DbtParameters:
 @dataclass(frozen=True)
 class DbtMovementParameters(MovementParametersBase):
     dbt_run_parameters: DbtParameters
+
+
+@dataclass(frozen=True)
+class SqlMovementParameters(MovementParametersBase):
+    """A table that a ``SELECT`` writes on the warehouse.
+
+    ``destination_table`` is ``<schema>.<table>``, or has the catalog too. A run replaces
+    the table, or, with ``partitioning``, the partition of its logical date.
+    ``depends_on`` names the movements to run after that the SQL does not show.
+    """
+
+    query: str
+    destination_table: str
+    partitioning: TimePartitioning | None = None
+    depends_on: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not re.fullmatch(r"[\w-]+", self.name):
+            raise ValueError(
+                "Every movement needs a name of letters, digits, _ and -, not "
+                f"{self.name!r}"
+            )
+        where = f"Movement {self.name}"
+        if not isinstance(self.query, str) or not self.query.strip():
+            raise ValueError(f"{where}: the query is empty")
+        depends_on = self.depends_on
+        if not isinstance(depends_on, list | tuple) or not all(
+            isinstance(name, str) for name in depends_on
+        ):
+            raise ValueError(f"{where}: depends_on must be a list of movements")
+        object.__setattr__(self, "depends_on", tuple(depends_on))
+        if self.partitioning is not None and not self.partitioning.field:
+            raise ValueError(f"{where}: the partitioning needs a field")

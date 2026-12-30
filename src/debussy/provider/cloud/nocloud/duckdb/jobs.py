@@ -171,12 +171,14 @@ def query(
 
     With ``destination_table``, write its rows there (``write_mode`` ``append``,
     ``truncate`` or ``empty``, the default, on the table or on its ``partition``),
-    creating the table if needed. Returns the number of rows written, or ``0`` without a
-    destination.
+    creating the table if needed. ``truncate`` without a partition replaces the table,
+    with the columns of the query. A query that fails leaves the table as it was. Returns
+    the number of rows written, or ``0`` without a destination.
     """
     write_mode = actions.check_write_mode(write_mode) or "empty"
     create_mode = actions.check_create_mode(create_mode) or "if_needed"
-    sql = sql.strip().rstrip(";")
+    # The line break ends a comment on the last line.
+    sql = sql.strip().rstrip(";") + "\n"
     with connect() as connection:
         if destination_table is None:
             connection.execute(sql)
@@ -184,6 +186,7 @@ def query(
             return "0"
         dataset_id, table_id = split(destination_table)
         table = table_name(dataset_id, table_id)
+        connection.execute("BEGIN TRANSACTION")
         if not table_columns(connection, dataset_id, table_id):
             if create_mode == "never":
                 raise ValueError(f"Table {dataset_id}.{table_id} does not exist")
@@ -192,10 +195,19 @@ def query(
             )
             connection.execute(f"CREATE TABLE {table} AS SELECT * FROM ({sql}) LIMIT 0")
             save_partitioning(connection, dataset_id, table_id, partitioning)
-        _prepare_write(connection, dataset_id, table_id, partition, write_mode)
-        before = _count(connection, dataset_id, table_id)
-        connection.execute(f"INSERT INTO {table} BY NAME SELECT * FROM ({sql})")
-        rows = _count(connection, dataset_id, table_id) - before
+        if write_mode == "truncate" and not partition:
+            log.warning("truncate without a partition deletes every row of %s", table)
+            connection.execute(
+                f"CREATE OR REPLACE TABLE {table} AS SELECT * FROM ({sql})"
+            )
+            save_partitioning(connection, dataset_id, table_id, partitioning)
+            rows = _count(connection, dataset_id, table_id)
+        else:
+            _prepare_write(connection, dataset_id, table_id, partition, write_mode)
+            before = _count(connection, dataset_id, table_id)
+            connection.execute(f"INSERT INTO {table} BY NAME SELECT * FROM ({sql})")
+            rows = _count(connection, dataset_id, table_id) - before
+        connection.execute("COMMIT")
     log.info("Wrote rows=%d into %s.%s", rows, dataset_id, table_id)
     return str(rows)
 

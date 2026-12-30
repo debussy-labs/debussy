@@ -32,6 +32,13 @@ pip install "debussy[airflow-gcp,dbt]"      # add airflow-mysql or airflow-sftp 
 
 The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide#installation) lists every extra. The ones a 1.x project usually needs: `airflow-gcp` (Airflow with the Google provider, for the BigQuery, Dataproc and Cloud Storage motifs), `dbt`, and `airflow-mysql` or `airflow-sftp` for reverse ETL. Without the Google provider (`airflow` and `gcp` alone), the cloud motifs run their local functions inside the task, with a warning (no deferrable mode, job links or OpenLineage).
 
+If you install with Airflow's constraints file, remove its `pyarrow` line. The constraints of Airflow 3.4.1 pin `pyarrow` 25.0.1, which has a critical vulnerability ([CVE-2026-111497](https://github.com/advisories/GHSA-9v8h-qqgm-4m35)), and Debussy requires 26.0.1 or later. For Python 3.12:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt | grep -v '^pyarrow==' > constraints.txt
+pip install "debussy[airflow-gcp]" "apache-airflow==3.4.1" -c constraints.txt
+```
+
 `debussy-airflow` and `airflow-dbt` are no longer dependencies: their operators and hooks now live in `debussy.orchestrator.airflow`.
 
 dbt runs with `--select`: `models` in `dbt_run_parameters` still works and is merged into it. Remove `data: true` and `schema: true`: dbt 1.0 removed those flags, and a pipeline that sets them now fails to load. If your `profiles.yml` has a top-level `config` block, move it to `flags` in `dbt_project.yml` (deprecated since dbt 1.8).

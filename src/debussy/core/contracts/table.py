@@ -31,7 +31,7 @@ class Column:
     """
 
     name: str
-    description: str
+    description: str | None
     type: str
     mode: str = "NULLABLE"
     fields: list["Column"] | None = None
@@ -110,7 +110,7 @@ class TimePartitioning:
     def __post_init__(self):
         type_ = self.type.upper()
         if type_ not in ("DAY", "HOUR", "MONTH", "YEAR"):
-            raise ValueError(f"Invalid type: {type}")
+            raise ValueError(f"Invalid type: {self.type}")
         self.type = type_
 
     def to_dict(self) -> dict:
@@ -166,7 +166,7 @@ class TableSchema:
 @dataclass
 class Table:
     schema: TableSchema
-    partitioning: TimePartitioning
+    partitioning: TimePartitioning | None
 
     @classmethod
     def load_from_dict(cls, table_dict, source: str = "A table definition"):

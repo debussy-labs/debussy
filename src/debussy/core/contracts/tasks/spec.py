@@ -1,7 +1,7 @@
 """The orchestrator-neutral description of one unit of work."""
 
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
@@ -36,7 +36,7 @@ class TaskSpec:
     #: Arguments for the action.
     params: Mapping[str, Any] = field(default_factory=dict)
     #: Names of the ``params`` rendered as templates before the task runs.
-    templated: frozenset = frozenset()
+    templated: Collection[str] = frozenset()
     #: Capabilities the orchestrator needs, on top of the ones implied by
     #: ``templated`` and ``retries`` (see ``required_capabilities``).
     requires: frozenset = frozenset()
@@ -76,10 +76,11 @@ class TaskSpec:
         # Copy and freeze the collections, so a spec cannot change after it is
         # built, even if the caller keeps a reference to what it passed in.
         object.__setattr__(self, "params", MappingProxyType(dict(self.params)))
-        object.__setattr__(self, "templated", _frozenset_of_str(self.templated))
+        templated = _frozenset_of_str(self.templated)
+        object.__setattr__(self, "templated", templated)
         object.__setattr__(self, "requires", _capabilities(self.requires))
 
-        unknown = self.templated - self.params.keys()
+        unknown = templated - self.params.keys()
         if unknown:
             raise ValueError(
                 f"Task {self.name!r}: templated names are not params:"

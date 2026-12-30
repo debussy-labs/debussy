@@ -90,7 +90,7 @@ config_composition = ConfigRdbmsDataIngestion(
     },
     movements=[
         RdbmsDataIngestionMovementParameters(
-            name="category",
+            name="country",
             extract_connection_id="google_cloud_debussy",
             data_partitioning=BigQueryDataPartitioning(
                 storage_partition_schema=(
@@ -105,14 +105,14 @@ config_composition = ConfigRdbmsDataIngestion(
                 "type_system": "iso",
                 "fields": [
                     {
-                        "name": "category_id",
+                        "name": "country_id",
                         "data_type": "BIGINT",
-                        "description": "A surrogate primary key used to uniquely identify each category in the table",
+                        "description": "A surrogate primary key used to uniquely identify each country in the table",
                     },
                     {
-                        "name": "name",
+                        "name": "country",
                         "data_type": "VARCHAR",
-                        "description": "The name of the category",
+                        "description": "The name of the country",
                     },
                     {
                         "name": "last_update",
@@ -157,8 +157,8 @@ config_composition = ConfigRdbmsDataIngestion(
                 },
             },
             extraction_query=(
-                "SELECT category_id, name, last_update "
-                "FROM sakila.category "
+                "SELECT country_id, country, last_update "
+                "FROM sakila.country "
                 "WHERE last_update >= '{{ logical_date.strftime('%Y-%m-%d 00:00:00') }}' "
                 "AND last_update   <  '{{ data_interval_end.strftime('%Y-%m-%d 00:00:00') }}' "
             ),

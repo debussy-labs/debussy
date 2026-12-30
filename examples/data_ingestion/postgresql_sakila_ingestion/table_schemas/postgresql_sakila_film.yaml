@@ -10,7 +10,7 @@ fields:
     data_type: VARCHAR
     description: A short description or plot summary of the film.
   - name: release_year
-    data_type: DATE
+    data_type: BIGINT
     description: The year in which the movie was released.
   - name: language_id
     data_type: BIGINT
@@ -34,7 +34,7 @@ fields:
     data_type: VARCHAR
     description: "The rating assigned to the film. Can be one of: G, PG, PG-13, R, or NC-17"
   - name: special_features
-    data_type: VARBINARY
+    data_type: VARCHAR
     description: "Lists which common special features are included on the DVD. Can be zero or more of: Trailers, Commentaries, Deleted Scenes, Behind the Scenes"
   - name: last_update
     data_type: TIMESTAMP WITH TIME ZONE

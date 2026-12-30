@@ -5,6 +5,7 @@ script itself runs against real databases, by hand."""
 import io
 
 import pytest
+import yaml
 
 from debussy import cli
 from tests.e2e import matrix
@@ -24,7 +25,7 @@ def settings(tmp_path):
 
 def test_every_combination_is_a_case():
     cases = matrix.all_cases()
-    assert len(cases) == 2 * 3 * 2 * 2 + 3 * 2 * 2 + 2
+    assert len(cases) == 2 * 3 * 2 * 2 + 3 * 2 * 2 + 3 * 2 + 2 + 2
     assert len({case.id for case in cases}) == len(cases)
     assert matrix.Case("ingestion", "actian", "spark", "airflow", "ingres").id == (
         "e2e_airflow_spark_ingestion_ingres_actian"
@@ -34,6 +35,9 @@ def test_every_combination_is_a_case():
     )
     assert matrix.Case("data_generation", "duckdb", "pandas", "airflow").id == (
         "e2e_airflow_pandas_data_generation_sqlite"
+    )
+    assert matrix.Case("sql_transformation", "actian", "pandas", "local").id == (
+        "e2e_local_pandas_sql_transformation_actian"
     )
     # Local first, then Airflow; in each, pandas then Spark; ingestions first.
     assert [case.id for case in cases[:7]] == [
@@ -98,17 +102,24 @@ def test_cases_are_skipped_with_a_reason(settings, monkeypatch):
         for warehouse in matrix.WAREHOUSES
         for engine in matrix.ENGINES
     ]
-    + [matrix.Case("data_generation", "duckdb", "pandas", "local")],
+    + [
+        matrix.Case("sql_transformation", warehouse, "pandas", "local")
+        for warehouse in matrix.WAREHOUSES
+    ]
+    + [
+        matrix.Case("data_vault", "duckdb", "pandas", "local"),
+        matrix.Case("data_generation", "duckdb", "pandas", "local"),
+    ],
     ids=lambda case: case.id,
 )
 def test_the_pipelines_plan(case, settings, monkeypatch):
     """Each written pipeline is valid: ``debussy plan`` builds it."""
-    path = matrix.write_pipeline(case, settings)
     monkeypatch.setenv("E2E_TEST_INGRES", "{}")
-    out = io.StringIO()
-    code = cli.main(["plan", str(path), "--env", "examples/environment.yaml"], out=out)
-    assert code == cli.EXIT_OK, out.getvalue()
-    assert case.id in out.getvalue()
+    for path in matrix.write_pipelines(case, settings):
+        out = io.StringIO()
+        command = ["plan", str(path), "--env", "examples/environment.yaml"]
+        assert cli.main(command, out=out) == cli.EXIT_OK, out.getvalue()
+        assert case.id in out.getvalue()
 
 
 def test_the_commands_of_a_case(settings):
@@ -131,6 +142,39 @@ def test_the_commands_of_a_case(settings):
     assert airflow[1].variables["DEBUSSY_TEST_PIPELINES"] == (
         "tests/e2e/e2e_airflow_pandas_reverse_etl_duckdb_sqlite"
     )
+
+
+def test_a_sql_transformation_runs_from_the_source_to_the_star(settings):
+    case = matrix.Case("sql_transformation", "duckdb", "pandas", "airflow")
+    settings.venv_airflow = settings.venv_local
+    assert matrix.select([case], {}) == [case]
+    paths = matrix.write_pipelines(case, settings)
+    generation, ingestion, star = (yaml.safe_load(path.read_text()) for path in paths)
+    assert ingestion["source"]["name"] == "retail_airflow"
+    movements = {movement["name"]: movement for movement in star["movements"]}
+    orders = movements["orders"]
+    assert "query_file" not in orders
+    assert ".sqlite_retail_airflow_orders" in orders["query"]
+    assert orders["destination_table"] == (
+        "${DEBUSSY__TRUSTED_DATASET}.retail_airflow_orders"
+    )
+    assert orders["destination_table"] in movements["fact_sales"]["query"]
+    ids = [pipeline["pipeline"]["id"] for pipeline in (generation, ingestion, star)]
+    runs = [step.command[-2:] for step in matrix.steps(case, settings)[1:]]
+    assert runs == [
+        [ids[0], "2026-01-02"],
+        [ids[1], "2026-01-02"],
+        [ids[0], "2026-01-03"],
+        [ids[1], "2026-01-03"],
+        [ids[2], "2026-01-03"],
+        [ids[2], "2026-01-03"],
+    ]
+
+
+def test_the_paths_of_the_raw_vault_are_the_ones_that_actian_reads(settings):
+    case = matrix.Case("sql_transformation", "actian", "pandas", "local")
+    text = matrix.chain_pipeline(case, matrix.RETAIL_INGESTION)
+    assert matrix.PATH_SAFE_TIMESTAMP in text
 
 
 def test_a_data_generation_runs_its_first_day_twice(settings):
@@ -207,7 +251,7 @@ def test_every_case_runs_its_example(settings):
     for case in matrix.all_cases():
         assert matrix.example_file(case).exists(), case.id
     case = matrix.Case("reverse_etl", "actian", "spark", "airflow")
-    pipeline = yaml.safe_load(matrix.write_pipeline(case, settings).read_text())
+    pipeline = yaml.safe_load(matrix.write_pipelines(case, settings)[0].read_text())
     example = yaml.safe_load(matrix.example_file(case).read_text())
     assert pipeline["name"] == pipeline["pipeline"]["id"] == case.id
     assert pipeline["engine"] == example["engine"]
@@ -219,7 +263,9 @@ def test_every_case_runs_its_example(settings):
         == "reverse_etl.films_per_actor_spark_airflow_actian"
     )
     ingestion = matrix.Case("ingestion", "duckdb", "pandas", "local", "ingres")
-    pipeline = yaml.safe_load(matrix.write_pipeline(ingestion, settings).read_text())
+    pipeline = yaml.safe_load(
+        matrix.write_pipelines(ingestion, settings)[0].read_text()
+    )
     assert pipeline["source"]["connection"] == "env:E2E_TEST_INGRES"
     assert pipeline["movements"][0]["name"] == "e2e_pandas_local"
     assert (
@@ -240,7 +286,7 @@ def test_a_changed_example_fails_its_cases(settings, tmp_path, monkeypatch):
     monkeypatch.setattr(matrix, "example_file", lambda case: example)
     case = matrix.Case("reverse_etl", "duckdb", "pandas", "local")
     with pytest.raises(matrix.ExampleChanged, match="reverse_etl_query"):
-        matrix.write_pipeline(case, settings)
+        matrix.write_pipelines(case, settings)
 
 
 @pytest.mark.parametrize("source", matrix.SOURCES)
@@ -251,7 +297,7 @@ def test_an_actian_ingestion_writes_folders_actian_can_read(source, engine, sett
     import yaml
 
     case = matrix.Case("ingestion", "actian", engine, "local", source)
-    pipeline = yaml.safe_load(matrix.write_pipeline(case, settings).read_text())
+    pipeline = yaml.safe_load(matrix.write_pipelines(case, settings)[0].read_text())
     (movement,) = pipeline["movements"]
     folders = movement["data_partitioning"]["storage_partition_schema"]
     assert "WINDOW_START" not in folders
