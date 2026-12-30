@@ -55,7 +55,8 @@ The common params:
   for a ``DAY`` partitioning. ``write_mode="truncate"`` then replaces only
   that partition.
 * ``write_mode``: ``append``, ``truncate`` or ``empty`` (fail if the table,
-  or the partition, has rows). ``create_mode``: ``if_needed`` or ``never``.
+  or the partition, has rows). A ``warehouse.query`` that truncates the whole
+  table also gives it the columns of the query. ``create_mode``: ``if_needed`` or ``never``.
 * ``connection_id``: the warehouse's connection (an Airflow connection, or
   the ``DEBUSSY__GCP__<CONN_ID>`` credentials of a local run).
 

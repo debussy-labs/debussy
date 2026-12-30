@@ -1,0 +1,397 @@
+{
+  "catchup": false,
+  "dag_id": "sakila_star_schema",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "The star schema of sakila, from its data vault",
+  "end_date": null,
+  "max_active_runs": 1,
+  "schedule": null,
+  "start_date": "2026-01-01T00:00:00+00:00",
+  "tags": [
+    "framework:debussy",
+    "layer:enhanced",
+    "project:example",
+    "type:transformation"
+  ],
+  "task_groups": {
+    "TransformationMovement_dim_customer": {
+      "parent_group": null
+    },
+    "TransformationMovement_dim_customer.EndPhrase": {
+      "parent_group": "TransformationMovement_dim_customer"
+    },
+    "TransformationMovement_dim_customer.StartPhrase": {
+      "parent_group": "TransformationMovement_dim_customer"
+    },
+    "TransformationMovement_dim_customer.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_dim_customer.StartPhrase"
+    },
+    "TransformationMovement_dim_customer.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_dim_customer"
+    },
+    "TransformationMovement_dim_film": {
+      "parent_group": null
+    },
+    "TransformationMovement_dim_film.EndPhrase": {
+      "parent_group": "TransformationMovement_dim_film"
+    },
+    "TransformationMovement_dim_film.StartPhrase": {
+      "parent_group": "TransformationMovement_dim_film"
+    },
+    "TransformationMovement_dim_film.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_dim_film.StartPhrase"
+    },
+    "TransformationMovement_dim_film.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_dim_film"
+    },
+    "TransformationMovement_dim_store": {
+      "parent_group": null
+    },
+    "TransformationMovement_dim_store.EndPhrase": {
+      "parent_group": "TransformationMovement_dim_store"
+    },
+    "TransformationMovement_dim_store.StartPhrase": {
+      "parent_group": "TransformationMovement_dim_store"
+    },
+    "TransformationMovement_dim_store.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_dim_store.StartPhrase"
+    },
+    "TransformationMovement_dim_store.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_dim_store"
+    },
+    "TransformationMovement_fact_payment": {
+      "parent_group": null
+    },
+    "TransformationMovement_fact_payment.EndPhrase": {
+      "parent_group": "TransformationMovement_fact_payment"
+    },
+    "TransformationMovement_fact_payment.StartPhrase": {
+      "parent_group": "TransformationMovement_fact_payment"
+    },
+    "TransformationMovement_fact_payment.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_fact_payment.StartPhrase"
+    },
+    "TransformationMovement_fact_payment.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_fact_payment"
+    },
+    "TransformationMovement_fact_rental": {
+      "parent_group": null
+    },
+    "TransformationMovement_fact_rental.EndPhrase": {
+      "parent_group": "TransformationMovement_fact_rental"
+    },
+    "TransformationMovement_fact_rental.StartPhrase": {
+      "parent_group": "TransformationMovement_fact_rental"
+    },
+    "TransformationMovement_fact_rental.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_fact_rental.StartPhrase"
+    },
+    "TransformationMovement_fact_rental.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_fact_rental"
+    }
+  },
+  "tasks": {
+    "TransformationMovement_dim_customer.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_dim_customer.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_dim_customer.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_dim_customer.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_dim_customer.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_dim_customer.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_dim_customer.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_dim_customer.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_dim_customer"
+            },
+            "query": "-- One row per customer, from two systems that may disagree: the CRM wins, and the stores\n-- give what it does not have. emails_differ marks the customers to look at.\nSELECT\n  h.customer_id,\n  COALESCE(crm.first_name, st.first_name) AS first_name,\n  COALESCE(crm.last_name, st.last_name) AS last_name,\n  COALESCE(crm.email, st.email) AS email,\n  COALESCE(crm.active, st.active) AS is_active,\n  CASE WHEN crm.email <> st.email THEN 1 ELSE 0 END AS emails_differ,\n  c.city,\n  c.country\nFROM debussy_trusted.sakila_hub_customer h\nLEFT JOIN (\n  SELECT customer_id, first_name, last_name, email, active\n  FROM (\n    SELECT\n      customer_id, first_name, last_name, email, active,\n      ROW_NUMBER() OVER (\n        PARTITION BY customer_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_customer_crm\n  ) versions\n  WHERE version_number = 1\n) crm ON crm.customer_id = h.customer_id\nLEFT JOIN (\n  SELECT customer_id, first_name, last_name, email, active\n  FROM (\n    SELECT\n      customer_id, first_name, last_name, email, active,\n      ROW_NUMBER() OVER (\n        PARTITION BY customer_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_customer_store\n  ) versions\n  WHERE version_number = 1\n) st ON st.customer_id = h.customer_id\nLEFT JOIN (\n  SELECT customer_id, address_id\n  FROM (\n    SELECT\n      customer_id, address_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY customer_id ORDER BY load_date DESC, address_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_customer_address\n  ) versions\n  WHERE version_number = 1\n) l ON l.customer_id = h.customer_id\nLEFT JOIN (\n  SELECT address_id, city_id\n  FROM (\n    SELECT\n      address_id, city_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY address_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_address\n  ) versions\n  WHERE version_number = 1\n) a ON a.address_id = l.address_id\nLEFT JOIN debussy_trusted.sakila_ref_city c ON c.city_id = a.city_id\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_dim_film.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_dim_film.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_film.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_dim_film.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_dim_film.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_dim_film.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_dim_film.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_film.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_dim_film.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_dim_film.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_dim_film"
+            },
+            "query": "-- The films as they are now, with their category. A film that a store has and the catalog\n-- does not is here too, with no title.\nSELECT\n  h.film_id,\n  f.title,\n  f.rating,\n  f.rental_rate,\n  c.name AS category\nFROM debussy_trusted.sakila_hub_film h\nLEFT JOIN (\n  SELECT film_id, title, rating, rental_rate\n  FROM (\n    SELECT\n      film_id, title, rating, rental_rate,\n      ROW_NUMBER() OVER (\n        PARTITION BY film_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_film\n  ) versions\n  WHERE version_number = 1\n) f ON f.film_id = h.film_id\nLEFT JOIN (\n  SELECT film_id, category_id\n  FROM (\n    SELECT\n      film_id, category_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY film_id ORDER BY load_date DESC, category_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_film_category\n  ) versions\n  WHERE version_number = 1\n) l ON l.film_id = h.film_id\nLEFT JOIN (\n  SELECT category_id, name\n  FROM (\n    SELECT\n      category_id, name,\n      ROW_NUMBER() OVER (\n        PARTITION BY category_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_category\n  ) versions\n  WHERE version_number = 1\n) c ON c.category_id = l.category_id\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_film.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_dim_store.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_dim_store.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_store.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_dim_store.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_dim_store.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_dim_store.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_dim_store.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_store.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_dim_store.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_dim_store.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_dim_store"
+            },
+            "query": "-- The stores, with their address.\nSELECT\n  h.store_id,\n  a.address,\n  a.district,\n  c.city,\n  c.country\nFROM debussy_trusted.sakila_hub_store h\nLEFT JOIN (\n  SELECT store_id, address_id\n  FROM (\n    SELECT\n      store_id, address_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY store_id ORDER BY load_date DESC, address_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_store_address\n  ) versions\n  WHERE version_number = 1\n) l ON l.store_id = h.store_id\nLEFT JOIN (\n  SELECT address_id, address, district, city_id\n  FROM (\n    SELECT\n      address_id, address, district, city_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY address_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_address\n  ) versions\n  WHERE version_number = 1\n) a ON a.address_id = l.address_id\nLEFT JOIN debussy_trusted.sakila_ref_city c ON c.city_id = a.city_id\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_store.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_fact_payment.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_fact_payment.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_payment.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_fact_payment.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_fact_payment.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_fact_payment.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_fact_payment.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_payment.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_fact_payment.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_fact_payment.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_fact_payment"
+            },
+            "query": "-- One row per payment: the revenue. The payment is from the billing, and its film and store\n-- from the rental that the stores know. A payment for no rental has neither.\nSELECT\n  p.payment_id,\n  p.customer_id,\n  pr.rental_id,\n  i.film_id,\n  i.store_id,\n  CAST(s.payment_date AS DATE) AS payment_day,\n  s.amount\nFROM (\n  SELECT payment_id, customer_id\n  FROM (\n    SELECT\n      payment_id, customer_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY payment_id ORDER BY load_date DESC, customer_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_payment\n  ) versions\n  WHERE version_number = 1\n) p\nJOIN (\n  SELECT payment_id, amount, payment_date\n  FROM (\n    SELECT\n      payment_id, amount, payment_date,\n      ROW_NUMBER() OVER (\n        PARTITION BY payment_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_payment\n  ) versions\n  WHERE version_number = 1\n) s ON s.payment_id = p.payment_id\nLEFT JOIN (\n  SELECT payment_id, rental_id\n  FROM (\n    SELECT\n      payment_id, rental_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY payment_id ORDER BY load_date DESC, rental_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_payment_rental\n  ) versions\n  WHERE version_number = 1\n) pr ON pr.payment_id = p.payment_id\nLEFT JOIN (\n  SELECT rental_id, inventory_id\n  FROM (\n    SELECT\n      rental_id, inventory_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY rental_id ORDER BY load_date DESC, inventory_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_rental\n  ) versions\n  WHERE version_number = 1\n) r ON r.rental_id = pr.rental_id\nLEFT JOIN (\n  SELECT inventory_id, film_id, store_id\n  FROM (\n    SELECT\n      inventory_id, film_id, store_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY inventory_id ORDER BY load_date DESC, film_id, store_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_inventory\n  ) versions\n  WHERE version_number = 1\n) i ON i.inventory_id = r.inventory_id\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_payment.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_fact_rental.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_fact_rental.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_rental.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_fact_rental.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_fact_rental.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_fact_rental.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_fact_rental.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_rental.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_fact_rental.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_fact_rental.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_fact_rental"
+            },
+            "query": "-- One row per rental of the stores.\nSELECT\n  r.rental_id,\n  r.customer_id,\n  i.film_id,\n  i.store_id,\n  CAST(s.rental_date AS DATE) AS rental_day,\n  CAST(s.return_date AS DATE) AS return_day,\n  CASE WHEN s.return_date IS NULL THEN 0 ELSE 1 END AS is_returned\nFROM (\n  SELECT rental_id, inventory_id, customer_id\n  FROM (\n    SELECT\n      rental_id, inventory_id, customer_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY rental_id ORDER BY load_date DESC, inventory_id, customer_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_rental\n  ) versions\n  WHERE version_number = 1\n) r\nLEFT JOIN (\n  SELECT inventory_id, film_id, store_id\n  FROM (\n    SELECT\n      inventory_id, film_id, store_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY inventory_id ORDER BY load_date DESC, film_id, store_id\n      ) AS version_number\n    FROM debussy_trusted.sakila_link_inventory\n  ) versions\n  WHERE version_number = 1\n) i ON i.inventory_id = r.inventory_id\nJOIN (\n  SELECT rental_id, rental_date, return_date\n  FROM (\n    SELECT\n      rental_id, rental_date, return_date,\n      ROW_NUMBER() OVER (\n        PARTITION BY rental_id ORDER BY load_date DESC, source_updated_at DESC\n      ) AS version_number\n    FROM debussy_trusted.sakila_sat_rental\n  ) versions\n  WHERE version_number = 1\n) s ON s.rental_id = r.rental_id\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_rental.StartPhrase.StartMotif.log_input"
+      ]
+    }
+  }
+}

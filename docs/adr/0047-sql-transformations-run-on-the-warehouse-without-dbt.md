@@ -1,6 +1,6 @@
 # ADR-0047: SQL transformations run on the warehouse, without dbt
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-23
 
 **Context.** The only transformation Debussy ships is `dbt_transformation` ([ADR-0040](0040-dbt-1-x-runs-on-airflow-and-in-debussy-run.md)), and dbt has no adapter for Actian, so a project on the Actian warehouse ([ADR-0024](0024-actian-as-a-first-class-source-and-warehouse.md)) stops at the raw layer. An adapter for dbt 1.x would not last: that line only gets critical fixes until July 2027, and dbt v2 takes another kind of adapter. On the other warehouses, a few tables of SQL need a dbt project, a profile and an extra. Every warehouse already implements `warehouse.query`, which runs a query and writes its rows to a table ([ADR-0012](0012-a-neutral-warehouse-contract.md)); the reverse ETL uses it.

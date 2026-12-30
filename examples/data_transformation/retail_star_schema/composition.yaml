@@ -1,0 +1,46 @@
+# A star schema of a small shop, with SQL alone: the raw tables that
+# examples/data_ingestion/sqlite_retail_ingestion loads, cleaned in the trusted dataset,
+# then joined into dimensions and a fact in the refined one. README.md in this folder runs
+# it from the start:
+#
+#   debussy run examples/data_transformation/retail_star_schema/composition.yaml --local
+composition_type: sql_transformation
+name: retail_star_schema
+pipeline:
+  id: retail_star_schema
+  description: The star schema of the shop, from its raw tables
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - type:transformation
+    - layer:enhanced
+  airflow:
+    catchup: false
+    default_args: {owner: debussy}
+movements:
+  # The order is found in the SQL, not here: the fact runs last, after what it reads.
+  - name: fact_sales
+    query_file: sql/fact_sales.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_fact_sales
+  - name: dim_customer
+    query_file: sql/dim_customer.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_dim_customer
+  - name: dim_product
+    query_file: sql/dim_product.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_dim_product
+  # The last version of each row of the shop.
+  - name: customers
+    query_file: sql/customers.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_customers
+  - name: products
+    query_file: sql/products.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_products
+  - name: orders
+    query_file: sql/orders.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_orders
+  - name: order_items
+    query_file: sql/order_items.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_order_items

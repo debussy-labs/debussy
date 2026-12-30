@@ -65,14 +65,17 @@ def test_templated_must_name_params():
 
 def test_spec_is_immutable_and_copies_inputs():
     params = {"sql": "select 1"}
-    spec = TaskSpec(name="t", action=noop, params=params, templated=["sql"])
+    templated = ["sql"]
+    spec = TaskSpec(name="t", action=noop, params=params, templated=templated)
     params["sql"] = "changed"
+    templated.clear()
     assert spec.params["sql"] == "select 1"
     with pytest.raises(TypeError):
         spec.params["sql"] = "x"
     with pytest.raises(AttributeError):
         spec.name = "other"
-    assert spec.templated == frozenset({"sql"})
+    assert isinstance(spec.templated, frozenset)
+    assert spec.templated == {"sql"}
 
 
 def test_single_strings_are_not_split():

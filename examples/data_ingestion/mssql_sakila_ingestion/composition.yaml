@@ -14,7 +14,7 @@ engine:  # the job; engines.spark.runner in the environment picks where it runs
     parallelism: 60
 pipeline:
   id: mssql_sakila_ingestion_daily
-  description: Mssql ingestion for sakila sample relational database.
+  description: The customers and the payments of sakila, in SQL Server.
   schedule: "0 5 * * *"
   start_date:
     year: 2006
@@ -36,14 +36,14 @@ pipeline:
     default_args:
       owner: debussy
 movements:
-  - name: country
+  - name: customer
     extraction_query: >
-      SELECT country_id, country, last_update
-      FROM sakila.dbo.country
+      SELECT customer_id, store_id, first_name, last_name, email, address_id, active, create_date, last_update
+      FROM sakila.dbo.customer
       WHERE last_update >= '{{ ${MSSQL_SAKILA_WINDOW_START} }}'
-      AND last_update   <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
+        AND last_update <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
     extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_country.yaml
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_customer.yaml
     data_partitioning:
       storage_partition_schema: >-
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
@@ -51,59 +51,14 @@ movements:
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
-  - name: city
+  - name: payment
     extraction_query: >
-      SELECT city_id, city, country_id, last_update
-      FROM sakila.dbo.city
+      SELECT payment_id, customer_id, staff_id, rental_id, amount, payment_date, last_update
+      FROM sakila.dbo.payment
       WHERE last_update >= '{{ ${MSSQL_SAKILA_WINDOW_START} }}'
-      AND last_update   <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
+        AND last_update <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
     extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_city.yaml
-    data_partitioning:
-      storage_partition_schema: >-
-        _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
-        }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
-        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
-  - name: store
-    extraction_query: >
-      SELECT store_id, manager_staff_id, address_id, last_update
-      FROM sakila.dbo.store
-      WHERE last_update >= '{{ ${MSSQL_SAKILA_WINDOW_START} }}'
-      AND last_update   <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
-    extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_store.yaml
-    data_partitioning:
-      storage_partition_schema: >-
-        _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
-        }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
-        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
-  - name: inventory
-    extraction_query: >
-      SELECT inventory_id, film_id, store_id, last_update
-      FROM sakila.dbo.inventory
-      WHERE last_update >= '{{ ${MSSQL_SAKILA_WINDOW_START} }}'
-      AND last_update   <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
-    extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_inventory.yaml
-    data_partitioning:
-      storage_partition_schema: >-
-        _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}
-        }}/_ts_window_end={{ ${MSSQL_SAKILA_WINDOW_END}
-        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
-        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
-      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
-  - name: staff
-    extraction_query: >
-      SELECT staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update
-      FROM sakila.dbo.staff
-      WHERE last_update >= '{{ ${MSSQL_SAKILA_WINDOW_START} }}'
-      AND last_update   <  '{{ ${MSSQL_SAKILA_WINDOW_END} }}'
-    extract_connection_id: google_cloud_debussy
-    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_staff.yaml
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mssql_sakila_payment.yaml
     data_partitioning:
       storage_partition_schema: >-
         _load_flag=incr/_ts_window_start={{ ${MSSQL_SAKILA_WINDOW_START}

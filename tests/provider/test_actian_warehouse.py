@@ -59,8 +59,17 @@ class FakeDatabase:
         self.committed = False
         self.extract_rows = []
         self.extract_columns = []
+        #: The columns of the query, and of each table (``sql.table_layout``).
+        self.query_layout = []
+        self.layouts = {}
 
     def answer(self, statement, parameters):
+        if "column_length" in statement:
+            schema, table = parameters
+            name = f"{schema}.{table}".lower()
+            if "debussy_query_" in name:
+                return list(self.query_layout), -1
+            return list(self.layouts.get(name, [])), -1
         if "FROM iicolumns" in statement:
             schema, table = parameters
             return list(self.tables.get(f"{schema}.{table}".lower(), [])), -1
@@ -393,7 +402,7 @@ def test_query_into_a_new_table(database):
     assert rows == "5"
     assert (
         'CREATE TABLE "reverse_etl"."films" AS SELECT * FROM (SELECT actor_id, '
-        "count(*) AS films FROM debussy_raw.film_actor GROUP BY 1) debussy_query "
+        "count(*) AS films FROM debussy_raw.film_actor GROUP BY 1 ) debussy_query "
         "WHERE 1 = 0"
     ) in database.statements
     assert database.statements[-1].startswith(
@@ -466,6 +475,52 @@ def test_query_truncates_only_its_partition(database, monkeypatch):
         partition="20060215",
     )
     assert calls == [("reverse_etl", "films", "20060215", "truncate")]
+
+
+LAYOUT = [("a", "INTEGER ", 4, 0, "N"), ("b", "VARCHAR", 5, 0, "Y")]
+
+
+def _query_again(database, **more):
+    """The statements of a query into a table that exists, with LAYOUT's columns."""
+    database.tables["trusted.t"] = [("a", "INTEGER"), ("b", "VARCHAR")]
+    database.layouts["trusted.t"] = LAYOUT
+    warehouse.query(
+        sql="SELECT a, b FROM x -- all",
+        destination_table="db.trusted.t",
+        write_mode="truncate",
+        **more,
+    )
+    return [s for s in database.statements if not s.startswith("SELECT")]
+
+
+def test_a_query_with_the_same_columns_keeps_the_table(database):
+    database.query_layout = LAYOUT
+    created, dropped, *writes = _query_again(database)
+    probe = created.split()[2]
+    assert probe.startswith('"trusted"."debussy_query_')
+    assert dropped == f"DROP TABLE {probe}"
+    assert writes == [
+        'DELETE FROM "trusted"."t"',
+        'INSERT INTO "trusted"."t" ("a", "b") SELECT * FROM '
+        "(SELECT a, b FROM x -- all ) debussy_query",
+    ]
+
+
+def test_a_query_with_other_columns_replaces_the_table(database):
+    """As on BigQuery: a column in another order or of another type is not mixed up."""
+    database.query_layout = LAYOUT[::-1]
+    statements = _query_again(database)
+    assert statements[2] == 'DROP TABLE "trusted"."t"'
+    assert statements[-3].startswith('CREATE TABLE "trusted"."t" AS SELECT * FROM')
+    assert statements[-1].startswith('INSERT INTO "trusted"."t" SELECT * FROM')
+
+
+def test_a_query_into_a_partition_writes_its_columns_by_name(database, monkeypatch):
+    monkeypatch.setattr(db, "prepare_write", lambda *args: None)
+    database.query_layout = LAYOUT[::-1]
+    statements = _query_again(database, partition="20060215")
+    assert 'DROP TABLE "trusted"."t"' not in statements
+    assert statements[-1].startswith('INSERT INTO "trusted"."t" ("b", "a") SELECT')
 
 
 def test_external_tables_read_s3_through_s3a():
@@ -581,7 +636,7 @@ def test_query_and_extract_use_the_users_schema(user_database, tmp_path):
         write_mode="empty",
     )
     assert (
-        'CREATE TABLE "debussy"."reverse_etl__films" AS SELECT * FROM (SELECT 1 AS a)'
+        'CREATE TABLE "debussy"."reverse_etl__films" AS SELECT * FROM (SELECT 1 AS a )'
         " debussy_query WHERE 1 = 0"
     ) in user_database.statements
     user_database.extract_columns = ["a"]
@@ -657,7 +712,7 @@ def test_the_reverse_etl_query_reads_the_users_schema(user_database):
     )
     assert (
         'INSERT INTO "debussy"."reverse_etl__films" SELECT * FROM (SELECT actor_id, '
-        'count(*) AS films FROM "debussy"."raw__film_actor" GROUP BY actor_id) '
+        'count(*) AS films FROM "debussy"."raw__film_actor" GROUP BY actor_id ) '
         "debussy_query"
     ) in user_database.statements
 

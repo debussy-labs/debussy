@@ -110,7 +110,7 @@ class TimePartitioning:
     def __post_init__(self):
         type_ = self.type.upper()
         if type_ not in ("DAY", "HOUR", "MONTH", "YEAR"):
-            raise ValueError(f"Invalid type: {type}")
+            raise ValueError(f"Invalid type: {self.type}")
         self.type = type_
 
     def to_dict(self) -> dict:

@@ -243,6 +243,22 @@ def table_columns(cursor, schema: str, table: str) -> list[tuple[str, str]]:
     return [(str(name).strip(), str(kind).strip()) for name, kind in rows]
 
 
+def table_layout(cursor, schema: str, table: str) -> list[tuple]:
+    """The name, type, length, scale and nullability of a table's columns, in order."""
+    rows = fetch(
+        cursor,
+        "SELECT column_name, column_datatype, column_length, column_scale, column_nulls "
+        "FROM iicolumns "
+        "WHERE lower(table_owner) = lower(?) AND lower(table_name) = lower(?) "
+        "ORDER BY column_sequence",
+        (schema, table),
+    )
+    return [
+        tuple(value.strip() if isinstance(value, str) else value for value in row)
+        for row in rows
+    ]
+
+
 def schema_exists(cursor, schema: str) -> bool:
     return bool(
         fetch(
