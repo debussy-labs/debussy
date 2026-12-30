@@ -1,0 +1,351 @@
+"""A new ``sql_transformation``, from the raw tables of an ingestion or the user's SQL.
+
+A raw table keeps what every load brought. The ``SELECT`` written for it keeps the last
+version of each row: the rows of the last load when each one brings the whole table, else
+the last row of each key, which the ingestion does not record.
+"""
+
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from debussy.cli.errors import CliError
+from debussy.cli.new.pipeline import (
+    PIPELINE_FILE,
+    Request,
+    check_options,
+    clean_query,
+    identifier,
+    one_option,
+    read_query_file,
+)
+from debussy.cli.new.synthetic import singular
+from debussy.cli.schema.definition import (
+    HASH_KEY,
+    PARTITION_COLUMNS,
+    partition_columns,
+    yaml_scalar,
+)
+from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
+from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
+from debussy.pipeline.data_transformation.dependencies import movement_dependencies
+from debussy.pipeline.data_transformation.movement_parameters import (
+    SqlMovementParameters,
+)
+from debussy.registry.providers import declared
+
+SQL_FOLDER = "sql"
+_OPTIONS = ("query", "query_file", "destination", "key")
+_INGESTIONS = ("rdbms_ingestion", "bigquery_ingestion")
+_NO_KEY = "none"
+#: When a run started: it reads the source as it is then, so its rows are the newest.
+_LOADED_AT = "_ts_ingestion"
+_WINDOW = "_ts_window_start"
+_FULL_LOAD_NOTE = """\
+-- Each load brings the whole table, and the raw table keeps them all: read the last one."""
+_KEY_NOTE = """\
+-- The raw table keeps every version of a row that the loads brought: keep the last one."""
+_NO_KEY_NOTE = """\
+-- TODO: the raw table keeps every version of a row that the loads brought. To keep the
+-- last one, number the versions by the key of the table:
+-- https://github.com/debussy-labs/debussy/blob/main/docs/local.md#sql-transformations"""
+_FULL_LOAD = re.compile(r"_load_flag=full\b")
+
+
+@dataclass(frozen=True)
+class RawTable:
+    """A raw table of the ingestion."""
+
+    #: The movement of the ingestion, and of the new pipeline.
+    name: str
+    table: str
+    columns: tuple[str, ...]
+    #: The columns that the loads added.
+    added: tuple[str, ...]
+    is_full_load: bool
+
+    @property
+    def needs_key(self) -> bool:
+        """Whether its last versions are found by the key of the rows."""
+        return _LOADED_AT in self.added and not self.is_full_load
+
+
+def write(request: Request) -> dict[str, str]:
+    """The files of the pipeline."""
+    sql = declared("WAREHOUSE_SQL").get(request.warehouse)
+    if sql is None:
+        raise CliError(
+            f"The environment's warehouse is {request.warehouse}: a sql_transformation "
+            f"is written for {', '.join(sorted(declared('WAREHOUSE_SQL')))}"
+        )
+    given = _given(request)
+    default_key = (request.args.movement_defaults or {}).get("key")
+    source = _ingestion(request, asks=not given)
+    tables = _raw_tables(request, source) if source else []
+    movements = []
+    without_key = []
+    for table in tables:
+        options = given.pop(table.name, {})
+        query = _own_query(table.name, options)
+        if query is None:
+            key = _key(request, table, options.get("key") or default_key)
+            if table.needs_key and not key or _LOADED_AT not in table.added:
+                without_key.append(table.name)
+            query = _last_versions(table, key, sql["quote"])
+        movements.append(_movement(table.name, query, options))
+    for name, options in (given or _asked(request, movements)).items():
+        if options.get("key"):
+            raise CliError(
+                f"{name}: --key is for a table of the ingestion of --from-pipeline"
+            )
+        query = _own_query(name, options) or _answered_query(request, name)
+        movements.append(_movement(name, query, options))
+    _check(movements, request.environment.catalog)
+    if source:
+        print(
+            "The two pipelines do not wait for each other: schedule this one for after "
+            "the ingestion ends.",
+            file=request.out,
+        )
+    if without_key:
+        print(
+            f"These tables keep every version of a row, and have a TODO in their SQL: "
+            f"{', '.join(without_key)}.",
+            file=request.out,
+        )
+    files = {_sql_file(movement): f"{movement.query}\n" for movement in movements}
+    return {PIPELINE_FILE: _composition(request, movements), **files}
+
+
+def _given(request: Request) -> dict[str, dict]:
+    """The options of each ``--movement``."""
+    check_options(
+        "every movement of a sql_transformation", _defaults(request), ("key",)
+    )
+    given: dict[str, dict] = {}
+    for options in request.args.movements or []:
+        check_options(request.type, options, _OPTIONS)
+        name = identifier(options["name"])
+        if name in given:
+            raise CliError(f"More than one movement is named {name}")
+        given[name] = options
+    return given
+
+
+def _defaults(request: Request) -> dict:
+    return request.args.movement_defaults or {}
+
+
+# -- the ingestion --------------------------------------------------------
+def _ingestion(request: Request, asks: bool) -> Path | None:
+    """The YAML file of the ingestion to start from, if any."""
+    given = request.args.from_pipeline
+    found = {
+        path.parent.name if path.name == PIPELINE_FILE else path.stem: path
+        for path in sorted(request.pipelines.rglob("*"))
+        if composition_type_of(path) in _INGESTIONS
+    }
+    if not given and asks and found:
+        text = f"Ingestion to start from, of {', '.join(found)} (Enter: none)"
+        given = request.questions.answer(text, "")
+    if not given:
+        return None
+    if given in found:
+        return found[given]
+    if composition_type_of(given) in _INGESTIONS:
+        return Path(given)
+    raise CliError(
+        f"{given!r} is not an ingestion of the project: "
+        f"{', '.join(found) or 'it has none'}"
+    )
+
+
+def _raw_tables(request: Request, path: Path) -> list[RawTable]:
+    config, _ = load_yaml_pipeline(path, request.environment_file)
+    if not isinstance(config, ConfigDataIngestionBase):
+        raise CliError(f"{path} is not an ingestion")
+    tables = []
+    for movement in config.movements_parameters:
+        definition = movement.raw_table_definition
+        if definition is None:
+            raise CliError(f"{path}: {movement.name} has no raw_table_definition")
+        folders = movement.data_partitioning.storage_partition_schema
+        loads = {*PARTITION_COLUMNS, *partition_columns(folders), HASH_KEY}
+        names = [field.name for field in definition.schema.fields]
+        tables.append(
+            RawTable(
+                name=identifier(movement.name),
+                table=f"{config.table_prefix}_{movement.name}",
+                columns=tuple(name for name in names if name not in loads),
+                added=tuple(name for name in names if name in loads),
+                is_full_load=bool(_FULL_LOAD.search(folders)),
+            )
+        )
+    return tables
+
+
+def _key(request: Request, table: RawTable, given: str | None) -> tuple[str, ...]:
+    """The columns of the key of ``table``, or none."""
+    if not table.needs_key:
+        return ()
+    if given:
+        return _key_columns(table, given)
+    names = {column.lower(): column for column in table.columns}
+    guesses = ("id", f"{singular(table.name)}_id".lower())
+    guess = next((names[name] for name in guesses if name in names), _NO_KEY)
+    text = shown = (
+        f"{table.name}: the columns of its key, to keep the last version of each row, "
+        f"or {_NO_KEY}"
+    )
+    while True:
+        answer = request.questions.answer(shown, guess)
+        # A wrong key loses rows: a guess is only for the user to confirm.
+        if request.questions.no_input or answer == _NO_KEY:
+            return ()
+        try:
+            return _key_columns(table, answer)
+        except CliError as error:
+            shown = f"{error}.\n{text}"
+
+
+def _key_columns(table: RawTable, text: str) -> tuple[str, ...]:
+    names = {column.lower(): column for column in table.columns}
+    key = tuple(dict.fromkeys(filter(None, re.split(r"[,\s]+", text.lower()))))
+    unknown = [name for name in key if name not in names]
+    if unknown or not key:
+        raise CliError(
+            f"{table.name}: the key {text!r} is not of its columns: "
+            f"{', '.join(table.columns)}"
+        )
+    return tuple(names[name] for name in key)
+
+
+def _last_versions(table: RawTable, key: tuple[str, ...], quote: str) -> str:
+    """The ``SELECT`` of the last version of each row, or of all without a key."""
+
+    def quoted(name: str) -> str:
+        return f"{quote}{name.replace(quote, quote * 2)}{quote}"
+
+    name = table.table if re.fullmatch(r"\w+", table.table) else quoted(table.table)
+    raw = f"${{DEBUSSY__RAW_DATASET}}.{name}"
+    columns = ",\n".join(f"  {quoted(column)}" for column in table.columns)
+    # The names are quoted, and the user's own.
+    select = f"SELECT\n{columns}\nFROM {raw}"
+    if table.is_full_load and _LOADED_AT in table.added:
+        return f"{_FULL_LOAD_NOTE}\n{select}\n{_last_load(table, raw)}"
+    if not key:
+        return f"{_NO_KEY_NOTE}\n{select}"
+    order = [f"{at} DESC" for at in (_LOADED_AT, _WINDOW) if at in table.added]
+    inner = "\n".join(f"  {line}" for line in columns.splitlines())
+    return "\n".join(
+        [
+            _KEY_NOTE,
+            f"SELECT\n{columns}",
+            f"FROM (\n  SELECT\n{inner},",
+            "    ROW_NUMBER() OVER (",
+            f"      PARTITION BY {', '.join(quoted(column) for column in key)}",
+            f"      ORDER BY {', '.join(order)}",
+            "    ) AS version_number",
+            f"  FROM {raw}",
+            ") versions",
+            "WHERE version_number = 1",
+        ]
+    )
+
+
+def _last_load(table: RawTable, raw: str) -> str:
+    """The condition of the rows of the last load."""
+    last = f"(SELECT MAX({_LOADED_AT}) FROM {raw})"  # noqa: S608
+    condition = f"WHERE {_LOADED_AT} = {last}"
+    if _WINDOW not in table.added:
+        return condition
+    # Two loads may start in the same second.
+    window = f"SELECT MAX({_WINDOW}) FROM {raw}"  # noqa: S608
+    return f"{condition}\n  AND {_WINDOW} = (\n    {window}\n    {condition}\n  )"
+
+
+# -- the user's SQL -------------------------------------------------------
+def _own_query(name: str, options: dict) -> str | None:
+    given = one_option(name, options, ("query", "query_file"))
+    if given is None:
+        return None
+    text = options[given]
+    return clean_query(name, read_query_file(text) if given == "query_file" else text)
+
+
+def _asked(request: Request, movements: list) -> dict[str, dict]:
+    """The names of the tables from the user's SQL, asked until an empty one."""
+    questions = request.questions
+    asked: dict[str, dict] = {}
+    if request.args.movements:
+        return asked
+    text = "Table to write from your own SQL"
+    if not movements:
+        if questions.no_input:
+            raise CliError(
+                "Name an ingestion with --from-pipeline, or the tables with --movement"
+            )
+        asked[identifier(questions.require(text, "--movement"))] = {}
+    taken = {movement.name for movement in movements}
+    while name := identifier(questions.answer(f"{text} (Enter: no more)", "")):
+        if name in taken or name in asked:
+            raise CliError(f"More than one movement is named {name}")
+        asked[name] = {}
+    return asked
+
+
+def _answered_query(request: Request, name: str) -> str:
+    text = request.questions.require(
+        f"{name}: its SELECT, or a .sql file with it", "--query or --query-file"
+    )
+    is_file = len(text.split()) == 1 and text.lower().endswith(".sql")
+    return clean_query(name, read_query_file(text) if is_file else text)
+
+
+# -- the pipeline ---------------------------------------------------------
+def _movement(name: str, query: str, options: dict) -> SqlMovementParameters:
+    table = options.get("destination") or f"${{DEBUSSY__TRUSTED_DATASET}}.{name}"
+    return SqlMovementParameters(name=name, query=query, destination_table=table)
+
+
+def _check(movements: list[SqlMovementParameters], catalog: str) -> None:
+    """Refuse what the pipeline would, before its files are written."""
+    try:
+        movement_dependencies(
+            [
+                SqlMovementParameters(
+                    name=movement.name,
+                    query=os.path.expandvars(movement.query),
+                    destination_table=os.path.expandvars(movement.destination_table),
+                )
+                for movement in movements
+            ],
+            catalog,
+        )
+    except ValueError as error:
+        raise CliError(str(error)) from None
+
+
+def _sql_file(movement: SqlMovementParameters) -> str:
+    return f"{SQL_FOLDER}/{movement.name}.sql"
+
+
+def _composition(request: Request, movements: list[SqlMovementParameters]) -> str:
+    lines = [
+        "# SQL transformations written by `debussy new pipeline`: one table per movement.",
+        "# Review them: they are yours to change. The order comes from the SQL.",
+        "# Every key: https://github.com/debussy-labs/debussy/blob/main/docs/local.md"
+        "#sql-transformations",
+        f"composition_type: {request.type}",
+        f"name: {request.name}",
+        *request.header(("type:transformation",), "SQL transformations"),
+        "movements:",
+    ]
+    for movement in movements:
+        lines += [
+            f"  - name: {yaml_scalar(movement.name)}",
+            f"    query_file: {_sql_file(movement)}",
+            f"    destination_table: {yaml_scalar(movement.destination_table)}",
+        ]
+    return "\n".join(lines) + "\n"

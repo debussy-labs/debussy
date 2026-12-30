@@ -60,7 +60,8 @@ core and the orchestrators read those declarations, so they name no provider
   (``is_exact_time`` in ``debussy.core.contracts.types``).
 * ``WAREHOUSE_SQL``: warehouse -> how its SQL writes what the queries of a new pipeline
   need (``debussy new pipeline``): ``timestamp``, a time from the text ``{value}``;
-  ``now``, the current time; ``reverse_etl_table``, the table of a reverse ETL movement,
+  ``now``, the current time; ``quote``, the character around a column's name;
+  ``reverse_etl_table``, the table of a reverse ETL movement,
   when ``<dataset>.<table>`` does not name it; and ``folder_time``, the ``strftime`` format
   of the times in the raw vault's folders, when it cannot read the default one.
 * ``WAREHOUSE_CONNECTIONS``: warehouses that are a service of their own ->

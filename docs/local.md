@@ -90,7 +90,7 @@ shop/
 
 ### `debussy new pipeline <id>`
 
-It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `sql_transformation`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
 
 **An `rdbms_ingestion`** is written from the source, over its read-only connection:
 
@@ -98,6 +98,22 @@ It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type`
 - The tables: `--tables orders,sales.items`, or the ones you choose from the source's list. `--schema` names their schema. With `--no-input` and no `--tables`, every table.
 - Each table is loaded incrementally by a timestamp column: `updated_at`, `last_update`, `modified_at`, `last_modified` or `created_at`, else the first timestamp. It asks for another one, or `full`. A table without a timestamp gets a full load.
 - It writes a movement per table, with the extraction query and the partitions, and its [table definition](#table-definitions-from-the-source). A schedule that runs more than once a day gets partitions by hour, so that a run does not replace the one before it. One that runs more than once an hour gets a warning, since its runs share a partition.
+
+**A [`sql_transformation`](#sql-transformations)** is written from the raw tables of an ingestion, from your own SQL, or from both:
+
+```bash
+debussy new pipeline shop_trusted --type sql_transformation \
+  --from-pipeline shop_orders \
+  --movement orders --key order_id \
+  --movement customer_orders --query-file customer_orders.sql
+```
+
+- `--from-pipeline` is an ingestion of the project, by its id or its YAML file. Each of its raw tables gets a movement, whose `SELECT` names the columns of the table definition, in the warehouse's SQL. The command does not connect to the warehouse.
+- **The last version of each row**: a raw table keeps what every load brought. When each load brings the whole table, the `SELECT` reads the last one. After incremental loads, it keeps the last row of each key, and the ingestion does not record the key: give it with `--key A,B`, after a `--movement` with the table's name or, for every table, before the first `--movement`. Without it, the command asks, and proposes a column such as `id` or `order_id`. With `--no-input` it does not guess: the `SELECT` gets a `TODO` and reads every version.
+- Any other `--movement` is a table from your SQL, such as a join or a metric, with `--query` or `--query-file`. One with the name of a raw table replaces its `SELECT`.
+- `--destination` is the table to write. The default is the movement's name in the trusted dataset, `${DEBUSSY__TRUSTED_DATASET}`.
+- Each `SELECT` is written to its own file, `sql/<movement>.sql`; a `--query-file` is copied there. The order of the movements is not asked: it comes from the SQL.
+- The two pipelines do not wait for each other: give this one a `--schedule` after the ingestion ends.
 
 **A reverse ETL** is written from a template, in the SQL of the environment's warehouse. The query is yours, and the pipeline keeps its rows with the run's date and reads the last ones back, so a run sends one version of its date's rows ([ADR-0022](adr/0022-backend-neutral-reverse-etl-idempotent-per-run-date.md)). Name each movement with `--movement NAME`; the options after it are its own, and the ones before the first `--movement` are of all:
 
@@ -517,6 +533,8 @@ Two examples go from the raw tables to a dimensional model, with SQL written for
 
 - **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema) cleans the tables of a shop in the trusted dataset, and joins them into a star schema in the refined one.
 - **Several sources to reconcile**: [`sakila_data_vault`](../examples/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a data vault in the trusted dataset, and [`sakila_star_schema`](../examples/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history.
+
+[`debussy new pipeline --type sql_transformation`](#debussy-new-pipeline-id) writes a first version from the raw tables of an ingestion.
 
 ## dbt transformations
 

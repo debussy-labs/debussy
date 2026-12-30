@@ -33,7 +33,11 @@ WAREHOUSES = {"duckdb": "debussy.provider.cloud.nocloud.duckdb.warehouse"}
 
 #: The SQL of a new pipeline's queries (``debussy new pipeline``).
 WAREHOUSE_SQL = {
-    "duckdb": {"timestamp": "CAST('{value}' AS TIMESTAMP)", "now": "now()"}
+    "duckdb": {
+        "timestamp": "CAST('{value}' AS TIMESTAMP)",
+        "now": "now()",
+        "quote": '"',
+    }
 }
 
 #: dbt adapter type -> the function that fills its targets of a profiles file

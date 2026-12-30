@@ -22,6 +22,7 @@ from debussy.core.local import nearest_environment_file
 #: Pipeline type -> the module that writes it: ``write(request)`` returns its files.
 PIPELINE_TYPES = {
     "rdbms_ingestion": "debussy.cli.new.ingestion",
+    "sql_transformation": "debussy.cli.new.sql_transformation",
     "reverse_etl_warehouse_to_rdbms": "debussy.cli.new.reverse_etl",
     "reverse_etl_warehouse_to_storage": "debussy.cli.new.reverse_etl",
     "synthetic_to_rdbms": "debussy.cli.new.synthetic",
@@ -43,7 +44,13 @@ class Request:
     type: str
     questions: Questions
     environment: ConfigEnvironment
+    environment_file: Path
     out: TextIO
+
+    @property
+    def pipelines(self) -> Path:
+        """The folder of the project's pipelines."""
+        return self.environment_file.parent / PIPELINES_FOLDER
 
     @property
     def name(self) -> str:
@@ -99,6 +106,34 @@ def yaml_block(key: str, text: str, indent: int) -> list[str]:
     # The indentation of the block is said when its first line has one of its own.
     mark = "|2-" if lines and lines[0].startswith(" ") else "|-"
     return [f"{space}{key}: {mark}", *(f"{space}  {line}".rstrip() for line in lines)]
+
+
+def check_options(kind: str, options: dict, allowed: tuple[str, ...]) -> None:
+    """Refuse the options of a movement that are for another pipeline type."""
+    for option in options:
+        if option not in ("name", *allowed):
+            raise CliError(f"--{option.replace('_', '-')} is not for {kind}")
+
+
+def one_option(name: str, options: dict, choices: tuple[str, ...]) -> str | None:
+    """The one of ``choices`` that the movement ``name`` gives, if any."""
+    given = [option for option in choices if options.get(option)]
+    if len(given) > 1:
+        shown = ", ".join(f"--{option.replace('_', '-')}" for option in given)
+        raise CliError(f"{name}: give only one of {shown}")
+    return given[0] if given else None
+
+
+def read_query_file(path: str) -> str:
+    return Path(path).expanduser().read_text(encoding="utf-8-sig")
+
+
+def clean_query(name: str, text: str) -> str:
+    """The query without the semicolon at its end."""
+    text = text.strip().rstrip(";").rstrip()
+    if not text:
+        raise CliError(f"{name}: the query is empty")
+    return text
 
 
 def connection_help(connection: str, example: str) -> str | None:
@@ -158,9 +193,10 @@ def cmd_new_pipeline(args, out, ask_input=input) -> int:
         raise CliError(f"{_relative(folder)} exists: pass --force to overwrite it")
     questions = Questions(ask_input, args.no_input)
     kind = _pipeline_type(args, questions)
-    request = Request(
-        args, kind, questions, ConfigEnvironment.load_from_file(environment_file), out
-    )
+    if args.from_pipeline and kind != "sql_transformation":
+        raise CliError(f"--from-pipeline is not for {kind}")
+    environment = ConfigEnvironment.load_from_file(environment_file)
+    request = Request(args, kind, questions, environment, environment_file, out)
     check_schedule(request.schedule)
     # Everything is asked and read before the first file is written.
     files = import_module(PIPELINE_TYPES[kind]).write(request)
