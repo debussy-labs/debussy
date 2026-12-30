@@ -42,6 +42,8 @@ The exception is `synthetic_to_rdbms` ([Synthetic data](local.md#synthetic-data)
 
 An ingestion table definition accepts an optional `description` at the top level and on each field. Both are text. The warehouse actions `warehouse.create_table` and `warehouse.update_table` take the table's `description` separately from the descriptions in `columns`.
 
+When creating an external BigQuery table, `warehouse.create_table` includes the descriptions of explicitly supplied columns in the table schema. With no columns, BigQuery infers the schema from the files.
+
 An `rdbms_ingestion` movement accepts `descriptions: definition` (the default) or `descriptions: source`. The latter adds a task, `copy_source_descriptions`, after the load. It fills omissions from the source catalog on each run. Explicit text in the definition takes precedence. Empty text requests no comment change. See [Table and column descriptions](local.md#table-and-column-descriptions) for limits and privacy considerations.
 
 ## Column types
