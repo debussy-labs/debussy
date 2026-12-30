@@ -31,6 +31,8 @@ The last lines name each failed task and its error. The summary, whose path is t
 | Error | Meaning | Fix |
 | --- | --- | --- |
 | `Connection '...' is not set` | `validate` does not check the connection | Load the user's file in the same command |
+| `The data interval is empty` | Synthetic data needs a window | Give `--data-interval-end` |
+| `Table ... exists without the column ...` | A synthetic table exists, and the new column is a key or may not be null | Ask, then drop the tables, or delete the SQLite file, and start from the first day |
 | `Column ...: a value does not fit in ...` | The type in the table definition is too narrow | Widen it in `table_schemas/`, then see the note below |
 | `Could not set lock on file` | Another program has the DuckDB file open | The user closes it: a DuckDB shell, an editor or another run |
 | `Relative path in absolute URI` | A `:` or a space in the raw vault's folders, with the Actian warehouse | In `storage_partition_schema`, write the times as `%Y-%m-%dT%H-%M-%S` |
@@ -44,4 +46,5 @@ Then continue the run with `--resume` and the path of its summary: it runs only 
 
 - `--data-interval-end` was left out, so the window was empty.
 - The window has no data: ask for a date that has, or look at the column of the `WHERE`.
+- The source is synthetic, and the first window starts after its history: see [synthetic-data.md](synthetic-data.md), step 5.
 - The source's times are in another time zone than the window, which is in UTC.

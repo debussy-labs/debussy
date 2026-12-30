@@ -9,9 +9,11 @@ import json
 import re
 import shlex
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
+import yaml
 
 from debussy import __version__, cli
 from debussy.core import local
@@ -138,15 +140,36 @@ def test_the_links_of_the_plugin_lead_to_a_file(doc):
             assert (doc.parent / target).is_file(), link
 
 
-def test_the_commands_of_the_skill_run_from_sqlite_to_duckdb(tmp_path, monkeypatch):
-    """The skill's own commands, as they are written, with a SQLite source."""
-    duckdb = pytest.importorskip("duckdb")
+@pytest.fixture
+def shop(tmp_path, monkeypatch):
+    """An empty folder, and the path of the SQLite file of the connection ``shop_db``."""
     for name in (local.LOCAL_HOME_VARIABLE, local.ENVIRONMENT_FILE_VARIABLE):
         monkeypatch.delenv(name, raising=False)
     for name in ("DEBUSSY__NOCLOUD__STORAGE_ROOT", "DEBUSSY__NOCLOUD__WAREHOUSE"):
         monkeypatch.setenv(name, "")  # restored after
-    source = tmp_path / "shop.db"
-    connection = sqlite3.connect(source)
+    database = tmp_path / "shop.db"
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__SHOP_DB",
+        json.dumps({"type": "sqlite", "path": str(database)}),
+    )
+    monkeypatch.chdir(tmp_path)
+    return database
+
+
+def run_command(line: str) -> list[str]:
+    """Run a command of a text, which has to succeed. Returns its words."""
+    words = shlex.split(line)[1:]
+    out = io.StringIO()
+    assert cli.main(words, out=out) == cli.EXIT_OK, f"{line}\n{out.getvalue()}"
+    if "--json" in words:
+        assert json.loads(out.getvalue())["ok"] is True
+    return words
+
+
+def test_the_commands_of_the_skill_run_from_sqlite_to_duckdb(shop, monkeypatch):
+    """The skill's own commands, as they are written, with a SQLite source."""
+    duckdb = pytest.importorskip("duckdb")
+    connection = sqlite3.connect(shop)
     connection.executescript(
         "CREATE TABLE customers (id INTEGER PRIMARY KEY, updated_at TIMESTAMP);"
         "CREATE TABLE orders (id INTEGER PRIMARY KEY, updated_at TIMESTAMP);"
@@ -154,24 +177,45 @@ def test_the_commands_of_the_skill_run_from_sqlite_to_duckdb(tmp_path, monkeypat
         "INSERT INTO orders VALUES (1, '2026-01-01 10:00:00'), (2, '2026-01-02 10:00');"
     )
     connection.close()
-    monkeypatch.setenv(
-        "DEBUSSY__CONNECTION__SHOP_DB",
-        json.dumps({"type": "sqlite", "path": str(source)}),
-    )
-    monkeypatch.chdir(tmp_path)
 
     ran = []
     for line in blocks(SKILL.read_text()):
         if line.startswith("cd "):
             monkeypatch.chdir(line.removeprefix("cd "))
         elif line.startswith("debussy ") and "<" not in line:
-            words = shlex.split(line)[1:]
-            out = io.StringIO()
-            assert cli.main(words, out=out) == cli.EXIT_OK, f"{line}\n{out.getvalue()}"
-            if "--json" in words:
-                assert json.loads(out.getvalue())["ok"] is True
-            ran.append(words[0])
+            ran.append(run_command(line)[0])
     assert ran == ["new", "new", "schema", "validate", "plan", "run"]
     with duckdb.connect(".debussy/local/data/warehouse.duckdb") as warehouse:
         rows = warehouse.execute("SELECT id FROM debussy_raw.sqlite_shop_orders")
         assert rows.fetchall() == [(1,)]
+
+
+def test_the_synthetic_data_of_the_skill_is_generated_and_ingested(shop, monkeypatch):
+    """The commands and the YAML of synthetic-data.md, as they are written."""
+    duckdb = pytest.importorskip("duckdb")
+    pytest.importorskip("faker")
+    text = (SKILL.parent / "references/synthetic-data.md").read_text()
+    run_command("debussy new project shop --set platform=none --no-input")
+    monkeypatch.chdir("shop")
+    create, *others = blocks(text)
+    run_command(create)
+    pipeline = Path("pipelines/shop_data/composition.yaml")
+    written = yaml.safe_load(pipeline.read_text())
+    (edited,) = re.findall(r"^```yaml\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    edited = yaml.safe_load(edited)
+    names = [movement["name"] for movement in edited["movements"]]
+    assert [movement["name"] for movement in written["movements"]] == names
+    pipeline.write_text(yaml.safe_dump(written | edited, sort_keys=False))
+
+    for line in others:
+        run_command(line)
+    with (
+        closing(sqlite3.connect(shop)) as source,
+        duckdb.connect(".debussy/local/data/warehouse.duckdb") as warehouse,
+    ):
+        for name in names:
+            query = f"SELECT count(DISTINCT {name.removesuffix('s')}_id) FROM"
+            (rows,) = source.execute(f"{query} {name}").fetchone()
+            raw = f"debussy_raw.sqlite_shop_{name}"
+            assert warehouse.execute(f"{query} {raw}").fetchone() == (rows,), name
+            assert rows > 0

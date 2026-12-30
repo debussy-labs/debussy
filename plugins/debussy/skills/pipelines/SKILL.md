@@ -1,6 +1,6 @@
 ---
 name: pipelines
-description: Create, check, run and fix data pipelines with Debussy, the framework behind the `debussy` command. Use when the user wants to ingest tables from a database (MySQL, PostgreSQL, SQL Server, SQLite, Ingres) into a warehouse (DuckDB, BigQuery, Actian), send warehouse data to a database, a bucket or an SFTP server (reverse ETL), start a Debussy project, or work on a project that has a Debussy environment.yaml or a composition.yaml with composition_type.
+description: Create, check, run and fix data pipelines with Debussy, the framework behind the `debussy` command. Use when the user wants to ingest tables from a database (MySQL, PostgreSQL, SQL Server, SQLite, Ingres) into a warehouse (DuckDB, BigQuery, Actian), send warehouse data to a database, a bucket or an SFTP server (reverse ETL), generate synthetic data in a database for a demo or a test, start a Debussy project, or work on a project that has a Debussy environment.yaml or a composition.yaml with composition_type.
 ---
 
 # Debussy pipelines
@@ -10,7 +10,7 @@ Debussy builds data pipelines from YAML files and runs them on this machine (`de
 ## Rules
 
 1. **Never ask for a password, a key or a connection string, and never read one.** The user stores the connection; you only use its id. Do not print a `DEBUSSY__CONNECTION__*`, `DEBUSSY__GCP__*`, `DEBUSSY__AWS__*` or `DEBUSSY__AZURE__*` variable, do not list the environment, and do not open the file that holds them. If the user pastes a secret, do not repeat it or write it to a file: say that it should be changed, and go on with the steps of [connections.md](references/connections.md).
-2. **Ask before a run that writes outside the local home.** The local home is `.debussy/local` in the project. An ingestion with `--local` writes only there, so run it freely. Ask first, and name what will be written, for: a run without `--local`; every reverse ETL, since it writes to its destination; and `debussy env create`, which creates buckets and schemas. One yes covers that command, not the later ones.
+2. **Ask before a run that writes outside the local home.** The local home is `.debussy/local` in the project. An ingestion with `--local` writes only there, so run it freely. Ask first, and name what will be written, for: a run without `--local`; every reverse ETL, since it writes to its destination; synthetic data, which goes to a database that must hold nothing else; and `debussy env create`, which creates buckets and schemas. One yes covers that command, not the later ones.
 3. **Ask before you overwrite or delete.** `--force` replaces files the user may have edited. So does deleting the local warehouse.
 4. **Ask only what changes the result**, in one message when you can, and propose an answer. The steps below say what.
 
@@ -27,6 +27,8 @@ Debussy builds data pipelines from YAML files and runs them on this machine (`de
 ## Steps for an ingestion
 
 A reverse ETL has the same steps with another command in step 4: read [reverse-etl.md](references/reverse-etl.md).
+
+If the user has no source, or wants data for a demo, a workshop or a test, do steps 1 to 3 and read [synthetic-data.md](references/synthetic-data.md): it interviews the user, fills a database and ingests it.
 
 ### 1. Install
 

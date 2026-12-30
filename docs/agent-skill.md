@@ -15,13 +15,14 @@ In Claude Code:
 
 Then say what you need, such as:
 
+- *Create a database with a year of orders of a small shop, load it into DuckDB, and send the customers to another database.*
 - *Ingest the customers and orders tables of my MySQL database into DuckDB, every day.*
 - *Send the customers table back to the CRM's database.*
 - *The source got a new column. Update the pipeline.*
 
 The assistant uses the skill when a request fits it. `/debussy:pipelines` calls it by name.
 
-The skill needs Debussy 2.0.0rc3 or later, with `debussy new` and `--json`. If Debussy is missing or older, it installs the latest in the project's virtual environment.
+The skill needs Debussy 2.0.0rc3 or later, with `debussy new` and `--json`, and a later one for synthetic data. If Debussy is missing or older, it installs the latest in the project's virtual environment.
 
 Another assistant that reads agent skills (a folder with a `SKILL.md`) can use a copy of [`plugins/debussy/skills/pipelines`](https://github.com/debussy-labs/debussy/tree/main/plugins/debussy/skills/pipelines). CI checks only the Claude Code plugin.
 
@@ -29,7 +30,9 @@ Another assistant that reads agent skills (a folder with a `SKILL.md`) can use a
 
 It takes you from nothing to a run: `new project`, `new pipeline`, `schema check`, `validate`, `plan` and `run`, for an `rdbms_ingestion` and for both types of reverse ETL ([Running pipelines locally](local.md)). On the way it asks what changes the result: which tables, how each one is loaded, the types that need a choice, and which personal data to leave out. When a command fails, it knows what the error means and how to fix it.
 
-It does not design a data model, generate test data or deploy to Airflow.
+With no source to read, it makes one. It asks what the data is for, proposes the tables, their relations, the number of rows and how they change, and writes a [`synthetic_to_rdbms`](local.md#synthetic-data) pipeline that fills a database of your choice. Then it ingests that database as any other source.
+
+It does not design the data model of your warehouse, or deploy to Airflow.
 
 ## Credentials
 
@@ -39,9 +42,9 @@ These are instructions, not a lock: the assistant runs commands as you, so what 
 
 ## What it asks before
 
-- A run that writes outside the [local home](local.md#the-local-home): every reverse ETL, and an ingestion without `--local`.
+- A run that writes outside the [local home](local.md#the-local-home): every reverse ETL, synthetic data, and an ingestion without `--local`. Give synthetic data a database of its own: it replaces the rows that have the same keys.
 - `debussy env create`, which creates buckets and schemas.
-- Overwriting a pipeline (`--force`) or deleting the local warehouse.
+- Overwriting a pipeline (`--force`), deleting the local warehouse, or emptying the tables of synthetic data.
 
 ## Versions
 
