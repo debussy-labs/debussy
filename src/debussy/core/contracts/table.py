@@ -31,7 +31,7 @@ class Column:
     """
 
     name: str
-    description: str
+    description: str | None
     type: str
     mode: str = "NULLABLE"
     fields: list["Column"] | None = None
@@ -166,7 +166,7 @@ class TableSchema:
 @dataclass
 class Table:
     schema: TableSchema
-    partitioning: TimePartitioning
+    partitioning: TimePartitioning | None
 
     @classmethod
     def load_from_dict(cls, table_dict, source: str = "A table definition"):
