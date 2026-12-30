@@ -205,15 +205,16 @@ def test_a_run_writes_the_tables_and_again_the_same(write, tmp_path, monkeypatch
 
 def test_the_raw_sample_of_the_data_vault_has_the_columns_of_the_ingestions():
     """``raw_sample.sql`` stands for the tables that three ingestions load."""
-    examples = Path(__file__).resolve().parents[2] / "examples"
+    company = Path(__file__).resolve().parents[2] / "examples/sakila_company"
     text = (
-        examples / "data_transformation/sakila_data_vault/raw_sample.sql"
+        company / "data_transformation/sakila_data_vault/raw_sample.sql"
     ).read_text()
+    systems = {"mysql": "store", "postgresql": "catalog", "mssql": "crm"}
     tables = re.findall(r"TABLE debussy_raw\.(\w+) \((.*?)\n\);", text, re.DOTALL)
     assert len(tables) == 14
     for table, columns in tables:
-        source = table.split("_")[0]
-        folder = examples / f"data_ingestion/{source}_sakila_ingestion/table_schemas"
+        system = systems[table.split("_")[0]]
+        folder = company / f"data_ingestion/sakila_{system}_ingestion/table_schemas"
         definition = yaml.safe_load((folder / f"{table}.yaml").read_text())
         names = re.findall(r"(?:^|,)\s*(\w+) (?=[A-Z])", columns)
         assert len(names) > 4

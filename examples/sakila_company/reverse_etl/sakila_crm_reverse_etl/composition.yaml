@@ -1,0 +1,65 @@
+# From the star schema back to the CRM: a summary of each customer, for the people who talk to
+# them. The CRM cannot make it alone, since the rentals are in the stores' database and the
+# categories in the catalog. README.md of the project runs it, after the star schema.
+composition_type: reverse_etl_warehouse_to_rdbms
+name: sakila_crm_reverse_etl
+pipeline:
+  id: sakila_crm_reverse_etl
+  description: A summary of each customer, from the star schema to the CRM in SQL Server.
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - system:crm
+    - destination:mssql
+    - type:reverse_etl
+    - tier:5
+  airflow:
+    default_args: {owner: debussy}
+movements:
+  - name: customer_summary
+    # The favorite category is the one with the most rentals, the first by name in a tie.
+    reverse_etl_query: >
+      SELECT
+        c.customer_id,
+        COALESCE(r.rentals, 0) AS rentals,
+        CAST(COALESCE(p.total_paid, 0) AS DECIMAL(10, 2)) AS total_paid,
+        r.last_rental_day,
+        f.category AS favorite_category,
+        CAST('{{ logical_date }}' AS TIMESTAMP) AS updated_at
+      FROM ${DEBUSSY__REFINED_DATASET}.sakila_dim_customer c
+      LEFT JOIN (
+        SELECT customer_id, COUNT(*) AS rentals, MAX(rental_day) AS last_rental_day
+        FROM ${DEBUSSY__REFINED_DATASET}.sakila_fact_rental
+        GROUP BY customer_id
+      ) r ON r.customer_id = c.customer_id
+      LEFT JOIN (
+        SELECT customer_id, SUM(amount) AS total_paid
+        FROM ${DEBUSSY__REFINED_DATASET}.sakila_fact_payment
+        GROUP BY customer_id
+      ) p ON p.customer_id = c.customer_id
+      LEFT JOIN (
+        SELECT customer_id, category, ROW_NUMBER() OVER (
+            PARTITION BY customer_id ORDER BY rentals DESC, category
+          ) AS place
+        FROM (
+          SELECT fr.customer_id, df.category, COUNT(*) AS rentals
+          FROM ${DEBUSSY__REFINED_DATASET}.sakila_fact_rental fr
+          JOIN ${DEBUSSY__REFINED_DATASET}.sakila_dim_film df ON df.film_id = fr.film_id
+          GROUP BY fr.customer_id, df.category
+        ) counted
+      ) f ON f.customer_id = c.customer_id AND f.place = 1
+    reverse_etl_dataset_partition_type: DAY
+    reverse_etl_dataset_partition_field: updated_at
+    extraction_query_from_temp: >
+      SELECT customer_id, rentals, total_paid, last_rental_day, favorite_category, updated_at
+      FROM ${DEBUSSY__REVERSE_ETL_DATASET}.sakila_crm_reverse_etl_customer_summary
+      WHERE updated_at = CAST('{{{{ logical_date }}}}' AS TIMESTAMP)
+    output_config:
+      format: PARQUET
+      file_name: customer_summary_{{ ds_nodash }}.parquet
+    destination_type: mssql
+    destination_uri: customer_summary
+    destination_connection_id: env:SAKILA_CRM_WRITE_CONNECTION

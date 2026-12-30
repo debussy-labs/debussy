@@ -1,12 +1,12 @@
 # A data vault from three systems, then a star schema
 
-Two `sql_transformation` pipelines, for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
+Two `sql_transformation` pipelines of [`sakila_company`](../../README.md), for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
 
 | System | Database | Its tables | Ingestion |
 | --- | --- | --- | --- |
-| Stores (point of sale) | MySQL | stores, staff, inventory, rentals, addresses, cities, countries, and what the stores know of a customer | [`mysql_sakila_ingestion`](../../data_ingestion/mysql_sakila_ingestion) |
-| Film catalog | PostgreSQL | films, actors, categories, languages | [`postgresql_sakila_ingestion`](../../data_ingestion/postgresql_sakila_ingestion) |
-| CRM and billing | SQL Server | customers, payments | [`mssql_sakila_ingestion`](../../data_ingestion/mssql_sakila_ingestion) |
+| Stores (point of sale) | MySQL | stores, staff, inventory, rentals, addresses, cities, countries, and what the stores know of a customer | [`sakila_store_ingestion`](../../data_ingestion/sakila_store_ingestion) |
+| Film catalog | PostgreSQL | films, actors, categories, languages | [`sakila_catalog_ingestion`](../../data_ingestion/sakila_catalog_ingestion) |
+| CRM and billing | SQL Server | customers, payments | [`sakila_crm_ingestion`](../../data_ingestion/sakila_crm_ingestion) |
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
 1. `sakila_data_vault`, in this folder, reconciles the three in the trusted dataset (`DEBUSSY__TRUSTED_DATASET`).
 2. [`sakila_star_schema`](../sakila_star_schema) reads only the vault, and writes dimensions and facts in the refined dataset (`DEBUSSY__REFINED_DATASET`).
 
-The revenue of a film in a store needs all three: the amount is in the billing, the store in MySQL, and the title in the catalog. For a single source, a vault is more than you need: see [`retail_star_schema`](../retail_star_schema).
+The revenue of a film in a store needs all three: the amount is in the billing, the store in MySQL, and the title in the catalog. For a single source, a vault is more than you need: see [`retail_star_schema`](../../../data_transformation/retail_star_schema).
 
 ## The model
 
@@ -64,15 +64,18 @@ In the warehouse, the names begin with `sakila_`, such as `sakila_hub_film`. The
 
 ## Run it with no database
 
-[`raw_sample.sql`](raw_sample.sql) has a few rows of the raw tables. From the repository root (`pip install -e ".[nocloud]"`):
+[`raw_sample.sql`](raw_sample.sql) has a few rows of the raw tables. It replaces the ones in the warehouse of the project, if you ran it before. From the root of the repository:
 
 ```bash
+pip install -e ".[nocloud]"
+cd examples/sakila_company
+
 mkdir -p .debussy/local/data
 python -c "import duckdb, sys; duckdb.connect(sys.argv[1]).execute(open(sys.argv[2]).read())" \
-  .debussy/local/data/warehouse.duckdb examples/data_transformation/sakila_data_vault/raw_sample.sql
+  .debussy/local/data/warehouse.duckdb data_transformation/sakila_data_vault/raw_sample.sql
 
-debussy run examples/data_transformation/sakila_data_vault/composition.yaml --local
-debussy run examples/data_transformation/sakila_star_schema/composition.yaml --local
+debussy run data_transformation/sakila_data_vault/composition.yaml --local
+debussy run data_transformation/sakila_star_schema/composition.yaml --local
 
 python -c "import duckdb; print(duckdb.connect('.debussy/local/data/warehouse.duckdb').sql('SELECT customer_id, email, emails_differ, country FROM debussy_refined.sakila_dim_customer ORDER BY 1'))"
 ```
@@ -85,13 +88,7 @@ The rows show what a vault is for:
 
 ## Run it with the databases
 
-Run the three ingestions first, with all the pipelines of MySQL (daily, hourly and every 15 minutes: the rentals are in the last one). On BigQuery or Actian, use `--env <your environment>` instead of `--local`.
-
-In the sakila databases as they are published, every customer is the same in MySQL and in SQL Server. To see a conflict, change one before the ingestion, and keep its `last_update` in the window that you load:
-
-```sql
-UPDATE customer SET email = 'mary@example.com', last_update = last_update WHERE customer_id = 1;
-```
+[`sakila_company`](../../README.md) fills the three databases, ingests them and runs both pipelines, day by day. The Spark ingestions of [MySQL](../../../data_ingestion/mysql_sakila_ingestion), [PostgreSQL](../../../data_ingestion/postgresql_sakila_ingestion) and [SQL Server](../../../data_ingestion/mssql_sakila_ingestion) load the same raw tables from the published sakila databases, where every customer is the same in both systems. From MySQL, run the daily, the hourly and the 15-minute one: the rentals are in the last.
 
 ## How this vault is made
 

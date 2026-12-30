@@ -1,0 +1,464 @@
+{
+  "catchup": true,
+  "dag_id": "sakila_catalog_generation",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "The film catalog of sakila, in PostgreSQL.",
+  "end_date": "2026-01-08T00:00:00+00:00",
+  "max_active_runs": 1,
+  "schedule": "@daily",
+  "start_date": "2026-01-01T00:00:00+00:00",
+  "tags": [
+    "framework:debussy",
+    "project:example",
+    "system:catalog",
+    "target:postgresql",
+    "tier:5",
+    "type:generation"
+  ],
+  "task_groups": {
+    "DataGenerationMovement_actor": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_actor.EndPhrase": {
+      "parent_group": "DataGenerationMovement_actor"
+    },
+    "DataGenerationMovement_actor.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_actor"
+    },
+    "DataGenerationMovement_actor.StartPhrase": {
+      "parent_group": "DataGenerationMovement_actor"
+    },
+    "DataGenerationMovement_actor.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_actor.StartPhrase"
+    },
+    "DataGenerationMovement_category": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_category.EndPhrase": {
+      "parent_group": "DataGenerationMovement_category"
+    },
+    "DataGenerationMovement_category.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_category"
+    },
+    "DataGenerationMovement_category.StartPhrase": {
+      "parent_group": "DataGenerationMovement_category"
+    },
+    "DataGenerationMovement_category.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_category.StartPhrase"
+    },
+    "DataGenerationMovement_film": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_film.EndPhrase": {
+      "parent_group": "DataGenerationMovement_film"
+    },
+    "DataGenerationMovement_film.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_film"
+    },
+    "DataGenerationMovement_film.StartPhrase": {
+      "parent_group": "DataGenerationMovement_film"
+    },
+    "DataGenerationMovement_film.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_film.StartPhrase"
+    },
+    "DataGenerationMovement_film_actor": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_film_actor.EndPhrase": {
+      "parent_group": "DataGenerationMovement_film_actor"
+    },
+    "DataGenerationMovement_film_actor.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_film_actor"
+    },
+    "DataGenerationMovement_film_actor.StartPhrase": {
+      "parent_group": "DataGenerationMovement_film_actor"
+    },
+    "DataGenerationMovement_film_actor.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_film_actor.StartPhrase"
+    },
+    "DataGenerationMovement_film_category": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_film_category.EndPhrase": {
+      "parent_group": "DataGenerationMovement_film_category"
+    },
+    "DataGenerationMovement_film_category.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_film_category"
+    },
+    "DataGenerationMovement_film_category.StartPhrase": {
+      "parent_group": "DataGenerationMovement_film_category"
+    },
+    "DataGenerationMovement_film_category.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_film_category.StartPhrase"
+    },
+    "DataGenerationMovement_language": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_language.EndPhrase": {
+      "parent_group": "DataGenerationMovement_language"
+    },
+    "DataGenerationMovement_language.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_language"
+    },
+    "DataGenerationMovement_language.StartPhrase": {
+      "parent_group": "DataGenerationMovement_language"
+    },
+    "DataGenerationMovement_language.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_language.StartPhrase"
+    },
+    "PrepareTargetMovement": {
+      "parent_group": null
+    },
+    "PrepareTargetMovement.EndPhrase": {
+      "parent_group": "PrepareTargetMovement"
+    },
+    "PrepareTargetMovement.PrepareTargetPhrase": {
+      "parent_group": "PrepareTargetMovement"
+    },
+    "PrepareTargetMovement.StartPhrase": {
+      "parent_group": "PrepareTargetMovement"
+    },
+    "PrepareTargetMovement.StartPhrase.StartMotif": {
+      "parent_group": "PrepareTargetMovement.StartPhrase"
+    }
+  },
+  "tasks": {
+    "DataGenerationMovement_actor.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_actor.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_actor.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_actor.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_actor.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_actor.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_actor.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_actor.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_actor.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_actor.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_actor.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_category.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_category.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_category.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_category.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_category.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_category.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_category.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_category.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_category.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_category.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_category.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_film.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_film.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_film.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_film.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_film.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_film.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_language.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_film.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_film.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_film_actor.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_film_actor.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film_actor.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_film_actor.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_film_actor.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film_actor.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_film_actor.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_film_actor.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_actor.EndPhrase.EndMotif",
+        "DataGenerationMovement_film.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_film_actor.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_film_actor.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film_actor.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_film_category.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_film_category.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film_category.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_film_category.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_film_category.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film_category.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_film_category.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_film_category.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_category.EndPhrase.EndMotif",
+        "DataGenerationMovement_film.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_film_category.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_film_category.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_film_category.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_language.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_language.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_language.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_language.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_language.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_language.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_language.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_language.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_language.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_language.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_language.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "PrepareTargetMovement.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "PrepareTargetMovement.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.PrepareTargetPhrase.prepare_target"
+      ]
+    },
+    "PrepareTargetMovement.PrepareTargetPhrase.prepare_target": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "PrepareTargetMovement.PrepareTargetPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "reset": "{{ params.get('reset', false) }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "PrepareTargetMovement.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "PrepareTargetMovement.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "PrepareTargetMovement.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "PrepareTargetMovement.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_catalog_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.StartPhrase.StartMotif.begin_dag"
+      ]
+    }
+  }
+}

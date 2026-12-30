@@ -20,7 +20,7 @@ from debussy.routing import rdbms
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_FILE = REPO_ROOT / "docs/schemas/synthetic_to_rdbms.schema.json"
 PIPELINE_FILE = REPO_ROOT / "tests/resource/yaml/synthetic_to_rdbms/retail_oltp.yaml"
-EXAMPLES = sorted((REPO_ROOT / "examples/data_generation").rglob("composition*.yaml"))
+EXAMPLES = sorted((REPO_ROOT / "examples").rglob("data_generation/*/composition*.yaml"))
 ENVIRONMENT_FILE = REPO_ROOT / "examples/environment.yaml"
 
 

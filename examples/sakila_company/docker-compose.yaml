@@ -1,0 +1,40 @@
+# The three databases of the company, empty: the data_generation pipelines fill them. They
+# listen on this machine only. SAKILA_PASSWORD is a password of your choice; SQL Server wants
+# 8 characters or more, with upper case, lower case and digits.
+#
+#   docker compose up --wait
+services:
+  store:
+    image: mysql:8.4
+    ports: ["127.0.0.1:3306:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SAKILA_PASSWORD:?choose one}
+      MYSQL_DATABASE: sakila
+    healthcheck:
+      test: mysql -h 127.0.0.1 -u root "-p$$MYSQL_ROOT_PASSWORD" sakila -e "SELECT 1"
+      interval: 5s
+      retries: 30
+  catalog:
+    image: postgres:17
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_PASSWORD: ${SAKILA_PASSWORD:?choose one}
+      POSTGRES_DB: sakila
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres -d sakila
+      interval: 5s
+      retries: 30
+  crm:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    ports: ["127.0.0.1:1433:1433"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SAKILA_PASSWORD:?choose one}
+    healthcheck:
+      # The image has no variable that creates a database: the check does it.
+      test: >
+        /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "$$MSSQL_SA_PASSWORD"
+        -Q "IF DB_ID('sakila') IS NULL CREATE DATABASE sakila"
+      interval: 5s
+      retries: 30

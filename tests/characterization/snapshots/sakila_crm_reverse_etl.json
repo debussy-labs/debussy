@@ -1,0 +1,177 @@
+{
+  "catchup": false,
+  "dag_id": "sakila_crm_reverse_etl",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "A summary of each customer, from the star schema to the CRM in SQL Server.",
+  "end_date": null,
+  "max_active_runs": 1,
+  "schedule": null,
+  "start_date": "2026-01-01T00:00:00+00:00",
+  "tags": [
+    "destination:mssql",
+    "framework:debussy",
+    "project:example",
+    "system:crm",
+    "tier:5",
+    "type:reverse_etl"
+  ],
+  "task_groups": {
+    "ReverseEtlMovement_customer_summary": {
+      "parent_group": null
+    },
+    "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase": {
+      "parent_group": "ReverseEtlMovement_customer_summary"
+    },
+    "ReverseEtlMovement_customer_summary.DataWarehouseToReverseEtlPhrase": {
+      "parent_group": "ReverseEtlMovement_customer_summary"
+    },
+    "ReverseEtlMovement_customer_summary.EndPhrase": {
+      "parent_group": "ReverseEtlMovement_customer_summary"
+    },
+    "ReverseEtlMovement_customer_summary.StartPhrase": {
+      "parent_group": "ReverseEtlMovement_customer_summary"
+    },
+    "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif": {
+      "parent_group": "ReverseEtlMovement_customer_summary.StartPhrase"
+    },
+    "ReverseEtlMovement_customer_summary.StorageToRdbmsDestinationPhrase": {
+      "parent_group": "ReverseEtlMovement_customer_summary"
+    }
+  },
+  "tasks": {
+    "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase",
+      "templated_fields": {
+        "configuration": {
+          "extract": {
+            "compression": "SNAPPY",
+            "destinationFormat": "PARQUET",
+            "destinationUris": [
+              "gs://my-reverse-etl-bucket/sakila_crm_reverse_etl/customer_summary/customer_summary_{{ ds_nodash }}-*.parquet"
+            ],
+            "sourceTable": {
+              "datasetId": "debussy_temp",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_crm_reverse_etl_customer_summary"
+            }
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table"
+      ]
+    },
+    "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase.reverse_etl_table_to_temp_table": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_temp",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_crm_reverse_etl_customer_summary"
+            },
+            "query": "SELECT customer_id, rentals, total_paid, last_rental_day, favorite_category, updated_at FROM debussy_reverse_etl.sakila_crm_reverse_etl_customer_summary WHERE updated_at = CAST('{{ logical_date }}' AS TIMESTAMP)\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_customer_summary.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table"
+      ]
+    },
+    "ReverseEtlMovement_customer_summary.DataWarehouseToReverseEtlPhrase.query_to_reverse_etl_table": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "ReverseEtlMovement_customer_summary.DataWarehouseToReverseEtlPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_reverse_etl",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_crm_reverse_etl_customer_summary${{ logical_date.strftime('%Y%m%d') }}"
+            },
+            "query": "SELECT\n  c.customer_id,\n  COALESCE(r.rentals, 0) AS rentals,\n  CAST(COALESCE(p.total_paid, 0) AS DECIMAL(10, 2)) AS total_paid,\n  r.last_rental_day,\n  f.category AS favorite_category,\n  CAST('{{ logical_date }}' AS TIMESTAMP) AS updated_at\nFROM debussy_refined.sakila_dim_customer c LEFT JOIN (\n  SELECT customer_id, COUNT(*) AS rentals, MAX(rental_day) AS last_rental_day\n  FROM debussy_refined.sakila_fact_rental\n  GROUP BY customer_id\n) r ON r.customer_id = c.customer_id LEFT JOIN (\n  SELECT customer_id, SUM(amount) AS total_paid\n  FROM debussy_refined.sakila_fact_payment\n  GROUP BY customer_id\n) p ON p.customer_id = c.customer_id LEFT JOIN (\n  SELECT customer_id, category, ROW_NUMBER() OVER (\n      PARTITION BY customer_id ORDER BY rentals DESC, category\n    ) AS place\n  FROM (\n    SELECT fr.customer_id, df.category, COUNT(*) AS rentals\n    FROM debussy_refined.sakila_fact_rental fr\n    JOIN debussy_refined.sakila_dim_film df ON df.film_id = fr.film_id\n    GROUP BY fr.customer_id, df.category\n  ) counted\n) f ON f.customer_id = c.customer_id AND f.place = 1\n",
+            "timePartitioning": {
+              "expirationMs": null,
+              "field": "updated_at",
+              "type": "DAY"
+            },
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "ReverseEtlMovement_customer_summary.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "ReverseEtlMovement_customer_summary.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_customer_summary.StorageToRdbmsDestinationPhrase.storage_to_rdbms"
+      ]
+    },
+    "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigReverseEtl name=sakila_crm_reverse_etl>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_customer_summary.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "ReverseEtlMovement_customer_summary.StorageToRdbmsDestinationPhrase.storage_to_rdbms": {
+      "operator": "debussy.orchestrator.airflow.operators.rdbms.StorageToRdbmsOperator",
+      "task_group": "ReverseEtlMovement_customer_summary.StorageToRdbmsDestinationPhrase",
+      "templated_fields": {
+        "storage_file_uri": "gs://my-reverse-etl-bucket/sakila_crm_reverse_etl/customer_summary/customer_summary_{{ ds_nodash }}-*.parquet",
+        "table_name": "customer_summary"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "ReverseEtlMovement_customer_summary.DataWarehouseReverseEtlToTempToStoragePhrase.export_temp_table_to_storage"
+      ]
+    }
+  }
+}

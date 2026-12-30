@@ -1,10 +1,10 @@
 # A data vault that reconciles three systems of one company, with SQL alone: the stores in
 # MySQL, the film catalog in PostgreSQL, the CRM and the billing in SQL Server. The vault
-# joins them by their keys, in the trusted dataset, and
-# examples/data_transformation/sakila_star_schema reads only the vault. See README.md in
-# this folder:
+# joins them by their keys, in the trusted dataset, and sakila_star_schema reads only the
+# vault. README.md in this folder runs it, with no database:
 #
-#   debussy run examples/data_transformation/sakila_data_vault/composition.yaml --local
+#   cd examples/sakila_company
+#   debussy run data_transformation/sakila_data_vault/composition.yaml --local
 composition_type: sql_transformation
 name: sakila_data_vault
 pipeline:

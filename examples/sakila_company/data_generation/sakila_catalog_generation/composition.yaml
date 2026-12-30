@@ -1,0 +1,102 @@
+# The film catalog: a fixed list of films, actors and categories, from the sakila sample
+# database. Each run changes the price of some films.
+# README.md of the project runs it with the other systems.
+composition_type: synthetic_to_rdbms
+name: sakila_catalog_generation
+target:
+  type: postgresql
+  name: sakila
+  # A JSON object, in an environment variable. The user creates tables and writes to them;
+  # the ingestion reads with another connection.
+  connection: env:SAKILA_CATALOG_WRITE_CONNECTION
+generator:
+  # The same in the three databases: the tables and columns that two of them share have the
+  # same values in both.
+  seed: 42
+  locale: en_US
+pipeline:
+  id: sakila_catalog_generation
+  description: The film catalog of sakila, in PostgreSQL.
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  end_date: {year: 2026, month: 1, day: 8}
+  tags:
+    - framework:debussy
+    - project:example
+    - system:catalog
+    - target:postgresql
+    - type:generation
+    - tier:5
+  airflow:
+    # Every interval has to run, from the first one.
+    catchup: true
+    default_args: {owner: debussy}
+movements:
+  - name: language
+    description: The languages of the films.
+    primary_key: [language_id]
+    rows: {file: language.csv}
+    columns:
+      - {name: language_id, type: BIGINT}
+      - {name: name, type: VARCHAR(20)}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: category
+    description: The categories of the films.
+    primary_key: [category_id]
+    rows: {file: category.csv}
+    columns:
+      - {name: category_id, type: BIGINT}
+      - {name: name, type: VARCHAR(25)}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: actor
+    description: The actors.
+    primary_key: [actor_id]
+    rows: {file: actor.csv}
+    columns:
+      - {name: actor_id, type: BIGINT}
+      - {name: first_name, type: VARCHAR(45)}
+      - {name: last_name, type: VARCHAR(45)}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: film
+    description: The films.
+    primary_key: [film_id]
+    foreign_keys:
+      - {columns: [language_id], references: {movement: language, columns: [language_id]}}
+    rows: {file: film.csv}
+    columns:
+      - {name: film_id, type: BIGINT}
+      - {name: title, type: VARCHAR(128)}
+      - {name: description, type: VARCHAR(500)}
+      - {name: release_year, type: INTEGER}
+      - {name: language_id, type: BIGINT}
+      - {name: length, type: INTEGER}
+      - {name: rating, type: VARCHAR(10)}
+      - name: rental_rate
+        type: "DECIMAL(4, 2)"
+        description: The price of a rental.
+        generator: {choice: {values: [0.99, 2.99, 4.99]}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+    updates: {fraction_per_window: 0.05, columns: {rental_rate: {regenerate: true}}}
+  - name: film_actor
+    description: The actors of each film.
+    primary_key: [film_id, actor_id]
+    foreign_keys:
+      - {columns: [film_id], references: {movement: film, columns: [film_id]}}
+      - {columns: [actor_id], references: {movement: actor, columns: [actor_id]}}
+    rows: {file: film_actor.csv}
+    columns:
+      - {name: film_id, type: BIGINT}
+      - {name: actor_id, type: BIGINT}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: film_category
+    description: The category of each film.
+    primary_key: [film_id, category_id]
+    foreign_keys:
+      - {columns: [film_id], references: {movement: film, columns: [film_id]}}
+      - {columns: [category_id], references: {movement: category, columns: [category_id]}}
+    rows: {file: film_category.csv}
+    columns:
+      - {name: film_id, type: BIGINT}
+      - {name: category_id, type: BIGINT}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}

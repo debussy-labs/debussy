@@ -373,10 +373,10 @@ REVERSE_ETL_EXAMPLES = {
 GENERATION_EXAMPLE = "data_generation/sqlite_retail_generation/composition.yaml"
 RETAIL_INGESTION = "data_ingestion/sqlite_retail_ingestion/composition.yaml"
 RETAIL_STAR = "data_transformation/retail_star_schema/composition.yaml"
-SAKILA_VAULT = "data_transformation/sakila_data_vault/composition.yaml"
-SAKILA_STAR = "data_transformation/sakila_star_schema/composition.yaml"
+SAKILA_VAULT = "sakila_company/data_transformation/sakila_data_vault/composition.yaml"
+SAKILA_STAR = "sakila_company/data_transformation/sakila_star_schema/composition.yaml"
 #: The raw tables that the data vault reads.
-RAW_SAMPLE = "data_transformation/sakila_data_vault/raw_sample.sql"
+RAW_SAMPLE = "sakila_company/data_transformation/sakila_data_vault/raw_sample.sql"
 #: The flows that run several examples in a row -> each one, with its data interval.
 CHAINS = {
     "sql_transformation": (

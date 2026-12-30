@@ -15,10 +15,13 @@ Ready-to-use pipelines for every pipeline type. Each one is a folder with its co
 | [`sqlite_orders_generation`](data_generation/sqlite_orders_generation) | Synthetic data whose rows and values follow from one another: listed rows, rows for each parent, growth, and Python functions | synthetic | `nocloud`, `synthetic` |
 | [`sqlite_retail_ingestion`](data_ingestion/sqlite_retail_ingestion) | Ingests the tables of that shop: a full load on the first day, then what changed | pandas | `nocloud` |
 | [`retail_star_schema`](data_transformation/retail_star_schema) | SQL transformation, without dbt: cleans the raw tables of that shop, then joins them into dimensions and a fact (run the ingestion first) | the warehouse | `nocloud`, `synthetic` |
-| [`sakila_data_vault`](data_transformation/sakila_data_vault), then [`sakila_star_schema`](data_transformation/sakila_star_schema) | SQL transformations: a data vault that reconciles the stores (MySQL), the film catalog (PostgreSQL) and the CRM and billing (SQL Server), then a star schema that reads only the vault | the warehouse | `nocloud` (a file has sample raw rows) |
 | [`ingres_sakila_ingestion`](data_ingestion/ingres_sakila_ingestion) | Ingests an Ingres table (also Actian X, Vector, the Actian Data Platform) | pandas; Spark in `composition_spark.yaml` | `nocloud`, `actian` or `actian-jdbc`, an Ingres database (Docker works) |
 
 CI runs the SQLite and DuckDB examples on every change, locally and on Airflow.
+
+## A whole project
+
+[`sakila_company`](sakila_company) is a data platform in one folder: nine pipelines that fill three databases (MySQL, PostgreSQL and SQL Server) with synthetic data, ingest them, reconcile them in a data vault, build a star schema from it, and write a summary of each customer back to the CRM. It needs no cloud: the warehouse is DuckDB, and the databases are yours or come with Docker. Extras: `nocloud`, `synthetic`, `mysql`, `postgresql` and `mssql`.
 
 ## Google Cloud (BigQuery)
 

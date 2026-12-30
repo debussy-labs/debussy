@@ -1,0 +1,336 @@
+{
+  "catchup": true,
+  "dag_id": "sakila_crm_generation",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "The CRM and the billing of sakila, in SQL Server.",
+  "end_date": "2026-01-08T00:00:00+00:00",
+  "max_active_runs": 1,
+  "schedule": "@daily",
+  "start_date": "2026-01-01T00:00:00+00:00",
+  "tags": [
+    "framework:debussy",
+    "project:example",
+    "system:crm",
+    "target:mssql",
+    "tier:5",
+    "type:generation"
+  ],
+  "task_groups": {
+    "DataGenerationMovement_customer": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_customer.EndPhrase": {
+      "parent_group": "DataGenerationMovement_customer"
+    },
+    "DataGenerationMovement_customer.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_customer"
+    },
+    "DataGenerationMovement_customer.StartPhrase": {
+      "parent_group": "DataGenerationMovement_customer"
+    },
+    "DataGenerationMovement_customer.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_customer.StartPhrase"
+    },
+    "DataGenerationMovement_customer_summary": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_customer_summary.EndPhrase": {
+      "parent_group": "DataGenerationMovement_customer_summary"
+    },
+    "DataGenerationMovement_customer_summary.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_customer_summary"
+    },
+    "DataGenerationMovement_customer_summary.StartPhrase": {
+      "parent_group": "DataGenerationMovement_customer_summary"
+    },
+    "DataGenerationMovement_customer_summary.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_customer_summary.StartPhrase"
+    },
+    "DataGenerationMovement_payment": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_payment.EndPhrase": {
+      "parent_group": "DataGenerationMovement_payment"
+    },
+    "DataGenerationMovement_payment.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_payment"
+    },
+    "DataGenerationMovement_payment.StartPhrase": {
+      "parent_group": "DataGenerationMovement_payment"
+    },
+    "DataGenerationMovement_payment.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_payment.StartPhrase"
+    },
+    "DataGenerationMovement_rental": {
+      "parent_group": null
+    },
+    "DataGenerationMovement_rental.EndPhrase": {
+      "parent_group": "DataGenerationMovement_rental"
+    },
+    "DataGenerationMovement_rental.GenerateDataPhrase": {
+      "parent_group": "DataGenerationMovement_rental"
+    },
+    "DataGenerationMovement_rental.StartPhrase": {
+      "parent_group": "DataGenerationMovement_rental"
+    },
+    "DataGenerationMovement_rental.StartPhrase.StartMotif": {
+      "parent_group": "DataGenerationMovement_rental.StartPhrase"
+    },
+    "PrepareTargetMovement": {
+      "parent_group": null
+    },
+    "PrepareTargetMovement.EndPhrase": {
+      "parent_group": "PrepareTargetMovement"
+    },
+    "PrepareTargetMovement.PrepareTargetPhrase": {
+      "parent_group": "PrepareTargetMovement"
+    },
+    "PrepareTargetMovement.StartPhrase": {
+      "parent_group": "PrepareTargetMovement"
+    },
+    "PrepareTargetMovement.StartPhrase.StartMotif": {
+      "parent_group": "PrepareTargetMovement.StartPhrase"
+    }
+  },
+  "tasks": {
+    "DataGenerationMovement_customer.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_customer.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_customer.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_customer.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_customer.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_customer.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_customer.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_customer.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_crm_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_customer_summary.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_customer_summary.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer_summary.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_customer_summary.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_customer_summary.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer_summary.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_customer_summary.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_customer_summary.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_customer_summary.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_customer_summary.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_crm_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer_summary.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_payment.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_payment.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_payment.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_payment.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_payment.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_payment.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_payment.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_payment.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_rental.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_payment.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_payment.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_crm_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_payment.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataGenerationMovement_rental.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataGenerationMovement_rental.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_rental.GenerateDataPhrase.generate_data"
+      ]
+    },
+    "DataGenerationMovement_rental.GenerateDataPhrase.generate_data": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "DataGenerationMovement_rental.GenerateDataPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "data_interval_end": "{{ data_interval_end.isoformat() }}",
+          "data_interval_start": "{{ data_interval_start.isoformat() }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_rental.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataGenerationMovement_rental.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataGenerationMovement_rental.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_customer.EndPhrase.EndMotif"
+      ]
+    },
+    "DataGenerationMovement_rental.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataGenerationMovement_rental.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_crm_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataGenerationMovement_rental.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "PrepareTargetMovement.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "PrepareTargetMovement.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.PrepareTargetPhrase.prepare_target"
+      ]
+    },
+    "PrepareTargetMovement.PrepareTargetPhrase.prepare_target": {
+      "operator": "debussy.orchestrator.airflow.tasks.fallback.DebussyActionOperator",
+      "task_group": "PrepareTargetMovement.PrepareTargetPhrase",
+      "templated_fields": {
+        "templated_params": {
+          "reset": "{{ params.get('reset', false) }}"
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "PrepareTargetMovement.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "PrepareTargetMovement.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "PrepareTargetMovement.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "PrepareTargetMovement.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSyntheticToRdbms name=sakila_crm_generation>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "PrepareTargetMovement.StartPhrase.StartMotif.begin_dag"
+      ]
+    }
+  }
+}

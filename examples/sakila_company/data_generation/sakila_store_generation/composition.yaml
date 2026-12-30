@@ -1,0 +1,143 @@
+# The point of sale of a DVD rental company: its stores, their stock, and the rentals. Each run
+# adds the customers and the rentals of its day, and returns some of the films that were
+# out. README.md of the project runs it with the other systems.
+composition_type: synthetic_to_rdbms
+name: sakila_store_generation
+target:
+  type: mysql
+  name: sakila
+  # A JSON object, in an environment variable. The user creates tables and writes to them;
+  # the ingestion reads with another connection.
+  connection: env:SAKILA_STORE_WRITE_CONNECTION
+generator:
+  # The same in the three databases: the tables and columns that two of them share have the
+  # same values in both.
+  seed: 42
+  locale: en_US
+pipeline:
+  id: sakila_store_generation
+  description: The stores of sakila, in MySQL, with synthetic stock, customers and rentals.
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  end_date: {year: 2026, month: 1, day: 8}
+  tags:
+    - framework:debussy
+    - project:example
+    - system:store
+    - target:mysql
+    - type:generation
+    - tier:5
+  airflow:
+    # Every interval has to run, from the first one.
+    catchup: true
+    default_args: {owner: debussy}
+movements:
+  - name: country
+    description: The countries of the cities.
+    primary_key: [country_id]
+    rows: {file: country.csv}
+    columns:
+      - {name: country_id, type: BIGINT}
+      - {name: country, type: VARCHAR(50)}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: city
+    description: The cities of the addresses.
+    primary_key: [city_id]
+    foreign_keys:
+      - {columns: [country_id], references: {movement: country, columns: [country_id]}}
+    rows: {file: city.csv}
+    columns:
+      - {name: city_id, type: BIGINT}
+      - {name: city, type: VARCHAR(50)}
+      - {name: country_id, type: BIGINT}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: address
+    description: The addresses of the stores (1 and 2), then one for each customer.
+    primary_key: [address_id]
+    foreign_keys:
+      - {columns: [city_id], references: {movement: city, columns: [city_id]}}
+    volume: {initial: 302, history: 365d, per_day: 3}
+    columns:
+      - {name: address_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: address, type: VARCHAR(100), generator: {faker: street_address}}
+      - {name: district, type: VARCHAR(50), generator: {faker: state}}
+      - {name: city_id, type: BIGINT, generator: {reference: {}}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: store
+    description: The stores.
+    primary_key: [store_id]
+    foreign_keys:
+      - {columns: [address_id], references: {movement: address, columns: [address_id]}}
+    rows:
+      - {store_id: 1, address_id: 1}
+      - {store_id: 2, address_id: 2}
+    columns:
+      - {name: store_id, type: BIGINT}
+      - {name: address_id, type: BIGINT}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: staff
+    description: Who works in the stores.
+    primary_key: [staff_id]
+    foreign_keys:
+      - {columns: [store_id], references: {movement: store, columns: [store_id]}}
+    rows:
+      - {staff_id: 1, first_name: Mike, last_name: Hillyer, store_id: 1}
+      - {staff_id: 2, first_name: Jon, last_name: Stephens, store_id: 2}
+    columns:
+      - {name: staff_id, type: BIGINT}
+      - {name: first_name, type: VARCHAR(45)}
+      - {name: last_name, type: VARCHAR(45)}
+      - {name: store_id, type: BIGINT}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: inventory
+    description: The copies of the films that each store has.
+    primary_key: [inventory_id]
+    foreign_keys:
+      - {columns: [store_id], references: {movement: store, columns: [store_id]}}
+    volume: {initial: 300, history: 365d}
+    columns:
+      - {name: inventory_id, type: BIGINT, generator: {sequence: {}}}
+      - name: film_id
+        type: BIGINT
+        description: A film of the catalog, which is in another database and has 50 of them.
+        generator: {uniform: {low: 1, high: 50}}
+      - {name: store_id, type: BIGINT, generator: {reference: {}}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: customer
+    description: What the stores know of a customer. The CRM has the rest.
+    # The same rows as in sakila_crm_generation.
+    primary_key: [customer_id]
+    volume: {initial: 300, history: 365d, per_day: 3}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: first_name, type: VARCHAR(45), generator: {faker: first_name}}
+      - {name: last_name, type: VARCHAR(45), generator: {faker: last_name}}
+      - {name: email, type: VARCHAR(50), generator: {faker: email}}
+      - {name: active, type: BOOLEAN, generator: {constant: true}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: rental
+    description: The copies that the customers took, and when they brought them back.
+    primary_key: [rental_id]
+    # The same rows as in sakila_crm_generation, which has fewer columns.
+    foreign_keys:
+      - {columns: [customer_id], references: {movement: customer, columns: [customer_id]}}
+      - {columns: [inventory_id], references: {movement: inventory, columns: [inventory_id]}}
+    volume:
+      initial: 400
+      history: 14d
+      per_day: {poisson: {lam: 40}}
+      seasonality:
+        weekday: [0.7, 0.7, 0.8, 0.9, 1.4, 1.5, 1]
+    columns:
+      - {name: rental_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: customer_id, type: BIGINT, generator: {reference: {}}}
+      - {name: rental_date, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: inventory_id, type: BIGINT, generator: {reference: {}}}
+      - name: return_date
+        type: TIMESTAMP
+        description: Null while the customer has the film.
+        generator: {constant: null}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+    # A return happens once, as a deletion does: it writes the time in the column.
+    soft_deletes: {fraction_per_window: 0.3, column: return_date}
