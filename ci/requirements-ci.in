@@ -14,6 +14,7 @@ apache-airflow-providers-standard
 Inject
 yaml_env_var_parser
 pandas
+pyarrow>=26.0.1
 paramiko
 
 # Tooling
