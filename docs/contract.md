@@ -125,6 +125,8 @@ BigQuery cannot load a `JSON` column from Parquet with a load job, which is free
 
 A `BIGNUMERIC` column that must also run on DuckDB or Actian needs a precision of at most 38 digits, for example `DECIMAL(38, 20)`. A table that already exists keeps its columns: Debussy never changes the type of one.
 
+On Airflow, the reverse ETL writes decimals to SQL Server in fixed-point notation. A zero from a `DECIMAL(38, 9)` column reaches the hook as `0.000000000`, so the query can keep all nine decimal places.
+
 ### Fractional seconds
 
 | Digits | Databases | Warehouses |
