@@ -40,7 +40,7 @@ Review the generated files, including the extraction query. A missing local fold
 | `new_pipeline` | Writes a new ingestion for the selected tables, connection id and start date. |
 | `new_reverse_etl` | Writes a template from a warehouse table to a database table. Review the result before running it. |
 | `read_file`, `write_file` | Access `pipelines/<id>/composition.yaml` or `table_schemas/<definition>.yaml` under that pipeline. Give a definition name without the extension. |
-| `check_schema` | Reports differences and new columns. With `strict`, new columns also fail the check. |
+| `check_schema` | Reports differences and new columns. With `strict`, new columns also fail the check. For a join, Debussy still checks the result columns and explains in `new_columns_error` why it cannot detect omitted source columns. |
 | `validate`, `plan` | Check the pipeline or return a graph of tasks and dependencies. A split pipeline may have several workflows. |
 | `check_environment`, `create_environment` | Check configured resources or create missing ones with approval. |
 | `run`, `run_status` | Start a background run for a date interval and poll the latest run by id in this session. The default is `local: true`. |

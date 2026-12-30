@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from debussy.cli.mcp.project import check_text, environment
+from debussy.cli.schema import NEW_COLUMNS_QUERY_ERROR
 from debussy.core.local import (
     DEFAULT_LOCAL_HOME,
     ENVIRONMENT_FILE_VARIABLE,
@@ -53,7 +54,9 @@ def _public(data):
         return data
     result = {}
     for key, value in data.items():
-        if key in {"error", "new_columns_error"} and value:
+        if key == "new_columns_error" and value == NEW_COLUMNS_QUERY_ERROR:
+            result[key] = NEW_COLUMNS_QUERY_ERROR
+        elif key in {"error", "new_columns_error"} and value:
             result[key] = "Check the configured connection and permissions locally"
         elif key in _FIELDS and not (key == "name" and "state" in data):
             result[key] = _public(value)

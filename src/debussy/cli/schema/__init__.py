@@ -30,6 +30,8 @@ from debussy.core.contracts.types import NativeColumn
 PIPELINE_TYPE = "rdbms_ingestion"
 DEFINITION_KEY = "raw_table_definition"
 DEFINITIONS_FOLDER = "table_schemas"
+#: A fixed diagnostic that contains no source or driver details.
+NEW_COLUMNS_QUERY_ERROR = "the query is not a plain SELECT from one table"
 
 
 def add_parser(commands) -> None:
@@ -199,7 +201,7 @@ def _not_read(source: Source, sql: str, returned: set[str]) -> list[NativeColumn
     """
     query = Query(sql)
     if query.table is None:
-        raise CliError("the query is not a plain SELECT from one table")
+        raise CliError(NEW_COLUMNS_QUERY_ERROR)
     known = returned | query.names() | query.left_out
     columns = source.describe_table(query.table)
     return [column for column in columns if column.name.lower() not in known]

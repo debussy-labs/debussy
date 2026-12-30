@@ -118,6 +118,13 @@ def test_projected_data_excludes_paths_messages_and_new_fields():
     }
 
 
+def test_new_column_diagnostics_hide_driver_details():
+    data = {"new_columns_error": "cannot describe private_table: denied"}
+    assert commands._public(data) == {
+        "new_columns_error": "Check the configured connection and permissions locally"
+    }
+
+
 def test_timeout_reaps_process(tmp_path, monkeypatch):
     from unittest.mock import Mock
 

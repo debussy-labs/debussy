@@ -6,6 +6,7 @@ import sqlite3
 import sys
 
 import pytest
+import yaml
 
 
 def test_empty_project_to_a_run(tmp_path):
@@ -123,6 +124,19 @@ def test_empty_project_to_a_run(tmp_path):
         assert drift["exit_code"] == 1
         assert drift["result"]["movements"][0]["new_columns"][0]["column"] == "extra"
 
+        # A join still checks its result columns, but cannot identify omitted ones.
+        composition = yaml.safe_load((await call("read_file", **pipe))["yaml"])
+        composition["movements"][0]["extraction_query"] = (
+            "SELECT a.id FROM orders a JOIN orders b ON a.id = b.id"
+        )
+        updated = await call("write_file", **pipe, content=yaml.safe_dump(composition))
+        assert updated["ok"]
+        joined = await call("check_schema", **pipe, strict=True)
+        assert joined["ok"]
+        assert joined["result"]["movements"][0]["new_columns_error"] == (
+            "the query is not a plain SELECT from one table"
+        )
+
     async def connect():
         async with (
             asyncio.timeout(120),
@@ -132,7 +146,7 @@ def test_empty_project_to_a_run(tmp_path):
             await exercise(client)
 
     asyncio.run(connect())
-    assert len(confirmations) == 5
+    assert len(confirmations) == 6
     with duckdb.connect(
         str(root / ".debussy/local/data/warehouse.duckdb"), read_only=True
     ) as con:
