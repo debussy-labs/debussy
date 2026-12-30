@@ -11,10 +11,10 @@ from debussy import cli
 from debussy.cli.errors import CliError
 from debussy.cli.schema import definition
 from debussy.cli.schema.definition import SourceColumn, holds
-from debussy.cli.schema.query import Query
-from debussy.cli.schema.source import Source
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
+from debussy.engine.pandas.source import Source
+from debussy.routing.query import Query
 
 COMPOSITION = """\
 composition_type: rdbms_ingestion
@@ -413,3 +413,59 @@ def test_the_columns_left_out_are_in_either_kind_of_comment(comment):
 def test_other_comments_and_texts_leave_no_column_out():
     sql = "SELECT id, '-- left out: a' AS t -- not left out: b\nFROM orders /* email */"
     assert Query(sql).left_out == set()
+
+
+def test_generate_copies_the_comment_only_for_the_single_table(project, monkeypatch):
+    from debussy.routing import rdbms
+
+    looked_up = []
+
+    def table_comment(connection, table):
+        looked_up.append(table)
+        return 'Paid: "${CURRENCY}"\n# in cents'
+
+    monkeypatch.setattr(
+        rdbms.find("sqlite"), "table_comment", table_comment, raising=False
+    )
+    (project / "composition.yaml").write_text(
+        COMPOSITION.replace(
+            "SELECT name FROM clients",
+            "SELECT name FROM clients JOIN orders ON orders.customer = clients.name",
+        )
+    )
+    assert schema(project, "generate")[0] == 0
+    assert looked_up == ["orders"]
+    orders = yaml.safe_load((project / "orders.yaml").read_text())
+    assert orders["description"] == 'Paid: "{CURRENCY}" # in cents'
+    clients = yaml.safe_load((project / "table_schemas/clients.yaml").read_text())
+    assert "description" not in clients
+    assert schema(project, "check", "--movement", "orders")[0] == 0
+    assert looked_up == ["orders"]
+
+
+def test_table_comments_skip_nested_queries():
+    query = Query("SELECT id FROM a WHERE id IN (SELECT id FROM b)")
+    assert query.table == "a"
+    assert query.single_table is None
+    assert Query('SELECT id FROM "a""b"').single_table == '"a""b"'
+
+
+def test_generate_continues_when_one_comment_is_unavailable(
+    project, monkeypatch, caplog
+):
+    from debussy.routing import rdbms
+
+    def table_comment(connection, table):
+        if table == "orders":
+            raise PermissionError("private catalog error")
+        return "One row per client"
+
+    monkeypatch.setattr(
+        rdbms.find("sqlite"), "table_comment", table_comment, raising=False
+    )
+    assert schema(project, "generate")[0] == 0
+    orders = yaml.safe_load((project / "orders.yaml").read_text())
+    clients = yaml.safe_load((project / "table_schemas/clients.yaml").read_text())
+    assert "description" not in orders
+    assert clients["description"] == "One row per client"
+    assert "private catalog error" not in caplog.text

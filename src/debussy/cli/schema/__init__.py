@@ -17,14 +17,14 @@ from debussy.cli.environment import pipeline_environment_file
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
 from debussy.cli.output import add_json_argument, print_json
 from debussy.cli.schema import definition
-from debussy.cli.schema.query import Query
-from debussy.cli.schema.source import Source, open_source
 from debussy.connections import resolve_connection
 from debussy.core.config.loading import composition_type_of, read_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks.context import RunContext
 from debussy.core.contracts.types import NativeColumn
+from debussy.engine.pandas.source import Source, SourceError, open_source
+from debussy.routing.query import Query
 
 #: The only pipeline type whose table definitions come from a source the CLI reads.
 PIPELINE_TYPE = "rdbms_ingestion"
@@ -84,9 +84,12 @@ class Movement:
     not_read: list[definition.SourceColumn] = field(default_factory=list)
     #: Why ``not_read`` is not known, or ``None``.
     not_compared: str | None = None
+    description: str | None = None
 
     def render(self) -> str:
-        return definition.render(self.columns, self.partition_keys, self.granularity)
+        return definition.render(
+            self.columns, self.partition_keys, self.granularity, self.description
+        )
 
 
 def warn_of_choices(name: str, columns: list[definition.SourceColumn]) -> None:
@@ -177,10 +180,12 @@ def _read_movement(
             not_read = definition.source_columns(
                 missed, source.entry.iso_type, warehouse
             )
-        except CliError as error:
+        except (CliError, SourceError) as error:
             not_compared = str(error)
+    table = None if new_columns else Query(query).single_table
     return Movement(
         name=name,
+        description=source.table_comment(table) if table else None,
         definition=movement.get(DEFINITION_KEY),
         columns=definition.source_columns(native, source.entry.iso_type, warehouse),
         partition_keys=definition.partition_columns(

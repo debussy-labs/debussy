@@ -1,7 +1,10 @@
 """The warehouse actions on BigQuery: neutral params -> BigQuery requests."""
 
+from unittest.mock import Mock
+
 import pytest
 
+from debussy.provider.cloud.gcp.bigquery import client, warehouse
 from debussy.provider.cloud.gcp.bigquery.types import ISO_TYPES
 from debussy.provider.cloud.gcp.bigquery.warehouse import bigquery_request
 
@@ -32,6 +35,85 @@ def test_create_table():
         "if_exists": "log",
         "location": "US",
     }
+
+
+@pytest.mark.parametrize("action", ["warehouse.create_table", "warehouse.update_table"])
+def test_descriptions_belong_to_the_table_resource(action, caplog):
+    inner = {"name": "total", "type": "BIGINT", "description": "€" * 1024 + "private"}
+    order = {
+        "name": "order",
+        "type": "ROW",
+        "fields": [inner],
+        "description": "Paid order",
+    }
+    params = {
+        "table": "p.d.t",
+        "columns": [order],
+        "type_system": "iso",
+        "description": "x" * 16384 + "private",
+    }
+    _, request = bigquery_request(action, params)
+    assert "description" not in request
+    resource = request["table_resource"]
+    assert resource["description"] == "x" * 16384
+    (field,) = resource["schema"]["fields"]
+    assert field["description"] == "Paid order"
+    assert field["fields"][0]["description"] == "€" * 1024
+    assert "1024" in caplog.text
+    assert "16384" in caplog.text
+    assert "private" not in caplog.text
+    assert inner["description"].endswith("private")
+
+
+@pytest.mark.parametrize("description", ["", " ", None])
+def test_an_empty_description_is_not_an_instruction_to_clear_one(description):
+    _, request = bigquery_request(
+        "warehouse.update_table",
+        {
+            "table": "p.d.t",
+            "type_system": "iso",
+            "description": description,
+            "columns": [{"name": "id", "type": "BIGINT", "description": description}],
+        },
+    )
+    assert "description" not in request["table_resource"]
+    assert "description" not in request["table_resource"]["schema"]["fields"][0]
+
+
+def test_a_table_description_alone_does_not_replace_the_schema():
+    _, request = bigquery_request(
+        "warehouse.update_table", {"table": "p.d.t", "description": "Paid orders"}
+    )
+    assert request["table_resource"] == {"description": "Paid orders"}
+
+
+def test_descriptions_reach_the_client_in_a_new_dataset(monkeypatch):
+    pytest.importorskip("google.cloud.bigquery")
+    from google.api_core.exceptions import NotFound
+
+    fake = Mock()
+    fake.get_dataset.side_effect = [
+        NotFound("missing"),
+        fake.create_dataset.return_value,
+    ]
+    monkeypatch.setattr(client, "bigquery_client", lambda *args, **kwargs: fake)
+    assert not warehouse.schema_exists("p", "d")
+    assert warehouse.create_schema("p", "d") == "p.d"
+    assert warehouse.schema_exists("p", "d")
+    params = {
+        "table": "p.d.t",
+        "type_system": "iso",
+        "columns": [{"name": "amount", "type": "BIGINT", "description": "US cents"}],
+    }
+    warehouse.create_table(**params, description="Orders")
+    created = fake.create_table.call_args.args[0]
+    assert created.description == "Orders"
+    assert created.schema[0].description == "US cents"
+    warehouse.update_table(**params, description="Paid orders")
+    updated, fields = fake.update_table.call_args.args
+    assert set(fields) == {"description", "schema"}
+    assert updated.description == "Paid orders"
+    assert updated.schema[0].description == "US cents"
 
 
 def test_external_table():
@@ -218,6 +300,14 @@ def test_a_load_with_a_schema_sets_no_decimal_target_types():
     load = load_configuration([{"name": "a", "type": "DECIMAL(38, 20)"}])["load"]
     assert load["schema"]["fields"][0]["type"] == "BIGNUMERIC"
     assert "decimalTargetTypes" not in load
+
+
+def test_a_full_load_carries_the_file_column_descriptions():
+    # WRITE_TRUNCATE replaces the schema with the one in the load job.
+    amount = {"name": "amount", "type": "BIGINT", "description": "US cents"}
+    load = load_configuration([amount], write_mode="truncate")["load"]
+    assert load["writeDisposition"] == "WRITE_TRUNCATE"
+    assert load["schema"]["fields"] == [{**amount, "type": "INT64"}]
 
 
 def test_json_columns_are_loaded_from_parquet_with_a_query():

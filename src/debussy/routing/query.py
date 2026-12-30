@@ -9,7 +9,8 @@ import re
 #: A comment, a text, a quoted name (in any database's quotes), a name, a symbol.
 _TOKEN = re.compile(
     r"(?P<comment>--[^\n]*|/\*.*?\*/)|(?P<text>'(?:[^']|'')*')"
-    r'|(?P<quoted>"[^"]+"|`[^`]+`|\[[^\]]+\])|(?P<word>\w+)|(?P<symbol>\S)',
+    r'|(?P<quoted>"(?:[^"]|"")+"|`(?:[^`]|``)+`|\[(?:[^\]]|\]\])+\])'
+    r"|(?P<word>[\w$]+)|(?P<symbol>\S)",
     re.DOTALL,
 )
 #: ``-- left out: a, b`` or ``/* left out: a, b */``.
@@ -29,6 +30,18 @@ _NOT_ONE_TABLE = {
 }
 #: What ends the list of tables of a query.
 _AFTER_TABLES = {"FETCH", "FOR", "LIMIT", "OFFSET", "ORDER", "WHERE"}
+
+
+def table_parts(table: str) -> list[str]:
+    """The unquoted parts of a table name, keeping dots inside identifiers."""
+    names = []
+    for token in _TOKEN.finditer(table):
+        part = token.group()
+        if token.lastgroup == "quoted":
+            names.append(part[1:-1].replace(part[-1] * 2, part[-1]))
+        elif token.lastgroup == "word":
+            names.append(part)
+    return names
 
 
 class Query:
@@ -51,6 +64,13 @@ class Query:
         #: The words of the table's name.
         self._table_at = range(0)
         self._find_table()
+
+    @property
+    def single_table(self) -> str | None:
+        """The table to take a comment from, excluding even nested queries."""
+        if sum(text.upper() == "SELECT" for _, text in self._tokens) != 1:
+            return None
+        return self.table
 
     def _find_table(self) -> None:
         depth = 0

@@ -1,10 +1,10 @@
 """The entry of PostgreSQL in the database registry (``debussy.routing.rdbms``)."""
 
 from debussy.provider.database import quote, tables, update_on_conflict
-from debussy.provider.database.postgresql.catalog import describe
+from debussy.provider.database.postgresql.catalog import describe, table_comment
 from debussy.provider.database.postgresql.types import column_type, iso_type
 
-__all__ = ["column_type", "describe", "iso_type", "quote", "tables"]
+__all__ = ["column_type", "describe", "iso_type", "quote", "table_comment", "tables"]
 
 ALIASES = ("postgres",)
 #: psycopg 3 (``debussy[postgresql]``).

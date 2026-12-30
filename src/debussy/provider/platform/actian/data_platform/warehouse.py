@@ -56,6 +56,8 @@ STORAGE_CONNECTION_VARIABLE = "DEBUSSY__STORAGE_CONNECTION_ID"
 EXTRACT_BATCH_ROWS = 100_000
 #: Longer than any time as text, ``9999-12-31 23:59:59.999999999+14:00``.
 EXACT_TIME_LENGTH = 40
+#: Actian's limit on the text of a table or column comment.
+COMMENT_LENGTH = 1600
 
 __all__ = [
     "column_type",
@@ -120,6 +122,26 @@ def _external_reference(external: dict) -> str:
     return reference(external["source_uri_prefix"].rstrip("/") + "/")
 
 
+def _comments(connection_id, table, columns, description):
+    """Commit schema changes before attempting comments, which may need more grants."""
+    comments = actions.descriptions(description, columns, COMMENT_LENGTH)
+    if not comments:
+        return
+
+    def work(cursor):
+        for name, text in comments.items():
+            target = (
+                f"TABLE {table}" if name is None else f"COLUMN {table}.{quote(name)}"
+            )
+            cursor.execute(f"COMMENT ON {target} IS {db.literal(text)}")
+
+    try:
+        _run(connection_id, work)
+    except Exception:
+        # The driver error can contain the text and the physical schema is a user.
+        log.warning("Could not set the table or column comments on Actian")
+
+
 def create_table(
     table: str,
     columns: list | None = None,
@@ -128,6 +150,7 @@ def create_table(
     if_exists: str = "log",
     connection_id: str | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
     """Create a table, or an external table over Parquet files.
@@ -161,6 +184,7 @@ def create_table(
 
     created = _run(connection_id, work)
     if created:
+        _comments(connection_id, table_name(schema, name), columns, description)
         log.info("Created table %s.%s in the Actian warehouse", schema, name)
     elif if_exists == "fail":
         raise ValueError(f"Table {schema}.{name} already exists")
@@ -173,9 +197,10 @@ def update_table(
     partitioning: dict | None = None,
     connection_id: str | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
-    """Add the new columns and keep the partitioning.
+    """Add new columns, update comments and keep the partitioning.
 
     Returns ``<schema>.<table>``.
     """
@@ -197,6 +222,7 @@ def update_table(
         db.save_partitioning(cursor, schema, name, partitioning)
 
     _run(connection_id, work)
+    _comments(connection_id, table_name(schema, name), columns, description)
     return f"{schema}.{name}"
 
 
@@ -296,7 +322,8 @@ def load(
 
     def work(cursor):
         existing = db.table_columns(cursor, schema, name)
-        if not existing:
+        created = not existing
+        if created:
             if create_mode == "never":
                 raise ValueError(f"Table {schema}.{name} does not exist")
             db.ensure_schema(cursor, schema)
@@ -330,11 +357,13 @@ def load(
                 f"INSERT INTO {table_name(schema, name)} ({', '.join(targets)}) "
                 f"SELECT {', '.join(values)} FROM {table_name(schema, staging)}"
             )
-            return cursor.rowcount
+            return cursor.rowcount, created
         finally:
             cursor.execute(f"DROP TABLE {table_name(schema, staging)}")
 
-    rows = _run(connection_id, work)
+    rows, created = _run(connection_id, work)
+    if created:
+        _comments(connection_id, table_name(schema, name), file_columns, None)
     log.info("Loaded rows=%s into %s.%s from %s", rows, schema, name, source_uri)
     return str(rows)
 

@@ -313,6 +313,40 @@ _TEMPLATED = frozenset(
 )
 
 
+def _protect_descriptions(operator) -> None:
+    """Keep catalog text literal inside the operator's templated dictionaries.
+
+    Airflow renders a whole resource recursively, including nested record fields
+    and the schema of a load. Only wrap text it could change or read as a file.
+    """
+    from airflow.sdk import literal
+
+    extensions = tuple(operator.template_ext)
+    dag = operator.get_dag()
+    custom = dag and (dag.render_template_as_native_obj or dag.jinja_environment_kwargs)
+
+    def protect(value):
+        if isinstance(value, list):
+            return [protect(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {key: protect(item) for key, item in value.items()}
+        text = result.get("description")
+        if isinstance(text, str) and (
+            custom
+            or "{" in text
+            or text.endswith(extensions)
+            or "\n" in text
+            or "\r" in text
+        ):
+            result["description"] = literal(text)
+        return result
+
+    for field in ("table_resource", "configuration"):
+        if field in operator.template_fields:
+            setattr(operator, field, protect(getattr(operator, field)))
+
+
 def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
     """A ``warehouse.*`` action on BigQuery.
 
@@ -331,7 +365,10 @@ def bigquery_warehouse(spec, *, dag, task_group, **operator_kwargs):
         spec, action=action, params=params, templated=templated
     )
     build = operator_factory(OPERATOR_ACTIONS[action])
-    return build(bigquery_spec, dag=dag, task_group=task_group, **operator_kwargs)
+    operator = build(bigquery_spec, dag=dag, task_group=task_group, **operator_kwargs)
+    if spec.params.get("columns") or spec.params.get("description"):
+        _protect_descriptions(operator)
+    return operator
 
 
 #: Action -> operator factory, for actions that pick their operator class.

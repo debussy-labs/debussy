@@ -37,6 +37,14 @@ Query the result with DuckDB:
 python -c "import duckdb; print(duckdb.connect('.debussy/local/data/warehouse.duckdb').sql('FROM debussy_raw.sqlite_sakila_film_actor'))"
 ```
 
+The [table definition](table_schemas/sqlite_sakila_film_actor.yaml) describes each column. To see the description of `actor_id` in the same DuckDB file, run this query.
+
+```sql
+SELECT comment FROM duckdb_columns()
+WHERE schema_name = 'debussy_raw' AND table_name = 'sqlite_sakila_film_actor'
+  AND column_name = 'actor_id';
+```
+
 Without `--local`, the same command runs on the environment's warehouse: on
 GCP it writes to Cloud Storage and loads into BigQuery, with the credentials
 described in `debussy.provider.cloud.gcp.credentials`. That needs the `gcp` extra as

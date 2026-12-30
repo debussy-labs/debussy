@@ -38,6 +38,12 @@ A YAML file that loads in one 2.x release loads in every later 2.x release, perh
 
 The exception is `synthetic_to_rdbms` ([Synthetic data](local.md#synthetic-data)), which is provisional: a minor release may change its keys, and the values that a seed gives. Each change is in the changelog, under "Changed", with what to do. [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) is the JSON Schema of its YAML, for editors and other tools.
 
+### Table descriptions
+
+An ingestion table definition accepts an optional `description` at the top level and on each field. Both are text. The warehouse actions `warehouse.create_table` and `warehouse.update_table` take the table's `description` separately from the descriptions in `columns`.
+
+An `rdbms_ingestion` movement accepts `descriptions: definition` (the default) or `descriptions: source`. The latter adds a task, `copy_source_descriptions`, after the load. It fills omissions from the source catalog on each run. Explicit text in the definition takes precedence. Empty text requests no comment change. See [Table and column descriptions](local.md#table-and-column-descriptions) for limits and privacy considerations.
+
 ## Column types
 
 A table definition (the file `raw_table_definition` names, or the mapping written there) declares its type system at the root:

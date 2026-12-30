@@ -212,6 +212,51 @@ def test_an_existing_table_is_kept(database):
         )
 
 
+def test_comments_follow_the_physical_table_and_escape_the_text(user_database, caplog):
+    column = {"name": 'actor"id', "type": "BIGINT", "description": "Actor's id"}
+    warehouse.create_table(
+        TABLE, [column], type_system="iso", description="Films and actors"
+    )
+    assert user_database.statements[-2:] == [
+        """COMMENT ON TABLE "debussy"."raw__film_actor" IS 'Films and actors'""",
+        """COMMENT ON COLUMN "debussy"."raw__film_actor"."actor""id" IS 'Actor''s id'""",
+    ]
+    user_database.tables["debussy.raw__film_actor"] = [(column["name"], "BIGINT")]
+    user_database.statements.clear()
+    warehouse.update_table(
+        TABLE,
+        [{**column, "description": "é" * 1600 + "private"}],
+        type_system="iso",
+        description="",
+    )
+    assert [s for s in user_database.statements if s.startswith("COMMENT")] == [
+        """COMMENT ON COLUMN "debussy"."raw__film_actor"."actor""id" IS '"""
+        + "é" * 1600
+        + "'"
+    ]
+    assert "1600" in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_comment_failure_keeps_the_schema_change(database, monkeypatch, caplog):
+    commits_before_comment = []
+
+    def answer(statement, parameters):
+        if statement.startswith("COMMENT ON"):
+            commits_before_comment.append(database.committed)
+            raise PermissionError("private note")
+        return [], -1
+
+    monkeypatch.setattr(database, "answer", answer)
+    result = warehouse.create_table(
+        TABLE, COLUMNS, type_system="iso", description="private note"
+    )
+    assert result == "debussy_raw.film_actor"
+    assert commits_before_comment == [True]
+    assert "comment" in caplog.text
+    assert "private note" not in caplog.text
+
+
 def test_external_tables_read_their_prefix_with_spark(database):
     database.schemas.add("debussy_raw")
     warehouse.create_table(
@@ -234,6 +279,22 @@ def test_update_table_adds_new_columns(database):
         "TIMESTAMP WITH TIME ZONE",
         'ALTER TABLE "debussy_raw"."film_actor" ADD COLUMN "_hash_key" VARCHAR(4000)',
     ]
+
+
+def test_a_load_that_creates_the_table_keeps_column_descriptions(database, monkeypatch):
+    reads = iter([[], [("amount", "BIGINT")]])
+    monkeypatch.setattr(db, "table_columns", lambda *args: next(reads))
+    database.schemas.add("debussy_raw")
+    rows = warehouse.load(
+        "p.debussy_raw.orders",
+        "gs://vault/orders/*.parquet",
+        columns=[{"name": "amount", "type": "BIGINT", "description": "US cents"}],
+        type_system="iso",
+    )
+    assert rows == "5"
+    assert database.statements[-1] == (
+        """COMMENT ON COLUMN "debussy_raw"."orders"."amount" IS 'US cents'"""
+    )
 
 
 def test_load_reads_a_time_as_a_timestamp(database):
