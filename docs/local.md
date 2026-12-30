@@ -203,7 +203,7 @@ movements:
 
 After the load, a task on the local orchestrator or Airflow reads the source metadata with the source connection and updates the raw table. The task needs the source's Python driver even for a Spark extraction. It refreshes source descriptions when they change. A description already in the definition, including a generated one, takes precedence. Omit that key to follow the source again.
 
-Only enable this for comments suitable for everyone who can read the warehouse. Missing catalog access or a failed comment lookup produces a warning and leaves the load in place. Actian takes up to 1,600 characters per comment. BigQuery takes 16,384 for a table and 1,024 for a column. Debussy shortens longer text with a warning.
+Only enable this for comments suitable for everyone who can read the warehouse. Missing catalog access or a failed comment lookup produces a warning and leaves the load in place. Actian takes up to 1,600 bytes per comment, which is fewer characters in a text with accents. BigQuery takes 16,384 for a table and 1,024 for a column. Debussy shortens longer text with a warning.
 
 ## The local home
 

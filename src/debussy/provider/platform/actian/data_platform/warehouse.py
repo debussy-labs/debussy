@@ -43,6 +43,7 @@ from urllib.parse import unquote
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
+from debussy.provider.platform.actian.data_platform import comments
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
 from debussy.provider.platform.actian.types import column_type
@@ -56,8 +57,6 @@ STORAGE_CONNECTION_VARIABLE = "DEBUSSY__STORAGE_CONNECTION_ID"
 EXTRACT_BATCH_ROWS = 100_000
 #: Longer than any time as text, ``9999-12-31 23:59:59.999999999+14:00``.
 EXACT_TIME_LENGTH = 40
-#: Actian's limit on the text of a table or column comment.
-COMMENT_LENGTH = 1600
 
 __all__ = [
     "column_type",
@@ -122,49 +121,6 @@ def _external_reference(external: dict) -> str:
     return reference(external["source_uri_prefix"].rstrip("/") + "/")
 
 
-def _comments(connection_id, table, columns, description):
-    """Set each comment in a transaction of its own, after the schema changes.
-
-    A comment may need more grants than the table. One that fails loses neither the
-    others nor the schema changes.
-    """
-    comments = actions.descriptions(description, columns, COMMENT_LENGTH)
-    if not comments:
-        return
-    failed = []
-    try:
-        connection = db.open_connection(connection_id)
-        try:
-            for name, text in comments.items():
-                target = "TABLE " if name is None else "COLUMN "
-                target += table if name is None else f"{table}.{quote(name)}"
-                if not _comment(connection, target, text):
-                    failed.append("the table" if name is None else f"column {name}")
-        finally:
-            connection.close()
-    except Exception:
-        # The driver error can contain the text and the physical schema is a user.
-        log.warning("Could not set the table and column comments on Actian")
-        return
-    if failed:
-        log.warning("Could not set the comment on Actian of %s", ", ".join(failed))
-
-
-def _comment(connection, target, text) -> bool:
-    """Set and commit one comment. Returns whether it did."""
-    try:
-        cursor = connection.cursor()
-        try:
-            cursor.execute(f"COMMENT ON {target} IS {db.literal(text)}")
-        finally:
-            cursor.close()
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        return False
-    return True
-
-
 def create_table(
     table: str,
     columns: list | None = None,
@@ -207,7 +163,7 @@ def create_table(
 
     created = _run(connection_id, work)
     if created:
-        _comments(connection_id, table_name(schema, name), columns, description)
+        comments.save(connection_id, schema, name, columns, description)
         log.info("Created table %s.%s in the Actian warehouse", schema, name)
     elif if_exists == "fail":
         raise ValueError(f"Table {schema}.{name} already exists")
@@ -245,7 +201,7 @@ def update_table(
         db.save_partitioning(cursor, schema, name, partitioning)
 
     _run(connection_id, work)
-    _comments(connection_id, table_name(schema, name), columns, description)
+    comments.save(connection_id, schema, name, columns, description)
     return f"{schema}.{name}"
 
 
@@ -386,7 +342,7 @@ def load(
 
     rows, created = _run(connection_id, work)
     if created:
-        _comments(connection_id, table_name(schema, name), file_columns, None)
+        comments.save(connection_id, schema, name, file_columns, None)
     log.info("Loaded rows=%s into %s.%s from %s", rows, schema, name, source_uri)
     return str(rows)
 
