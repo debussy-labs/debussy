@@ -1,7 +1,7 @@
 """The relational databases: which provider describes each one.
 
 A database is a source of the RDBMS ingestion and, when it can upsert, a destination of
-the reverse ETL. The engines and the orchestrators name none: they ask this module for
+the reverse ETL and of synthetic data. A new one is all of them (``CODING_STANDARDS.md``). The engines and the orchestrators name none: they ask this module for
 the entry of the type a connection or a pipeline gives (``find``), and read what they
 need from it. Each provider package declares its databases in ``RDBMS``: database
 name -> ``"module"``. That module is the entry, with these names:
@@ -107,7 +107,7 @@ def find(name: str) -> ModuleType | None:
 
 
 def destinations() -> dict[str, str]:
-    """The ``names`` of the databases the reverse ETL can write to."""
+    """The ``names`` of the databases Debussy can write to."""
     return {
         name: database
         for name, database in names().items()
