@@ -1,0 +1,34 @@
+{
+  "manifest_version": "0.2",
+  "name": "debussy",
+  "display_name": "Debussy",
+  "version": "0.1.0",
+  "description": "Create, check and run data pipelines in one trusted Debussy project.",
+  "author": { "name": "Debussy contributors" },
+  "homepage": "https://github.com/debussy-labs/debussy",
+  "license": "Apache-2.0",
+  "server": {
+    "type": "python",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "${user_config.python}",
+      "args": ["-I", "${__dirname}/server.py", "mcp", "--project", "${user_config.project}"]
+    }
+  },
+  "tools_generated": true,
+  "compatibility": { "runtimes": { "python": ">=3.11.5" } },
+  "user_config": {
+    "python": {
+      "type": "file",
+      "title": "Python executable",
+      "description": "Select the Python executable in the environment with debussy[mcp,nocloud] installed.",
+      "required": true
+    },
+    "project": {
+      "type": "directory",
+      "title": "Debussy project",
+      "description": "Choose a trusted project folder or an existing empty folder for a new project.",
+      "required": true
+    }
+  }
+}

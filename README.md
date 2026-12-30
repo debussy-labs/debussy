@@ -153,6 +153,8 @@ The [roadmap](https://github.com/orgs/debussy-labs/projects/1) and the [integrat
 - The DuckDB warehouse reads only local paths, so it suits runs with no cloud.
 - Linux and macOS only; on Windows, use WSL 2.
 
+Desktop assistants that support MCP can [create, check and run a local project](docs/mcp.md) with `debussy mcp`. The interface is provisional.
+
 ## Installation
 
 ```bash

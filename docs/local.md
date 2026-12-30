@@ -15,6 +15,8 @@ The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need th
 
 Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)), `dbt` (BigQuery) or `dbt-duckdb` for [dbt transformations](#dbt-transformations), and `synthetic` (Faker) for [synthetic data](#synthetic-data).
 
+For a desktop assistant that speaks MCP, see [Use Debussy from a desktop assistant](mcp.md). The server needs the optional `mcp` extra.
+
 ## Commands
 
 ```bash
