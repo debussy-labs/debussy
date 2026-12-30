@@ -33,8 +33,8 @@ LAYERS = [
     ["debussy.orchestrator.local"],
     ["debussy.orchestrator.__init__"],
     ["debussy.pipeline", "debussy.provider"],
-    # It writes with the pandas engine.
-    ["debussy.engine.synthetic"],
+    # They use the pandas engine: one writes with it, the other opens a source with it.
+    ["debussy.engine.synthetic", "debussy.engine.source"],
     ["debussy.engine.pandas", "debussy.engine.dbt", "debussy.engine.spark"],
     ["debussy.engine.casts", "debussy.engine.__init__"],
     ["debussy.connections"],

@@ -176,6 +176,58 @@ def test_warehouse_actions_build_the_bigquery_operators(monkeypatch):
     assert operator.gcp_conn_id == "c"
 
 
+@pytest.mark.parametrize("action", ["create_table", "update_table", "load"])
+def test_bigquery_descriptions_are_text_even_in_templated_fields(monkeypatch, action):
+    pytest.importorskip("airflow.providers.google.cloud.operators.bigquery")
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "bigquery")
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    column = {
+        "name": "order",
+        "type": "ROW",
+        "description": "See amounts.sql",
+        "fields": [
+            {"name": "amount", "type": "BIGINT", "description": "Cents {{ ds }}"}
+        ],
+    }
+    params = {"table": "p.d.t", "columns": [column], "type_system": "iso"}
+    if action == "load":
+        params["source_uris"] = ["gs://b/{{ ds }}/*.parquet"]
+    else:
+        params["description"] = "Orders {# note #} {{ ds }}"
+    spec = TaskSpec(
+        name=action,
+        action=f"warehouse.{action}",
+        params=params,
+        templated={"source_uris"} if action == "load" else set(),
+    )
+    operator = build_task(spec, dag=_dag())
+    operator.render_template_fields({"ds": "2026-01-02"})
+    if action == "load":
+        resource = operator.configuration["load"]
+        assert resource["sourceUris"] == ["gs://b/2026-01-02/*.parquet"]
+    else:
+        resource = operator.table_resource
+        assert resource["description"] == "Orders {# note #} {{ ds }}"
+    (field,) = resource["schema"]["fields"]
+    assert field["description"] == "See amounts.sql"
+    assert field["fields"][0]["description"] == "Cents {{ ds }}"
+
+
+def test_bigquery_descriptions_stay_strings_with_native_rendering(monkeypatch):
+    pytest.importorskip("airflow.providers.google.cloud.operators.bigquery")
+    monkeypatch.setenv("DEBUSSY__WAREHOUSE", "bigquery")
+    monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
+    dag = DAG(dag_id="native", schedule=None, render_template_as_native_obj=True)
+    spec = TaskSpec(
+        name="create",
+        action="warehouse.create_table",
+        params={"table": "p.d.t", "description": "123"},
+    )
+    operator = build_task(spec, dag=dag)
+    operator.render_template_fields({})
+    assert operator.table_resource["description"] == "123"
+
+
 def test_warehouse_actions_on_duckdb_run_in_the_task(monkeypatch):
     monkeypatch.delenv("DEBUSSY__NOCLOUD__WAREHOUSE", raising=False)
     monkeypatch.setenv("DEBUSSY__WAREHOUSE", "duckdb")

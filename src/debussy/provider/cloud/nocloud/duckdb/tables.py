@@ -46,7 +46,21 @@ def save_partitioning(connection, dataset_id, table_id, partitioning) -> None:
     )
 
 
-def create_if_missing(connection, dataset_id, table_id, columns, partitioning) -> bool:
+def _comments(connection, table, columns, description, *, view=False):
+    """Apply each comment independently of the schema change and other comments."""
+    kind = "VIEW" if view else "TABLE"
+    for name, text in actions.descriptions(description, columns).items():
+        target = f"{kind} {table}" if name is None else f"COLUMN {table}.{quote(name)}"
+        try:
+            connection.execute(f"COMMENT ON {target} IS {literal(text)}")
+        except Exception:
+            # The driver error can contain the comment.
+            log.warning("Could not set the comment on %s", target)
+
+
+def create_if_missing(
+    connection, dataset_id, table_id, columns, partitioning, description=None
+) -> bool:
     """Create the table if it does not exist. Returns whether it did."""
     if table_columns(connection, dataset_id, table_id):
         return False
@@ -60,6 +74,7 @@ def create_if_missing(connection, dataset_id, table_id, columns, partitioning) -
         f"CREATE TABLE {table_name(dataset_id, table_id)} ({definition})"
     )
     save_partitioning(connection, dataset_id, table_id, partitioning)
+    _comments(connection, table_name(dataset_id, table_id), columns, description)
     return True
 
 
@@ -90,6 +105,7 @@ def create_table(
     external: dict | None = None,
     if_exists: str = "log",
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
     """Create a table, or an external table (a view over Parquet files).
@@ -102,9 +118,17 @@ def create_table(
     with connect() as connection:
         if external:
             created = create_external(connection, dataset_id, table_id, external)
+            if created:
+                _comments(
+                    connection,
+                    table_name(dataset_id, table_id),
+                    columns,
+                    description,
+                    view=True,
+                )
         else:
             created = create_if_missing(
-                connection, dataset_id, table_id, columns, partitioning
+                connection, dataset_id, table_id, columns, partitioning, description
             )
     if created:
         log.info("Created table %s.%s in the DuckDB warehouse", dataset_id, table_id)
@@ -118,12 +142,12 @@ def update_table(
     columns: list | None = None,
     partitioning: dict | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
-    """Add the new columns and keep the partitioning.
+    """Add new columns, update comments and keep the partitioning.
 
-    Descriptions and policy tags have no DuckDB equivalent. Returns
-    ``<dataset>.<table>``.
+    Returns ``<dataset>.<table>``.
     """
     dataset_id, table_id = split(table)
     columns = without_none(types.iso_columns(columns, type_system) or [])
@@ -138,4 +162,5 @@ def update_table(
                     f"{quote(column['name'])} {column_type(column)}"
                 )
         save_partitioning(connection, dataset_id, table_id, partitioning)
+        _comments(connection, table_name(dataset_id, table_id), columns, description)
     return f"{dataset_id}.{table_id}"

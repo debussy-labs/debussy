@@ -191,6 +191,36 @@ What each database says differs:
 - **MySQL** and **PostgreSQL** are read with the drivers of their extras (PyMySQL and psycopg 3). A PostgreSQL `numeric` expression has no precision: cast it in the query.
 - **Ingres** gives the comments, and tells an `INGRESDATE` from a timestamp, only for a query of one table.
 
+### Table and column descriptions
+
+A table definition can tell a reader what one row represents and what a value measures. For example, in a movement's `raw_table_definition` file a table and one of its fields might look like this.
+
+```yaml
+type_system: iso
+description: One row per paid order
+fields:
+  - name: amount
+    data_type: BIGINT
+    description: Order amount in US cents
+```
+
+Debussy applies descriptions when it creates or updates a table on BigQuery, DuckDB or Actian. A blank string requests no change. Keep descriptions you need in the definition. Replacing a warehouse table or its schema can discard comments added in the warehouse itself.
+
+**Generate a definition.** For a plain query of one table, `debussy new pipeline` and `debussy schema generate` take its comment from the source catalog when available. On PostgreSQL, `FROM ONLY public.orders` uses the comment on `public.orders`. A join or subquery does not supply a table description. Review generated text before committing it, especially if the source has private notes. SQLite has no catalog comments.
+
+**Read comments on every run.** By default the movement uses only its definition. To fill missing descriptions from the catalog without putting them in the file, opt in on an individual `rdbms_ingestion` movement.
+
+```yaml
+movements:
+  - name: orders
+    descriptions: source
+    # Keep the movement's query, table definition and partitioning here.
+```
+
+After the load, a task on the local orchestrator or Airflow reads the source metadata with the source connection and updates the raw table. The task needs the source's Python driver even for a Spark extraction. It refreshes source descriptions when they change. A description already in the definition, including a generated one, takes precedence. Omit that key to follow the source again.
+
+Only enable this for comments suitable for everyone who can read the warehouse. Missing catalog access or a failed comment lookup produces a warning and leaves the load in place. Actian takes up to 1,600 bytes per comment, which is fewer characters in a text with accents. BigQuery takes 16,384 for a table and 1,024 for a column. Debussy shortens longer text with a warning.
+
 ## The local home
 
 Local runs keep their files in one folder, `.debussy/local` in the project root, or the folder `DEBUSSY__LOCAL__HOME` names. The project root is the folder of `DEBUSSY_ENVIRONMENT_FILE`, else of the nearest `environment.yaml` in the current folder or a parent, so a command run from any folder of a project uses the same files. Outside a project it is the current directory. The first run creates the folder:

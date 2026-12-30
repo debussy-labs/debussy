@@ -10,33 +10,31 @@ class CreateTableMotif(MotifBase):
         super().__init__(name=name)
         self.columns = table.columns()
         self.partitioning = table.partitioning_dict()
+        self.description = table.description
         self.connection_id = connection_id
 
     def setup(self, table_uri):
         self.table_uri = table_uri
 
     def tasks(self):
-        table = {"table": self.table_uri, "connection_id": self.connection_id}
+        table = {
+            "table": self.table_uri,
+            "connection_id": self.connection_id,
+            "columns": self.columns,
+            "type_system": types.ISO,
+            "partitioning": self.partitioning,
+        }
+        if self.description is not None:
+            table["description"] = self.description
         return [
             TaskSpec(
                 name="create_empty_table",
                 action=warehouse.CREATE_TABLE,
-                params={
-                    **table,
-                    "columns": self.columns,
-                    "type_system": types.ISO,
-                    "partitioning": self.partitioning,
-                    "if_exists": "log",
-                },
+                params={**table, "if_exists": "log"},
             ),
             TaskSpec(
                 name="update_table_resources",
                 action=warehouse.UPDATE_TABLE,
-                params={
-                    **table,
-                    "columns": self.columns,
-                    "type_system": types.ISO,
-                    "partitioning": self.partitioning,
-                },
+                params=table,
             ),
         ]

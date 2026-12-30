@@ -1,4 +1,10 @@
 from debussy.core.model.phrase import PhraseBase
+from debussy.pipeline.data_ingestion.config.movement_parameters import (
+    RdbmsDataIngestionMovementParameters,
+)
+from debussy.pipeline.data_ingestion.motif.source_descriptions import (
+    SourceDescriptionsMotif,
+)
 from debussy.pipeline.data_ingestion.protocols import (
     PRawVaultStorageToDataWarehouseRawPhrase,
 )
@@ -19,3 +25,10 @@ class RawVaultStorageLoadToDataWarehouseRawPhrase(
             source_storage_uri_prefix=source_storage_uri_prefix,
             destination_table_uri=datawarehouse_raw_uri,
         )
+        if (
+            isinstance(movement_parameters, RdbmsDataIngestionMovementParameters)
+            and movement_parameters.descriptions == "source"
+        ):
+            self.add_motif(
+                SourceDescriptionsMotif(movement_parameters, datawarehouse_raw_uri)
+            )

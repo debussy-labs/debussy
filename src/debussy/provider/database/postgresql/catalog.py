@@ -80,3 +80,11 @@ def _parameters(kind: str, modifier: int) -> dict[str, int]:
     if kind.startswith("time"):
         return {"seconds": modifier}
     return {}
+
+
+def table_comment(connection, table: str) -> str | None:
+    """Let PostgreSQL resolve case, quoting and the schema search path."""
+    from sqlalchemy import text
+
+    sql = text("SELECT obj_description(to_regclass(:table), 'pg_class')")
+    return connection.execute(sql, {"table": table}).scalar()

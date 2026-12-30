@@ -80,6 +80,15 @@ class RdbmsDataIngestionMovementParameters(
     TimePartitionedDataIngestionMovementParameters
 ):
     extraction_query: str
+    #: Fill missing raw table and column descriptions from the source at run time.
+    descriptions: str = "definition"
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.descriptions not in ("definition", "source"):
+            raise ValueError(
+                f"{self.name}: descriptions must be 'definition' or 'source'"
+            )
 
     @classmethod
     def load_from_dict(cls, movement_data):
