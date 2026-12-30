@@ -43,6 +43,7 @@ from urllib.parse import unquote
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
+from debussy.provider.platform.actian.data_platform import comments
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
 from debussy.provider.platform.actian.types import column_type
@@ -128,6 +129,7 @@ def create_table(
     if_exists: str = "log",
     connection_id: str | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
     """Create a table, or an external table over Parquet files.
@@ -161,6 +163,7 @@ def create_table(
 
     created = _run(connection_id, work)
     if created:
+        comments.save(connection_id, schema, name, columns, description)
         log.info("Created table %s.%s in the Actian warehouse", schema, name)
     elif if_exists == "fail":
         raise ValueError(f"Table {schema}.{name} already exists")
@@ -173,9 +176,10 @@ def update_table(
     partitioning: dict | None = None,
     connection_id: str | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
-    """Add the new columns and keep the partitioning.
+    """Add new columns, update comments and keep the partitioning.
 
     Returns ``<schema>.<table>``.
     """
@@ -197,6 +201,7 @@ def update_table(
         db.save_partitioning(cursor, schema, name, partitioning)
 
     _run(connection_id, work)
+    comments.save(connection_id, schema, name, columns, description)
     return f"{schema}.{name}"
 
 
@@ -296,7 +301,8 @@ def load(
 
     def work(cursor):
         existing = db.table_columns(cursor, schema, name)
-        if not existing:
+        created = not existing
+        if created:
             if create_mode == "never":
                 raise ValueError(f"Table {schema}.{name} does not exist")
             db.ensure_schema(cursor, schema)
@@ -330,11 +336,13 @@ def load(
                 f"INSERT INTO {table_name(schema, name)} ({', '.join(targets)}) "
                 f"SELECT {', '.join(values)} FROM {table_name(schema, staging)}"
             )
-            return cursor.rowcount
+            return cursor.rowcount, created
         finally:
             cursor.execute(f"DROP TABLE {table_name(schema, staging)}")
 
-    rows = _run(connection_id, work)
+    rows, created = _run(connection_id, work)
+    if created:
+        comments.save(connection_id, schema, name, file_columns, None)
     log.info("Loaded rows=%s into %s.%s from %s", rows, schema, name, source_uri)
     return str(rows)
 

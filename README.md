@@ -116,6 +116,8 @@ movements:                                 # one movement per table
       destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
 ```
 
+A [table definition](docs/local.md#table-and-column-descriptions) can describe the table and its columns. The warehouse keeps those descriptions for people and tools that query its catalog.
+
 To run it on Airflow, add one file to the DAGs folder; it builds a DAG for every pipeline YAML it finds:
 
 ```python

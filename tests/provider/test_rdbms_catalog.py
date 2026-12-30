@@ -387,3 +387,60 @@ def test_an_ingres_session_that_cannot_be_read_only_is_closed(monkeypatch):
     with pytest.raises(RuntimeError, match="no"):
         actian.open_source({}, "shop")
     assert fake.closed == 2  # the cursor and the connection
+
+
+@pytest.mark.parametrize(
+    ("database", "table", "schema", "name"),
+    [
+        ("mysql", "`my-shop`.`my.orders`", "my-shop", "my.orders"),
+        ("mssql", "[shop].[dbo].[Orders]]Today]", "shop.dbo", "Orders]Today"),
+        ("mssql", "orders", None, "orders"),
+    ],
+)
+def test_table_comments_through_the_inspector(
+    monkeypatch, database, table, schema, name
+):
+    calls = []
+
+    def comment(table_name, schema=None):
+        calls.append((schema, table_name))
+        return {"text": "The orders"}
+
+    inspector = SimpleNamespace(get_table_comment=comment)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda connection: inspector)
+    assert rdbms.find(database).table_comment(object(), table) == "The orders"
+    assert calls == [(schema, name)]
+
+
+def test_postgresql_resolves_a_name_as_written():
+    connection = FakeConnection(result([("Paid orders",)]))
+    table = 'Shop."Orders.Té"'
+    assert rdbms.find("postgresql").table_comment(connection, table) == "Paid orders"
+    [(sql, params)] = connection.statements
+    assert "to_regclass" in sql
+    assert params == {"table": table}
+
+
+@pytest.mark.parametrize(
+    ("remarks", "expected"),
+    [
+        ([("short  ", "The orders")], "The orders"),
+        ([("short  ", "")], "short"),
+        ([(None, None)], None),
+        ([("A", ""), ("B", "")], None),
+    ],
+)
+def test_ingres_reads_only_an_unambiguous_table_comment(remarks, expected):
+    class Catalog(Ingres):
+        def execute(self, sql):
+            self.statements.append(sql)
+            self.rows = remarks
+
+    connection = Catalog(ODBC)
+    assert (
+        rdbms.find("ingres").table_comment(connection, '"shop"."o\'rders"') == expected
+    )
+    [sql] = connection.statements
+    assert "iidb_comments" in sql
+    assert "'o''rders'" in sql
+    assert "'shop'" in sql

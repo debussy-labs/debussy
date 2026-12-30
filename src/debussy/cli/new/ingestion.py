@@ -15,9 +15,9 @@ from debussy.cli.new.pipeline import (
 )
 from debussy.cli.schema import DEFINITIONS_FOLDER, definition, warn_of_choices
 from debussy.cli.schema.definition import SourceColumn, yaml_scalar
-from debussy.cli.schema.source import Source, open_source
 from debussy.connections import resolve_connection
 from debussy.core.contracts import types
+from debussy.engine.source import Source, open_source
 from debussy.registry.providers import declared
 from debussy.routing import rdbms
 
@@ -50,6 +50,7 @@ class TableToIngest:
     changed: str | None
     #: The same one, as a name in a query.
     changed_name: str | None
+    description: str | None
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,7 @@ def write(request: Request) -> dict[str, str]:
     for table in tables:
         warn_of_choices(table.movement, table.columns)
         files[f"{DEFINITIONS_FOLDER}/{table.movement}.yaml"] = definition.render(
-            table.columns, keys, granularity
+            table.columns, keys, granularity, table.description
         )
     return files
 
@@ -194,6 +195,7 @@ def _read_table(source: Source, name: str, request: Request) -> TableToIngest:
         columns=columns,
         changed=changed,
         changed_name=source.quote(changed) if changed else None,
+        description=source.table_comment(from_),
     )
 
 

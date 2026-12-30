@@ -131,10 +131,16 @@ def _field(name, data_type, required=False, description=None, reason=None) -> li
 
 
 def render(
-    columns: list[SourceColumn], partition_keys: list[str], granularity: str
+    columns: list[SourceColumn],
+    partition_keys: list[str],
+    granularity: str,
+    description: str | None = None,
 ) -> str:
     """The table definition, in YAML."""
-    lines = [f"type_system: {types.ISO}", "fields:"]
+    lines = [f"type_system: {types.ISO}"]
+    if description and description.strip():
+        lines.append(f"description: {yaml_scalar(_plain(description))}")
+    lines.append("fields:")
     for column in columns:
         array = types.parse(column.type).array
         lines += _field(
