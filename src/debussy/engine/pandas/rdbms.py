@@ -428,6 +428,12 @@ def cast_columns(
         elif pa.types.is_time(arrow_type):
             column = column.astype(object).map(_time_of_day, na_action="ignore")
         try:
+            if pa.types.is_decimal(arrow_type) and pd.api.types.is_integer_dtype(
+                column.dtype
+            ):
+                # Arrow requires the first decimal to fit the entire integer type.
+                # Twenty digits also cover uint64; the next cast checks each value.
+                column = column.astype(pd.ArrowDtype(pa.decimal128(20, 0)))
             casts[name] = column.astype(pd.ArrowDtype(arrow_type))
         except pa.ArrowInvalid as error:
             raise ValueError(
