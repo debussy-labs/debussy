@@ -16,6 +16,7 @@ from debussy.cli.new.pipeline import (
     yaml_block,
     yaml_quoted,
 )
+from debussy.cli.new.synthetic import OPTIONS as SYNTHETIC_OPTIONS
 from debussy.cli.schema.definition import yaml_scalar
 from debussy.pipeline.reverse_etl.motif.storage_to_storage import FILE_DESTINATIONS
 from debussy.registry.providers import declared
@@ -59,8 +60,13 @@ def write(request: Request) -> dict[str, str]:
             f"The environment's warehouse is {request.warehouse}: a reverse ETL is "
             f"written for {', '.join(sorted(declared('WAREHOUSE_SQL')))}"
         )
-    given = request.args.movements or _asked(request)
     defaults = request.args.movement_defaults or {}
+    for options in (defaults, *(request.args.movements or [])):
+        for option in SYNTHETIC_OPTIONS:
+            if option in options:
+                shown = option.replace("_", "-")
+                raise CliError(f"--{shown} is for synthetic_to_rdbms")
+    given = request.args.movements or _asked(request)
     movements = [_movement(request, {**defaults, **options}) for options in given]
     names = [movement.name.lower() for movement in movements]
     repeated = sorted({name for name in names if names.count(name) > 1})
