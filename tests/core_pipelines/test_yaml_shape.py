@@ -13,7 +13,7 @@ from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.config.shape import YamlShape, normalize
 from debussy.core.deprecation import DebussyDeprecationWarning
 from debussy.pipeline.data_ingestion.config.rdbms import ConfigRdbmsDataIngestion
-from debussy.pipeline.data_transformation.config import ConfigTransformComposition
+from debussy.pipeline.data_transformation.config import ConfigDbtTransformation
 from debussy.pipeline.reverse_etl.config import ConfigReverseEtl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +21,7 @@ ENVIRONMENT_FILE = REPO_ROOT / "examples" / "environment.yaml"
 SQLITE = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"
 RDBMS = ConfigRdbmsDataIngestion.yaml_shape
 REVERSE_ETL = ConfigReverseEtl.yaml_shape
-TRANSFORMATION = ConfigTransformComposition.yaml_shape
+TRANSFORMATION = ConfigDbtTransformation.yaml_shape
 
 #: The sqlite example with the 1.x keys.
 OLD_KEYS = {

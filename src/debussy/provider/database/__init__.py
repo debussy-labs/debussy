@@ -10,6 +10,7 @@ What several of them share is here.
 import re
 
 from debussy.core.contracts import types
+from debussy.routing.query import table_parts
 
 
 def scalar_type(column: dict, database: str) -> types.ColumnType:
@@ -111,3 +112,14 @@ def tables(connection, schema: str | None = None) -> list[str]:
 def quote(connection, name: str) -> str:
     """``name`` as an identifier of the SQLAlchemy ``connection``, quoted if needed."""
     return connection.dialect.identifier_preparer.quote(name)
+
+
+def table_comment(connection, table: str) -> str | None:
+    """The table comment from SQLAlchemy, with each identifier unquoted."""
+    from sqlalchemy import inspect
+
+    *schema, name = table_parts(table)
+    comment = inspect(connection).get_table_comment(
+        name, schema=".".join(schema) or None
+    )
+    return comment["text"] or None

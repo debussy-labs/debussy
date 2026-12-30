@@ -43,6 +43,7 @@ from urllib.parse import unquote
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
+from debussy.provider.platform.actian.data_platform import comments
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
 from debussy.provider.platform.actian.types import column_type
@@ -128,6 +129,7 @@ def create_table(
     if_exists: str = "log",
     connection_id: str | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
     """Create a table, or an external table over Parquet files.
@@ -161,6 +163,7 @@ def create_table(
 
     created = _run(connection_id, work)
     if created:
+        comments.save(connection_id, schema, name, columns, description)
         log.info("Created table %s.%s in the Actian warehouse", schema, name)
     elif if_exists == "fail":
         raise ValueError(f"Table {schema}.{name} already exists")
@@ -173,9 +176,10 @@ def update_table(
     partitioning: dict | None = None,
     connection_id: str | None = None,
     type_system: str | None = None,
+    description: str | None = None,
     **_,
 ) -> str:
-    """Add the new columns and keep the partitioning.
+    """Add new columns, update comments and keep the partitioning.
 
     Returns ``<schema>.<table>``.
     """
@@ -197,6 +201,7 @@ def update_table(
         db.save_partitioning(cursor, schema, name, partitioning)
 
     _run(connection_id, work)
+    comments.save(connection_id, schema, name, columns, description)
     return f"{schema}.{name}"
 
 
@@ -296,7 +301,8 @@ def load(
 
     def work(cursor):
         existing = db.table_columns(cursor, schema, name)
-        if not existing:
+        created = not existing
+        if created:
             if create_mode == "never":
                 raise ValueError(f"Table {schema}.{name} does not exist")
             db.ensure_schema(cursor, schema)
@@ -330,16 +336,35 @@ def load(
                 f"INSERT INTO {table_name(schema, name)} ({', '.join(targets)}) "
                 f"SELECT {', '.join(values)} FROM {table_name(schema, staging)}"
             )
-            return cursor.rowcount
+            return cursor.rowcount, created
         finally:
             cursor.execute(f"DROP TABLE {table_name(schema, staging)}")
 
-    rows = _run(connection_id, work)
+    rows, created = _run(connection_id, work)
+    if created:
+        comments.save(connection_id, schema, name, file_columns, None)
     log.info("Loaded rows=%s into %s.%s from %s", rows, schema, name, source_uri)
     return str(rows)
 
 
 # -- queries --------------------------------------------------------------
+def _create_as(cursor, target: str, text: str) -> None:
+    """Create the table ``target``, empty, with the columns of the query ``text``."""
+    # The line break ends a comment on the last line.
+    cursor.execute(
+        f"CREATE TABLE {target} AS SELECT * FROM ({text}\n) debussy_query WHERE 1 = 0"
+    )
+
+
+def _query_layout(cursor, schema: str, text: str) -> list[tuple]:
+    """The columns a table made of the query ``text`` has (``sql.table_layout``)."""
+    name = f"debussy_query_{secrets.token_hex(6)}"
+    _create_as(cursor, table_name(schema, name), text)
+    layout = db.table_layout(cursor, schema, name)
+    cursor.execute(f"DROP TABLE {table_name(schema, name)}")
+    return layout
+
+
 def query(
     sql: str,
     destination_table: str | None = None,
@@ -354,7 +379,8 @@ def query(
 
     With ``destination_table``, write its rows there (``write_mode`` ``append``,
     ``truncate`` or ``empty``, the default, on the table or on its ``partition``),
-    creating the table if needed. Returns the number of rows written, or ``0`` without a
+    creating the table if needed. ``truncate`` without a partition replaces the table,
+    with the columns of the query. Returns the number of rows written, or ``0`` without a
     destination.
 
     The tables the SQL names as ``<dataset>.<table>`` (or
@@ -371,17 +397,28 @@ def query(
             return 0
         schema, name = db.resolve(destination_table, connection_id)
         target = table_name(schema, name)
-        if not db.table_columns(cursor, schema, name):
-            if create_mode == "never":
-                raise ValueError(f"Table {schema}.{name} does not exist")
+        exists = bool(db.table_columns(cursor, schema, name))
+        columns = ""
+        if exists:
+            layout = _query_layout(cursor, schema, text)
+            replaces = write_mode == "truncate" and not partition
+            if replaces and layout != db.table_layout(cursor, schema, name):
+                log.info("%s gets the new columns of its query", target)
+                cursor.execute(f"DROP TABLE {target}")
+                exists = False
+            else:
+                # By name: the query may give the columns in another order.
+                columns = f" ({', '.join(quote(column[0]) for column in layout)})"
+        elif create_mode == "never":
+            raise ValueError(f"Table {schema}.{name} does not exist")
+        if not exists:
             db.ensure_schema(cursor, schema)
-            cursor.execute(
-                f"CREATE TABLE {target} AS SELECT * FROM ({text}) debussy_query "
-                "WHERE 1 = 0"
-            )
+            _create_as(cursor, target, text)
             db.save_partitioning(cursor, schema, name, partitioning)
         db.prepare_write(cursor, schema, name, partition, write_mode)
-        cursor.execute(f"INSERT INTO {target} SELECT * FROM ({text}) debussy_query")
+        cursor.execute(
+            f"INSERT INTO {target}{columns} SELECT * FROM ({text}\n) debussy_query"
+        )
         return cursor.rowcount
 
     rows = _run(connection_id, work)

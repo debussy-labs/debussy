@@ -52,6 +52,8 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 
 **Engines and orchestrators name no provider or database (test).** They read a database's drivers, statements and types from its entry in the registry (`debussy.routing.rdbms`, [ADR-0045](docs/adr/0045-each-database-has-one-entry-in-a-registry.md)). The Airflow integrations, the Spark jobs (which run where Debussy is not installed) and the dbt modules are the exceptions, listed in `tests/test_provider_registry.py`.
 
+**A new relational database is a source and a destination (test).** Its entry has an `upsert_statement`, so a synthetic data pipeline and a reverse ETL can write to it. Ingres is the only exception, until it can be written to ([#234](https://github.com/debussy-labs/debussy/issues/234)).
+
 **Motifs emit named actions.** A motif describes its work as `TaskSpec` objects: a Python callable, or a named action with plain params ([ADR-0008](docs/adr/0008-motifs-emit-named-actions-orchestrators-implement-them.md)). Each orchestrator implements the action with what it has: a provider operator on Airflow where one exists, a Python function locally. A motif that emits neutral actions has a neutral name (`LoadStorageToTableMotif`, not `LoadGcsToBigQueryMotif`).
 
 **Engines.** An engine that runs outside the task (Spark) has an `engines.<name>` section in the environment, declared by its package. An engine that runs in the task's process (pandas) has none: process-wide settings would leak into every other task, and tuning such as a chunk size belongs to the pipeline ([ADR-0018](docs/adr/0018-pandas-is-the-in-process-default-engine-without-settings.md)).

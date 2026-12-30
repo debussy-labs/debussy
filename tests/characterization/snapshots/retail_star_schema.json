@@ -1,0 +1,556 @@
+{
+  "catchup": false,
+  "dag_id": "retail_star_schema",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "The star schema of the shop, from its raw tables",
+  "end_date": null,
+  "max_active_runs": 1,
+  "schedule": null,
+  "start_date": "2026-01-01T00:00:00+00:00",
+  "tags": [
+    "framework:debussy",
+    "layer:enhanced",
+    "project:example",
+    "type:transformation"
+  ],
+  "task_groups": {
+    "TransformationMovement_customers": {
+      "parent_group": null
+    },
+    "TransformationMovement_customers.EndPhrase": {
+      "parent_group": "TransformationMovement_customers"
+    },
+    "TransformationMovement_customers.StartPhrase": {
+      "parent_group": "TransformationMovement_customers"
+    },
+    "TransformationMovement_customers.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_customers.StartPhrase"
+    },
+    "TransformationMovement_customers.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_customers"
+    },
+    "TransformationMovement_dim_customer": {
+      "parent_group": null
+    },
+    "TransformationMovement_dim_customer.EndPhrase": {
+      "parent_group": "TransformationMovement_dim_customer"
+    },
+    "TransformationMovement_dim_customer.StartPhrase": {
+      "parent_group": "TransformationMovement_dim_customer"
+    },
+    "TransformationMovement_dim_customer.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_dim_customer.StartPhrase"
+    },
+    "TransformationMovement_dim_customer.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_dim_customer"
+    },
+    "TransformationMovement_dim_product": {
+      "parent_group": null
+    },
+    "TransformationMovement_dim_product.EndPhrase": {
+      "parent_group": "TransformationMovement_dim_product"
+    },
+    "TransformationMovement_dim_product.StartPhrase": {
+      "parent_group": "TransformationMovement_dim_product"
+    },
+    "TransformationMovement_dim_product.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_dim_product.StartPhrase"
+    },
+    "TransformationMovement_dim_product.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_dim_product"
+    },
+    "TransformationMovement_fact_sales": {
+      "parent_group": null
+    },
+    "TransformationMovement_fact_sales.EndPhrase": {
+      "parent_group": "TransformationMovement_fact_sales"
+    },
+    "TransformationMovement_fact_sales.StartPhrase": {
+      "parent_group": "TransformationMovement_fact_sales"
+    },
+    "TransformationMovement_fact_sales.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_fact_sales.StartPhrase"
+    },
+    "TransformationMovement_fact_sales.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_fact_sales"
+    },
+    "TransformationMovement_order_items": {
+      "parent_group": null
+    },
+    "TransformationMovement_order_items.EndPhrase": {
+      "parent_group": "TransformationMovement_order_items"
+    },
+    "TransformationMovement_order_items.StartPhrase": {
+      "parent_group": "TransformationMovement_order_items"
+    },
+    "TransformationMovement_order_items.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_order_items.StartPhrase"
+    },
+    "TransformationMovement_order_items.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_order_items"
+    },
+    "TransformationMovement_orders": {
+      "parent_group": null
+    },
+    "TransformationMovement_orders.EndPhrase": {
+      "parent_group": "TransformationMovement_orders"
+    },
+    "TransformationMovement_orders.StartPhrase": {
+      "parent_group": "TransformationMovement_orders"
+    },
+    "TransformationMovement_orders.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_orders.StartPhrase"
+    },
+    "TransformationMovement_orders.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_orders"
+    },
+    "TransformationMovement_products": {
+      "parent_group": null
+    },
+    "TransformationMovement_products.EndPhrase": {
+      "parent_group": "TransformationMovement_products"
+    },
+    "TransformationMovement_products.StartPhrase": {
+      "parent_group": "TransformationMovement_products"
+    },
+    "TransformationMovement_products.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_products.StartPhrase"
+    },
+    "TransformationMovement_products.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_products"
+    }
+  },
+  "tasks": {
+    "TransformationMovement_customers.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_customers.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_customers.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_customers.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_customers.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_customers.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_customers.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_customers.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_customers.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_customers.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_trusted",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_customers"
+            },
+            "query": "-- The raw table keeps every version of a row that the loads brought: keep the last one.\nSELECT\n  customer_id,\n  name,\n  email,\n  segment,\n  created_at,\n  updated_at,\n  deleted_at\nFROM (\n  SELECT\n    customer_id,\n    name,\n    email,\n    segment,\n    created_at,\n    updated_at,\n    deleted_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id\n      ORDER BY _ts_ingestion DESC, _ts_window_start DESC\n    ) AS version_number\n  FROM debussy_raw.sqlite_retail_customers\n) versions\nWHERE version_number = 1\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_customers.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_dim_customer.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_dim_customer.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_dim_customer.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_dim_customer.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_customers.EndPhrase.EndMotif"
+      ]
+    },
+    "TransformationMovement_dim_customer.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_dim_customer.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_dim_customer.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_dim_customer.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_dim_customer"
+            },
+            "query": "SELECT\n  customer_id,\n  name AS customer_name,\n  segment,\n  CAST(created_at AS DATE) AS customer_since,\n  CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END AS is_active\nFROM debussy_trusted.retail_customers\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_dim_product.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_dim_product.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_product.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_dim_product.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_dim_product.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_products.EndPhrase.EndMotif"
+      ]
+    },
+    "TransformationMovement_dim_product.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_dim_product.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_product.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_dim_product.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_dim_product.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_dim_product"
+            },
+            "query": "SELECT\n  product_id,\n  name AS product_name,\n  price AS current_price\nFROM debussy_trusted.retail_products\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_product.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_fact_sales.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_fact_sales.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_sales.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_fact_sales.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_fact_sales.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_dim_customer.EndPhrase.EndMotif",
+        "TransformationMovement_dim_product.EndPhrase.EndMotif",
+        "TransformationMovement_order_items.EndPhrase.EndMotif",
+        "TransformationMovement_orders.EndPhrase.EndMotif"
+      ]
+    },
+    "TransformationMovement_fact_sales.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_fact_sales.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_sales.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_fact_sales.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_fact_sales.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_refined",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_fact_sales"
+            },
+            "query": "-- One row per item of an order. The shop keeps no price in the item, so the amount is at\n-- the current price of the product. A cancelled order is not a sale.\nSELECT\n  i.order_item_id,\n  o.order_id,\n  c.customer_id,\n  p.product_id,\n  CAST(o.created_at AS DATE) AS order_date,\n  i.quantity,\n  i.quantity * p.current_price AS amount\nFROM debussy_trusted.retail_order_items i\nJOIN debussy_trusted.retail_orders o ON o.order_id = i.order_id\nJOIN debussy_refined.retail_dim_customer c ON c.customer_id = o.customer_id\nJOIN debussy_refined.retail_dim_product p ON p.product_id = i.product_id\nWHERE o.status <> 'cancelled'\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_fact_sales.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_order_items.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_order_items.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_order_items.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_order_items.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_order_items.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_order_items.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_order_items.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_order_items.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_order_items.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_order_items.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_trusted",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_order_items"
+            },
+            "query": "-- The raw table keeps every version of a row that the loads brought: keep the last one.\nSELECT\n  order_item_id,\n  order_id,\n  product_id,\n  quantity,\n  created_at,\n  updated_at\nFROM (\n  SELECT\n    order_item_id,\n    order_id,\n    product_id,\n    quantity,\n    created_at,\n    updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY order_item_id\n      ORDER BY _ts_ingestion DESC, _ts_window_start DESC\n    ) AS version_number\n  FROM debussy_raw.sqlite_retail_order_items\n) versions\nWHERE version_number = 1\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_order_items.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_orders.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_orders.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_orders.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_orders.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_orders.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_orders.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_orders.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_orders.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_orders.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_orders.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_trusted",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_orders"
+            },
+            "query": "-- The raw table keeps every version of a row that the loads brought: keep the last one.\nSELECT\n  order_id,\n  customer_id,\n  status,\n  created_at,\n  updated_at\nFROM (\n  SELECT\n    order_id,\n    customer_id,\n    status,\n    created_at,\n    updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY order_id\n      ORDER BY _ts_ingestion DESC, _ts_window_start DESC\n    ) AS version_number\n  FROM debussy_raw.sqlite_retail_orders\n) versions\nWHERE version_number = 1\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_orders.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_products.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_products.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_products.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_products.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_products.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_products.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_products.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigSqlTransformation name=retail_star_schema>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_products.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_products.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_products.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_trusted",
+              "projectId": "my-gcp-project",
+              "tableId": "retail_products"
+            },
+            "query": "-- The raw table keeps every version of a row that the loads brought: keep the last one.\nSELECT\n  product_id,\n  name,\n  price,\n  created_at,\n  updated_at\nFROM (\n  SELECT\n    product_id,\n    name,\n    price,\n    created_at,\n    updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY product_id\n      ORDER BY _ts_ingestion DESC, _ts_window_start DESC\n    ) AS version_number\n  FROM debussy_raw.sqlite_retail_products\n) versions\nWHERE version_number = 1\n",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_products.StartPhrase.StartMotif.log_input"
+      ]
+    }
+  }
+}

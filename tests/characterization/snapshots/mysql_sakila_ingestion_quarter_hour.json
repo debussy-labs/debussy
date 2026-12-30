@@ -4,7 +4,7 @@
   "default_args": {
     "owner": "debussy"
   },
-  "description": "Mysql ingestion for sakila sample relational database.",
+  "description": "The rentals of sakila, in MySQL.",
   "end_date": "2006-02-24T00:00:00+00:00",
   "max_active_runs": 1,
   "schedule": "*/15 * * * *",

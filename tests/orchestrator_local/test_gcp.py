@@ -19,37 +19,9 @@ from debussy.orchestrator.local.actions import begin
 from debussy.provider.cloud.gcp import credentials as gcp_credentials
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
 from debussy.provider.cloud.gcp.dataproc import client as gcp_dataproc
+from tests.fakes import FakeBigQuery
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-class FakeJob:
-    def __init__(self, job_id):
-        self.job_id = job_id
-        self.waited = False
-
-    def result(self):
-        self.waited = True
-
-
-class FakeBigQuery:
-    def __init__(self, project="proj", location=None, conflict=False):
-        self.project = project
-        self.location = location
-        self.conflict = conflict
-        self.jobs, self.created, self.updated = [], [], []
-
-    def create_job(self, configuration):
-        self.jobs.append(configuration)
-        return FakeJob(f"job_{len(self.jobs)}")
-
-    def create_table(self, table):
-        if self.conflict:
-            raise Conflict("exists")
-        self.created.append(table)
-
-    def update_table(self, table, fields):
-        self.updated.append((table, fields))
 
 
 @pytest.fixture

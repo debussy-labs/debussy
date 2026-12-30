@@ -10,8 +10,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from debussy.core.config.environment import ConfigEnvironment
+from debussy.provider.platform.actian.data_platform import comments, warehouse
 from debussy.provider.platform.actian.data_platform import sql as db
-from debussy.provider.platform.actian.data_platform import warehouse
 
 TABLE = "my-db.debussy_raw.film_actor"
 COLUMNS = [
@@ -59,8 +59,19 @@ class FakeDatabase:
         self.committed = False
         self.extract_rows = []
         self.extract_columns = []
+        #: Column (``None`` for the table), short remark and long remark.
+        self.comments = []
+        #: The columns of the query, and of each table (``sql.table_layout``).
+        self.query_layout = []
+        self.layouts = {}
 
     def answer(self, statement, parameters):
+        if "column_length" in statement:
+            schema, table = parameters
+            name = f"{schema}.{table}".lower()
+            if "debussy_query_" in name:
+                return list(self.query_layout), -1
+            return list(self.layouts.get(name, [])), -1
         if "FROM iicolumns" in statement:
             schema, table = parameters
             return list(self.tables.get(f"{schema}.{table}".lower(), [])), -1
@@ -68,6 +79,10 @@ class FakeDatabase:
             return ([(1,)] if parameters[0] in self.schemas else []), -1
         if "partition_type, partition_field" in statement:
             return ([self.partitioning] if self.partitioning else []), -1
+        if "FROM iidb_comments" in statement:
+            return [row[1:] for row in self.comments if row[0] is None], -1
+        if "FROM iidb_subcomments" in statement:
+            return [row for row in self.comments if row[0] is not None], -1
         if statement.startswith("SELECT count(*)"):
             return [(0,)], -1
         if statement.startswith("SELECT * FROM"):
@@ -212,6 +227,121 @@ def test_an_existing_table_is_kept(database):
         )
 
 
+def test_comments_follow_the_physical_table_and_escape_the_text(user_database, caplog):
+    column = {"name": 'actor"id', "type": "BIGINT", "description": "Actor's id"}
+    warehouse.create_table(
+        TABLE, [column], type_system="iso", description="Films and actors"
+    )
+    assert user_database.statements[-2:] == [
+        """COMMENT ON TABLE "debussy"."raw__film_actor" IS 'Films and actors'""",
+        """COMMENT ON COLUMN "debussy"."raw__film_actor"."actor""id" IS 'Actor''s id'""",
+    ]
+    user_database.tables["debussy.raw__film_actor"] = [(column["name"], "BIGINT")]
+    user_database.statements.clear()
+    warehouse.update_table(
+        TABLE,
+        [{**column, "description": "aé" + "é" * 799 + "private"}],
+        type_system="iso",
+        description="",
+    )
+    assert [s for s in user_database.statements if s.startswith("COMMENT")] == [
+        """COMMENT ON COLUMN "debussy"."raw__film_actor"."actor""id" IS '"""
+        + "a"
+        + "é" * 799
+        + "'"
+    ]
+    assert "1600" in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_comment_failure_keeps_the_schema_change(database, monkeypatch, caplog):
+    commits_before_comment = []
+
+    def answer(statement, parameters):
+        if statement.startswith("COMMENT ON"):
+            commits_before_comment.append(database.committed)
+            raise PermissionError("private note")
+        return [], -1
+
+    monkeypatch.setattr(database, "answer", answer)
+    result = warehouse.create_table(
+        TABLE, COLUMNS, type_system="iso", description="private note"
+    )
+    assert result == "debussy_raw.film_actor"
+    assert commits_before_comment == [True]
+    assert "comment" in caplog.text
+    assert "private note" not in caplog.text
+
+
+def test_a_failed_comment_does_not_lose_the_others(database, monkeypatch, caplog):
+    kept, pending = [], []
+
+    def answer(statement, parameters):
+        if statement.startswith("COMMENT ON"):
+            if '"last_update"' in statement:
+                raise PermissionError("private note")
+            pending.append(statement)
+        return [], -1
+
+    def commit():
+        kept.extend(pending)
+        pending.clear()
+
+    monkeypatch.setattr(database, "answer", answer)
+    monkeypatch.setattr(database, "commit", commit)
+    monkeypatch.setattr(database, "rollback", pending.clear)
+    columns = [{**column, "description": "private note"} for column in COLUMNS]
+    warehouse.create_table(TABLE, columns, type_system="iso", description="Films")
+    table = '"debussy_raw"."film_actor"'
+    assert kept == [
+        f"COMMENT ON TABLE {table} IS 'Films'",
+        f"COMMENT ON COLUMN {table}.\"actor_id\" IS 'private note'",
+        f"COMMENT ON COLUMN {table}.\"_hash_key\" IS 'private note'",
+    ]
+    assert "of column last_update" in caplog.text
+    assert "actor_id" not in caplog.text
+    assert "private note" not in caplog.text
+
+
+def test_only_the_comments_that_changed_are_set(database):
+    database.tables["debussy_raw.film_actor"] = [(c["name"], "BIGINT") for c in COLUMNS]
+    database.comments = [
+        (None, "", "Films  "),
+        ("actor_id  ", None, "A key"),
+        ("last_update", "Before", None),
+    ]
+    columns = [
+        {**column, "description": text}
+        for column, text in zip(COLUMNS, ("A key", "After", "A hash"), strict=True)
+    ]
+    warehouse.update_table(TABLE, columns, type_system="iso", description="Films")
+    assert [s for s in database.statements if s.startswith("COMMENT")] == [
+        """COMMENT ON COLUMN "debussy_raw"."film_actor"."last_update" IS 'After'""",
+        """COMMENT ON COLUMN "debussy_raw"."film_actor"."_hash_key" IS 'A hash'""",
+    ]
+
+
+def test_every_comment_is_set_when_the_catalog_cannot_be_read(database, monkeypatch):
+    def denied(*args):
+        raise PermissionError
+
+    monkeypatch.setattr(comments, "read", denied)
+    warehouse.create_table(TABLE, COLUMNS, type_system="iso", description="Films")
+    assert database.statements[-1].startswith("COMMENT ON TABLE")
+
+
+def test_a_lost_connection_for_the_comments_keeps_the_table(
+    database, monkeypatch, caplog
+):
+    connections = iter([database])
+    monkeypatch.setattr(db, "open_connection", lambda connection_id: next(connections))
+    assert (
+        warehouse.create_table(TABLE, COLUMNS, type_system="iso", description="Films")
+        == "debussy_raw.film_actor"
+    )
+    assert "Could not set the table and column comments" in caplog.text
+
+
 def test_external_tables_read_their_prefix_with_spark(database):
     database.schemas.add("debussy_raw")
     warehouse.create_table(
@@ -234,6 +364,22 @@ def test_update_table_adds_new_columns(database):
         "TIMESTAMP WITH TIME ZONE",
         'ALTER TABLE "debussy_raw"."film_actor" ADD COLUMN "_hash_key" VARCHAR(4000)',
     ]
+
+
+def test_a_load_that_creates_the_table_keeps_column_descriptions(database, monkeypatch):
+    reads = iter([[], [("amount", "BIGINT")]])
+    monkeypatch.setattr(db, "table_columns", lambda *args: next(reads))
+    database.schemas.add("debussy_raw")
+    rows = warehouse.load(
+        "p.debussy_raw.orders",
+        "gs://vault/orders/*.parquet",
+        columns=[{"name": "amount", "type": "BIGINT", "description": "US cents"}],
+        type_system="iso",
+    )
+    assert rows == "5"
+    assert database.statements[-1] == (
+        """COMMENT ON COLUMN "debussy_raw"."orders"."amount" IS 'US cents'"""
+    )
 
 
 def test_load_reads_a_time_as_a_timestamp(database):
@@ -332,7 +478,7 @@ def test_query_into_a_new_table(database):
     assert rows == "5"
     assert (
         'CREATE TABLE "reverse_etl"."films" AS SELECT * FROM (SELECT actor_id, '
-        "count(*) AS films FROM debussy_raw.film_actor GROUP BY 1) debussy_query "
+        "count(*) AS films FROM debussy_raw.film_actor GROUP BY 1 ) debussy_query "
         "WHERE 1 = 0"
     ) in database.statements
     assert database.statements[-1].startswith(
@@ -405,6 +551,52 @@ def test_query_truncates_only_its_partition(database, monkeypatch):
         partition="20060215",
     )
     assert calls == [("reverse_etl", "films", "20060215", "truncate")]
+
+
+LAYOUT = [("a", "INTEGER ", 4, 0, "N"), ("b", "VARCHAR", 5, 0, "Y")]
+
+
+def _query_again(database, **more):
+    """The statements of a query into a table that exists, with LAYOUT's columns."""
+    database.tables["trusted.t"] = [("a", "INTEGER"), ("b", "VARCHAR")]
+    database.layouts["trusted.t"] = LAYOUT
+    warehouse.query(
+        sql="SELECT a, b FROM x -- all",
+        destination_table="db.trusted.t",
+        write_mode="truncate",
+        **more,
+    )
+    return [s for s in database.statements if not s.startswith("SELECT")]
+
+
+def test_a_query_with_the_same_columns_keeps_the_table(database):
+    database.query_layout = LAYOUT
+    created, dropped, *writes = _query_again(database)
+    probe = created.split()[2]
+    assert probe.startswith('"trusted"."debussy_query_')
+    assert dropped == f"DROP TABLE {probe}"
+    assert writes == [
+        'DELETE FROM "trusted"."t"',
+        'INSERT INTO "trusted"."t" ("a", "b") SELECT * FROM '
+        "(SELECT a, b FROM x -- all ) debussy_query",
+    ]
+
+
+def test_a_query_with_other_columns_replaces_the_table(database):
+    """As on BigQuery: a column in another order or of another type is not mixed up."""
+    database.query_layout = LAYOUT[::-1]
+    statements = _query_again(database)
+    assert statements[2] == 'DROP TABLE "trusted"."t"'
+    assert statements[-3].startswith('CREATE TABLE "trusted"."t" AS SELECT * FROM')
+    assert statements[-1].startswith('INSERT INTO "trusted"."t" SELECT * FROM')
+
+
+def test_a_query_into_a_partition_writes_its_columns_by_name(database, monkeypatch):
+    monkeypatch.setattr(db, "prepare_write", lambda *args: None)
+    database.query_layout = LAYOUT[::-1]
+    statements = _query_again(database, partition="20060215")
+    assert 'DROP TABLE "trusted"."t"' not in statements
+    assert statements[-1].startswith('INSERT INTO "trusted"."t" ("b", "a") SELECT')
 
 
 def test_external_tables_read_s3_through_s3a():
@@ -520,7 +712,7 @@ def test_query_and_extract_use_the_users_schema(user_database, tmp_path):
         write_mode="empty",
     )
     assert (
-        'CREATE TABLE "debussy"."reverse_etl__films" AS SELECT * FROM (SELECT 1 AS a)'
+        'CREATE TABLE "debussy"."reverse_etl__films" AS SELECT * FROM (SELECT 1 AS a )'
         " debussy_query WHERE 1 = 0"
     ) in user_database.statements
     user_database.extract_columns = ["a"]
@@ -596,7 +788,7 @@ def test_the_reverse_etl_query_reads_the_users_schema(user_database):
     )
     assert (
         'INSERT INTO "debussy"."reverse_etl__films" SELECT * FROM (SELECT actor_id, '
-        'count(*) AS films FROM "debussy"."raw__film_actor" GROUP BY actor_id) '
+        'count(*) AS films FROM "debussy"."raw__film_actor" GROUP BY actor_id ) '
         "debussy_query"
     ) in user_database.statements
 

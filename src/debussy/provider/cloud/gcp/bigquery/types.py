@@ -6,6 +6,10 @@ of a REST table schema.
 """
 
 from debussy.core.contracts import types
+from debussy.core.contracts.actions.warehouse import fit_description
+
+#: BigQuery TableFieldSchema.description, including nested fields.
+COLUMN_DESCRIPTION_LIMIT = 1024
 
 #: BigQuery type name -> the ISO type with its meaning.
 ISO_TYPES = {
@@ -85,6 +89,12 @@ def field(column: dict) -> dict:
     else:
         raise types.unsupported(column, f"BigQuery has no type for {kind}")
     result = {**column, **mapped}
+    if column.get("description") is not None:
+        text = fit_description(column["description"], COLUMN_DESCRIPTION_LIMIT)
+        if text is None:
+            del result["description"]
+        else:
+            result["description"] = text
     if column.get("fields"):
         result["fields"] = [field(inner) for inner in column["fields"]]
     return result

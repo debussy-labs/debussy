@@ -11,12 +11,15 @@ from debussy.cli.errors import CliError
 from debussy.cli.new.pipeline import (
     PIPELINE_FILE,
     Request,
+    check_options,
+    clean_query,
     connection_help,
     identifier,
+    one_option,
+    read_query_file,
     yaml_block,
     yaml_quoted,
 )
-from debussy.cli.new.synthetic import OPTIONS as SYNTHETIC_OPTIONS
 from debussy.cli.schema.definition import yaml_scalar
 from debussy.pipeline.reverse_etl.motif.storage_to_storage import FILE_DESTINATIONS
 from debussy.registry.providers import declared
@@ -26,6 +29,10 @@ TO_DATABASE = "reverse_etl_warehouse_to_rdbms"
 _LOCAL = "local"
 _FORMATS = ("CSV", "PARQUET")
 _QUERY_OPTIONS = ("query", "query_file", "table")
+_OPTIONS = (
+    *_QUERY_OPTIONS,
+    *("destination_type", "destination", "connection", "format", "delimiter"),
+)
 _CONNECTION_EXAMPLE = (
     '{{"type": "{type}", "host": "...", "user": "...", "password": "..."}}'
 )
@@ -62,10 +69,7 @@ def write(request: Request) -> dict[str, str]:
         )
     defaults = request.args.movement_defaults or {}
     for options in (defaults, *(request.args.movements or [])):
-        for option in SYNTHETIC_OPTIONS:
-            if option in options:
-                shown = option.replace("_", "-")
-                raise CliError(f"--{shown} is for synthetic_to_rdbms")
+        check_options(request.type, options, _OPTIONS)
     given = request.args.movements or _asked(request)
     movements = [_movement(request, {**defaults, **options}) for options in given]
     names = [movement.name.lower() for movement in movements]
@@ -163,13 +167,10 @@ def _destination_form(kind: str, to_database: bool) -> str:
 
 
 def _query(name: str, options: dict, request: Request) -> str:
-    given = [option for option in _QUERY_OPTIONS if options.get(option)]
-    if len(given) > 1:
-        shown = ", ".join(f"--{option.replace('_', '-')}" for option in given)
-        raise CliError(f"{name}: give only one of {shown}")
-    if options.get("query_file"):
-        text = Path(options["query_file"]).expanduser().read_text(encoding="utf-8")
-    elif options.get("table"):
+    given = one_option(name, options, _QUERY_OPTIONS)
+    if given == "query_file":
+        text = read_query_file(options["query_file"])
+    elif given == "table":
         text = _whole_table(options["table"])
     else:
         text = options.get("query") or request.questions.require(
@@ -178,10 +179,7 @@ def _query(name: str, options: dict, request: Request) -> str:
         )
         if len(text.split()) == 1:
             text = _whole_table(text)
-    text = text.strip().rstrip(";").rstrip()
-    if not text:
-        raise CliError(f"{name}: the query is empty")
-    return text
+    return clean_query(name, text)
 
 
 def _whole_table(table: str) -> str:

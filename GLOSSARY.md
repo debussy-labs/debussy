@@ -37,7 +37,11 @@ The model's public verb ([ADR-0034](docs/adr/0034-play-is-the-models-public-verb
 
 ### Pipeline type
 
-A family of compositions that Debussy ships: data ingestion, data transformation, reverse ETL and [data generation](#data-generation), one package each under `src/debussy/pipeline/`. Each package holds its compositions, configs, movements, phrases and motifs.
+A family of compositions that Debussy ships: data ingestion, [data transformation](#data-transformation), reverse ETL and [data generation](#data-generation), one package each under `src/debussy/pipeline/`. Each package holds its compositions, configs, movements, phrases and motifs.
+
+### Data transformation
+
+The pipeline type that writes tables from others of the same warehouse: with a dbt project (`dbt_transformation`), or with one `SELECT` per table (`sql_transformation`, [ADR-0047](docs/adr/0047-sql-transformations-run-on-the-warehouse-without-dbt.md)).
 
 ### Data generation
 

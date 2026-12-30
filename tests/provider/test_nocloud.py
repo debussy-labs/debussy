@@ -3,8 +3,10 @@ directory for Cloud Storage and DuckDB for BigQuery."""
 
 import json
 import sqlite3
+from decimal import Decimal
 from importlib import import_module
 from pathlib import Path
+from shutil import copytree
 
 import pytest
 
@@ -22,7 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"
 
 COLUMNS = [
-    {"name": "id", "type": "INT64", "description": "ignored"},
+    {"name": "id", "type": "INT64", "description": "Row number"},
     {"name": "ts", "type": "TIMESTAMP"},
     {"name": "tags", "type": "STRING", "mode": "REPEATED"},
 ]
@@ -219,6 +221,54 @@ def test_create_and_update_tables(lake):
         warehouse.update_table("proj.raw.missing", COLUMNS)
 
 
+def test_table_and_column_descriptions(lake):
+    table = "p.raw.orders"
+    comments = "SELECT comment FROM duckdb_tables() WHERE table_name='orders'"
+    fields = (
+        "SELECT comment FROM duckdb_columns() "
+        "WHERE table_name='orders' ORDER BY column_index"
+    )
+    amount = {"name": 'sale"amount', "type": "INTEGER", "description": "Order's total"}
+    warehouse.create_table(
+        table, [amount], type_system="iso", description="Today's orders"
+    )
+    assert query(comments) == [("Today's orders",)]
+    assert query(fields) == [("Order's total",)]
+    warehouse.create_table(
+        table, [amount], type_system="iso", description="Not applied"
+    )
+    assert query(comments) == [("Today's orders",)]
+
+    updated = [
+        {**amount, "description": "In cents"},
+        {"name": "unit", "type": "VARCHAR", "description": "€ or $"},
+    ]
+    warehouse.update_table(table, updated, type_system="iso", description="Paid orders")
+    warehouse.update_table(
+        table, [{**amount, "description": ""}], type_system="iso", description="  "
+    )
+    assert query(comments) == [("Paid orders",)]
+    assert query(fields) == [("In cents",), ("€ or $",)]
+
+
+def test_an_unsupported_comment_does_not_stop_a_load(lake, caplog):
+    # A view over a file only has the columns of that file.
+    write_parquet(lake, "b/e/part.parquet", {"id": [1]})
+    warehouse.create_table(
+        "p.raw.e",
+        [{"name": "missing", "type": "INTEGER", "description": "internal note"}],
+        type_system="iso",
+        description="View of the data",
+        external={"source_uri_prefix": "gs://b/e"},
+    )
+    assert "comment" in caplog.text
+    assert "internal note" not in caplog.text
+    assert query("SELECT id FROM raw.e") == [(1,)]
+    assert query("SELECT comment FROM duckdb_views() WHERE view_name='e'") == [
+        ("View of the data",)
+    ]
+
+
 def test_an_external_table_is_a_view_over_the_files(lake):
     write_parquet(lake, "b/e/_load_flag=full/part.parquet", {"id": [1, 2]})
     external = {"source_uri_prefix": "gs://b/e", "hive_partitioning": True}
@@ -400,9 +450,14 @@ def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):
         monkeypatch.setenv(variable, "")
         monkeypatch.delenv(variable)
     monkeypatch.chdir(tmp_path)
+    pipeline = copytree(EXAMPLE, tmp_path / "ingestion")
+    schema = pipeline / "table_schemas/sqlite_sakila_film_actor.yaml"
+    original = schema.read_text()
     args = [
         "run",
-        str(EXAMPLE / "composition.yaml"),
+        str(pipeline / "composition.yaml"),
+        "--env",
+        str(REPO_ROOT / "examples/environment.yaml"),
         "--root",
         str(REPO_ROOT),
         "--logical-date",
@@ -416,8 +471,16 @@ def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):
         "-q",
     ]
 
-    for _ in range(2):  # a rerun replaces the partition
+    for description in ("Credits", "Film credits"):  # a rerun replaces the partition
+        schema.write_text(f"description: {description}\n" + original)
         assert main(args) == 0, capsys.readouterr()
+        assert query(
+            "SELECT comment FROM duckdb_tables() WHERE table_name='sqlite_sakila_film_actor'"
+        ) == [(description,)]
+        assert query(
+            "SELECT comment FROM duckdb_columns() "
+            "WHERE table_name='sqlite_sakila_film_actor' AND column_name='actor_id'"
+        ) == [("A foreign key identifying the actor",)]
 
     files = sorted((tmp_path / "lake").rglob("*.parquet"))
     assert files
@@ -458,6 +521,29 @@ def test_query_truncates_only_its_partition(lake):
         ("20220101",),
         ("20220102",),
     ]
+
+
+def test_query_truncate_replaces_the_columns_of_the_table(lake):
+    def replace(sql):
+        return warehouse.query(sql, "p.out.t", write_mode="truncate")
+
+    replace("SELECT 1 AS a, 'x' AS b")
+    replace("SELECT 'y' AS b, 1.5 AS a, 2 AS c -- a comment on the last line")
+    assert query("SELECT * FROM out.t") == [("y", Decimal("1.5"), 2)]
+
+
+@pytest.mark.parametrize("partition", [None, "20220101"])
+def test_a_query_that_fails_leaves_the_table_as_it_was(lake, partition):
+    write = {
+        "destination_table": "p.out.t",
+        "write_mode": "truncate",
+        "partitioning": {"type": "DAY", "field": "d"},
+        "partition": partition,
+    }
+    warehouse.query("SELECT '1' AS a, DATE '2022-01-01' AS d", **write)
+    with pytest.raises(duckdb.ConversionException):
+        warehouse.query("SELECT CAST('x' AS INT) AS a, DATE '2022-01-01' AS d", **write)
+    assert query("SELECT a FROM out.t") == [("1",)]
 
 
 def test_the_logical_date_partition_of_each_partition_type():

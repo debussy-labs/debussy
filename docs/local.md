@@ -90,7 +90,7 @@ shop/
 
 ### `debussy new pipeline <id>`
 
-It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `sql_transformation`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
 
 **An `rdbms_ingestion`** is written from the source, over its read-only connection:
 
@@ -98,6 +98,22 @@ It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type`
 - The tables: `--tables orders,sales.items`, or the ones you choose from the source's list. `--schema` names their schema. With `--no-input` and no `--tables`, every table.
 - Each table is loaded incrementally by a timestamp column: `updated_at`, `last_update`, `modified_at`, `last_modified` or `created_at`, else the first timestamp. It asks for another one, or `full`. A table without a timestamp gets a full load.
 - It writes a movement per table, with the extraction query and the partitions, and its [table definition](#table-definitions-from-the-source). A schedule that runs more than once a day gets partitions by hour, so that a run does not replace the one before it. One that runs more than once an hour gets a warning, since its runs share a partition.
+
+**A [`sql_transformation`](#sql-transformations)** is written from the raw tables of an ingestion, from your own SQL, or from both:
+
+```bash
+debussy new pipeline shop_trusted --type sql_transformation \
+  --from-pipeline shop_orders \
+  --movement orders --key order_id \
+  --movement customer_orders --query-file customer_orders.sql
+```
+
+- `--from-pipeline` is an ingestion of the project, by its id or its YAML file. Each of its raw tables gets a movement, whose `SELECT` names the columns of the table definition, in the warehouse's SQL. The command does not connect to the warehouse.
+- **The last version of each row**: a raw table keeps what every load brought. When each load brings the whole table, the `SELECT` reads the last one. After incremental loads, it keeps the last row of each key, and the ingestion does not record the key: give it with `--key A,B`, after a `--movement` with the table's name or, for every table, before the first `--movement`. Without it, the command asks, and proposes a column such as `id` or `order_id`. With `--no-input` it does not guess: the `SELECT` gets a `TODO` and reads every version.
+- Any other `--movement` is a table from your SQL, such as a join or a metric, with `--query` or `--query-file`. One with the name of a raw table replaces its `SELECT`.
+- `--destination` is the table to write. The default is the movement's name in the trusted dataset, `${DEBUSSY__TRUSTED_DATASET}`.
+- Each `SELECT` is written to its own file, `sql/<movement>.sql`; a `--query-file` is copied there. The order of the movements is not asked: it comes from the SQL.
+- The two pipelines do not wait for each other: give this one a `--schedule` after the ingestion ends.
 
 **A reverse ETL** is written from a template, in the SQL of the environment's warehouse. The query is yours, and the pipeline keeps its rows with the run's date and reads the last ones back, so a run sends one version of its date's rows ([ADR-0022](adr/0022-backend-neutral-reverse-etl-idempotent-per-run-date.md)). Name each movement with `--movement NAME`; the options after it are its own, and the ones before the first `--movement` are of all:
 
@@ -174,6 +190,36 @@ What each database says differs:
 - **SQLite** gives a type only to a column straight from a table: an expression gets a `# TODO`.
 - **MySQL** and **PostgreSQL** are read with the drivers of their extras (PyMySQL and psycopg 3). A PostgreSQL `numeric` expression has no precision: cast it in the query.
 - **Ingres** gives the comments, and tells an `INGRESDATE` from a timestamp, only for a query of one table.
+
+### Table and column descriptions
+
+A table definition can tell a reader what one row represents and what a value measures. For example, in a movement's `raw_table_definition` file a table and one of its fields might look like this.
+
+```yaml
+type_system: iso
+description: One row per paid order
+fields:
+  - name: amount
+    data_type: BIGINT
+    description: Order amount in US cents
+```
+
+Debussy applies descriptions when it creates or updates a table on BigQuery, DuckDB or Actian. A blank string requests no change. Keep descriptions you need in the definition. Replacing a warehouse table or its schema can discard comments added in the warehouse itself.
+
+**Generate a definition.** For a plain query of one table, `debussy new pipeline` and `debussy schema generate` take its comment from the source catalog when available. On PostgreSQL, `FROM ONLY public.orders` uses the comment on `public.orders`. A join or subquery does not supply a table description. Review generated text before committing it, especially if the source has private notes. SQLite has no catalog comments.
+
+**Read comments on every run.** By default the movement uses only its definition. To fill missing descriptions from the catalog without putting them in the file, opt in on an individual `rdbms_ingestion` movement.
+
+```yaml
+movements:
+  - name: orders
+    descriptions: source
+    # Keep the movement's query, table definition and partitioning here.
+```
+
+After the load, a task on the local orchestrator or Airflow reads the source metadata with the source connection and updates the raw table. The task needs the source's Python driver even for a Spark extraction. It refreshes source descriptions when they change. A description already in the definition, including a generated one, takes precedence. Omit that key to follow the source again.
+
+Only enable this for comments suitable for everyone who can read the warehouse. Missing catalog access or a failed comment lookup produces a warning and leaves the load in place. Actian takes up to 1,600 bytes per comment, which is fewer characters in a text with accents. BigQuery takes 16,384 for a table and 1,024 for a column. Debussy shortens longer text with a warning.
 
 ## The local home
 
@@ -289,7 +335,7 @@ warehouse: {type: actian, connection_id: actian_warehouse, catalog: my-database}
 - Queries are Actian SQL (`CURRENT_TIMESTAMP`, not `now()`).
 - Extracts read the rows over the connection and write the files with the platform's credentials (`DEBUSSY__STORAGE_CONNECTION_ID`), as BigQuery shards them (`<name>-000000000000.parquet`), 100,000 rows per file.
 - On Airflow, no provider has Actian operators: the actions run in the task (`DebussyActionOperator`), so the workers need the driver (the Actian Client for ODBC, or Java for JDBC). On Cloud Composer neither can be installed; run Actian pipelines locally or on an Airflow you manage.
-- dbt transformations on Actian are not supported yet: there is no dbt adapter for Actian.
+- dbt transformations on Actian are not supported yet: there is no dbt adapter for Actian. Use a [`sql_transformation`](#sql-transformations).
 
 ## RDBMS ingestion with pandas
 
@@ -428,6 +474,67 @@ A provider of another distribution adds a type by declaring it in `STORAGE_DESTI
 ```bash
 export DEBUSSY__CONNECTION__PARTNER_SFTP='{"host": "sftp.example.com", "user": "etl", "password": "..."}'
 ```
+
+## SQL transformations
+
+A `sql_transformation` pipeline writes tables from the ones already in the warehouse, with SQL alone: no dbt project, no extra. Each movement writes one table, from a `SELECT` that may join any others (the `warehouse.query` action), so it runs on every warehouse, locally and on Airflow ([ADR-0047](adr/0047-sql-transformations-run-on-the-warehouse-without-dbt.md)).
+
+```yaml
+composition_type: sql_transformation
+name: shop_trusted
+pipeline: {id: shop_trusted, schedule: "@daily", start_date: {year: 2026, month: 1, day: 1}}
+movements:
+  - name: customers
+    query: SELECT customer_id, name FROM ${DEBUSSY__RAW_DATASET}.customers
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.customers
+  - name: customer_orders
+    query_file: customer_orders.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.customer_orders
+    partitioning: {type: time, field: order_date, granularity: DAY}
+```
+
+| Key of a movement | What it is |
+| --- | --- |
+| `name` | Letters, digits, `_` and `-` |
+| `query` or `query_file` | The `SELECT`, or a file with it, whose path is relative to the pipeline's folder. Both take the pipeline's templates (`{{ logical_date }}`) and variables (`${DEBUSSY__RAW_DATASET}`, `${NAME\|default}`) |
+| `destination_table` | `<schema>.<table>`; add the catalog in front for one that is not the environment's |
+| `partitioning` | Optional: the time partitioning, with the keys of a table definition. A run then writes one partition |
+| `depends_on` | Optional: a list of movements to run after, for what the SQL does not show |
+
+- **The order comes from the SQL.** A movement whose SQL names the `destination_table` of another runs after it, wherever they are in the YAML; the others may run at the same time on Airflow. `debussy plan` shows the order. Debussy looks for the names, quoted or not, outside strings and comments, and does not parse the SQL: a table read through a view, or named by a `{{ }}` template, needs `depends_on`. A table of the pipeline named without its schema gets a warning.
+- **A run replaces, and never appends**, so running it again is safe. Without `partitioning` it replaces the whole table, with the columns the `SELECT` has now. With it, it replaces the partition of the run's logical date, so the `SELECT` must give the rows of that date only (`WHERE order_date = DATE '{{ ds }}'`), and a new column has to be added to the table first. A query that fails leaves the table as it was.
+- **The SQL is in the warehouse's dialect.** Debussy does not translate it, so another warehouse may need other SQL.
+- **A raw table keeps every version of a row** that incremental loads brought. To keep the last one, number them by the table's key: `ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, _ts_ingestion DESC)`, and take the number 1.
+- `debussy validate` refuses movements that depend on each other in a cycle (or on the table they write), an unknown name in `depends_on`, two movements that write the same table, and `pipeline.split_by_movement: true` when there are dependencies.
+- Data tests, views, merges and incremental models are left out: dbt does them.
+
+A dimensional model is a movement for each dimension and each fact. This one denormalizes the city into the customers, and the sales read the dimension, so they run after it:
+
+```yaml
+movements:
+  - name: fact_sales
+    query: |
+      SELECT i.item_id, o.order_id, c.customer_id, o.order_date, i.quantity * i.price AS amount
+      FROM ${DEBUSSY__TRUSTED_DATASET}.order_items i
+      JOIN ${DEBUSSY__TRUSTED_DATASET}.orders o ON o.order_id = i.order_id
+      JOIN ${DEBUSSY__REFINED_DATASET}.dim_customer c ON c.customer_id = o.customer_id
+    destination_table: ${DEBUSSY__REFINED_DATASET}.fact_sales
+  - name: dim_customer
+    query: |
+      SELECT c.customer_id, c.name, t.city, t.state
+      FROM ${DEBUSSY__TRUSTED_DATASET}.customers c
+      LEFT JOIN ${DEBUSSY__TRUSTED_DATASET}.cities t ON t.city_id = c.city_id
+    destination_table: ${DEBUSSY__REFINED_DATASET}.dim_customer
+```
+
+For a surrogate key, use a hash of the natural key: a sequential number may change in the next run, and the partitions of a fact written before would keep the old one.
+
+Two examples go from the raw tables to a dimensional model, with SQL written for DuckDB, BigQuery and Actian; CI runs them on DuckDB, on both orchestrators:
+
+- **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema) cleans the tables of a shop in the trusted dataset, and joins them into a star schema in the refined one.
+- **Several sources to reconcile**: [`sakila_data_vault`](../examples/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a data vault in the trusted dataset, and [`sakila_star_schema`](../examples/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history.
+
+[`debussy new pipeline --type sql_transformation`](#debussy-new-pipeline-id) writes a first version from the raw tables of an ingestion.
 
 ## dbt transformations
 

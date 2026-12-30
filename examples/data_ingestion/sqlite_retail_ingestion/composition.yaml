@@ -55,6 +55,22 @@ movements:
         }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
         }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
       destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: products
+    extraction_query: >
+      SELECT product_id, name, price, created_at, updated_at
+      FROM products
+      WHERE updated_at < '{{ ${SQLITE_RETAIL_WINDOW_END} }}'
+        AND (updated_at >= '{{ ${SQLITE_RETAIL_WINDOW_START} }}'
+          OR '{{ ${SQLITE_RETAIL_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/sqlite_retail_products.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SQLITE_RETAIL_WINDOW_START}
+        }}/_ts_window_end={{ ${SQLITE_RETAIL_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
   - name: orders
     extraction_query: >
       SELECT order_id, customer_id, status, created_at, updated_at
@@ -64,6 +80,22 @@ movements:
           OR '{{ ${SQLITE_RETAIL_WINDOW_START} }}' = '2026-01-01 00:00:00')
     extract_connection_id: google_cloud_debussy
     raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/sqlite_retail_orders.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SQLITE_RETAIL_WINDOW_START}
+        }}/_ts_window_end={{ ${SQLITE_RETAIL_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: order_items
+    extraction_query: >
+      SELECT order_item_id, order_id, product_id, quantity, created_at, updated_at
+      FROM order_items
+      WHERE updated_at < '{{ ${SQLITE_RETAIL_WINDOW_END} }}'
+        AND (updated_at >= '{{ ${SQLITE_RETAIL_WINDOW_START} }}'
+          OR '{{ ${SQLITE_RETAIL_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/sqlite_retail_order_items.yaml
     data_partitioning:
       storage_partition_schema: >-
         _load_flag=incr/_ts_window_start={{ ${SQLITE_RETAIL_WINDOW_START}

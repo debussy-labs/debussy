@@ -1,4 +1,4 @@
-"""A table definition: its columns and time partitioning.
+"""A table definition: its description, columns and time partitioning.
 
 Pipelines describe them in YAML. The warehouse actions take it as plain params
 (``Table.columns()``, ``Table.partitioning_dict()``); each warehouse maps the column
@@ -31,7 +31,7 @@ class Column:
     """
 
     name: str
-    description: str
+    description: str | None
     type: str
     mode: str = "NULLABLE"
     fields: list["Column"] | None = None
@@ -110,7 +110,7 @@ class TimePartitioning:
     def __post_init__(self):
         type_ = self.type.upper()
         if type_ not in ("DAY", "HOUR", "MONTH", "YEAR"):
-            raise ValueError(f"Invalid type: {type}")
+            raise ValueError(f"Invalid type: {self.type}")
         self.type = type_
 
     def to_dict(self) -> dict:
@@ -166,7 +166,8 @@ class TableSchema:
 @dataclass
 class Table:
     schema: TableSchema
-    partitioning: TimePartitioning
+    partitioning: TimePartitioning | None
+    description: str | None = None
 
     @classmethod
     def load_from_dict(cls, table_dict, source: str = "A table definition"):
@@ -174,7 +175,11 @@ class Table:
         partitioning = None
         if partitioning_dict := table_dict.get("partitioning"):
             partitioning = data_partitioning_factory(partitioning_dict)
-        return cls(schema=schema, partitioning=partitioning)
+        return cls(
+            schema=schema,
+            partitioning=partitioning,
+            description=table_dict.get("description"),
+        )
 
     @classmethod
     def load_from_file(cls, file_path: str):

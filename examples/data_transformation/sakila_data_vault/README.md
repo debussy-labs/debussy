@@ -1,0 +1,101 @@
+# A data vault from three systems, then a star schema
+
+Two `sql_transformation` pipelines, for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
+
+| System | Database | Its tables | Ingestion |
+| --- | --- | --- | --- |
+| Stores (point of sale) | MySQL | stores, staff, inventory, rentals, addresses, cities, countries, and what the stores know of a customer | [`mysql_sakila_ingestion`](../../data_ingestion/mysql_sakila_ingestion) |
+| Film catalog | PostgreSQL | films, actors, categories, languages | [`postgresql_sakila_ingestion`](../../data_ingestion/postgresql_sakila_ingestion) |
+| CRM and billing | SQL Server | customers, payments | [`mssql_sakila_ingestion`](../../data_ingestion/mssql_sakila_ingestion) |
+
+```mermaid
+flowchart LR
+  mysql[("Stores<br/>MySQL")] --> raw[Raw tables]
+  postgresql[("Film catalog<br/>PostgreSQL")] --> raw
+  mssql[("CRM and billing<br/>SQL Server")] --> raw
+  raw --> vault["sakila_data_vault<br/>trusted dataset"]
+  vault --> star["sakila_star_schema<br/>refined dataset"]
+```
+
+1. `sakila_data_vault`, in this folder, reconciles the three in the trusted dataset (`DEBUSSY__TRUSTED_DATASET`).
+2. [`sakila_star_schema`](../sakila_star_schema) reads only the vault, and writes dimensions and facts in the refined dataset (`DEBUSSY__REFINED_DATASET`).
+
+The revenue of a film in a store needs all three: the amount is in the billing, the store in MySQL, and the title in the catalog. For a single source, a vault is more than you need: see [`retail_star_schema`](../retail_star_schema).
+
+## The model
+
+- A **hub** has the keys of one thing, from every system that has them.
+- A **link** has the keys of things that relate. `link_payment_rental` joins the billing to the stores.
+- A **satellite** has every version of what one system says about a key. The customer has two, `sat_customer_crm` and `sat_customer_store`: the vault keeps both, and the star schema chooses.
+- `ref_city` is a reference table: the cities as they are now, with no history.
+
+```mermaid
+erDiagram
+  hub_film ||--o{ link_film_actor : ""
+  hub_actor ||--o{ link_film_actor : ""
+  hub_film ||--o{ link_film_category : ""
+  hub_category ||--o{ link_film_category : ""
+  hub_film ||--o{ link_inventory : ""
+  hub_inventory ||--o{ link_inventory : ""
+  hub_store ||--o{ link_inventory : ""
+  hub_store ||--o{ link_store_address : ""
+  hub_address ||--o{ link_store_address : ""
+  hub_address ||--o{ link_customer_address : ""
+  hub_customer ||--o{ link_customer_address : ""
+  hub_inventory ||--o{ link_rental : ""
+  hub_customer ||--o{ link_rental : ""
+  hub_rental ||--o{ link_rental : ""
+  hub_rental ||--o{ link_payment_rental : ""
+  hub_payment ||--o{ link_payment_rental : ""
+  hub_payment ||--o{ link_payment : ""
+  hub_customer ||--o{ link_payment : ""
+  hub_film ||--o{ sat_film : "catalog"
+  hub_actor ||--o{ sat_actor : "catalog"
+  hub_category ||--o{ sat_category : "catalog"
+  hub_address ||--o{ sat_address : "stores"
+  hub_customer ||--o{ sat_customer_crm : "CRM"
+  hub_customer ||--o{ sat_customer_store : "stores"
+  hub_rental ||--o{ sat_rental : "stores"
+  hub_payment ||--o{ sat_payment : "billing"
+  ref_city ||--o{ sat_address : ""
+```
+
+In the warehouse, the names begin with `sakila_`, such as `sakila_hub_film`. The staff and the languages stay in the raw tables: add them the same way.
+
+## Run it with no database
+
+[`raw_sample.sql`](raw_sample.sql) has a few rows of the raw tables. From the repository root (`pip install -e ".[nocloud]"`):
+
+```bash
+mkdir -p .debussy/local/data
+python -c "import duckdb, sys; duckdb.connect(sys.argv[1]).execute(open(sys.argv[2]).read())" \
+  .debussy/local/data/warehouse.duckdb examples/data_transformation/sakila_data_vault/raw_sample.sql
+
+debussy run examples/data_transformation/sakila_data_vault/composition.yaml --local
+debussy run examples/data_transformation/sakila_star_schema/composition.yaml --local
+
+python -c "import duckdb; print(duckdb.connect('.debussy/local/data/warehouse.duckdb').sql('SELECT customer_id, email, emails_differ, country FROM debussy_refined.sakila_dim_customer ORDER BY 1'))"
+```
+
+The rows show what a vault is for:
+
+- **Two systems disagree**: customer 1 has one email in the CRM and another in the stores. The dimension has the one of the CRM, and `emails_differ` marks the row.
+- **One system is late**: customer 3 is not in the CRM yet, so the dimension has what the stores say, and film 4 is in a store but not in the catalog, so it has no title.
+- **History**: the price of film 1 changed, and `sat_film` has both.
+
+## Run it with the databases
+
+Run the three ingestions first, with all the pipelines of MySQL (daily, hourly and every 15 minutes: the rentals are in the last one). On BigQuery or Actian, use `--env <your environment>` instead of `--local`.
+
+In the sakila databases as they are published, every customer is the same in MySQL and in SQL Server. To see a conflict, change one before the ingestion, and keep its `last_update` in the window that you load:
+
+```sql
+UPDATE customer SET email = 'mary@example.com', last_update = last_update WHERE customer_id = 1;
+```
+
+## How this vault is made
+
+- **It is built again on every run**, since a `sql_transformation` replaces its tables. The history comes from the raw tables, which keep every version of a row: keep them, or the vault loses it.
+- **The keys are the ones of the databases, not hashes of them**, so that the SQL suits every warehouse. This works because the three systems number a customer or a film alike. When yours do not, use the key that both know, such as a document or a code, or keep the key of each system and join them with a same-as link, a table that says which two are the same.
+- `load_date` is when the ingestion ran, and `record_source` the raw table.
+- **The two pipelines do not wait for each other**: schedule the vault for after the ingestions end, and the star for after the vault.

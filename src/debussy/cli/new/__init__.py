@@ -2,9 +2,10 @@
 
 ``new project`` (``project``) writes the folder with its environment file. ``new
 pipeline`` writes a pipeline in it (``pipeline``): an RDBMS ingestion from the tables of
-the source (``ingestion``), a reverse ETL from a template (``reverse_etl``), or synthetic
-data from the tables the user names (``synthetic``). Nothing is written before every
-question has an answer and the source has been read.
+the source (``ingestion``), SQL transformations from the raw tables of an ingestion or
+from the user's SQL (``sql_transformation``), a reverse ETL from a template
+(``reverse_etl``), or synthetic data from the tables the user names (``synthetic``).
+Nothing is written before every question has an answer and the source has been read.
 """
 
 import argparse
@@ -62,10 +63,11 @@ def add_parser(commands, add_environment_arguments) -> None:
 
     pipeline = kinds.add_parser(
         "pipeline",
-        help="create a pipeline in the project, from the source's tables, a template or "
-        "the tables you name",
+        help="create a pipeline in the project, from the source's tables, another "
+        "pipeline, a template or the tables you name",
         description="Create pipelines/<id>/ in the project. An rdbms_ingestion is "
         "written from the tables of the source database, with their table definitions; "
+        "a sql_transformation from the raw tables of an ingestion, and from your SQL; "
         "a reverse ETL from a template, to review; and synthetic_to_rdbms from the "
         "tables you name.",
     )
@@ -105,11 +107,23 @@ def add_parser(commands, add_environment_arguments) -> None:
     ingestion.add_argument(
         "--schema", metavar="NAME", help="the tables' schema (default: the source's)"
     )
+    transformation = pipeline.add_argument_group(
+        "sql_transformation",
+        "A --movement with --query or --query-file writes a table from your SQL. One "
+        "with the name of a table of the ingestion sets its --key or --destination.",
+    )
+    transformation.add_argument(
+        "--from-pipeline",
+        metavar="ID",
+        help="an ingestion of the project, by its id or its YAML file: write a table "
+        "from each of its raw tables",
+    )
     pipeline.set_defaults(movements=None, movement_defaults=None)
     reverse = pipeline.add_argument_group(
-        "reverse ETL, and synthetic_to_rdbms",
-        "synthetic_to_rdbms takes --movement, --destination-type and --connection. The "
-        "options after a --movement are of that one, and the ones before the first "
+        "reverse ETL, and the other types with a --movement",
+        "synthetic_to_rdbms takes --movement, --destination-type and --connection; "
+        "sql_transformation takes --movement, --query, --query-file and "
+        "--destination. The options after a --movement are of that one, and the ones before the first "
         "are of all.",
     )
     reverse.add_argument(
@@ -117,11 +131,10 @@ def add_parser(commands, add_environment_arguments) -> None:
         action=_AddMovement,
         dest="movements",
         metavar="NAME",
-        help="a movement, one per query or synthetic table (repeatable; default: it "
-        "asks)",
+        help="a movement, one per query or table (repeatable; default: it asks)",
     )
     for option, dest, metavar, text in (
-        ("--query", "query", "SQL", "the warehouse query to send"),
+        ("--query", "query", "SQL", "the warehouse query"),
         ("--query-file", "query_file", "FILE", "a file with the query"),
         ("--table", "table", "TABLE", "a warehouse table to send whole"),
         (
@@ -130,7 +143,13 @@ def add_parser(commands, add_environment_arguments) -> None:
             "TYPE",
             "the destination database or storage",
         ),
-        ("--destination", "destination", "WHERE", "<schema>.<table>, or a storage URI"),
+        (
+            "--destination",
+            "destination",
+            "WHERE",
+            "<schema>.<table>, or a storage URI (default in a sql_transformation: the "
+            "trusted dataset, with the movement's name)",
+        ),
         ("--connection", "connection", "ID", "the destination's connection id"),
         ("--format", "format", "FORMAT", "CSV (default) or PARQUET, for a storage"),
         ("--delimiter", "delimiter", "TEXT", "of a CSV (default: ,)"),
@@ -152,7 +171,14 @@ def add_parser(commands, add_environment_arguments) -> None:
             'such as "name varchar(100), price decimal(8,2)"',
         ),
         ("--references", "A,B", str, "the movements it has a foreign key to"),
-        ("--key", "NAME", str, "the primary key (default: customer_id for customers)"),
+        (
+            "--key",
+            "NAME",
+            str,
+            "the primary key (default: customer_id for customers). In a "
+            "sql_transformation, the key columns A,B of a raw table, to keep the last "
+            "version of each row",
+        ),
         ("--rows", "N", int, "the rows at the start (default: 1000)"),
         ("--per-day", "N", float, "the new rows of a day, on average (default: 0)"),
         (

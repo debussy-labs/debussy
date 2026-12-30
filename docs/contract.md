@@ -30,7 +30,7 @@ Supported: Python 3.11.5 and later, Airflow 3.4 and later on the Airflow extras,
 A pipeline YAML file is public in full: every key the [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) and the [examples](../examples/README.md) show. In particular:
 
 - The shared keys: `composition_type`, `name`, `pipeline` (with `id`, `description`, `tags`, `schedule`, `timezone`, `start_date`, `end_date`, `max_active_runs`, `retries`, `retry_delay`, `split_by_movement`, and `airflow` for Airflow-only settings), `source`, `engine`, `movements` and `os_env_prefix`.
-- The composition types: `rdbms_ingestion`, `bigquery_ingestion`, `dbt_transformation`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` and, provisional, `synthetic_to_rdbms`.
+- The composition types: `rdbms_ingestion`, `bigquery_ingestion`, `dbt_transformation`, `sql_transformation`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` and, provisional, `synthetic_to_rdbms`.
 - Each pipeline type's movement keys.
 - The values a pipeline can use in templates: `logical_date`, `data_interval_start`, `data_interval_end`, `run_start` and `params`; `${<os_env_prefix>_WINDOW_START}` and `${<os_env_prefix>_WINDOW_END}`; `${DEBUSSY__PIPELINE_FOLDER}`, `${DEBUSSY__DAGS_FOLDER}`, and the environment's values as `${DEBUSSY__<KEY>}` (for example `${DEBUSSY__RAW_DATASET}`).
 - The id of what a pipeline builds: one workflow named `pipeline.id`, or with `split_by_movement: true` one per movement named `<pipeline id>.<movement name>`. Task ids may change in a minor release when a step is added; the changelog says so.
@@ -38,6 +38,14 @@ A pipeline YAML file is public in full: every key the [User's Guide](https://git
 A YAML file that loads in one 2.x release loads in every later 2.x release, perhaps with a deprecation warning.
 
 The exception is `synthetic_to_rdbms` ([Synthetic data](local.md#synthetic-data)), which is provisional: a minor release may change its keys, and the values that a seed gives. Each change is in the changelog, under "Changed", with what to do. [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) is the JSON Schema of its YAML, for editors and other tools.
+
+### Table descriptions
+
+An ingestion table definition accepts an optional `description` at the top level and on each field. Both are text. The warehouse actions `warehouse.create_table` and `warehouse.update_table` take the table's `description` separately from the descriptions in `columns`.
+
+When creating an external BigQuery table, `warehouse.create_table` includes the descriptions of explicitly supplied columns in the table schema. With no columns, BigQuery infers the schema from the files.
+
+An `rdbms_ingestion` movement accepts `descriptions: definition` (the default) or `descriptions: source`. The latter adds a task, `copy_source_descriptions`, after the load. It fills omissions from the source catalog on each run. Explicit text in the definition takes precedence. Empty text requests no comment change. See [Table and column descriptions](local.md#table-and-column-descriptions) for limits and privacy considerations.
 
 ## Column types
 
@@ -295,6 +303,7 @@ Each of these still works, with a `DebussyDeprecationWarning`, and stops working
 | the `gcp_conn_id` argument of the reverse ETL storage motifs | `storage_conn_id` |
 | a table definition without `type_system`, or with `type_system: bigquery` | `type_system: iso`, with [ISO SQL types](#column-types) |
 | `dag_parameters=` in Python | `pipeline=ConfigPipeline(...)` |
+| `ConfigTransformComposition` in Python (`debussy.pipeline.data_transformation.config`) | `ConfigDbtTransformation` |
 
 The 1.x composition types `reverse_etl_bigquery_to_mysql`, `reverse_etl_bigquery_to_rdbms` and `reverse_etl_bigquery_to_storage` are not aliases: loading one fails with the name to use instead (`reverse_etl_warehouse_to_rdbms` or `reverse_etl_warehouse_to_storage`), and `debussy migrate` rewrites them.
 

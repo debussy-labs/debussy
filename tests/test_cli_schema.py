@@ -11,10 +11,10 @@ from debussy import cli
 from debussy.cli.errors import CliError
 from debussy.cli.schema import definition
 from debussy.cli.schema.definition import SourceColumn, holds
-from debussy.cli.schema.query import Query
-from debussy.cli.schema.source import Source
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
+from debussy.engine.source import Source, source_entry
+from debussy.routing.query import Query
 
 COMPOSITION = """\
 composition_type: rdbms_ingestion
@@ -383,6 +383,37 @@ def test_the_table_of_a_query(sql, table):
     assert Query(sql).table == table
 
 
+@pytest.mark.parametrize(
+    ("source", "table"),
+    [
+        ("ONLY public.orders", "public.orders"),
+        ("ONLY orders", "orders"),
+        ('oNlY /* parent */ "Shop"."My Orders" AS o', '"Shop"."My Orders"'),
+        ('"only" AS o', '"only"'),
+        ("only.orders", "only.orders"),
+        ("only AS o", "only"),
+        ("only WHERE id > 0", "only"),
+        ("only", "only"),
+    ],
+)
+def test_only_before_a_table_name(source, table):
+    query = Query(f"SELECT id FROM {source}")
+    assert query.table == table
+    assert query.single_table == table
+    assert "id" in query.names()
+    assert not {"only", "public", "orders", "shop", "my orders"} & query.names()
+
+
+@pytest.mark.parametrize(
+    ("database", "table"),
+    [("postgresql", "orders"), ("postgres", "orders"), ("sqlite", "only")],
+)
+def test_only_can_be_a_table_with_an_alias(database, table):
+    source = Source(source_entry(database), None, str)
+    query = source.query_info("SELECT id FROM only orders")
+    assert query.single_table == table
+
+
 def test_the_names_and_the_columns_left_out_of_a_query():
     query = Query(
         'SELECT o.id, UPPER("Name") AS label, CAST(at AS date) d /* left out: SSN, [e mail] */'
@@ -413,3 +444,59 @@ def test_the_columns_left_out_are_in_either_kind_of_comment(comment):
 def test_other_comments_and_texts_leave_no_column_out():
     sql = "SELECT id, '-- left out: a' AS t -- not left out: b\nFROM orders /* email */"
     assert Query(sql).left_out == set()
+
+
+def test_generate_copies_the_comment_only_for_the_single_table(project, monkeypatch):
+    from debussy.routing import rdbms
+
+    looked_up = []
+
+    def table_comment(connection, table):
+        looked_up.append(table)
+        return 'Paid: "${CURRENCY}"\n# in cents'
+
+    monkeypatch.setattr(
+        rdbms.find("sqlite"), "table_comment", table_comment, raising=False
+    )
+    (project / "composition.yaml").write_text(
+        COMPOSITION.replace(
+            "SELECT name FROM clients",
+            "SELECT name FROM clients JOIN orders ON orders.customer = clients.name",
+        )
+    )
+    assert schema(project, "generate")[0] == 0
+    assert looked_up == ["orders"]
+    orders = yaml.safe_load((project / "orders.yaml").read_text())
+    assert orders["description"] == 'Paid: "{CURRENCY}" # in cents'
+    clients = yaml.safe_load((project / "table_schemas/clients.yaml").read_text())
+    assert "description" not in clients
+    assert schema(project, "check", "--movement", "orders")[0] == 0
+    assert looked_up == ["orders"]
+
+
+def test_table_comments_skip_nested_queries():
+    query = Query("SELECT id FROM a WHERE id IN (SELECT id FROM b)")
+    assert query.table == "a"
+    assert query.single_table is None
+    assert Query('SELECT id FROM "a""b"').single_table == '"a""b"'
+
+
+def test_generate_continues_when_one_comment_is_unavailable(
+    project, monkeypatch, caplog
+):
+    from debussy.routing import rdbms
+
+    def table_comment(connection, table):
+        if table == "orders":
+            raise PermissionError("private catalog error")
+        return "One row per client"
+
+    monkeypatch.setattr(
+        rdbms.find("sqlite"), "table_comment", table_comment, raising=False
+    )
+    assert schema(project, "generate")[0] == 0
+    orders = yaml.safe_load((project / "orders.yaml").read_text())
+    clients = yaml.safe_load((project / "table_schemas/clients.yaml").read_text())
+    assert "description" not in orders
+    assert clients["description"] == "One row per client"
+    assert "private catalog error" not in caplog.text

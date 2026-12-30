@@ -1,9 +1,10 @@
-"""The source database of an ingestion, as the CLI reads it: its tables and columns.
+"""The source database of an ingestion, its tables, columns and comments.
 
 The session is read-only and no query reads a row. No error shows the connection's host,
 user or password.
 """
 
+import logging
 import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, nullcontext
@@ -12,17 +13,23 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from debussy.cli.errors import CliError
 from debussy.connections import read_only
 from debussy.core.contracts.types import NativeColumn
 from debussy.engine.pandas.rdbms import connection_url, make_read_only
 from debussy.registry.providers import missing_extra
 from debussy.routing import rdbms
+from debussy.routing.query import Query
+
+log = logging.getLogger(__name__)
 
 #: An address, in a driver's message about a host.
 _ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:[0-9a-f]*:){2,}[0-9a-f]+\b")
 #: Below it, a word of the connection is not told from the rest of the message.
 _SHORTEST_SECRET = 3
+
+
+class SourceError(ValueError):
+    """A source connection or catalog lookup failed."""
 
 
 @dataclass(frozen=True)
@@ -38,7 +45,7 @@ class Source:
         try:
             return function(self.connection, *args)
         except Exception as error:
-            raise CliError(f"{what}: {self.explain(error)}") from None
+            raise SourceError(f"{what}: {self.explain(error)}") from None
 
     def tables(self, schema: str | None = None) -> list[str]:
         """The tables of ``schema``, else of the default one."""
@@ -51,8 +58,16 @@ class Source:
         names = [column.name.lower() for column in columns]
         twice = sorted({name for name in names if names.count(name) > 1})
         if twice:
-            raise CliError(f"{what}: more than one column is named {', '.join(twice)}")
+            raise SourceError(
+                f"{what}: more than one column is named {', '.join(twice)}"
+            )
         return columns
+
+    def query_info(self, sql: str) -> Query:
+        """Identify the table and columns using the source's SQL syntax."""
+        return Query(
+            sql, supports_from_only=getattr(self.entry, "SUPPORTS_FROM_ONLY", False)
+        )
 
     def describe_table(self, table: str) -> list[NativeColumn]:
         """The columns of ``table``, a name as a query has it.
@@ -65,6 +80,22 @@ class Source:
             query = f"SELECT * FROM {table}"  # noqa: S608
             return self.describe(query, f"cannot describe {table}")
 
+    def table_comment(self, table: str) -> str | None:
+        """Read a comment if supported, without failing the next catalog lookup."""
+        lookup = getattr(self.entry, "table_comment", None)
+        if lookup is None:
+            return None
+        nested = getattr(self.connection, "begin_nested", nullcontext)
+        try:
+            with nested():
+                return lookup(self.connection, table)
+        except Exception as error:
+            # Catalog errors may contain internal identifiers or statement text.
+            log.warning(
+                "Cannot read the source table comment (%s)", type(error).__name__
+            )
+            return None
+
     def quote(self, name: str) -> str:
         """``name`` as an identifier in a query."""
         return self.entry.quote(self.connection, name)
@@ -74,7 +105,7 @@ def source_entry(source_type: str) -> ModuleType:
     """The entry of the database ``source_type``."""
     entry = rdbms.find(source_type)
     if entry is None:
-        raise CliError(
+        raise SourceError(
             f"No database {source_type!r}: the databases are "
             f"{', '.join(sorted(rdbms.registered()))}"
         )
@@ -128,13 +159,13 @@ def _own_source(entry: ModuleType, settings: dict, database: str) -> Generator[S
 def _check_file(path: str | None) -> None:
     """A database that is a file must exist: opening it would create an empty one."""
     if path and path != ":memory:" and not Path(path).is_file():
-        raise CliError(f"The source connection's file does not exist: {path}")
+        raise SourceError(f"The source connection's file does not exist: {path}")
 
 
 def _not_opened(error: Exception, explain: Callable[[Exception], str]) -> Exception:
     if isinstance(error, ImportError):
-        return CliError(missing_extra(error) or str(error))
-    return CliError(f"Cannot connect to the source: {explain(error)}")
+        return SourceError(missing_extra(error) or str(error))
+    return SourceError(f"Cannot connect to the source: {explain(error)}")
 
 
 def _explainer(values: list) -> Callable[[Exception], str]:

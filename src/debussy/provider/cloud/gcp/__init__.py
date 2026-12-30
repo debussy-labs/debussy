@@ -31,6 +31,7 @@ WAREHOUSE_SQL = {
     "bigquery": {
         "timestamp": "TIMESTAMP('{value}')",
         "now": "CURRENT_TIMESTAMP()",
+        "quote": "`",
         # The pipeline fills it with the table's full name.
         "reverse_etl_table": "`{reverse_etl_table_uri}`",
     }

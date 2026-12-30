@@ -26,12 +26,12 @@ def bigquery_client(gcp_conn_id=None, project=None, location=None):
     )
 
 
-def _without_none(value):
+def without_none(value):
     """``value`` without the ``None`` entries of its dicts."""
     if isinstance(value, dict):
-        return {k: _without_none(v) for k, v in value.items() if v is not None}
+        return {k: without_none(v) for k, v in value.items() if v is not None}
     if isinstance(value, list):
-        return [_without_none(item) for item in value]
+        return [without_none(item) for item in value]
     return value
 
 
@@ -47,7 +47,7 @@ def insert_job(
     Returns the job id. ``configuration`` is the REST job configuration.
     """
     client = bigquery_client(gcp_conn_id, project_id, location)
-    job = client.create_job(_without_none(configuration))
+    job = client.create_job(without_none(configuration))
     log.info("BigQuery job %s started", job.job_id)
     job.result()
     log.info("BigQuery job %s done", job.job_id)
@@ -57,7 +57,7 @@ def insert_job(
 def _table(project_id, dataset_id, table_id, table_resource):
     from google.cloud import bigquery
 
-    resource = _without_none(dict(table_resource or {}))
+    resource = without_none(dict(table_resource or {}))
     resource["tableReference"] = {
         "projectId": project_id,
         "datasetId": dataset_id,

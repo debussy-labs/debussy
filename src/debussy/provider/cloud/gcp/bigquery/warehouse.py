@@ -14,6 +14,7 @@ import logging
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse
 from debussy.provider.cloud.gcp import bigquery
+from debussy.provider.cloud.gcp.bigquery.client import without_none
 from debussy.provider.cloud.gcp.bigquery.jobs import (
     BigQueryJobMixin,
     BigQueryTimePartitioning,
@@ -22,6 +23,9 @@ from debussy.provider.cloud.gcp.bigquery.types import field
 from debussy.provider.cloud.gcp.credentials import DEFAULT_CONN_ID
 
 log = logging.getLogger(__name__)
+
+#: BigQuery's limit on a table description, in characters.
+TABLE_DESCRIPTION_LIMIT = 16_384
 
 _WRITE_DISPOSITIONS = {
     "append": "WRITE_APPEND",
@@ -35,12 +39,13 @@ _COMMON = {"connection_id", "type_system"}
 _PARAMS = {
     warehouse.CREATE_TABLE: {
         "table",
+        "description",
         "columns",
         "partitioning",
         "external",
         "if_exists",
     },
-    warehouse.UPDATE_TABLE: {"table", "columns", "partitioning"},
+    warehouse.UPDATE_TABLE: {"table", "description", "columns", "partitioning"},
     warehouse.LOAD: {
         "table",
         "source_uris",
@@ -112,8 +117,18 @@ def _fields(params: dict) -> list | None:
 
 
 def _table_resource(action: str, params: dict) -> dict:
+    resource = {}
+    if description := warehouse.fit_description(
+        params.get("description"), TABLE_DESCRIPTION_LIMIT
+    ):
+        resource["description"] = description
+    columns = _fields(params)
     external = params.get("external")
     if external:
+        # Keep explicit fields on the table. Without them BigQuery infers the
+        # schema from the files, including Hive partition columns.
+        if columns:
+            resource["schema"] = {"fields": columns}
         prefix = external["source_uri_prefix"]
         source_format = external.get("format", "PARQUET").upper()
         options = {}
@@ -124,16 +139,14 @@ def _table_resource(action: str, params: dict) -> dict:
             }
         options["sourceFormat"] = source_format
         options["sourceUris"] = [f"{prefix}/*.{source_format.lower()}"]
-        return {"type": "EXTERNAL", "externalDataConfiguration": options}
-    columns = _fields(params) or []
+        return {**resource, "type": "EXTERNAL", "externalDataConfiguration": options}
+    if columns is not None or action == warehouse.CREATE_TABLE:
+        resource["schema"] = {"fields": columns or []}
     if action == warehouse.UPDATE_TABLE:
-        # The resource Debussy has always sent to update a table: its schema
-        # and its partitioning.
-        return {
-            "schema": {"fields": columns},
-            "partitioning": params.get("partitioning"),
-        }
-    resource = {"schema": {"fields": columns}}
+        # A PATCH must omit unset fields, including nested descriptions, on
+        # both the native operator and the client path.
+        resource["partitioning"] = params.get("partitioning")
+        return without_none(resource)
     partitioning = time_partitioning(params.get("partitioning"))
     if partitioning:
         resource["timePartitioning"] = partitioning.to_dict()
