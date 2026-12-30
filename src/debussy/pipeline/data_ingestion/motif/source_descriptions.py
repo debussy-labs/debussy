@@ -14,7 +14,6 @@ from debussy.pipeline.data_ingestion.config.movement_parameters import (
 )
 from debussy.pipeline.data_ingestion.config.rdbms import ConfigRdbmsDataIngestion
 from debussy.routing import warehouse as warehouses
-from debussy.routing.query import Query
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +86,7 @@ def copy_source_descriptions(
             comments = {
                 col.name.lower(): fit_description(col.comment) for col in columns
             }
-            table = Query(query).single_table
+            table = source.query_info(query).single_table
             description = target.get("description")
             if description is None and table:
                 description = fit_description(source.table_comment(table))
