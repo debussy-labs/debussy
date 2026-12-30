@@ -300,6 +300,20 @@
   "segment": "STRING",
   "updated_at": "DATETIME"
  },
+ "examples/data_ingestion/sqlite_retail_ingestion/table_schemas/sqlite_retail_order_items.yaml": {
+  "order_item_id": "INT64",
+  "order_id": "INT64",
+  "product_id": "INT64",
+  "quantity": "INT64",
+  "_hash_key": "STRING",
+  "_load_flag": "STRING",
+  "_ts_ingestion": "TIMESTAMP",
+  "_ts_logical": "TIMESTAMP",
+  "_ts_window_end": "TIMESTAMP",
+  "_ts_window_start": "TIMESTAMP",
+  "created_at": "DATETIME",
+  "updated_at": "DATETIME"
+ },
  "examples/data_ingestion/sqlite_retail_ingestion/table_schemas/sqlite_retail_orders.yaml": {
   "_hash_key": "STRING",
   "_load_flag": "STRING",
@@ -311,6 +325,19 @@
   "customer_id": "INT64",
   "order_id": "INT64",
   "status": "STRING",
+  "updated_at": "DATETIME"
+ },
+ "examples/data_ingestion/sqlite_retail_ingestion/table_schemas/sqlite_retail_products.yaml": {
+  "product_id": "INT64",
+  "name": "STRING",
+  "price": "NUMERIC",
+  "_hash_key": "STRING",
+  "_load_flag": "STRING",
+  "_ts_ingestion": "TIMESTAMP",
+  "_ts_logical": "TIMESTAMP",
+  "_ts_window_end": "TIMESTAMP",
+  "_ts_window_start": "TIMESTAMP",
+  "created_at": "DATETIME",
   "updated_at": "DATETIME"
  },
  "examples/data_ingestion/sqlite_sakila_ingestion/table_schemas/sqlite_sakila_actor.yaml": {

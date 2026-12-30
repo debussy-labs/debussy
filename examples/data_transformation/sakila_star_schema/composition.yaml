@@ -1,0 +1,31 @@
+# A star schema from the data vault that examples/data_transformation/sakila_data_vault
+# writes, with SQL alone. It reads no raw table: the vault is its only source. Run it after
+# that one, as README.md there shows:
+#
+#   debussy run examples/data_transformation/sakila_star_schema/composition.yaml --local
+composition_type: sql_transformation
+name: sakila_star_schema
+pipeline:
+  id: sakila_star_schema
+  description: The star schema of sakila, from its data vault
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - type:transformation
+    - layer:enhanced
+  airflow:
+    catchup: false
+    default_args: {owner: debussy}
+movements:
+  - name: dim_film
+    query_file: sql/dim_film.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_film
+  - name: dim_store
+    query_file: sql/dim_store.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_store
+  - name: fact_rental
+    query_file: sql/fact_rental.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_fact_rental

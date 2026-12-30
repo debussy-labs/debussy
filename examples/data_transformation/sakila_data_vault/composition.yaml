@@ -1,0 +1,69 @@
+# A data vault that reconciles three databases, with SQL alone. Each one has a part of
+# sakila: MySQL the films and the rentals, PostgreSQL the categories, SQL Server the stores
+# and their inventory. The vault joins them by their keys, in the trusted dataset, and
+# examples/data_transformation/sakila_star_schema reads only the vault. See README.md in
+# this folder:
+#
+#   debussy run examples/data_transformation/sakila_data_vault/composition.yaml --local
+composition_type: sql_transformation
+name: sakila_data_vault
+pipeline:
+  id: sakila_data_vault
+  description: The data vault of sakila, from MySQL, PostgreSQL and SQL Server
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - type:transformation
+    - layer:clean
+  airflow:
+    catchup: false
+    default_args: {owner: debussy}
+movements:
+  # Hubs: the keys, from every source that knows them.
+  - name: hub_film
+    query_file: sql/hub_film.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_film
+  - name: hub_category
+    query_file: sql/hub_category.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_category
+  - name: hub_inventory
+    query_file: sql/hub_inventory.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_inventory
+  - name: hub_store
+    query_file: sql/hub_store.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_store
+  - name: hub_address
+    query_file: sql/hub_address.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_address
+  - name: hub_rental
+    query_file: sql/hub_rental.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_rental
+  # Links: how the keys relate.
+  - name: link_film_category
+    query_file: sql/link_film_category.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_film_category
+  - name: link_inventory
+    query_file: sql/link_inventory.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_inventory
+  - name: link_store_address
+    query_file: sql/link_store_address.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_store_address
+  - name: link_rental
+    query_file: sql/link_rental.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_rental
+  # Satellites: what is known of each key, with its history.
+  - name: sat_film
+    query_file: sql/sat_film.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_film
+  - name: sat_category
+    query_file: sql/sat_category.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_category
+  - name: sat_address
+    query_file: sql/sat_address.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_address
+  - name: sat_rental
+    query_file: sql/sat_rental.sql
+    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_rental

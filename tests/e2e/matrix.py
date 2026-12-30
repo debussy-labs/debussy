@@ -22,9 +22,12 @@ A case is one flow on one combination:
   SQLite ingestion case of the same warehouse, engine and orchestrator, which
   runs first (``--only`` adds it): a filter such as ``engine=spark`` runs no
   case of another engine or orchestrator.
-* ``sql_transformation``: two tables from the raw table of the SQLite ingestion, on every
-  warehouse and either orchestrator. It uses no engine: its cases are in the ``pandas``
-  shard, whose ingestion they read.
+* ``sql_transformation``: the retail examples in a row, on every warehouse and either
+  orchestrator: two days of synthetic data and of their ingestion, then the star schema.
+  Its cases are in the ``pandas`` shard.
+* ``data_vault``: the sakila data vault, then the star schema that reads it, on DuckDB and
+  either orchestrator, from the rows of the example's ``raw_sample.sql``. It uses no engine:
+  its cases are in the ``pandas`` shard.
 * ``data_generation``: synthetic data -> SQLite, on either orchestrator. It uses no
   warehouse or engine: its cases run with the ``duckdb`` environment, in the ``pandas``
   shard.
@@ -35,8 +38,10 @@ Each case writes its pipeline YAML under ``<home>/pipelines/tests/e2e/<case>/``
 * ingestion: the raw table has the source's rows for the window, each with a
   ``_hash_key``; and every case of the same source got the same hash keys;
 * reverse ETL: the SQLite destination has one row per actor of the raw table;
-* SQL transformation: one row per actor of the raw table, after two runs, and the second
-  table was written after the one it reads;
+* SQL transformation: after two runs of the star schema, the sales, their amount and the
+  customers are the ones of the source, which changed on the second day;
+* data vault: the star schema has the films and the rentals that the three
+  databases give together;
 * data generation: two runs of the same day leave the rows of that day once, with no
   foreign key broken; and both orchestrators wrote the same rows.
 
@@ -112,7 +117,13 @@ SOURCES = ("sqlite", "ingres")
 WAREHOUSES = ("duckdb", "bigquery", "actian")
 ENGINES = ("pandas", "spark")
 ORCHESTRATORS = ("local", "airflow")
-FLOWS = ("ingestion", "reverse_etl", "sql_transformation", "data_generation")
+FLOWS = (
+    "ingestion",
+    "reverse_etl",
+    "sql_transformation",
+    "data_vault",
+    "data_generation",
+)
 AXES = ("flow", "source", "warehouse", "engine", "orchestrator")
 
 #: The rows of sakila.sql in the window 2006-02-15 (both sources).
@@ -120,6 +131,7 @@ EXPECTED_ROWS = 5
 INGESTION_DATES = ("2006-02-15", "2006-02-16")
 REVERSE_ETL_DATE = "2022-01-01"
 GENERATION_DATES = ("2026-01-01", "2026-01-02")
+NEXT_DATES = ("2026-01-02", "2026-01-03")
 
 
 @dataclass(frozen=True)
@@ -139,7 +151,7 @@ class Case:
             ends = ["sqlite"]
         elif self.flow == "ingestion":
             ends = [self.source, self.warehouse]
-        elif self.flow == "sql_transformation":
+        elif self.flow in CHAINS:
             ends = [self.warehouse]
         else:
             ends = [self.warehouse, "sqlite"]
@@ -176,13 +188,14 @@ def all_cases() -> list[Case]:
                 Case("sql_transformation", warehouse, engine, orchestrator)
                 for warehouse in WAREHOUSES
             ]
+            cases.append(Case("data_vault", "duckdb", engine, orchestrator))
             cases.append(Case("data_generation", "duckdb", engine, orchestrator))
     return cases
 
 
 def dependency(case: Case) -> Case | None:
-    """The ingestion a reverse ETL or a SQL transformation case reads from."""
-    if case.flow not in ("reverse_etl", "sql_transformation"):
+    """The ingestion a reverse ETL case reads from."""
+    if case.flow != "reverse_etl":
         return None
     return Case("ingestion", case.warehouse, case.engine, case.orchestrator, "sqlite")
 
@@ -256,8 +269,9 @@ class Settings:
         return self.e2e / "sources" / "reverse_etl.db"
 
     def retail(self, case: Case) -> Path:
-        """The database a data generation case writes."""
-        return self.e2e / "sources" / f"retail_{case.orchestrator}.db"
+        """The database that a case with synthetic data writes."""
+        name = "_".join(["retail", *case.id.split("_")[1:]])
+        return self.e2e / "sources" / f"{name}.db"
 
     @property
     def duckdb_file(self) -> Path:
@@ -356,18 +370,37 @@ REVERSE_ETL_EXAMPLES = {
     ("actian", "pandas"): "reverse_etl/actian_to_sqlite/composition.yaml",
     ("actian", "spark"): "reverse_etl/actian_to_sqlite_spark/composition.yaml",
 }
-TRANSFORMATION_EXAMPLE = (
-    "data_transformation/sakila_sql_transformation/composition.yaml"
-)
 GENERATION_EXAMPLE = "data_generation/sqlite_retail_generation/composition.yaml"
-#: The raw table the reverse ETL and SQL transformation examples read (the SQLite ingestion's).
+RETAIL_INGESTION = "data_ingestion/sqlite_retail_ingestion/composition.yaml"
+RETAIL_STAR = "data_transformation/retail_star_schema/composition.yaml"
+SAKILA_VAULT = "data_transformation/sakila_data_vault/composition.yaml"
+SAKILA_STAR = "data_transformation/sakila_star_schema/composition.yaml"
+#: The raw tables that the data vault reads.
+RAW_SAMPLE = "data_transformation/sakila_data_vault/raw_sample.sql"
+#: The flows that run several examples in a row -> each one, with its data interval.
+CHAINS = {
+    "sql_transformation": (
+        (GENERATION_EXAMPLE, GENERATION_DATES),
+        (RETAIL_INGESTION, GENERATION_DATES),
+        (GENERATION_EXAMPLE, NEXT_DATES),
+        (RETAIL_INGESTION, NEXT_DATES),
+        (RETAIL_STAR, NEXT_DATES),
+        (RETAIL_STAR, NEXT_DATES),
+    ),
+    "data_vault": (
+        (SAKILA_VAULT, NEXT_DATES),
+        (SAKILA_STAR, NEXT_DATES),
+    ),
+}
+#: The raw table the reverse ETL examples read (the SQLite ingestion's).
 EXAMPLE_RAW_TABLE = "sqlite_sakila_film_actor"
 #: The connections the examples name: the SQLite source (a variable) and the
 #: reverse ETL destination (a connection id).
 SQLITE_SOURCE_VARIABLE = "SQLITE_SAKILA_CONNECTION"
 DESTINATION_CONNECTION = "sqlite_reverse_etl"
-#: The connection of the data generation example (a variable).
+#: The connections of the retail examples (variables): the generation's, the ingestion's.
 RETAIL_VARIABLE = "RETAIL_WRITE_CONNECTION"
+RETAIL_READ_VARIABLE = "RETAIL_CONNECTION"
 
 
 class ExampleChanged(Exception):
@@ -377,11 +410,17 @@ class ExampleChanged(Exception):
 def example_file(case: Case) -> Path:
     if case.flow == "data_generation":
         return EXAMPLES / GENERATION_EXAMPLE
-    if case.flow == "sql_transformation":
-        return EXAMPLES / TRANSFORMATION_EXAMPLE
     if case.flow == "ingestion":
         return EXAMPLES / INGESTION_EXAMPLES[case.source, case.engine]
     return EXAMPLES / REVERSE_ETL_EXAMPLES[case.warehouse, case.engine]
+
+
+def examples_of(case: Case) -> list[Path]:
+    """The examples a case runs, once each."""
+    if case.flow in CHAINS:
+        names = dict.fromkeys(example for example, _ in CHAINS[case.flow])
+        return [EXAMPLES / name for name in names]
+    return [example_file(case)]
 
 
 def _replace(text: str, old: str, new: str, example: Path, where: str) -> str:
@@ -403,8 +442,7 @@ def _load_example(case: Case) -> tuple[Path, dict, str]:
 
     path = example_file(case)
     pipeline = yaml.safe_load(path.read_text())
-    one_movement = case.flow in ("ingestion", "reverse_etl")
-    if one_movement and len(pipeline.get("movements", [])) != 1:
+    if case.flow != "data_generation" and len(pipeline.get("movements", [])) != 1:
         raise ExampleChanged(
             f"{path.relative_to(REPO)}: the script expects one movement"
         )
@@ -530,42 +568,45 @@ def reverse_etl_pipeline(case: Case, settings: Settings) -> dict:
     return pipeline
 
 
-#: The tables of the SQL transformation example, the second read from the first.
-TRANSFORMED_TABLES = ("sakila_film_actor", "sakila_films_per_actor")
+def chain_folder(case: Case, settings: Settings, example: str) -> Path:
+    """The folder of one pipeline of a case that runs several."""
+    return pipeline_file(case, settings).parent / Path(example).parent.name
 
 
-def transformed_table(case: Case, table: str) -> str:
-    return f"{table}_{case.movement}"
+def chain_id(case: Case, example: str) -> str:
+    return f"{case.id}_{Path(example).parent.name}"
 
 
-def transformation_pipeline(case: Case, settings: Settings) -> dict:
-    """The SQL transformation example with tables of its own, reading the raw table of
-    the ingestion it depends on. The SQL of its files goes in the pipeline."""
-    path, pipeline, _ = _load_example(case)
-    names = {
-        f"${{DEBUSSY__TRUSTED_DATASET}}.{table}": transformed_table(case, table)
-        for table in TRANSFORMED_TABLES
-    }
-    raw = f"${{DEBUSSY__RAW_DATASET}}.{EXAMPLE_RAW_TABLE}"
-    text = ""
+def chain_pipeline(case: Case, example: str) -> str:
+    """One example of a case that runs several, in YAML, with an id and tables of its
+    own. Its SQL files go in the pipeline."""
+    import yaml
+
+    path = EXAMPLES / example
+    pipeline = yaml.safe_load(path.read_text())
+    pipeline["name"] = pipeline["pipeline"]["id"] = chain_id(case, example)
+    pipeline["pipeline"]["tags"] = [*pipeline["pipeline"].get("tags", []), "e2e"]
     for movement in pipeline["movements"]:
         if "query_file" in movement:
-            file = path.parent / movement.pop("query_file")
-            movement["query"] = file.read_text()
-        text += movement["query"]
-        for key in ("query", "destination_table"):
-            for old, new in names.items():
-                movement[key] = re.sub(
-                    rf"{re.escape(old)}\b",
-                    f"${{DEBUSSY__TRUSTED_DATASET}}.{new}",
-                    movement[key],
-                )
-            movement[key] = movement[key].replace(
-                raw, f"${{DEBUSSY__RAW_DATASET}}.{dependency(case).raw_table}"
+            movement["query"] = (path.parent / movement.pop("query_file")).read_text()
+        partitioning = movement.get("data_partitioning")
+        if partitioning and case.warehouse == "actian":
+            partitioning["storage_partition_schema"] = path_safe_partitions(
+                partitioning["storage_partition_schema"],
+                pipeline["os_env_prefix"],
+                path,
             )
-    for old in (raw, next(iter(names))):
-        _replace(text, old, old, path, "its SQL")
-    return pipeline
+    if example == RETAIL_INGESTION:
+        # The source's name is in the names of its raw tables.
+        pipeline["source"]["name"] = f"retail_{case.orchestrator}"
+    text = yaml.safe_dump(pipeline, sort_keys=False, width=1000)
+    text = text.replace("${DEBUSSY__PIPELINE_FOLDER}", str(path.parent))
+    text = text.replace(".sqlite_retail_", f".sqlite_retail_{case.orchestrator}_")
+    return re.sub(
+        r"(\$\{DEBUSSY__(?:TRUSTED|REFINED)_DATASET\})\.(retail|sakila)_",
+        rf"\1.\2_{case.orchestrator}_",
+        text,
+    )
 
 
 def generation_pipeline(case: Case, settings: Settings) -> dict:
@@ -583,7 +624,6 @@ def generation_pipeline(case: Case, settings: Settings) -> dict:
 PIPELINES = {
     "ingestion": ingestion_pipeline,
     "reverse_etl": reverse_etl_pipeline,
-    "sql_transformation": transformation_pipeline,
     "data_generation": generation_pipeline,
 }
 
@@ -592,17 +632,26 @@ def pipeline_file(case: Case, settings: Settings) -> Path:
     return settings.home / "pipelines" / "tests" / "e2e" / case.id / "composition.yaml"
 
 
-def write_pipeline(case: Case, settings: Settings) -> Path:
+def write_pipelines(case: Case, settings: Settings) -> list[Path]:
     import yaml
 
-    build = PIPELINES[case.flow]
-    path = pipeline_file(case, settings)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if case.flow in CHAINS:
+        examples = dict.fromkeys(example for example, _ in CHAINS[case.flow])
+        texts = {
+            chain_folder(case, settings, example) / "composition.yaml": chain_pipeline(
+                case, example
+            )
+            for example in examples
+        }
+    else:
+        pipeline = PIPELINES[case.flow](case, settings)
+        text = yaml.safe_dump(pipeline, sort_keys=False, width=1000)
+        texts = {pipeline_file(case, settings): text}
     header = f"# Written by tests/e2e/matrix.py for case {case.id}: do not edit.\n"
-    path.write_text(
-        header + yaml.safe_dump(build(case, settings), sort_keys=False, width=1000)
-    )
-    return path
+    for path, text in texts.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(header + text)
+    return list(texts)
 
 
 # --- Commands -----------------------------------------------------------------
@@ -631,34 +680,52 @@ def common_variables(settings: Settings) -> dict[str, str]:
     }
 
 
-def steps(case: Case, settings: Settings) -> list[Step]:
-    path = pipeline_file(case, settings)
-    variables = common_variables(settings)
-    if case.flow == "data_generation":
-        variables[RETAIL_VARIABLE] = json.dumps({"path": str(settings.retail(case))})
+def case_runs(case: Case, settings: Settings) -> list[tuple[Path, str, tuple]]:
+    """The runs of a case: the pipeline's file, its id and the data interval, whose start
+    is ``None`` where the pipeline does not use it."""
+    if case.flow in CHAINS:
+        return [
+            (
+                chain_folder(case, settings, example) / "composition.yaml",
+                chain_id(case, example),
+                dates,
+            )
+            for example, dates in CHAINS[case.flow]
+        ]
     intervals = {"ingestion": INGESTION_DATES, "data_generation": GENERATION_DATES}
+    dates = intervals.get(case.flow, (None, REVERSE_ETL_DATE))
+    return [(pipeline_file(case, settings), case.id, dates)] * runs(case)
+
+
+def steps(case: Case, settings: Settings) -> list[Step]:
+    variables = common_variables(settings)
+    if case.flow in ("data_generation", "sql_transformation"):
+        retail = json.dumps({"path": str(settings.retail(case))})
+        variables |= {RETAIL_VARIABLE: retail, RETAIL_READ_VARIABLE: retail}
     env = settings.env_file(case.warehouse)
     if case.orchestrator == "local":
-        command = [
-            settings.tool(settings.venv_local, "debussy"),
-            "run",
-            str(path),
-            "--env",
-            str(env),
-        ]
-        if case.flow in intervals:
-            start, end = intervals[case.flow]
-            command += ["--logical-date", start, "--data-interval-end", end]
-        else:
-            command += ["--logical-date", REVERSE_ETL_DATE]
-        if case.warehouse == "duckdb":
-            command += [
-                "--storage-root",
-                str(settings.storage_root),
-                "--warehouse",
-                str(settings.duckdb_file),
+        found = []
+        for path, _, (start, end) in case_runs(case, settings):
+            command = [
+                settings.tool(settings.venv_local, "debussy"),
+                "run",
+                str(path),
+                "--env",
+                str(env),
+                "--logical-date",
+                start or end,
             ]
-        return [Step(command, variables)] * runs(case)
+            if start:
+                command += ["--data-interval-end", end]
+            if case.warehouse == "duckdb":
+                command += [
+                    "--storage-root",
+                    str(settings.storage_root),
+                    "--warehouse",
+                    str(settings.duckdb_file),
+                ]
+            found.append(Step(command, variables))
+        return found
     variables |= {
         "AIRFLOW_HOME": str(settings.airflow_home),
         "AIRFLOW__CORE__LOAD_EXAMPLES": "False",
@@ -671,19 +738,20 @@ def steps(case: Case, settings: Settings) -> list[Step]:
     if case.warehouse == "duckdb":
         variables["DEBUSSY__NOCLOUD__WAREHOUSE"] = str(settings.duckdb_file)
     airflow = settings.tool(settings.venv_airflow, "airflow")
-    # A manual run covers the interval before its date: 2006-02-15 -> 16.
-    _, date = intervals.get(case.flow, (None, REVERSE_ETL_DATE))
     return [
         Step([airflow, "dags", "reserialize"], variables),
-        *[Step([airflow, "dags", "test", case.id, date], variables)] * runs(case),
+        # A manual run covers the interval before its date: 2006-02-15 -> 16.
+        *[
+            Step([airflow, "dags", "test", dag_id, end], variables)
+            for _, dag_id, (_, end) in case_runs(case, settings)
+        ],
     ]
 
 
 def runs(case: Case) -> int:
     """A reverse ETL runs twice: the second run writes into the table the
-    first one created (an upsert where the table has a key). So do a SQL
-    transformation, which replaces its tables, and a data generation, whose second run
-    writes the same rows."""
+    first one created (an upsert where the table has a key). So does a data generation,
+    whose second run writes the same rows."""
     return 1 if case.flow == "ingestion" else 2
 
 
@@ -717,7 +785,7 @@ def prepare(
             settings.duckdb_file,
             settings.destination,
             settings.sakila,
-            *(settings.retail(c) for c in cases if c.flow == "data_generation"),
+            *(settings.retail(case) for case in cases),
         ):
             if path.is_dir():
                 shutil.rmtree(path)
@@ -751,6 +819,11 @@ def prepare(
         ]
         if not run_step(Step(command, variables), log, dry_run):
             raise SystemExit(f"debussy init failed: see {log.name}")
+    if any(case.flow == "data_vault" for case in cases) and not dry_run:
+        import duckdb
+
+        with duckdb.connect(str(settings.duckdb_file)) as connection:
+            connection.execute((EXAMPLES / RAW_SAMPLE).read_text())
     if any(case.source == "ingres" and case.flow == "ingestion" for case in cases):
         connection = settings.sources["ingres"]["connection_variable"]
         script = EXAMPLES / "data_ingestion/ingres_sakila_ingestion/create_source.py"
@@ -816,14 +889,14 @@ def setup_airflow(settings: Settings, log, dry_run: bool) -> None:
 
 
 def _query(case: Case, settings: Settings, sql: str) -> list[tuple]:
-    """Rows of ``sql`` on the case's warehouse; ``{raw}`` and ``{trusted}`` are the
+    """Rows of ``sql`` on the case's warehouse; ``{raw}`` and ``{refined}`` are the
     schemas of these layers (with their catalog where the warehouse needs one)."""
     from debussy.core.config.environment import ConfigEnvironment
 
     environment = ConfigEnvironment.load_from_file(
         str(settings.env_file(case.warehouse))
     )
-    schemas = {"raw": environment.raw_dataset, "trusted": environment.trusted_dataset}
+    schemas = {"raw": environment.raw_dataset, "refined": environment.refined_dataset}
     if case.warehouse == "duckdb":
         import duckdb
 
@@ -907,22 +980,73 @@ def check_reverse_etl(case: Case, settings: Settings) -> tuple[bool, str, list]:
 
 
 def check_sql_transformation(case: Case, settings: Settings) -> tuple[bool, str, list]:
-    """The rows of both tables are the ones of the raw table, once."""
-    versions, films = (transformed_table(case, name) for name in TRANSFORMED_TABLES)
-    expected, found = (
-        _query(case, settings, f"SELECT actor_id, {films_of} ORDER BY actor_id")
-        for films_of in (
-            "count(DISTINCT film_id) AS films "
-            f"FROM {{raw}}.{dependency(case).raw_table} GROUP BY actor_id",
-            f"films FROM {{trusted}}.{films}",
+    """The star schema says what the source does, with the changes of the second day."""
+    with sqlite3.connect(settings.retail(case)) as connection:
+        expected = [
+            connection.execute(sql).fetchall()
+            for sql in (
+                "SELECT count(*), sum(quantity * price) FROM order_items "
+                "JOIN orders USING (order_id) JOIN products USING (product_id) "
+                "WHERE status <> 'cancelled'",
+                "SELECT segment, count(*), count(deleted_at) FROM customers "
+                "GROUP BY segment ORDER BY segment",
+            )
+        ]
+    table = f"{{refined}}.retail_{case.orchestrator}"
+    found = [
+        _query(case, settings, sql)
+        for sql in (
+            f"SELECT count(*), sum(amount) FROM {table}_fact_sales",
+            "SELECT segment, count(*), sum(1 - is_active) "
+            f"FROM {table}_dim_customer GROUP BY segment ORDER BY segment",
         )
+    ]
+    whole = [
+        [
+            tuple(v if isinstance(v, str) else round(float(v), 2) for v in row)
+            for row in t
+        ]
+        for t in (*expected, *found)
+    ]
+    if whole[:2] != whole[2:]:
+        return False, f"{whole[2:]}, expected {whole[:2]}", []
+    return True, f"{found[0][0][0]} sales, as in the source", []
+
+
+#: The films (the last price, and the category) and the rentals (the film, the store and
+#: whether it was returned) of ``raw_sample.sql``.
+VAULT_FILMS = [
+    (1, 1.99, "Documentary"),
+    (2, 4.99, "Horror"),
+    (3, 2.99, "Documentary"),
+    (4, None, None),
+]
+VAULT_RENTALS = [(1, 1, 1, 1), (2, 3, 2, 0), (3, 2, 1, 0)]
+
+
+def check_data_vault(case: Case, settings: Settings) -> tuple[bool, str, list]:
+    table = f"{{refined}}.sakila_{case.orchestrator}"
+    films = [
+        (film, None if rate is None else float(rate), category)
+        for film, rate, category in _query(
+            case,
+            settings,
+            f"SELECT film_id, rental_rate, category FROM {table}_dim_film ORDER BY 1",
+        )
+    ]
+    rentals = _query(
+        case,
+        settings,
+        "SELECT rental_id, film_id, store_id, is_returned "
+        f"FROM {table}_fact_rental ORDER BY 1",
     )
-    if [tuple(row) for row in found] != [tuple(row) for row in expected]:
-        return False, f"{found} in {films}, expected {expected}", []
-    rows = _query(case, settings, f"SELECT count(*) FROM {{trusted}}.{versions}")[0][0]
-    if rows != EXPECTED_ROWS:
-        return False, f"{rows} rows in {versions}, expected {EXPECTED_ROWS}", []
-    return True, f"{len(found)} rows in {films} after {runs(case)} runs", []
+    if (films, rentals) != (VAULT_FILMS, VAULT_RENTALS):
+        return False, f"{films} and {rentals}", []
+    return (
+        True,
+        f"{len(films)} films and {len(rentals)} rentals, from three sources",
+        [],
+    )
 
 
 def check_data_generation(case: Case, settings: Settings) -> tuple[bool, str, list]:
@@ -954,6 +1078,7 @@ CHECKS = {
     "ingestion": check_ingestion,
     "reverse_etl": check_reverse_etl,
     "sql_transformation": check_sql_transformation,
+    "data_vault": check_data_vault,
     "data_generation": check_data_generation,
 }
 
@@ -999,10 +1124,11 @@ def run_case(
     log_path = folder / f"{case.id}.log"
     with open(log_path, "w") as log:
         try:
-            path = write_pipeline(case, settings)
+            paths = write_pipelines(case, settings)
         except ExampleChanged as error:
             return Result(case.id, "FAIL", str(error))
-        log.write(f"Pipeline: {path} (from {example_file(case).relative_to(REPO)})\n")
+        for path, example in zip(paths, examples_of(case), strict=True):
+            log.write(f"Pipeline: {path} (from {example.relative_to(REPO)})\n")
         if case.flow == "reverse_etl" and not dry_run:
             create_destination(case, settings)
         for step in steps(case, settings):

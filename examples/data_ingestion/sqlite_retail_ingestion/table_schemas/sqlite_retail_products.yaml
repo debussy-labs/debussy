@@ -1,0 +1,39 @@
+type_system: iso
+fields:
+  - name: product_id
+    data_type: BIGINT
+    description: The product's number
+  - name: name
+    data_type: VARCHAR(80)
+    description: What the shop calls it
+  - name: price
+    data_type: DECIMAL(10, 2)
+    description: The price of one
+  - name: created_at
+    data_type: TIMESTAMP
+    description: When the product was created, in UTC
+  - name: updated_at
+    data_type: TIMESTAMP
+    description: When the row was created or most recently updated, in UTC
+  - name: _load_flag
+    data_type: VARCHAR
+    description: incr = incremental data ingestion; full = full data ingestion
+  - name: _ts_window_start
+    data_type: TIMESTAMP WITH TIME ZONE
+    description: Ingestion window start at source timezone
+  - name: _ts_window_end
+    data_type: TIMESTAMP WITH TIME ZONE
+    description: Ingestion window end at source timezone
+  - name: _ts_logical
+    data_type: TIMESTAMP WITH TIME ZONE
+    description: The run logical date
+  - name: _ts_ingestion
+    data_type: TIMESTAMP WITH TIME ZONE
+    description: Clock time when the ingestion run started
+  - name: _hash_key
+    data_type: VARCHAR
+    description: An MD5 surrogate hash key used to uniquely identify each record of the source
+partitioning:
+  field: _ts_window_start
+  type: time
+  granularity: DAY

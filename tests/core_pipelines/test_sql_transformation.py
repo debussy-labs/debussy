@@ -1,6 +1,7 @@
 """The ``sql_transformation`` pipelines: their config, workflows and runs."""
 
 import io
+import re
 from pathlib import Path
 
 import pytest
@@ -200,3 +201,20 @@ def test_a_run_writes_the_tables_and_again_the_same(write, tmp_path, monkeypatch
         customers = connection.execute("FROM debussy_trusted.customers").fetchall()
     assert rows == [(1, "2026-01-01"), (1, "2026-01-02")]
     assert customers == [(1, "Ana")]
+
+
+def test_the_raw_sample_of_the_data_vault_has_the_columns_of_the_ingestions():
+    """``raw_sample.sql`` stands for the tables that three ingestions load."""
+    examples = Path(__file__).resolve().parents[2] / "examples"
+    text = (
+        examples / "data_transformation/sakila_data_vault/raw_sample.sql"
+    ).read_text()
+    tables = re.findall(r"TABLE debussy_raw\.(\w+) \((.*?)\n\);", text, re.DOTALL)
+    assert len(tables) == 7
+    for table, columns in tables:
+        source = table.split("_")[0]
+        folder = examples / f"data_ingestion/{source}_sakila_ingestion/table_schemas"
+        definition = yaml.safe_load((folder / f"{table}.yaml").read_text())
+        names = re.findall(r"(?:^|,)\s*(\w+) (?=[A-Z])", columns)
+        assert len(names) > 3
+        assert set(names) <= {field["name"] for field in definition["fields"]}

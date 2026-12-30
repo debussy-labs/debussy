@@ -483,7 +483,10 @@ movements:
 
 For a surrogate key, use a hash of the natural key: a sequential number may change in the next run, and the partitions of a fact written before would keep the old one.
 
-[`examples/data_transformation/sakila_sql_transformation`](../examples/data_transformation/sakila_sql_transformation) runs on the table the SQLite ingestion loads, with SQL that DuckDB, BigQuery and Actian all accept; CI runs it on DuckDB, on both orchestrators.
+Two examples go from the raw tables to a dimensional model, with SQL written for DuckDB, BigQuery and Actian; CI runs them on DuckDB, on both orchestrators:
+
+- **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema) cleans the tables of a shop in the trusted dataset, and joins them into a star schema in the refined one.
+- **Several sources to reconcile**: [`sakila_data_vault`](../examples/data_transformation/sakila_data_vault) joins MySQL, PostgreSQL and SQL Server into a data vault in the trusted dataset, and [`sakila_star_schema`](../examples/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history.
 
 ## dbt transformations
 
