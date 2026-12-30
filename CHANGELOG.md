@@ -151,6 +151,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 
 ### Fixed
 
+- The pandas RDBMS tests now run without the Google Cloud libraries. Only the end-to-end test that uses BigQuery is skipped when the client is missing.
 - The pandas engine can extract whole numbers from SQLite into a narrow `DECIMAL` column when the values fit its precision and scale.
 - **The reverse ETL writes to SQL Server about ten times faster** with the pandas engine: SQL Server compiles its `MERGE` once, and not for every row. On Airflow, the operator of the Microsoft provider writes with the provider's own hook and does not change.
 - **The reverse ETL writes a null, a time zone and bytes as they are**: a null in a JSON column is a null, and not the JSON value `null`; SQL Server takes the bytes of a `VARBINARY` column; and a `TIMESTAMP WITH TIME ZONE` that Debussy creates on SQLite is a `TIMESTAMP`, in UTC, which SQLAlchemy can write.
