@@ -83,6 +83,16 @@ def test_a_sqlite_schema_is_an_attached_file_next_to_the_database(destination):
     assert len(rows(attached)) == 3
 
 
+def test_a_null_in_a_json_column_is_a_null(destination):
+    """And not the JSON value ``null``, which is a text in SQLite."""
+    path, csv = destination
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE scores (id INT PRIMARY KEY, name JSON)")
+    csv.write_text("id,name\n1,\n")
+    storage_to_rdbms(str(csv), "scores", "env:DEST_DB")
+    assert rows(path) == [(1, None)]
+
+
 def test_a_sqlite_schema_needs_a_file_and_a_plain_name(monkeypatch, tmp_path):
     from sqlalchemy import create_engine
 
@@ -215,25 +225,61 @@ def test_upsert_statements(dialect, expected):
 
 
 def test_sql_server_upserts_with_a_merge_by_primary_key():
+    """With parameters of its own, for SQL Server to compile it once and not per row."""
     statement = reverse_etl.upsert_statement("mssql", _table(), ["id", "name"])
     assert str(statement) == (
-        "MERGE INTO shop.scores WITH (HOLDLOCK) AS target "
-        "USING (VALUES (:p0, :p1)) AS source (id, name) "
+        "EXEC sp_executesql N'MERGE INTO shop.scores WITH (HOLDLOCK) AS target "
+        "USING (VALUES (@p0, @p1)) AS source (id, name) "
         "ON target.id = source.id "
         "WHEN MATCHED THEN UPDATE SET target.name = source.name "
-        "WHEN NOT MATCHED THEN INSERT (id, name) VALUES (source.id, source.name);"
+        "WHEN NOT MATCHED THEN INSERT (id, name) VALUES (source.id, source.name);', "
+        "N'@p0 INTEGER, @p1 VARCHAR(MAX)', @p0 = :p0, @p1 = :p1"
     )
     rows = [{"id": 1, "name": "a"}]
     assert upsert_parameters(["id", "name"], rows) == [{"p0": 1, "p1": "a"}]
 
 
+def test_sql_server_takes_bytes_as_a_binary_literal():
+    """pymssql writes ``bytes`` as a text, which a binary column refuses."""
+    (row,) = upsert_parameters(["id", "photo"], [{"id": 1, "photo": b"\x00\xff"}])
+    assert row == {"p0": 1, "p1": bytearray(b"\x00\xff")}
+    assert isinstance(row["p1"], bytearray)
+
+
+def test_the_parameters_of_sql_server_cut_no_value():
+    """One with the length of its column would cut a longer value with no error."""
+    from sqlalchemy import Column, MetaData, Numeric, Table
+    from sqlalchemy.dialects import mssql
+    from sqlalchemy.types import NullType
+
+    columns = {
+        "code": mssql.VARCHAR(20, collation="Latin1_General_BIN2"),
+        "name": mssql.NVARCHAR(20),
+        "photo": mssql.VARBINARY(8),
+        "scan": mssql.IMAGE(),
+        "price": Numeric(10, 2),
+        "at": mssql.DATETIME2(6),
+        "place": NullType(),
+    }
+    table = Table(
+        "t",
+        MetaData(),
+        *(Column(n, kind, primary_key=n == "code") for n, kind in columns.items()),
+    )
+    statement = str(reverse_etl.upsert_statement("mssql", table, list(columns)))
+    assert (
+        "N'@p0 VARCHAR(MAX), @p1 NVARCHAR(MAX), @p2 VARBINARY(MAX), "
+        "@p3 VARBINARY(MAX), @p4 NUMERIC(10, 2), @p5 DATETIME2(6), @p6 NVARCHAR(MAX)'"
+    ) in statement
+
+
 def test_sql_server_merges_quote_names_and_keep_key_only_rows():
     from sqlalchemy import Column, Integer, MetaData, Table
 
-    table = Table("order", MetaData(), Column("my id", Integer, primary_key=True))
-    statement = str(reverse_etl.upsert_statement("mssql", table, ["my id"]))
-    assert statement.startswith("MERGE INTO [order] WITH (HOLDLOCK)")
-    assert "ON target.[my id] = source.[my id]" in statement
+    table = Table("order", MetaData(), Column("it's id", Integer, primary_key=True))
+    statement = str(reverse_etl.upsert_statement("mssql", table, ["it's id"]))
+    assert "N'MERGE INTO [order] WITH (HOLDLOCK)" in statement
+    assert "ON target.[it''s id] = source.[it''s id]" in statement
     assert "WHEN MATCHED" not in statement
 
 

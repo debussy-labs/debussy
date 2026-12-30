@@ -1,0 +1,135 @@
+# Synthetic data in a SQLite database: a small shop, whose history, new rows and changes
+# an ingestion reads as those of a real source. Debussy creates the tables, with their
+# keys and descriptions, and each run writes the rows of its data interval. README.md in
+# this folder runs it, then ingests what it wrote:
+#
+#   debussy run examples/data_generation/sqlite_retail_generation/composition.yaml \
+#     --data-interval-start 2026-01-01 --data-interval-end 2026-01-02
+#
+# The keys of this pipeline type are provisional in Debussy 2.0 (docs/contract.md).
+composition_type: synthetic_to_rdbms
+name: sqlite_retail_generation
+target:
+  # Also mysql, postgresql or mssql: only the connection changes.
+  type: sqlite
+  name: retail
+  # A JSON object such as {"path": "retail.db"}, in an environment variable. On a server,
+  # a user that may write; the ingestion reads with another one.
+  connection: env:RETAIL_WRITE_CONNECTION
+generator:
+  # The same seed gives the same data, whenever and wherever it runs.
+  seed: 42
+  locale: en_US
+pipeline:
+  id: sqlite_retail_generation
+  description: Synthetic data for a small shop, in a SQLite database.
+  schedule: "@daily"
+  # The initial rows are from before this date. The first run is this day's.
+  start_date:
+    year: 2026
+    month: 1
+    day: 1
+  end_date:
+    year: 2026
+    month: 1
+    day: 8
+  tags:
+    - framework:debussy
+    - project:example
+    - target:sqlite
+    - type:generation
+    - tier:5
+  airflow:
+    # Every interval has to run, from the first one.
+    catchup: true
+    default_args:
+      owner: debussy
+movements:
+  - name: customers
+    description: The people who buy in the shop.
+    primary_key: [customer_id]
+    volume: {initial: 1000, history: 730d, per_day: 5}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: name, type: VARCHAR(100), generator: {faker: name}}
+      - name: email
+        type: VARCHAR(120)
+        description: Null when the customer did not give one.
+        generator: {faker: email, unique: true}
+        null_fraction: 0.02
+      - name: segment
+        type: VARCHAR(20)
+        description: The size of the customer's account.
+        generator:
+          choice: {values: [retail, smb, enterprise], weights: [0.80, 0.17, 0.03]}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}
+      - name: deleted_at
+        type: TIMESTAMP
+        description: When the account was closed, if it was.
+        generator: {constant: null}
+    updates:
+      fraction_per_window: 0.01
+      columns:
+        segment: {transitions: {retail: [smb], smb: [enterprise]}}
+    soft_deletes: {fraction_per_window: 0.002, column: deleted_at}
+  - name: products
+    description: What the shop sells.
+    primary_key: [product_id]
+    volume: {initial: 150, history: 730d}
+    columns:
+      - {name: product_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: name, type: VARCHAR(80), generator: {faker: {provider: word}, unique: true}}
+      - name: price
+        type: DECIMAL(10, 2)
+        generator: {lognormal: {mean: 3, sigma: 0.8}, min: 1}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}
+    updates:
+      fraction_per_window: 0.02
+      columns:
+        price: {regenerate: true}
+  - name: orders
+    description: What the customers bought.
+    primary_key: [order_id]
+    foreign_keys:
+      - {columns: [customer_id], references: {movement: customers, columns: [customer_id]}}
+    volume:
+      initial: 5000
+      history: 365d
+      per_day: {poisson: {lam: 80}}
+      seasonality:
+        # Monday to Sunday.
+        weekday: [1.0, 1.0, 1.0, 1.1, 1.3, 1.6, 0.7]
+    columns:
+      - {name: order_id, type: BIGINT, generator: {sequence: {}}}
+      - name: customer_id
+        type: BIGINT
+        description: A few customers buy most of the orders.
+        generator: {reference: {zipf: {a: 1.2}}}
+      - name: status
+        type: VARCHAR(20)
+        generator:
+          choice:
+            values: [created, paid, shipped, cancelled]
+            weights: [0.10, 0.60, 0.25, 0.05]
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}
+    updates:
+      fraction_per_window: 0.02
+      columns:
+        status: {transitions: {created: [paid, cancelled], paid: [shipped]}}
+  - name: order_items
+    description: The products of each order.
+    primary_key: [order_item_id]
+    foreign_keys:
+      - {columns: [order_id], references: {movement: orders, columns: [order_id]}}
+      - {columns: [product_id], references: {movement: products, columns: [product_id]}}
+    volume: {initial: 12000, history: 364d, per_day: 200}
+    columns:
+      - {name: order_item_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: order_id, type: BIGINT, generator: {reference: {}}}
+      - {name: product_id, type: BIGINT, generator: {reference: {zipf: {a: 1.1}}}}
+      - {name: quantity, type: INTEGER, generator: {poisson: {lam: 1.5}, min: 1}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}

@@ -11,6 +11,9 @@ Ready-to-use pipelines for every pipeline type. Each one is a folder with its co
 | [`sqlite_sakila_ingestion`](data_ingestion/sqlite_sakila_ingestion) | Ingests a SQLite table into the raw vault and a DuckDB raw table; `composition_split.yaml` ingests two tables as one DAG each | pandas; Spark in `composition_spark.yaml` | `nocloud` (`spark` and Java 17 or 21 for Spark) |
 | [`duckdb_to_sqlite`](reverse_etl/duckdb_to_sqlite) | Reverse ETL: the films per actor, from DuckDB back to SQLite (run the ingestion first) | pandas | `nocloud` |
 | [`duckdb_to_sqlite_spark`](reverse_etl/duckdb_to_sqlite_spark) | The same, loaded with Spark into a staging table and merged in one transaction | Spark | `nocloud`, `spark`, Java |
+| [`sqlite_retail_generation`](data_generation/sqlite_retail_generation) | Synthetic data: the related tables of a small shop, with new rows and changes every day, in SQLite, MySQL, PostgreSQL or SQL Server | synthetic | `nocloud`, `synthetic` |
+| [`sqlite_orders_generation`](data_generation/sqlite_orders_generation) | Synthetic data whose rows and values follow from one another: listed rows, rows for each parent, growth, and Python functions | synthetic | `nocloud`, `synthetic` |
+| [`sqlite_retail_ingestion`](data_ingestion/sqlite_retail_ingestion) | Ingests two of those tables: a full load on the first day, then what changed | pandas | `nocloud` |
 | [`ingres_sakila_ingestion`](data_ingestion/ingres_sakila_ingestion) | Ingests an Ingres table (also Actian X, Vector, the Actian Data Platform) | pandas; Spark in `composition_spark.yaml` | `nocloud`, `actian` or `actian-jdbc`, an Ingres database (Docker works) |
 
 CI runs the SQLite and DuckDB examples on every change, locally and on Airflow.

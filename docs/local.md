@@ -13,7 +13,7 @@ pip install "debussy[nocloud]" # the core, the CLI and DuckDB, to run with no cl
 
 The base install, `pip install debussy`, has no cloud SDK. GCP pipelines need the `gcp` extra. A task that needs a missing extra fails naming it: `No module named 'google': pip install "debussy[gcp]"`.
 
-Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)), and `dbt` (BigQuery) or `dbt-duckdb` for [dbt transformations](#dbt-transformations).
+Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion with pandas, `spark` (PySpark, which also needs Java) to run the Spark engine on this machine ([RDBMS ingestion with Spark](#rdbms-ingestion-with-spark)), `dbt` (BigQuery) or `dbt-duckdb` for [dbt transformations](#dbt-transformations), and `synthetic` (Faker) for [synthetic data](#synthetic-data).
 
 ## Commands
 
@@ -47,7 +47,7 @@ Common options:
 | Option | Meaning |
 | --- | --- |
 | `--env FILE` | The environment YAML. Default: `$DEBUSSY_ENVIRONMENT_FILE`, else the nearest `environment.yaml` next to the pipeline or in a parent folder, else in the current folder or a parent (`env check` and `env create` start from the current folder). |
-| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. Pipelines that name their files with `${DEBUSSY__PIPELINE_FOLDER}` (the folder of the YAML file, as the examples do) need neither. |
+| `--root DIR` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in the YAML, and where a pipeline's Python functions are found. Default: `$DEBUSSY__DAGS_FOLDER`, else the current directory. Pipelines that name their files with `${DEBUSSY__PIPELINE_FOLDER}` (the folder of the YAML file, as the examples do) need neither. |
 | `--logical-date DATE` | The date the run is for, in ISO format. Default: now, in UTC. |
 | `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
 | `--param KEY=VALUE` | A run parameter, available in templates as `{{ params.KEY }}`. Numbers and `true`/`false` are typed; everything else is a string. |
@@ -90,7 +90,7 @@ shop/
 
 ### `debussy new pipeline <id>`
 
-It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms` or `reverse_etl_warehouse_to_storage`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
 
 **An `rdbms_ingestion`** is written from the source, over its read-only connection:
 
@@ -117,6 +117,27 @@ debussy new pipeline crm_customers --type reverse_etl_warehouse_to_rdbms \
 ```
 
 The destination gets every column of `extraction_query_from_temp`, `execution_date` and `load_ts` included: a table that exists must have them, or list the columns in that query. Create the table of a database with a primary key: Debussy then updates the rows it has already sent, while a table without one, such as the one it creates when there is none, gets them again.
+
+**[Synthetic data](#synthetic-data)** (`synthetic_to_rdbms`) is written from the tables you name, and runs as it is:
+
+```bash
+debussy new pipeline shop_data --type synthetic_to_rdbms \
+  --destination-type postgresql --connection shop_write \
+  --movement customers --columns "name varchar(100), email varchar(200)" \
+  --movement orders --columns "total decimal(10,2), status varchar(20)" \
+    --references customers --rows 5000 --per-day 80 \
+  --movement order_items --columns "quantity int" --references orders --per-parent 1-5
+```
+
+| Option of a `--movement` | Meaning |
+| --- | --- |
+| `--columns "NAME TYPE, ..."` | Its columns, with ISO types. The keys, `created_at` and `updated_at` are added to them. |
+| `--references A,B` | The movements it has a foreign key to. Its own name is a reference to the same table. |
+| `--key NAME` | The primary key, a sequence. Default: `customer_id` for `customers`. |
+| `--rows N`, `--per-day N` | The rows at the start (default 1,000), over the year before `--start-date`, and the new ones of a day (default 0). |
+| `--per-parent N-M` | Instead of the two above: how many rows each row of the first `--references` has, such as `1-5` items for each order, created with it. |
+
+`--destination-type` and `--connection` are the database it writes to, the same for every table. Without a `--movement` it asks for the tables one by one. Each column gets a first generator by its name and its type, such as an e-mail for `email`. The ones marked `TODO`, such as the values of `status`, are provisional. For listed rows, seasons or updates, edit the YAML.
 
 ## Table definitions from the source
 
@@ -427,6 +448,121 @@ pip install "debussy[dbt-duckdb]"  # dbt-core, dbt-duckdb and DuckDB, with no cl
 - Debussy runs `dbt run` only: the tests of the project (`tests:` in its YAML files, and the `tests/` folder) do not run in the pipeline. Run `dbt test` or `dbt build` in the project's folder to check them. Running them from the pipeline, model by model, is planned with the transformation engines of 2.1 ([#121](https://github.com/debussy-labs/debussy/issues/121)).
 
 [`examples/data_transformation/duckdb_sakila_transformation`](../examples/data_transformation/duckdb_sakila_transformation) runs dbt-duckdb on the tables the SQLite ingestion loads; CI runs it on every change. [`sakila_transformation`](../examples/data_transformation/sakila_transformation) is the BigQuery one.
+
+## Synthetic data
+
+A `synthetic_to_rdbms` pipeline fills a database with data that looks real, for demos, workshops and tests: related tables with primary and foreign keys, a history, and new rows and changes on every run. An ordinary `rdbms_ingestion` then reads it as any other source. It needs the `synthetic` extra and writes to SQLite, MySQL, PostgreSQL or SQL Server (`target.type`: `sqlite`, `mysql`, `postgresql`, `mssql`) through the driver of that database (`pip install "debussy[synthetic,postgresql]"`). Its YAML keys are provisional in Debussy 2.0 ([contract](contract.md#pipeline-files)).
+
+```yaml
+composition_type: synthetic_to_rdbms
+name: shop
+target: {type: postgresql, name: shop, connection: env:SHOP_WRITE_CONNECTION}
+generator: {seed: 42, locale: en_US}
+pipeline:
+  id: shop
+  schedule: "@daily"
+  start_date: {year: 2026, month: 1, day: 1}
+  airflow: {catchup: true}
+movements:
+  - name: customers
+    description: The people who buy in the shop.
+    primary_key: [customer_id]
+    volume: {initial: 1000, history: 365d, per_day: 20}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: name, type: VARCHAR(100), generator: {faker: name}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+  - name: orders
+    primary_key: [order_id]
+    foreign_keys:
+      - {columns: [customer_id], references: {movement: customers, columns: [customer_id]}}
+    volume: {initial: 5000, per_day: {poisson: {lam: 80}}}
+    columns:
+      - {name: order_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: customer_id, type: BIGINT, generator: {reference: {zipf: {a: 1.2}}}}
+      - {name: total, type: "DECIMAL(10, 2)", generator: {lognormal: {mean: 3.5, sigma: 0.8}}}
+      - {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: updated_at, type: TIMESTAMP, generator: {updated_at: {}}}
+    updates:
+      fraction_per_window: 0.02
+      columns: {total: {regenerate: true}}
+```
+
+[`examples/data_generation/sqlite_retail_generation`](../examples/data_generation/sqlite_retail_generation) is a complete one, with the ingestion that reads it, and [`docs/schemas/synthetic_to_rdbms.schema.json`](schemas/synthetic_to_rdbms.schema.json) lists every key. [`debussy new pipeline --type synthetic_to_rdbms`](#debussy-new-pipeline-id) writes a first version from the names of your tables and columns.
+
+**The database.** Give the pipeline a database of its own and a user that may create tables in it, with another connection than the ingestion's. The first task creates the tables, with their keys, indexes and `NOT NULL`, and writes each `description` as a comment (SQLite has none). A table that exists gets its new columns, which have to be nullable and in no foreign key; other changes need a new table.
+
+**Volume.** `initial` rows are written by the first run, with a `created_at` spread over the `history` before `start_date`. Each run adds the rows of its data interval, at a rate `per_minute`, `per_hour` or `per_day`: a mean, or `{poisson: {lam: ...}}` around it. `seasonality` weighs the hours of the day (`hour_of_day`, 24 weights), the days of the week (`weekday`, 7 weights from Monday) and the months (`month`, 12 weights from January). `growth: 0.5` makes half more rows each year: the rate is the one at `start_date`, with less before it and more after it. Both shape the history too.
+
+**Rows for each parent.** With `volume: {per_parent: {movement: orders, values: [1, 2, 3], weights: [5, 3, 2]}}`, each order has from 1 to 3 rows, which are created with it and have its `created_at`. `poisson: {lam: 2}` instead of `values` draws any number. The table needs one foreign key to that movement, with the generator `{reference: {}}`, and the generator `position` numbers the rows of each parent from 1. The two may be the primary key. A row that joins its parent later is not generated.
+
+**Listed rows.** A table that does not grow, such as a list of categories, has `rows` instead of `volume`: a list in the YAML, or `{file: categories.csv}`, a CSV file with a header whose path is relative to the pipeline's. A column without a `generator` takes the field of its name, and an empty cell is a null. The other fields are not written, and a reference can use one as the weight of each row: `{reference: {weights: weight}}`. All the rows exist from the first run, whatever their dates, and there are at most 10,000, since every task that needs them carries them.
+
+```yaml
+- name: categories
+  primary_key: [category_id]
+  rows:
+    - {category_id: 1, name: Toys, weight: 3}
+    - {category_id: 2, name: Books, weight: 1}
+  columns:
+    - {name: category_id, type: BIGINT}
+    - {name: name, type: VARCHAR(50)}
+```
+
+**Generators.** Each column has one, except those of listed rows:
+
+| Generator | Value |
+| --- | --- |
+| `sequence` | The number of the row: `start` (1), `start` + `step`... |
+| `faker` | A [Faker](https://faker.readthedocs.io) provider: `name`, or `{provider: ..., args: {...}}`, in the `locale` of the pipeline. The values come from a pool of 10,000 per column |
+| `choice` | One of `values`, by its `weights` |
+| `uniform`, `normal`, `lognormal`, `poisson`, `zipf` | A number of that distribution |
+| `reference` | A key of the table that the column's foreign key names; `{zipf: {a: ...}}` makes a few rows get most of the references, and `{weights: <field>}` is for listed rows |
+| `created_at`, `updated_at` | When the row was created, or last changed, in UTC |
+| `constant` | The same value on every row; `null` too |
+| `position` | The place of the row among the ones of its parent, from 1 |
+| `callable` | What a [Python function](#python-functions) of your own returns |
+
+`round`, `min` and `max` adjust a number, `unique: true` makes a text different on every row, and `null_fraction` leaves some rows without a value.
+
+**Changes.** `updates` changes a fraction of the older rows in each run: `transitions` moves a value to one of the ones listed for it, and `regenerate` draws a new one. `soft_deletes` writes the time of the deletion in a column. Both set `updated_at`, which an incremental ingestion reads. No row is deleted.
+
+**Runs.** The data depends only on the YAML and its `seed`, on both orchestrators. This is what it asks for:
+
+- The schedule is regular (`@daily`, `@hourly`, every 15 minutes...), and every interval runs, in order, from `start_date`: on Airflow, set `catchup: true`, and locally give `--data-interval-start` and `--data-interval-end`.
+- **The first ingestion of a generated source is a full load**, since the initial rows have dates before its first window. The following ones can be incremental. [`examples/data_ingestion/sqlite_retail_ingestion`](../examples/data_ingestion/sqlite_retail_ingestion) does both with one query.
+- Running an interval again writes the same rows. After an older one, run the ones that follow it again too: it takes the rows it writes back to that moment.
+- After a change to the seed, a volume or a generator, empty the tables with the parameter `reset` and start from the first interval: `debussy run shop.yaml --param reset=true ...`. It deletes every row of the pipeline's tables.
+- A pipeline with foreign keys builds one workflow (no `split_by_movement`), and a table can reference itself but not be part of a cycle.
+- Another version of Faker may give other values for the same seed: pin it if they have to stay.
+
+**Speed.** Writing 100,000 rows of five columns took from 2 to 3 seconds on SQLite, and on MySQL 8.4 and PostgreSQL 17 in local containers. SQL Server 2022 took 40 seconds, since its upsert is one `MERGE` per row. Its driver also keeps only the milliseconds of a time.
+
+### Python functions
+
+For a value that follows from others, or a rule that no generator has, name a function of your own:
+
+```yaml
+- {name: created_at, type: TIMESTAMP, generator: {created_at: {}}}
+- name: deliver_on
+  type: DATE
+  generator:
+    callable: {function: "shop.generators:deliver_on", params: {most_days: 10}}
+```
+
+```python
+def deliver_on(random, row, most_days):
+    return row["created_at"].date() + timedelta(days=random.randint(1, most_days))
+```
+
+- It is called once per row with a [`random.Random`](https://docs.python.org/3/library/random.html), a dictionary with the columns declared **before** its own, and the `params`. A time in the row is in UTC, and has no time zone in a `TIMESTAMP`.
+- **Draw from that generator only.** It is seeded for the row, so every run gives the same data. The current time, a file that changes or another random generator would break that, with no error.
+- It may return `None`: the column accepts nulls. A value that the column's type cannot hold fails the task, except for decimal places it has no room for.
+- It cannot make a primary key. When an update changes a row it is called again, so its value follows the change; with `regenerate`, it gets other random numbers.
+- The module has to be importable where the task runs: from an installed package, or from the DAGs folder (`--root` in `debussy run`). `debussy validate` checks only the form of the name.
+- **A pipeline file runs the functions it names**, so give it the same trust as a DAG file.
+
+[`examples/data_generation/sqlite_orders_generation`](../examples/data_generation/sqlite_orders_generation) has four of them, with listed rows, rows for each parent and growth.
 
 ## With no cloud
 

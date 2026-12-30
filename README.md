@@ -146,6 +146,7 @@ The [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) co
 | **Warehouses** | BigQuery, Actian Data Platform, DuckDB | Snowflake, Databricks |
 | **Sources** | MySQL, PostgreSQL, SQL Server, SQLite, Ingres / Actian, BigQuery | Oracle, Db2, Informix and more |
 | **Reverse ETL to** | MySQL, PostgreSQL, SQL Server, SQLite, Cloud Storage, S3, ADLS, Azure Blob Storage (Airflow), SFTP, a local path | |
+| **Synthetic data in** | SQLite, MySQL, PostgreSQL, SQL Server (provisional) | MongoDB |
 
 The [roadmap](https://github.com/orgs/debussy-labs/projects/1) and the [integrations page](https://github.com/debussy-labs/debussy/wiki/Integrations) have the details.
 

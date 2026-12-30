@@ -4,6 +4,4 @@ The detailed specs of decisions that are recorded but not yet built: the shapes,
 
 The user documentation (`docs/contract.md`, `docs/local.md`, `docs/quickstart.md`, the wiki) describes only what a release does. When the code of a spec ships, its pull request moves what users need into those pages and deletes the spec, so this folder holds only what is still to build.
 
-| Spec | Record |
-|---|---|
-| [Synthetic data generation](synthetic-data-generation.md) | [ADR-0035](../adr/0035-synthetic-data-generation-writes-to-the-source-deterministic-per-data-interval.md) |
+No decision has a spec waiting to be built now.

@@ -3,6 +3,8 @@
 import argparse
 import io
 import json
+import sqlite3
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -32,6 +34,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DEBUSSY__PROJECT", "p")
     monkeypatch.delenv("DEBUSSY__DAGS_FOLDER", raising=False)
+    monkeypatch.setattr(sys, "path", [*sys.path])
 
 
 def test_validate_a_pipeline_that_runs_locally():
@@ -99,6 +102,26 @@ def test_run_writes_a_summary(tmp_path):
     assert summary["run_id"] == "r:1"
     assert summary["params"] == {"name": "debussy", "fail": "no"}
     assert summary["tasks"][1]["result"] == "HELLO DEBUSSY 2026-11-26"
+
+
+def test_a_pipeline_uses_python_functions_of_the_root(tmp_path, monkeypatch):
+    pytest.importorskip("faker")
+    path = tmp_path / "orders.db"
+    monkeypatch.setenv("ORDERS_WRITE_CONNECTION", json.dumps({"path": str(path)}))
+    example = "data_generation/sqlite_orders_generation/composition.yaml"
+    interval = ["--data-interval-start=2026-01-01", "--data-interval-end=2026-01-02"]
+    pipeline = str(REPO_ROOT / "examples" / example)
+    status, out = run_cli("run", pipeline, "--root", str(REPO_ROOT), *interval)
+    assert status == 0, out
+    with sqlite3.connect(path) as connection:
+        rows = connection.execute(
+            "SELECT code, order_id, created_at, deliver_on FROM orders"
+        ).fetchall()
+    assert len(rows) > 2000
+    for code, number, created, delivery in rows:
+        day = created[:10]
+        assert code == f"ORD-{day.replace('-', '')}-{number:06d}"
+        assert delivery > day
 
 
 def test_run_failure(tmp_path):

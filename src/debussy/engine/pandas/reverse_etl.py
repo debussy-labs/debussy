@@ -331,13 +331,18 @@ def upsert_batches(url, schema: str | None, table_name: str, frames: Iterable) -
 
 def _table(engine, schema: str | None, table_name: str):
     """The table, reflected, or None when it does not exist."""
-    from sqlalchemy import MetaData, Table
+    from sqlalchemy import JSON, MetaData, Table
     from sqlalchemy.exc import NoSuchTableError
 
     try:
-        return Table(table_name, MetaData(), schema=schema, autoload_with=engine)
+        table = Table(table_name, MetaData(), schema=schema, autoload_with=engine)
     except NoSuchTableError:
         return None
+    for column in table.columns:
+        if isinstance(column.type, JSON):
+            # Without it, a null is written as the JSON value ``null``.
+            column.type.none_as_null = True
+    return table
 
 
 def _upsert_frame(engine, table, table_name: str, frame) -> int:

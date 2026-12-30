@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/debussy-labs/debussy/blob/main/docs/schemas/synthetic_to_rdbms.schema.json",
   "title": "synthetic_to_rdbms pipeline",
-  "description": "A pipeline that writes synthetic data into a relational database, one movement per table (ADR-0035). Status: Proposed; no Debussy release reads this pipeline type yet.",
+  "description": "A pipeline that writes synthetic data into a relational database, one movement per table (ADR-0049). Provisional: its keys may change in a minor release (docs/contract.md). debussy validate also checks what a schema cannot, such as the references between movements.",
   "type": "object",
   "required": ["composition_type", "name", "target", "pipeline", "movements"],
   "additionalProperties": false,
@@ -16,8 +16,8 @@
       "required": ["type", "name", "connection"],
       "additionalProperties": false,
       "properties": {
-        "type": {"enum": ["mysql", "postgresql", "sqlite"]},
-        "name": {"type": "string", "minLength": 1, "description": "The database (or schema) written to."},
+        "type": {"enum": ["mariadb", "mssql", "mysql", "postgres", "postgresql", "sqlite", "sqlserver"]},
+        "name": {"type": "string", "minLength": 1, "description": "The database written to, when the connection names none."},
         "connection": {"type": "string", "minLength": 1, "description": "A connection id, env:<VARIABLE>, file:<path> or a secret manager reference; never a secret."}
       }
     },
@@ -25,14 +25,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "seed": {"type": "integer", "minimum": 0, "description": "Every task is seeded from (seed, movement, data_interval_start)."},
-        "locale": {"type": "string", "minLength": 2, "description": "The locale of the faker values, such as en_US or pt_BR."}
+        "seed": {"type": "integer", "minimum": 0, "default": 0, "description": "The same seed gives the same data."},
+        "locale": {"type": "string", "minLength": 2, "default": "en_US", "description": "The locale of the faker values, such as en_US or pt_BR."}
       }
     },
     "pipeline": {
-      "description": "The shared pipeline section (id, schedule, start_date...), documented in docs/contract.md. Not repeated here.",
+      "description": "The shared pipeline section, documented in docs/contract.md. start_date is when the data starts: the initial rows are from before it.",
       "type": "object",
-      "required": ["id"]
+      "required": ["id", "start_date"]
     },
     "movements": {
       "type": "array",
@@ -55,17 +55,29 @@
       "items": {"$ref": "#/$defs/identifier"}
     },
     "movement": {
-      "description": "One table. Without a movement generator, every column needs a generator.",
+      "description": "One table, with the name of the movement.",
       "type": "object",
       "required": ["name", "primary_key", "columns"],
       "additionalProperties": false,
       "properties": {
         "name": {"$ref": "#/$defs/identifier"},
-        "description": {"type": "string"},
-        "primary_key": {"$ref": "#/$defs/columnList"},
+        "description": {"type": "string", "description": "The comment of the table in the database."},
+        "primary_key": {"$ref": "#/$defs/columnList", "description": "One of the columns has to be a sequence or have unique: true, unless rows gives it a value for each row, or the key has the reference to the parent and the position."},
         "foreign_keys": {
           "type": "array",
           "items": {"$ref": "#/$defs/foreignKey"}
+        },
+        "rows": {
+          "description": "The rows of a table that does not grow, instead of volume: a list, or a CSV file with a header, whose path is relative to the pipeline's. A column without a generator takes the field of its name; the other fields are not written.",
+          "oneOf": [
+            {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"type": "object"}},
+            {
+              "type": "object",
+              "required": ["file"],
+              "additionalProperties": false,
+              "properties": {"file": {"type": "string", "minLength": 1}}
+            }
+          ]
         },
         "volume": {"$ref": "#/$defs/volume"},
         "columns": {
@@ -74,18 +86,15 @@
           "items": {"$ref": "#/$defs/column"}
         },
         "updates": {"$ref": "#/$defs/updates"},
-        "soft_deletes": {"$ref": "#/$defs/softDeletes"},
-        "generator": {
-          "description": "A movement generator: a Python function that returns the window's rows. The columns stay declared.",
-          "type": "object",
-          "required": ["callable"],
-          "additionalProperties": false,
-          "properties": {"callable": {"$ref": "#/$defs/callable"}}
-        }
-      }
+        "soft_deletes": {"$ref": "#/$defs/softDeletes"}
+      },
+      "oneOf": [
+        {"required": ["volume"], "properties": {"columns": {"items": {"required": ["generator"]}}}},
+        {"required": ["rows"]}
+      ]
     },
     "foreignKey": {
-      "description": "A FOREIGN KEY constraint. The referenced movement is written before this one.",
+      "description": "A FOREIGN KEY constraint to the primary key of another movement, which is written before this one, or of the same one. Its columns have the generator reference.",
       "type": "object",
       "required": ["columns", "references"],
       "additionalProperties": false,
@@ -103,12 +112,12 @@
       }
     },
     "volume": {
-      "description": "How many rows the table has over time. The rows of a data interval are the ones created in it.",
+      "description": "How many rows the table has over time: initial, a rate, or both; or per_parent alone. The rows of a data interval are the ones created in it.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "initial": {"type": "integer", "minimum": 0, "description": "Rows written by the first run."},
-        "history": {"$ref": "#/$defs/duration", "description": "The period before start_date that the initial rows' created_at is spread over."},
+        "initial": {"type": "integer", "minimum": 0, "default": 0, "description": "Rows written by the first run."},
+        "history": {"$ref": "#/$defs/duration", "default": "365d", "description": "The period before start_date that the initial rows' created_at is spread over."},
         "per_minute": {"$ref": "#/$defs/rate"},
         "per_hour": {"$ref": "#/$defs/rate"},
         "per_day": {"$ref": "#/$defs/rate"},
@@ -125,10 +134,18 @@
               "description": "7 weights, from Monday to Sunday.",
               "type": "array", "minItems": 7, "maxItems": 7,
               "items": {"type": "number", "minimum": 0}
+            },
+            "month": {
+              "description": "12 weights, from January to December.",
+              "type": "array", "minItems": 12, "maxItems": 12,
+              "items": {"type": "number", "minimum": 0}
             }
           }
-        }
+        },
+        "growth": {"type": "number", "exclusiveMinimum": -1, "default": 0, "description": "The part by which the rows grow each year: 0.5 is half more. The rate is the one at start_date."},
+        "per_parent": {"$ref": "#/$defs/perParent"}
       },
+      "dependentSchemas": {"per_parent": {"maxProperties": 1}},
       "not": {
         "anyOf": [
           {"required": ["per_minute", "per_hour"]},
@@ -136,6 +153,20 @@
           {"required": ["per_hour", "per_day"]}
         ]
       }
+    },
+    "perParent": {
+      "description": "How many rows each row of another movement has, created with it: one of the values, by the weights, or a Poisson distribution. The table has one foreign key to that movement.",
+      "type": "object",
+      "required": ["movement"],
+      "additionalProperties": false,
+      "properties": {
+        "movement": {"$ref": "#/$defs/identifier"},
+        "values": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0}},
+        "weights": {"type": "array", "minItems": 1, "items": {"type": "number", "minimum": 0}},
+        "poisson": {"$ref": "#/$defs/poisson"}
+      },
+      "dependentRequired": {"weights": ["values"]},
+      "oneOf": [{"required": ["values"]}, {"required": ["poisson"]}]
     },
     "rate": {
       "description": "New rows per unit of time: a mean, or a Poisson distribution around it.",
@@ -160,23 +191,24 @@
           "type": "string",
           "pattern": "^(?:(?:CHARACTER VARYING|CHARACTER|CHAR|VARCHAR|BINARY VARYING|BINARY|VARBINARY)(?:\\([1-9][0-9]*\\))?|CHARACTER LARGE OBJECT|BINARY LARGE OBJECT|CLOB|BLOB|SMALLINT|INTEGER|INT|BIGINT|(?:NUMERIC|DECIMAL|DEC)(?:\\([1-9][0-9]*(?:, ?[0-9]+)?\\))?|REAL|DOUBLE PRECISION|FLOAT(?:\\([1-9][0-9]*\\))?|BOOLEAN|DATE|TIME(?:\\([0-6]\\))?(?: WITHOUT TIME ZONE)?|TIMESTAMP(?:\\([0-6]\\))?(?: WITH(?:OUT)? TIME ZONE)?|JSON)$"
         },
-        "description": {"type": "string"},
-        "null_fraction": {"$ref": "#/$defs/fraction"},
+        "description": {"type": "string", "description": "The comment of the column in the database."},
+        "null_fraction": {"$ref": "#/$defs/fraction", "default": 0, "description": "The part of the rows with a null."},
         "generator": {"$ref": "#/$defs/generator"}
       }
     },
     "generator": {
-      "description": "Exactly one kind of generator, with optional modifiers (unique, round, min, max).",
+      "description": "Exactly one kind of generator, with optional modifiers: unique (of a sequence, a choice or a faker text), and round, min and max (of a numeric distribution).",
       "type": "object",
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
         "sequence": {
+          "description": "The number of the row: start, start + step...",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {"type": "integer", "minimum": 1},
-            "step": {"type": "integer", "minimum": 1}
+            "start": {"type": "integer", "minimum": 1, "default": 1},
+            "step": {"type": "integer", "minimum": 1, "default": 1}
           }
         },
         "faker": {
@@ -195,6 +227,7 @@
           ]
         },
         "choice": {
+          "description": "One of the values, as likely as its weight.",
           "type": "object",
           "required": ["values"],
           "additionalProperties": false,
@@ -224,23 +257,38 @@
         "poisson": {"$ref": "#/$defs/poisson"},
         "zipf": {"$ref": "#/$defs/zipf"},
         "reference": {
-          "description": "A value of the column a foreign key of the movement references: uniform by default, or skewed with zipf.",
+          "description": "A value of the column a foreign key of the movement references: uniform by default, skewed with zipf, or with weights: the field of the parent's rows that has the weight of each.",
           "type": "object",
+          "maxProperties": 1,
           "additionalProperties": false,
-          "properties": {"zipf": {"$ref": "#/$defs/zipf"}}
+          "properties": {"zipf": {"$ref": "#/$defs/zipf"}, "weights": {"$ref": "#/$defs/identifier"}}
         },
         "created_at": {
-          "description": "When the row was created: inside the data interval, or inside volume.history for the initial rows.",
+          "description": "When the row was created, in UTC: inside the data interval, or inside volume.history for the initial rows.",
           "type": "object",
           "additionalProperties": false
         },
         "updated_at": {
-          "description": "When the row was last changed: created_at, or the data interval of its latest update.",
+          "description": "When the row was last changed, in UTC: created_at, or a time in the data interval of its latest update.",
           "type": "object",
           "additionalProperties": false
         },
         "constant": {"description": "The same value on every row."},
-        "callable": {"$ref": "#/$defs/callable"},
+        "position": {
+          "description": "The place of the row among the ones of its parent, from 1. For a volume with per_parent.",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "callable": {
+          "description": "A Python function, called for each row with a random generator, the columns declared before this one, and the params. It runs the code it names.",
+          "type": "object",
+          "required": ["function"],
+          "additionalProperties": false,
+          "properties": {
+            "function": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$", "description": "module:name, importable where the task runs."},
+            "params": {"type": "object", "propertyNames": {"$ref": "#/$defs/identifier"}, "description": "Its keyword arguments."}
+          }
+        },
         "unique": {"type": "boolean"},
         "round": {"type": "integer", "minimum": 0},
         "min": {"type": "number"},
@@ -259,7 +307,8 @@
         {"required": ["created_at"]},
         {"required": ["updated_at"]},
         {"required": ["constant"]},
-        {"required": ["callable"]}
+        {"required": ["callable"]},
+        {"required": ["position"]}
       ]
     },
     "poisson": {
@@ -274,18 +323,8 @@
       "additionalProperties": false,
       "properties": {"a": {"type": "number", "exclusiveMinimum": 1}}
     },
-    "callable": {
-      "description": "A Python function, by importable name. It gets Debussy's seeded random generator.",
-      "type": "object",
-      "required": ["function"],
-      "additionalProperties": false,
-      "properties": {
-        "function": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"},
-        "params": {"type": "object"}
-      }
-    },
     "updates": {
-      "description": "Changes to rows created in earlier data intervals, with updated_at in the current one.",
+      "description": "Changes to rows created in earlier data intervals, with updated_at in the current one, which the table needs.",
       "type": "object",
       "required": ["fraction_per_window", "columns"],
       "additionalProperties": false,
@@ -322,7 +361,7 @@
       }
     },
     "softDeletes": {
-      "description": "Rows marked as deleted in the data interval: the column is set to the time of the deletion.",
+      "description": "Rows marked as deleted in the data interval: the column, a constant null, is set to the time of the deletion. The table needs an updated_at.",
       "type": "object",
       "required": ["fraction_per_window", "column"],
       "additionalProperties": false,

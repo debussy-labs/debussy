@@ -27,7 +27,8 @@ _TYPES = {
     "DATE": "DATE",
     "TIME": "TIME",
     "TIMESTAMP": "TIMESTAMP",
-    "TIMESTAMP WITH TIME ZONE": "TIMESTAMP WITH TIME ZONE",
+    # In UTC: SQLAlchemy takes a type with the longer name for a number, which no time is.
+    "TIMESTAMP WITH TIME ZONE": "TIMESTAMP",
     "JSON": "JSON",
 }
 
