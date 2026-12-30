@@ -17,6 +17,7 @@ from debussy.cli.new.generators import guess
 from debussy.cli.new.pipeline import (
     PIPELINE_FILE,
     Request,
+    check_options,
     connection_help,
     yaml_quoted,
 )
@@ -70,7 +71,7 @@ def write(request: Request) -> dict[str, str]:
     defaults = request.args.movement_defaults or {}
     options = [_with_defaults(movement, defaults) for movement in given]
     for table in options or [defaults]:
-        _check_options(table)
+        check_options(request.type, table, (*_TARGET_OPTIONS, *OPTIONS))
     database = _database(request, options or [defaults])
     connection = _one("connection", options or [defaults]) or request.questions.require(
         "Connection id, of a user that may create tables", "--connection"
@@ -134,14 +135,6 @@ def read_range(text: str) -> tuple[int, ...]:
 
 def _names(text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(filter(None, re.split(r"[,\s]+", text))))
-
-
-def _check_options(options: dict) -> None:
-    allowed = ("name", *_TARGET_OPTIONS, *OPTIONS)
-    for option in options:
-        if option not in allowed:
-            shown = option.replace("_", "-")
-            raise CliError(f"--{shown} is not for synthetic_to_rdbms")
 
 
 def _with_defaults(movement: dict, defaults: dict) -> dict:

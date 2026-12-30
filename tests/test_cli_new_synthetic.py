@@ -210,7 +210,9 @@ def test_a_pipeline_that_is_refused(shop, capsys, argv, message):
 def test_a_reverse_etl_takes_no_columns(shop, capsys):
     argv = ("new", "pipeline", "x", "--type", "reverse_etl_warehouse_to_rdbms")
     assert run(*argv, "--no-input", *CUSTOMERS)[0] == 2
-    assert "--columns is for synthetic_to_rdbms" in capsys.readouterr().err
+    assert (
+        "--columns is not for reverse_etl_warehouse_to_rdbms" in capsys.readouterr().err
+    )
 
 
 @pytest.mark.parametrize(

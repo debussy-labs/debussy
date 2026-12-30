@@ -48,6 +48,7 @@ WAREHOUSE_SQL = {
     "actian": {
         "timestamp": "CAST('{value}' AS TIMESTAMP)",
         "now": "CURRENT_TIMESTAMP",
+        "quote": '"',
         "folder_time": "%Y-%m-%dT%H-%M-%S",
     }
 }
