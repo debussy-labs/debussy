@@ -3,7 +3,9 @@ yaml_env_var_parser
 Jinja2>=3.1
 # Default processing engine and Parquet files.
 pandas>=2.1,<4
-pyarrow>=15
+# Older wheels bundle a Brotli decoder with a critical vulnerability, which a crafted
+# Parquet file reaches: CVE-2026-111497 (GHSA-9v8h-qqgm-4m35).
+pyarrow>=26.0.1
 # Database access for the pandas extraction engine. The database drivers are
 # extras: mysql, postgresql and mssql.
 SQLAlchemy>=2.0,<3

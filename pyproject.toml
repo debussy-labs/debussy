@@ -40,9 +40,10 @@ classifiers = [
     "Framework :: Apache Airflow",
 ]
 requires-python = ">=3.11.5"
-# The version is debussy.__version__, the dependencies are requirements.txt and
-# the PyPI description is the README followed by the CHANGELOG.
-dynamic = ["version", "dependencies", "readme"]
+# The PyPI description. It links to the changelog.
+readme = "README.md"
+# The version is debussy.__version__ and the dependencies are requirements.txt.
+dynamic = ["version", "dependencies"]
 
 [project.urls]
 Homepage = "https://github.com/debussy-labs/debussy"
@@ -169,8 +170,9 @@ airflow-azure = [
     "apache-airflow-providers-microsoft-azure>=15.3",
 ]
 # Local runs with no cloud: DuckDB stands in for BigQuery
-# (debussy run --warehouse).
-nocloud = ["duckdb>=1.1"]
+# (debussy run --warehouse). DuckDB 2.0.1 has the fix of the Brotli decoder it
+# bundles to read Parquet: CVE-2026-111497.
+nocloud = ["duckdb>=2.0.1"]
 # Synthetic data (synthetic_to_rdbms): the realistic values of the faker generator.
 synthetic = ["Faker>=30"]
 # The local Spark runner (debussy run with engines.spark.runner: local):
@@ -200,7 +202,6 @@ skip_empty = true
 [tool.setuptools.dynamic]
 version = { attr = "debussy.__version__" }
 dependencies = { file = ["requirements.txt"] }
-readme = { file = ["README.md", "CHANGELOG.md"], content-type = "text/markdown" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
