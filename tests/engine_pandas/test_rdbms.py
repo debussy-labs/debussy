@@ -445,6 +445,46 @@ def test_cast_columns_refuses_a_value_that_does_not_fit(value, kind):
         rdbms.cast_columns(frame, {"a": kind})
 
 
+@pytest.mark.parametrize(
+    ("column", "kind", "expected"),
+    [
+        (
+            pd.Series([99_999_999, -99_999_999], dtype="int64"),
+            "DECIMAL(10, 2)",
+            [Decimal("99999999.00"), Decimal("-99999999.00")],
+        ),
+        (
+            pd.Series([20, None], dtype=pd.ArrowDtype(pa.int64())),
+            "DECIMAL(38, 20)",
+            [Decimal("20"), None],
+        ),
+        (
+            pd.Series([2**63, None], dtype=pd.ArrowDtype(pa.uint64())),
+            "DECIMAL(38, 19)",
+            [Decimal(2**63), None],
+        ),
+        (
+            pd.Series([20, None], dtype="Int64"),
+            "DECIMAL(10, 2)",
+            [Decimal("20.00"), None],
+        ),
+    ],
+)
+def test_cast_integer_columns_to_decimal_checks_values(column, kind, expected):
+    frame = pd.DataFrame({"a": column})
+    cast = rdbms.cast_columns(frame, {"a": kind})
+    table = pa.Table.from_pandas(cast, preserve_index=False)
+    assert table.schema.field("a").type == rdbms.arrow_type_of(kind)
+    assert table["a"].to_pylist() == expected
+
+
+@pytest.mark.parametrize("value", [100_000_000, -100_000_000])
+def test_cast_integer_columns_to_decimal_still_rejects_overflow(value):
+    frame = pd.DataFrame({"a": pd.Series([value, None], dtype="Int64")})
+    with pytest.raises(ValueError, match=r"Column a: a value does not fit in DECIMAL"):
+        rdbms.cast_columns(frame, {"a": "DECIMAL(10, 2)"})
+
+
 def test_cast_columns_keeps_times_and_leaves_arrays():
     frame = pd.DataFrame({"at": [time(1, 2)], "tags": [["a"]]})
     cast = rdbms.cast_columns(frame, {"at": "TIME", "tags": "VARCHAR ARRAY"})
@@ -662,6 +702,30 @@ def test_a_duration_over_a_day_is_not_a_time():
     frame = pd.DataFrame({"a": [timedelta(hours=30)]})
     with pytest.raises(ValueError, match="not a time of day"):
         rdbms.cast_columns(frame, {"a": "TIME"})
+
+
+def test_rdbms_to_storage_casts_whole_decimal_values_from_sqlite(tmp_path, monkeypatch):
+    source = tmp_path / "shop.db"
+    with sqlite3.connect(source) as connection:
+        connection.executescript(
+            "CREATE TABLE orders (id INTEGER PRIMARY KEY, total DECIMAL(10, 2));"
+            "INSERT INTO orders VALUES (1, 20), (2, 35), (3, NULL);"
+        )
+    monkeypatch.setenv("SQLITE_SHOP_CONNECTION", json.dumps({"path": str(source)}))
+    result = rdbms.rdbms_to_storage(
+        source_type="sqlite",
+        connection="env:SQLITE_SHOP_CONNECTION",
+        database="shop",
+        query="SELECT * FROM orders ORDER BY id",
+        output_uri=str(tmp_path / "out"),
+        column_types={"id": "BIGINT", "total": "DECIMAL(10, 2)"},
+        type_system="iso",
+    )
+
+    table = pq.read_table(result["path"])
+    assert table.schema.field("total").type == pa.decimal128(10, 2)
+    assert table["total"].to_pylist() == [Decimal("20.00"), Decimal("35.00"), None]
+    assert table["_hash_key"].to_pylist() == [md5("120"), md5("235"), md5("3")]
 
 
 def test_rdbms_to_storage_writes_the_types_of_the_table(sakila, tmp_path):
