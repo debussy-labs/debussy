@@ -1,7 +1,7 @@
 # SQL transformation, without dbt
 
-A `sql_transformation` pipeline: each movement writes one table from one `SELECT`, on the
-warehouse. From the raw table `sqlite_sakila_film_actor`, which the
+A `sql_transformation` pipeline: each movement writes one table, from a `SELECT` that
+may join any others, on the warehouse. From the raw table `sqlite_sakila_film_actor`, which the
 [`sqlite_sakila_ingestion`](../../data_ingestion/sqlite_sakila_ingestion) example loads, it
 writes two tables in the trusted dataset (`DEBUSSY__TRUSTED_DATASET`):
 
