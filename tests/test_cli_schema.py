@@ -13,7 +13,7 @@ from debussy.cli.schema import definition
 from debussy.cli.schema.definition import SourceColumn, holds
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
-from debussy.engine.pandas.source import Source, source_entry
+from debussy.engine.source import Source, source_entry
 from debussy.routing.query import Query
 
 COMPOSITION = """\

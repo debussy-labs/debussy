@@ -17,7 +17,7 @@ from debussy.cli.schema import DEFINITIONS_FOLDER, definition, warn_of_choices
 from debussy.cli.schema.definition import SourceColumn, yaml_scalar
 from debussy.connections import resolve_connection
 from debussy.core.contracts import types
-from debussy.engine.pandas.source import Source, open_source
+from debussy.engine.source import Source, open_source
 from debussy.registry.providers import declared
 from debussy.routing import rdbms
 

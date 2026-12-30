@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from debussy.core.contracts.types import NativeColumn
-from debussy.engine.pandas import source as catalog
-from debussy.engine.pandas.source import SourceError, open_source, source_entry
+from debussy.engine import source as catalog
+from debussy.engine.source import SourceError, open_source, source_entry
 
 SETTINGS = {"host": "db.internal", "user": "someuser", "password": "somepassword"}
 

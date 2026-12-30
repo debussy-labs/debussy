@@ -8,7 +8,7 @@ from debussy.core.contracts import types
 from debussy.core.contracts.actions.warehouse import fit_description
 from debussy.core.contracts.tasks import TaskSpec
 from debussy.core.model.motif import MotifBase
-from debussy.engine.pandas.source import open_source
+from debussy.engine.source import open_source
 from debussy.pipeline.data_ingestion.config.movement_parameters import (
     RdbmsDataIngestionMovementParameters,
 )

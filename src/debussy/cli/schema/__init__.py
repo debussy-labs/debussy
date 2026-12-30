@@ -23,7 +23,7 @@ from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks.context import RunContext
 from debussy.core.contracts.types import NativeColumn
-from debussy.engine.pandas.source import Source, SourceError, open_source
+from debussy.engine.source import Source, SourceError, open_source
 
 #: The only pipeline type whose table definitions come from a source the CLI reads.
 PIPELINE_TYPE = "rdbms_ingestion"
