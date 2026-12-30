@@ -481,3 +481,28 @@ def test_the_dags_file_loads_the_project(project, tmp_path):
         check=False,
     )
     assert done.stdout.strip().endswith("True"), done.stderr
+
+
+def test_new_pipeline_copies_the_table_comment(project, monkeypatch):
+    from debussy.routing import rdbms
+
+    def table_comment(connection, table):
+        assert table == "orders"
+        return "Paid orders"
+
+    monkeypatch.setattr(
+        rdbms.find("sqlite"), "table_comment", table_comment, raising=False
+    )
+    code, _ = run(
+        "new",
+        "pipeline",
+        "sales",
+        "--no-input",
+        "--source",
+        "shop_db",
+        "--tables",
+        "orders",
+    )
+    assert code == 0
+    file = project / "pipelines/sales/table_schemas/orders.yaml"
+    assert yaml.safe_load(file.read_text())["description"] == "Paid orders"

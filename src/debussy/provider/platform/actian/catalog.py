@@ -9,6 +9,7 @@ import logging
 
 from debussy.core.contracts.types import NativeColumn
 from debussy.provider.database import table_columns_of
+from debussy.routing.query import table_parts
 
 log = logging.getLogger(__name__)
 
@@ -128,12 +129,32 @@ def _from_catalog(
     )
 
 
-def _catalog(connection, table: list[str]) -> dict[str, tuple]:
-    """The columns of ``table`` by name; none when two users have a table of its name."""
+def _table_filter(table: list[str]) -> str:
     *owner, name = table
     where = f"LOWER(table_name) = {_literal(name.lower())}"
     if owner:
         where += f" AND LOWER(table_owner) = {_literal(owner[-1].lower())}"
+    return where
+
+
+def table_comment(connection, table: str) -> str | None:
+    """The long or short comment, only if the table has one possible owner."""
+    where = _table_filter(table_parts(table))
+    rows = _rows(
+        connection,
+        "SELECT short_remark, long_remark FROM iitables LEFT JOIN iidb_comments "
+        "ON object_name = table_name AND object_owner = table_owner "
+        f"WHERE {where}",
+    )
+    if len(rows) != 1:
+        return None
+    short, long = rows[0]
+    return long or short or None
+
+
+def _catalog(connection, table: list[str]) -> dict[str, tuple]:
+    """The columns of ``table`` by name; none when two users have a table of its name."""
+    where = _table_filter(table)
     rows = _rows(
         connection,
         "SELECT table_owner, column_name, column_datatype, column_length, column_scale, "
@@ -141,7 +162,7 @@ def _catalog(connection, table: list[str]) -> dict[str, tuple]:
     )
     if len({row[0] for row in rows}) != 1:
         return {}
-    comments = _comments(connection, name, rows[0][0])
+    comments = _comments(connection, table[-1], rows[0][0])
     return {
         str(column).lower(): (
             str(kind),

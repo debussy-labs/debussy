@@ -11,12 +11,12 @@ setting may pick another, and a run with none is up to the orchestrator.
 Actions and their params:
 
 ``warehouse.create_table``
-    ``table``, ``columns``, ``type_system``, ``partitioning``, ``external``, ``if_exists``
-    (``log``, ``ignore`` or ``fail``), ``connection_id``. An existing table is
+    ``table``, ``description``, ``columns``, ``type_system``, ``partitioning``, ``external``,
+    ``if_exists`` (``log``, ``ignore`` or ``fail``), ``connection_id``. An existing table is
     kept unless ``if_exists`` is ``fail``.
 ``warehouse.update_table``
-    ``table``, ``columns``, ``type_system``, ``partitioning``, ``connection_id``. Adds new
-    columns and updates their descriptions.
+    ``table``, ``description``, ``columns``, ``type_system``, ``partitioning``,
+    ``connection_id``. Adds new columns and updates the table and column descriptions.
 ``warehouse.load``
     ``table``, ``source_uris``, ``source_format``, ``partition``,
     ``hive_partitioning_prefix``, ``columns``, ``type_system``, ``write_mode``,
@@ -38,6 +38,8 @@ The common params:
   Synapse and Actian database, schema and table; Databricks (Unity Catalog)
   catalog, schema and table. Each warehouse maps the ANSI names to its own in
   its provider module; DuckDB ignores the catalog.
+* ``description``: optional text about the table. A missing or blank description
+  of a table or column asks for no change.
 * ``columns``: a list of column dicts with ``name``, ``type``, ``mode``
   (``NULLABLE``, ``REQUIRED`` or ``REPEATED``), ``description`` and, for a
   ``ROW``, its ``fields``. A warehouse ignores the keys it has no use for
@@ -62,7 +64,10 @@ Params a warehouse does not know are passed to it as they are (for BigQuery,
 operator arguments such as ``location`` or ``project_id``).
 """
 
+import logging
 import os
+
+log = logging.getLogger(__name__)
 
 CREATE_TABLE = "warehouse.create_table"
 UPDATE_TABLE = "warehouse.update_table"
@@ -98,6 +103,34 @@ ACTIONS = (CREATE_TABLE, UPDATE_TABLE, LOAD, QUERY, EXTRACT)
 WRITE_MODES = ("append", "truncate", "empty")
 CREATE_MODES = ("if_needed", "never")
 PARTITION_TYPES = ("HOUR", "DAY", "MONTH", "YEAR")
+
+
+def fit_description(value: str | None, limit: int | None = None) -> str | None:
+    """Keep non-blank text up to the warehouse's limit, without logging the text."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or "\x00" in value:
+        log.warning("Skipping an invalid table or column description")
+        return None
+    if not value.strip():
+        return None
+    if limit is not None and len(value) > limit:
+        log.warning("Truncating a table or column description to %d characters", limit)
+        return value[:limit]
+    return value
+
+
+def descriptions(
+    description: str | None, columns: list[dict], limit: int | None = None
+) -> dict[str | None, str]:
+    """Comments by column name, with ``None`` for the table itself."""
+    comments = {}
+    if text := fit_description(description, limit):
+        comments[None] = text
+    for column in columns:
+        if text := fit_description(column.get("description"), limit):
+            comments[column["name"]] = text
+    return comments
 
 
 def split_table(table: str) -> tuple[str, str, str]:

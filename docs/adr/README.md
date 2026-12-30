@@ -95,3 +95,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0049](0049-synthetic-data-is-numbered-rows-written-to-the-source.md) | Synthetic data is numbered rows, written to the source | Accepted | 2026-12-29 |
 | [0050](0050-a-python-function-may-give-a-synthetic-value.md) | A Python function may give a synthetic value | Accepted | 2026-12-29 |
 | [0051](0051-synthetic-rows-may-follow-a-parent-or-be-listed.md) | Synthetic rows may follow a parent or be listed | Accepted | 2026-12-29 |
+| [0052](0052-table-descriptions-in-the-warehouse.md) | Table descriptions in the warehouse | Accepted | 2026-12-30 |

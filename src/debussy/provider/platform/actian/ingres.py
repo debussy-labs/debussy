@@ -4,7 +4,12 @@ It is also the one of Actian X, Vector and the Actian Data Platform, as sources.
 read through a DB-API connection over ODBC or JDBC, not with SQLAlchemy.
 """
 
-from debussy.provider.platform.actian.catalog import describe, quote, tables
+from debussy.provider.platform.actian.catalog import (
+    describe,
+    quote,
+    table_comment,
+    tables,
+)
 from debussy.provider.platform.actian.connection import (
     DEFAULT_JDBC_PORT,
     JDBC_CLASS,
@@ -22,6 +27,7 @@ __all__ = [
     "open_source",
     "quote",
     "read_query",
+    "table_comment",
     "tables",
 ]
 

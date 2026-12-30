@@ -17,6 +17,16 @@ from debussy.core.contracts.actions import (
 CONTRACTS = [credentials, dbt, rdbms, spark, storage, synthetic, warehouse]
 
 
+def test_bad_descriptions_do_not_hide_other_comments(caplog):
+    columns = [
+        {"name": "id", "description": "private\x00note"},
+        {"name": "amount", "description": "US cents"},
+    ]
+    assert warehouse.descriptions(None, columns) == {"amount": "US cents"}
+    assert "invalid" in caplog.text
+    assert "private" not in caplog.text
+
+
 @pytest.mark.parametrize("contract", CONTRACTS, ids=lambda m: m.__name__)
 def test_action_names_start_with_the_contract_name(contract):
     prefix = contract.__name__.rpartition(".")[2] + "."
