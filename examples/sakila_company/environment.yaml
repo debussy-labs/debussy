@@ -1,0 +1,20 @@
+# Where each layer of data lives, with no cloud: files under .debussy/local in this folder,
+# and a DuckDB database as the warehouse. For a cloud, write another one with `debussy init`,
+# and give it to `debussy run` with --env.
+warehouse:
+  type: duckdb
+
+layers:
+  transient:
+    landing_bucket: .debussy/local/data/storage/landing
+  raw:
+    raw_vault_bucket: .debussy/local/data/storage/raw_vault
+    raw_dataset: debussy_raw
+  clean:
+    trusted_dataset: debussy_trusted
+  enhanced:
+    refined_dataset: debussy_refined
+  reverse_etl:
+    reverse_etl_dataset: debussy_reverse_etl
+    temp_dataset: debussy_temp
+    reverse_etl_bucket: .debussy/local/data/storage/reverse_etl

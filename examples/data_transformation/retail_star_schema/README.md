@@ -33,4 +33,4 @@ Generate and ingest the next day, `2026-01-02`, and run it again: the customers,
 
 On BigQuery or Actian, run the ingestion and this pipeline with `--env <your environment>` instead of `--local`.
 
-When several systems have to be reconciled first, see [`sakila_data_vault`](../sakila_data_vault). [SQL transformations](../../../docs/local.md#sql-transformations) explains every key.
+When several systems have to be reconciled first, see [`sakila_data_vault`](../../sakila_company/data_transformation/sakila_data_vault). [SQL transformations](../../../docs/local.md#sql-transformations) explains every key.

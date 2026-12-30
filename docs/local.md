@@ -532,7 +532,7 @@ For a surrogate key, use a hash of the natural key: a sequential number may chan
 Two examples go from the raw tables to a dimensional model, with SQL written for DuckDB, BigQuery and Actian; CI runs them on DuckDB, on both orchestrators:
 
 - **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema) cleans the tables of a shop in the trusted dataset, and joins them into a star schema in the refined one.
-- **Several sources to reconcile**: [`sakila_data_vault`](../examples/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a data vault in the trusted dataset, and [`sakila_star_schema`](../examples/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history.
+- **Several sources to reconcile**: [`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a data vault in the trusted dataset, and [`sakila_star_schema`](../examples/sakila_company/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history. Both are part of [`sakila_company`](../examples/sakila_company), which goes from the three databases to the star schema and back to the CRM.
 
 [`debussy new pipeline --type sql_transformation`](#debussy-new-pipeline-id) writes a first version from the raw tables of an ingestion.
 

@@ -1,0 +1,127 @@
+# The film catalog, from PostgreSQL to the raw dataset. The
+# first run reads the whole tables, since their first rows are older than the first data
+# interval, and the others read what changed in theirs.
+# README.md of the project runs it with the other systems.
+composition_type: rdbms_ingestion
+os_env_prefix: SAKILA_CATALOG
+name: sakila_catalog_ingestion
+source:
+  type: postgresql
+  name: sakila
+  connection: env:SAKILA_CATALOG_CONNECTION
+pipeline:
+  id: sakila_catalog_ingestion
+  description: The film catalog, from PostgreSQL to the raw dataset.
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  end_date: {year: 2026, month: 1, day: 8}
+  tags:
+    - framework:debussy
+    - project:example
+    - system:catalog
+    - source:postgresql
+    - type:ingestion
+    - load:incremental
+    - tier:5
+  airflow:
+    catchup: true
+    default_args: {owner: debussy}
+# The first data interval, 2026-01-01, has no lower limit: it is a full load.
+movements:
+  - name: language
+    extraction_query: >
+      SELECT language_id, name, last_update
+      FROM language
+      WHERE last_update < '{{ ${SAKILA_CATALOG_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_CATALOG_WINDOW_START} }}'
+          OR '{{ ${SAKILA_CATALOG_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/postgresql_sakila_language.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_CATALOG_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_CATALOG_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: category
+    extraction_query: >
+      SELECT category_id, name, last_update
+      FROM category
+      WHERE last_update < '{{ ${SAKILA_CATALOG_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_CATALOG_WINDOW_START} }}'
+          OR '{{ ${SAKILA_CATALOG_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/postgresql_sakila_category.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_CATALOG_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_CATALOG_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: actor
+    extraction_query: >
+      SELECT actor_id, first_name, last_name, last_update
+      FROM actor
+      WHERE last_update < '{{ ${SAKILA_CATALOG_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_CATALOG_WINDOW_START} }}'
+          OR '{{ ${SAKILA_CATALOG_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/postgresql_sakila_actor.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_CATALOG_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_CATALOG_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: film
+    extraction_query: >
+      SELECT film_id, title, description, release_year, language_id, length, rating, rental_rate, last_update
+      FROM film
+      WHERE last_update < '{{ ${SAKILA_CATALOG_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_CATALOG_WINDOW_START} }}'
+          OR '{{ ${SAKILA_CATALOG_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/postgresql_sakila_film.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_CATALOG_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_CATALOG_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: film_actor
+    extraction_query: >
+      SELECT film_id, actor_id, last_update
+      FROM film_actor
+      WHERE last_update < '{{ ${SAKILA_CATALOG_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_CATALOG_WINDOW_START} }}'
+          OR '{{ ${SAKILA_CATALOG_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/postgresql_sakila_film_actor.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_CATALOG_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_CATALOG_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: film_category
+    extraction_query: >
+      SELECT film_id, category_id, last_update
+      FROM film_category
+      WHERE last_update < '{{ ${SAKILA_CATALOG_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_CATALOG_WINDOW_START} }}'
+          OR '{{ ${SAKILA_CATALOG_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/postgresql_sakila_film_category.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_CATALOG_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_CATALOG_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"

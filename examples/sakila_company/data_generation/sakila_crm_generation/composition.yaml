@@ -1,0 +1,97 @@
+# The CRM and the billing: the customers, and what they paid for their rentals. Each run adds
+# the ones of its day, and changes the email of some customers, which the stores do not
+# hear about. README.md of the project runs it with the other systems.
+composition_type: synthetic_to_rdbms
+name: sakila_crm_generation
+target:
+  type: mssql
+  name: sakila
+  # A JSON object, in an environment variable. The user creates tables and writes to them;
+  # the ingestion reads with another connection.
+  connection: env:SAKILA_CRM_WRITE_CONNECTION
+generator:
+  # The same in the three databases: the tables and columns that two of them share have the
+  # same values in both.
+  seed: 42
+  locale: en_US
+pipeline:
+  id: sakila_crm_generation
+  description: The CRM and the billing of sakila, in SQL Server.
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  end_date: {year: 2026, month: 1, day: 8}
+  tags:
+    - framework:debussy
+    - project:example
+    - system:crm
+    - target:mssql
+    - type:generation
+    - tier:5
+  airflow:
+    # Every interval has to run, from the first one.
+    catchup: true
+    default_args: {owner: debussy}
+movements:
+  - name: customer
+    description: The customers of the company.
+    # The same rows as in sakila_store_generation, until an email changes here.
+    primary_key: [customer_id]
+    volume: {initial: 300, history: 365d, per_day: 3}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: first_name, type: VARCHAR(45), generator: {faker: first_name}}
+      - {name: last_name, type: VARCHAR(45), generator: {faker: last_name}}
+      - {name: email, type: VARCHAR(50), generator: {faker: email}}
+      - {name: active, type: BOOLEAN, generator: {constant: true}}
+      - name: address_id
+        type: BIGINT
+        description: An address of the stores' database, whose first two are the stores'.
+        generator: {sequence: {start: 3}}
+      - {name: create_date, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+    updates: {fraction_per_window: 0.02, columns: {email: {regenerate: true}}}
+  - name: rental
+    description: The rentals to bill, with what the billing needs of them.
+    primary_key: [rental_id]
+    # The same rows as in sakila_store_generation, which has more columns.
+    foreign_keys:
+      - {columns: [customer_id], references: {movement: customer, columns: [customer_id]}}
+    volume:
+      initial: 400
+      history: 14d
+      per_day: {poisson: {lam: 40}}
+      seasonality:
+        weekday: [0.7, 0.7, 0.8, 0.9, 1.4, 1.5, 1]
+    columns:
+      - {name: rental_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: customer_id, type: BIGINT, generator: {reference: {}}}
+      - {name: rental_date, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: payment
+    description: What was paid. A few rentals were not.
+    primary_key: [payment_id]
+    foreign_keys:
+      - {columns: [rental_id], references: {movement: rental, columns: [rental_id]}}
+    volume: {per_parent: {movement: rental, values: [0, 1], weights: [0.05, 0.95]}}
+    columns:
+      - {name: payment_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: rental_id, type: BIGINT, generator: {reference: {}}}
+      - name: amount
+        type: "DECIMAL(5, 2)"
+        generator:
+          choice: {values: [0.99, 2.99, 4.99, 6.99], weights: [0.3, 0.35, 0.25, 0.1]}
+      - {name: payment_date, type: TIMESTAMP, generator: {created_at: {}}}
+      - {name: last_update, type: TIMESTAMP, generator: {updated_at: {}}}
+  - name: customer_summary
+    description: What the warehouse knows of each customer. sakila_crm_reverse_etl fills it.
+    primary_key: [customer_id]
+    # No rows: this pipeline only creates the table, with its key.
+    volume: {per_day: 0}
+    columns:
+      - {name: customer_id, type: BIGINT, generator: {sequence: {}}}
+      - {name: rentals, type: BIGINT, generator: {constant: null}}
+      - {name: total_paid, type: "DECIMAL(10, 2)", generator: {constant: null}}
+      - {name: last_rental_day, type: DATE, generator: {constant: null}}
+      - {name: favorite_category, type: VARCHAR(25), generator: {constant: null}}
+      - {name: updated_at, type: TIMESTAMP, generator: {constant: null}}

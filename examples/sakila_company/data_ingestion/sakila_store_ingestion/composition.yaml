@@ -1,0 +1,159 @@
+# The tables of the stores, from MySQL to the raw dataset. The
+# first run reads the whole tables, since their first rows are older than the first data
+# interval, and the others read what changed in theirs.
+# README.md of the project runs it with the other systems.
+composition_type: rdbms_ingestion
+os_env_prefix: SAKILA_STORE
+name: sakila_store_ingestion
+source:
+  type: mysql
+  name: sakila
+  connection: env:SAKILA_STORE_CONNECTION
+pipeline:
+  id: sakila_store_ingestion
+  description: The tables of the stores, from MySQL to the raw dataset.
+  schedule: "@daily"
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  end_date: {year: 2026, month: 1, day: 8}
+  tags:
+    - framework:debussy
+    - project:example
+    - system:store
+    - source:mysql
+    - type:ingestion
+    - load:incremental
+    - tier:5
+  airflow:
+    catchup: true
+    default_args: {owner: debussy}
+# The first data interval, 2026-01-01, has no lower limit: it is a full load.
+movements:
+  - name: country
+    extraction_query: >
+      SELECT country_id, country, last_update
+      FROM country
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_country.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: city
+    extraction_query: >
+      SELECT city_id, city, country_id, last_update
+      FROM city
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_city.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: address
+    extraction_query: >
+      SELECT address_id, address, district, city_id, last_update
+      FROM address
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_address.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: store
+    extraction_query: >
+      SELECT store_id, address_id, last_update
+      FROM store
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_store.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: staff
+    extraction_query: >
+      SELECT staff_id, first_name, last_name, store_id, last_update
+      FROM staff
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_staff.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: inventory
+    extraction_query: >
+      SELECT inventory_id, film_id, store_id, last_update
+      FROM inventory
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_inventory.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: customer
+    extraction_query: >
+      SELECT customer_id, first_name, last_name, email, active, last_update
+      FROM customer
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_customer.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"
+  - name: rental
+    extraction_query: >
+      SELECT rental_id, customer_id, inventory_id, rental_date, return_date, last_update
+      FROM rental
+      WHERE last_update < '{{ ${SAKILA_STORE_WINDOW_END} }}'
+        AND (last_update >= '{{ ${SAKILA_STORE_WINDOW_START} }}'
+          OR '{{ ${SAKILA_STORE_WINDOW_START} }}' = '2026-01-01 00:00:00')
+    extract_connection_id: google_cloud_debussy
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/table_schemas/mysql_sakila_rental.yaml
+    data_partitioning:
+      storage_partition_schema: >-
+        _load_flag=incr/_ts_window_start={{ ${SAKILA_STORE_WINDOW_START}
+        }}/_ts_window_end={{ ${SAKILA_STORE_WINDOW_END}
+        }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z')
+        }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}
+      destination_partition: "{{ data_interval_start.strftime('%Y%m%d') }}"

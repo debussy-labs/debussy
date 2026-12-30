@@ -1,0 +1,769 @@
+{
+  "catchup": true,
+  "dag_id": "sakila_crm_ingestion",
+  "default_args": {
+    "owner": "debussy"
+  },
+  "description": "The customers and the payments, from SQL Server to the raw dataset.",
+  "end_date": "2026-01-08T00:00:00+00:00",
+  "max_active_runs": 1,
+  "schedule": "@daily",
+  "start_date": "2026-01-01T00:00:00+00:00",
+  "tags": [
+    "framework:debussy",
+    "load:incremental",
+    "project:example",
+    "source:mssql",
+    "system:crm",
+    "tier:5",
+    "type:ingestion"
+  ],
+  "task_groups": {
+    "DataIngestionMovement_customer": {
+      "parent_group": null
+    },
+    "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase": {
+      "parent_group": "DataIngestionMovement_customer"
+    },
+    "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
+      "parent_group": "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase"
+    },
+    "DataIngestionMovement_customer.EndPhrase": {
+      "parent_group": "DataIngestionMovement_customer"
+    },
+    "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase": {
+      "parent_group": "DataIngestionMovement_customer"
+    },
+    "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif": {
+      "parent_group": "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase"
+    },
+    "DataIngestionMovement_customer.RawVaultStorageLoadToDataWarehouseRawPhrase": {
+      "parent_group": "DataIngestionMovement_customer"
+    },
+    "DataIngestionMovement_customer.StartPhrase": {
+      "parent_group": "DataIngestionMovement_customer"
+    },
+    "DataIngestionMovement_customer.StartPhrase.StartMotif": {
+      "parent_group": "DataIngestionMovement_customer.StartPhrase"
+    },
+    "DataIngestionMovement_payment": {
+      "parent_group": null
+    },
+    "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase": {
+      "parent_group": "DataIngestionMovement_payment"
+    },
+    "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif": {
+      "parent_group": "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase"
+    },
+    "DataIngestionMovement_payment.EndPhrase": {
+      "parent_group": "DataIngestionMovement_payment"
+    },
+    "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase": {
+      "parent_group": "DataIngestionMovement_payment"
+    },
+    "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif": {
+      "parent_group": "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase"
+    },
+    "DataIngestionMovement_payment.RawVaultStorageLoadToDataWarehouseRawPhrase": {
+      "parent_group": "DataIngestionMovement_payment"
+    },
+    "DataIngestionMovement_payment.StartPhrase": {
+      "parent_group": "DataIngestionMovement_payment"
+    },
+    "DataIngestionMovement_payment.StartPhrase.StartMotif": {
+      "parent_group": "DataIngestionMovement_payment.StartPhrase"
+    }
+  },
+  "tasks": {
+    "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
+      "task_group": "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif",
+      "templated_fields": {
+        "dataset_id": "debussy_raw",
+        "gcp_conn_id": "google_cloud_debussy",
+        "gcs_schema_object": null,
+        "google_cloud_storage_conn_id": "google_cloud_default",
+        "impersonation_chain": null,
+        "project_id": "my-gcp-project",
+        "table_id": "mssql_sakila_customer",
+        "table_resource": {
+          "schema": {
+            "fields": [
+              {
+                "description": "The key of the customer",
+                "fields": null,
+                "mode": null,
+                "name": "customer_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "The first name",
+                "fields": null,
+                "mode": null,
+                "name": "first_name",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              },
+              {
+                "description": "The last name",
+                "fields": null,
+                "mode": null,
+                "name": "last_name",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              },
+              {
+                "description": "The email that the CRM has",
+                "fields": null,
+                "mode": null,
+                "name": "email",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              },
+              {
+                "description": "Whether the customer is active",
+                "fields": null,
+                "mode": null,
+                "name": "active",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "BOOL"
+              },
+              {
+                "description": "The address, in the stores' database",
+                "fields": null,
+                "mode": null,
+                "name": "address_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "When the customer was added",
+                "fields": null,
+                "mode": null,
+                "name": "create_date",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "When the row was created or last changed",
+                "fields": null,
+                "mode": null,
+                "name": "last_update",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "incr = incremental data ingestion; full = full data ingestion",
+                "fields": null,
+                "mode": null,
+                "name": "_load_flag",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              },
+              {
+                "description": "Ingestion window start at source timezone",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_window_start",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Ingestion window end at source timezone",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_window_end",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Airflow logical date",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_logical",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Clock time at Airflow when the ingestion was executed",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_ingestion",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                "fields": null,
+                "mode": null,
+                "name": "_hash_key",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              }
+            ]
+          },
+          "timePartitioning": {
+            "expirationMs": null,
+            "field": "_ts_window_start",
+            "type": "DAY"
+          }
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
+      "task_group": "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif",
+      "templated_fields": {
+        "dataset_id": "debussy_raw",
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "project_id": "my-gcp-project",
+        "table_id": "mssql_sakila_customer"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
+      ]
+    },
+    "DataIngestionMovement_customer.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataIngestionMovement_customer.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
+      ]
+    },
+    "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.begin_customer": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
+      ]
+    },
+    "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault": {
+      "operator": "debussy.orchestrator.airflow.operators.rdbms.RdbmsToStorageOperator",
+      "task_group": "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "output_uri": "gs://my-raw-vault-bucket/mssql/sakila/customer/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+        "query": "SELECT customer_id, first_name, last_name, email, active, address_id, create_date, last_update FROM customer WHERE last_update < '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND (last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n    OR '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' = '2026-01-01 00:00:00')\n"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.begin_customer"
+      ]
+    },
+    "DataIngestionMovement_customer.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "DataIngestionMovement_customer.RawVaultStorageLoadToDataWarehouseRawPhrase",
+      "templated_fields": {
+        "configuration": {
+          "load": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_raw",
+              "projectId": "my-gcp-project",
+              "tableId": "mssql_sakila_customer${{ data_interval_start.strftime('%Y%m%d') }}"
+            },
+            "hivePartitioningOptions": {
+              "mode": "AUTO",
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/customer"
+            },
+            "schema": {
+              "fields": [
+                {
+                  "description": "The key of the customer",
+                  "fields": null,
+                  "mode": null,
+                  "name": "customer_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "The first name",
+                  "fields": null,
+                  "mode": null,
+                  "name": "first_name",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
+                },
+                {
+                  "description": "The last name",
+                  "fields": null,
+                  "mode": null,
+                  "name": "last_name",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
+                },
+                {
+                  "description": "The email that the CRM has",
+                  "fields": null,
+                  "mode": null,
+                  "name": "email",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
+                },
+                {
+                  "description": "Whether the customer is active",
+                  "fields": null,
+                  "mode": null,
+                  "name": "active",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "BOOL"
+                },
+                {
+                  "description": "The address, in the stores' database",
+                  "fields": null,
+                  "mode": null,
+                  "name": "address_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "When the customer was added",
+                  "fields": null,
+                  "mode": null,
+                  "name": "create_date",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "TIMESTAMP"
+                },
+                {
+                  "description": "When the row was created or last changed",
+                  "fields": null,
+                  "mode": null,
+                  "name": "last_update",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "TIMESTAMP"
+                },
+                {
+                  "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                  "fields": null,
+                  "mode": null,
+                  "name": "_hash_key",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
+                }
+              ]
+            },
+            "schemaUpdateOptions": null,
+            "sourceFormat": "PARQUET",
+            "sourceUris": [
+              "gs://my-raw-vault-bucket/mssql/sakila/customer/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+            ],
+            "timePartitioning": null,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault"
+      ]
+    },
+    "DataIngestionMovement_customer.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataIngestionMovement_customer.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "DataIngestionMovement_customer.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataIngestionMovement_customer.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigRdbmsDataIngestion name=sakila_crm_ingestion>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_customer.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table": {
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryCreateTableOperator",
+      "task_group": "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif",
+      "templated_fields": {
+        "dataset_id": "debussy_raw",
+        "gcp_conn_id": "google_cloud_debussy",
+        "gcs_schema_object": null,
+        "google_cloud_storage_conn_id": "google_cloud_default",
+        "impersonation_chain": null,
+        "project_id": "my-gcp-project",
+        "table_id": "mssql_sakila_payment",
+        "table_resource": {
+          "schema": {
+            "fields": [
+              {
+                "description": "The key of the payment",
+                "fields": null,
+                "mode": null,
+                "name": "payment_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "The rental that was paid",
+                "fields": null,
+                "mode": null,
+                "name": "rental_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "Who paid, from the rental",
+                "fields": null,
+                "mode": null,
+                "name": "customer_id",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "INT64"
+              },
+              {
+                "description": "How much was paid",
+                "fields": null,
+                "mode": null,
+                "name": "amount",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "NUMERIC"
+              },
+              {
+                "description": "When it was paid",
+                "fields": null,
+                "mode": null,
+                "name": "payment_date",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "When the row was created or last changed",
+                "fields": null,
+                "mode": null,
+                "name": "last_update",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "incr = incremental data ingestion; full = full data ingestion",
+                "fields": null,
+                "mode": null,
+                "name": "_load_flag",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              },
+              {
+                "description": "Ingestion window start at source timezone",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_window_start",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Ingestion window end at source timezone",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_window_end",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Airflow logical date",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_logical",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "Clock time at Airflow when the ingestion was executed",
+                "fields": null,
+                "mode": null,
+                "name": "_ts_ingestion",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "TIMESTAMP"
+              },
+              {
+                "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                "fields": null,
+                "mode": null,
+                "name": "_hash_key",
+                "policy_tags": {
+                  "names": []
+                },
+                "type": "STRING"
+              }
+            ]
+          },
+          "timePartitioning": {
+            "expirationMs": null,
+            "field": "_ts_window_start",
+            "type": "DAY"
+          }
+        }
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources": {
+      "operator": "airflow.providers.google.cloud.operators.bigquery.BigQueryUpdateTableOperator",
+      "task_group": "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif",
+      "templated_fields": {
+        "dataset_id": "debussy_raw",
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "project_id": "my-gcp-project",
+        "table_id": "mssql_sakila_payment"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif.create_empty_table"
+      ]
+    },
+    "DataIngestionMovement_payment.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "DataIngestionMovement_payment.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table"
+      ]
+    },
+    "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.begin_payment": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.CreateOrUpdateRawTablePhrase.CreateTableMotif.update_table_resources"
+      ]
+    },
+    "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault": {
+      "operator": "debussy.orchestrator.airflow.operators.rdbms.RdbmsToStorageOperator",
+      "task_group": "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif",
+      "templated_fields": {
+        "output_uri": "gs://my-raw-vault-bucket/mssql/sakila/payment/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}",
+        "query": "SELECT p.payment_id, p.rental_id, r.customer_id, p.amount, p.payment_date, p.last_update FROM payment p JOIN rental r ON r.rental_id = p.rental_id WHERE p.last_update < '{{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}'\n  AND (p.last_update >= '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}'\n    OR '{{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}' = '2026-01-01 00:00:00')\n"
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.begin_payment"
+      ]
+    },
+    "DataIngestionMovement_payment.RawVaultStorageLoadToDataWarehouseRawPhrase.load_raw_vault_to_raw_table": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "DataIngestionMovement_payment.RawVaultStorageLoadToDataWarehouseRawPhrase",
+      "templated_fields": {
+        "configuration": {
+          "load": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_raw",
+              "projectId": "my-gcp-project",
+              "tableId": "mssql_sakila_payment${{ data_interval_start.strftime('%Y%m%d') }}"
+            },
+            "hivePartitioningOptions": {
+              "mode": "AUTO",
+              "sourceUriPrefix": "gs://my-raw-vault-bucket/mssql/sakila/payment"
+            },
+            "schema": {
+              "fields": [
+                {
+                  "description": "The key of the payment",
+                  "fields": null,
+                  "mode": null,
+                  "name": "payment_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "The rental that was paid",
+                  "fields": null,
+                  "mode": null,
+                  "name": "rental_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "Who paid, from the rental",
+                  "fields": null,
+                  "mode": null,
+                  "name": "customer_id",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "INT64"
+                },
+                {
+                  "description": "How much was paid",
+                  "fields": null,
+                  "mode": null,
+                  "name": "amount",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "NUMERIC"
+                },
+                {
+                  "description": "When it was paid",
+                  "fields": null,
+                  "mode": null,
+                  "name": "payment_date",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "TIMESTAMP"
+                },
+                {
+                  "description": "When the row was created or last changed",
+                  "fields": null,
+                  "mode": null,
+                  "name": "last_update",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "TIMESTAMP"
+                },
+                {
+                  "description": "An MD5 surrogate hash key used to uniquely identify each record of the source",
+                  "fields": null,
+                  "mode": null,
+                  "name": "_hash_key",
+                  "policy_tags": {
+                    "names": []
+                  },
+                  "type": "STRING"
+                }
+              ]
+            },
+            "schemaUpdateOptions": null,
+            "sourceFormat": "PARQUET",
+            "sourceUris": [
+              "gs://my-raw-vault-bucket/mssql/sakila/payment/_load_flag=incr/_ts_window_start={{ data_interval_start.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_window_end={{ data_interval_end.strftime('%Y-%m-%d %H:%M:%S') }}/_ts_logical={{ logical_date.strftime('%Y-%m-%d %H:%M:%S%z') }}/_ts_ingestion={{ run_start.strftime('%Y-%m-%d %H:%M:%S%z') }}/*.parquet"
+            ],
+            "timePartitioning": null,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.IngestionSourceToRawVaultStoragePhrase.PandasExportRdbmsTableToStorageMotif.rdbms_to_raw_vault"
+      ]
+    },
+    "DataIngestionMovement_payment.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "DataIngestionMovement_payment.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "DataIngestionMovement_payment.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "DataIngestionMovement_payment.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigRdbmsDataIngestion name=sakila_crm_ingestion>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "DataIngestionMovement_payment.StartPhrase.StartMotif.begin_dag"
+      ]
+    }
+  }
+}
