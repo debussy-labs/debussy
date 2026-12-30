@@ -28,7 +28,7 @@ from debussy.pipeline.data_ingestion.motif.export_table import (
 )
 from debussy.provider.cloud.gcp import storage as gcp_storage
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
-from tests.orchestrator_local.test_gcp import FakeBigQuery
+from tests.fakes import FakeBigQuery
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PIPELINE = (
@@ -322,6 +322,7 @@ def test_pandas_pipeline_plan(monkeypatch):
 
 
 def test_run_the_pandas_pipeline_end_to_end(sakila, monkeypatch):
+    pytest.importorskip("google.cloud.bigquery")
     clients, uploads = [], []
     monkeypatch.setattr(
         gcp_bigquery,
