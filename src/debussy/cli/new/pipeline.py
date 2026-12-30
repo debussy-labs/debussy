@@ -24,6 +24,7 @@ PIPELINE_TYPES = {
     "rdbms_ingestion": "debussy.cli.new.ingestion",
     "reverse_etl_warehouse_to_rdbms": "debussy.cli.new.reverse_etl",
     "reverse_etl_warehouse_to_storage": "debussy.cli.new.reverse_etl",
+    "synthetic_to_rdbms": "debussy.cli.new.synthetic",
 }
 #: The types this command writes in a later release.
 LATER_TYPES = ("dbt_transformation", "warehouse_ingestion")
