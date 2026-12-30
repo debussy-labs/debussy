@@ -7,6 +7,7 @@ from debussy.provider.database.postgresql.types import column_type, iso_type
 __all__ = ["column_type", "describe", "iso_type", "quote", "table_comment", "tables"]
 
 ALIASES = ("postgres",)
+SUPPORTS_FROM_ONLY = True
 #: psycopg 3 (``debussy[postgresql]``).
 DRIVER = "postgresql+psycopg"
 JDBC = (

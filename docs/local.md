@@ -190,7 +190,7 @@ fields:
 
 Debussy applies descriptions when it creates or updates a table on BigQuery, DuckDB or Actian. A blank string requests no change. Keep descriptions you need in the definition. Replacing a warehouse table or its schema can discard comments added in the warehouse itself.
 
-**Generate a definition.** For a plain query of one table, `debussy new pipeline` and `debussy schema generate` take its comment from the source catalog when available. A join or subquery does not supply a table description. Review generated text before committing it, especially if the source has private notes. SQLite has no catalog comments.
+**Generate a definition.** For a plain query of one table, `debussy new pipeline` and `debussy schema generate` take its comment from the source catalog when available. On PostgreSQL, `FROM ONLY public.orders` uses the comment on `public.orders`. A join or subquery does not supply a table description. Review generated text before committing it, especially if the source has private notes. SQLite has no catalog comments.
 
 **Read comments on every run.** By default the movement uses only its definition. To fill missing descriptions from the catalog without putting them in the file, opt in on an individual `rdbms_ingestion` movement.
 

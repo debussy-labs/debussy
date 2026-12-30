@@ -24,7 +24,6 @@ from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks.context import RunContext
 from debussy.core.contracts.types import NativeColumn
 from debussy.engine.pandas.source import Source, SourceError, open_source
-from debussy.routing.query import Query
 
 #: The only pipeline type whose table definitions come from a source the CLI reads.
 PIPELINE_TYPE = "rdbms_ingestion"
@@ -182,7 +181,7 @@ def _read_movement(
             )
         except (CliError, SourceError) as error:
             not_compared = str(error)
-    table = None if new_columns else Query(query).single_table
+    table = None if new_columns else source.query_info(query).single_table
     return Movement(
         name=name,
         description=source.table_comment(table) if table else None,
@@ -202,7 +201,7 @@ def _not_read(source: Source, sql: str, returned: set[str]) -> list[NativeColumn
 
     ``returned`` has the names of its result, which a ``*`` does not say.
     """
-    query = Query(sql)
+    query = source.query_info(sql)
     if query.table is None:
         raise CliError("the query is not a plain SELECT from one table")
     known = returned | query.names() | query.left_out

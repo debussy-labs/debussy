@@ -116,10 +116,11 @@ def test_descriptions_reach_the_client_in_a_new_dataset(monkeypatch):
     assert updated.schema[0].description == "US cents"
 
 
-def test_external_table():
+@pytest.mark.parametrize("schema", [{}, {"columns": None}, {"columns": []}])
+def test_external_table_infers_its_schema_without_columns(schema):
     _, params = bigquery_request(
         "warehouse.create_table",
-        {"table": "p.d.t", "external": {"source_uri_prefix": "gs://b/t"}},
+        {"table": "p.d.t", "external": {"source_uri_prefix": "gs://b/t"}, **schema},
     )
     assert params["table_resource"] == {
         "type": "EXTERNAL",
@@ -130,6 +131,31 @@ def test_external_table():
         },
     }
     assert params["gcp_conn_id"] == "google_cloud_default"
+
+
+def test_external_table_keeps_explicit_column_descriptions():
+    _, params = bigquery_request(
+        "warehouse.create_table",
+        {
+            "table": "p.d.t",
+            "external": {"source_uri_prefix": "gs://b/t"},
+            "description": "Paid orders",
+            "type_system": "iso",
+            "columns": [
+                {"name": "amount", "type": "BIGINT", "description": "US cents"}
+            ],
+        },
+    )
+    resource = params["table_resource"]
+    assert resource["description"] == "Paid orders"
+    assert resource["schema"]["fields"] == [
+        {"name": "amount", "type": "INT64", "description": "US cents"}
+    ]
+    # Parquet does not allow a schema inside externalDataConfiguration.
+    options = resource["externalDataConfiguration"]
+    assert "schema" not in options
+    assert options["sourceFormat"] == "PARQUET"
+    assert options["hivePartitioningOptions"]["mode"] == "AUTO"
 
 
 def test_load():

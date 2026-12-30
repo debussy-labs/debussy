@@ -40,6 +40,8 @@ And, only for the databases they apply to:
 
 * ``table_comment(connection, table)``: the comment of ``table`` as named in a query,
   or ``None`` if it has none. Optional for databases without table comments.
+* ``SUPPORTS_FROM_ONLY``: ``True`` when ``ONLY`` can precede a table name in a
+  ``FROM`` clause. Otherwise the query reader treats it as a name.
 * ``exact_times(execute, query, columns)``: the SQL that reads ``query`` with the times
   finer than microseconds in ``columns`` as text, for a database whose Python driver drops
   those digits. ``execute`` runs a SQL text and returns its rows.

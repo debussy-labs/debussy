@@ -122,8 +122,13 @@ def _table_resource(action: str, params: dict) -> dict:
         params.get("description"), TABLE_DESCRIPTION_LIMIT
     ):
         resource["description"] = description
+    columns = _fields(params)
     external = params.get("external")
     if external:
+        # Keep explicit fields on the table. Without them BigQuery infers the
+        # schema from the files, including Hive partition columns.
+        if columns:
+            resource["schema"] = {"fields": columns}
         prefix = external["source_uri_prefix"]
         source_format = external.get("format", "PARQUET").upper()
         options = {}
@@ -135,7 +140,6 @@ def _table_resource(action: str, params: dict) -> dict:
         options["sourceFormat"] = source_format
         options["sourceUris"] = [f"{prefix}/*.{source_format.lower()}"]
         return {**resource, "type": "EXTERNAL", "externalDataConfiguration": options}
-    columns = _fields(params)
     if columns is not None or action == warehouse.CREATE_TABLE:
         resource["schema"] = {"fields": columns or []}
     if action == warehouse.UPDATE_TABLE:

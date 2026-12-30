@@ -18,6 +18,7 @@ from debussy.core.contracts.types import NativeColumn
 from debussy.engine.pandas.rdbms import connection_url, make_read_only
 from debussy.registry.providers import missing_extra
 from debussy.routing import rdbms
+from debussy.routing.query import Query
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,12 @@ class Source:
                 f"{what}: more than one column is named {', '.join(twice)}"
             )
         return columns
+
+    def query_info(self, sql: str) -> Query:
+        """Identify the table and columns using the source's SQL syntax."""
+        return Query(
+            sql, supports_from_only=getattr(self.entry, "SUPPORTS_FROM_ONLY", False)
+        )
 
     def describe_table(self, table: str) -> list[NativeColumn]:
         """The columns of ``table``, a name as a query has it.

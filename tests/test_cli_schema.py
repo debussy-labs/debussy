@@ -13,7 +13,7 @@ from debussy.cli.schema import definition
 from debussy.cli.schema.definition import SourceColumn, holds
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
-from debussy.engine.pandas.source import Source
+from debussy.engine.pandas.source import Source, source_entry
 from debussy.routing.query import Query
 
 COMPOSITION = """\
@@ -381,6 +381,37 @@ def test_check_says_when_it_cannot_look_for_new_columns(project, monkeypatch):
 )
 def test_the_table_of_a_query(sql, table):
     assert Query(sql).table == table
+
+
+@pytest.mark.parametrize(
+    ("source", "table"),
+    [
+        ("ONLY public.orders", "public.orders"),
+        ("ONLY orders", "orders"),
+        ('oNlY /* parent */ "Shop"."My Orders" AS o', '"Shop"."My Orders"'),
+        ('"only" AS o', '"only"'),
+        ("only.orders", "only.orders"),
+        ("only AS o", "only"),
+        ("only WHERE id > 0", "only"),
+        ("only", "only"),
+    ],
+)
+def test_only_before_a_table_name(source, table):
+    query = Query(f"SELECT id FROM {source}")
+    assert query.table == table
+    assert query.single_table == table
+    assert "id" in query.names()
+    assert not {"only", "public", "orders", "shop", "my orders"} & query.names()
+
+
+@pytest.mark.parametrize(
+    ("database", "table"),
+    [("postgresql", "orders"), ("postgres", "orders"), ("sqlite", "only")],
+)
+def test_only_can_be_a_table_with_an_alias(database, table):
+    source = Source(source_entry(database), None, str)
+    query = source.query_info("SELECT id FROM only orders")
+    assert query.single_table == table
 
 
 def test_the_names_and_the_columns_left_out_of_a_query():

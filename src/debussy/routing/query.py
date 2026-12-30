@@ -47,7 +47,7 @@ def table_parts(table: str) -> list[str]:
 class Query:
     """An extraction query, as its text has it."""
 
-    def __init__(self, sql: str):
+    def __init__(self, sql: str, *, supports_from_only: bool = True):
         tokens = [(match.lastgroup, match[0]) for match in _TOKEN.finditer(sql)]
         comments = [text for kind, text in tokens if kind == "comment"]
         #: The names in its ``left out: a, b`` comments, in lower case.
@@ -63,7 +63,7 @@ class Query:
         self.table: str | None = None
         #: The words of the table's name.
         self._table_at = range(0)
-        self._find_table()
+        self._find_table(supports_from_only)
 
     @property
     def single_table(self) -> str | None:
@@ -72,7 +72,7 @@ class Query:
             return None
         return self.table
 
-    def _find_table(self) -> None:
+    def _find_table(self, supports_from_only: bool) -> None:
         depth = 0
         at_top = []
         for at, (kind, text) in enumerate(self._tokens):
@@ -87,7 +87,16 @@ class Query:
             or _NOT_ONE_TABLE.intersection(words)
         ):
             return
-        start = at_top[words.index("FROM")][0] + 1
+        first = start = at_top[words.index("FROM")][0] + 1
+        # In FROM ONLY schema.table the modifier is neither a table nor a column.
+        # Quoted names retain their delimiters, so "only" remains an identifier.
+        if (
+            supports_from_only
+            and self._text(start).upper() == "ONLY"
+            and self._is_name(start + 1)
+            and self._text(start + 1).upper() not in _AFTER_TABLES | {"AS"}
+        ):
+            start += 1
         end = self._name_end(start)
         for at, text in at_top:
             if at >= end and text in _AFTER_TABLES:
@@ -95,8 +104,8 @@ class Query:
             if at >= end and text in (",", "("):
                 return
         if end > start:
-            self._table_at = range(start, end)
-            self.table = "".join(self._tokens[at][1] for at in self._table_at)
+            self._table_at = range(first, end)
+            self.table = "".join(self._tokens[at][1] for at in range(start, end))
 
     def _name_end(self, start: int) -> int:
         """Where the name at ``start``, with its schema, ends."""
