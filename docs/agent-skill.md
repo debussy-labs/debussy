@@ -16,13 +16,14 @@ In Claude Code:
 Then say what you need, such as:
 
 - *Create a database with a year of orders of a small shop, load it into DuckDB, and send the customers to another database.*
+- *How much do we sell per day, and to which customers? Build the tables that answer it.*
 - *Ingest the customers and orders tables of my MySQL database into DuckDB, every day.*
 - *Send the customers table back to the CRM's database.*
 - *The source got a new column. Update the pipeline.*
 
 The assistant uses the skill when a request fits it. `/debussy:pipelines` calls it by name.
 
-The skill needs Debussy 2.0.0rc3 or later, with `debussy new` and `--json`, and a later one for synthetic data. If Debussy is missing or older, it installs the latest in the project's virtual environment.
+The skill needs Debussy 2.0.0rc3 or later, with `debussy new` and `--json`, and a later one for synthetic data and SQL transformations. If Debussy is missing or older, it installs the latest in the project's virtual environment.
 
 Another assistant that reads agent skills (a folder with a `SKILL.md`) can use a copy of [`plugins/debussy/skills/pipelines`](https://github.com/debussy-labs/debussy/tree/main/plugins/debussy/skills/pipelines). CI checks only the Claude Code plugin.
 
@@ -32,7 +33,9 @@ It takes you from nothing to a run: `new project`, `new pipeline`, `schema check
 
 With no source to read, it makes one. It asks what the data is for, proposes the tables, their relations, the number of rows and how they change, and writes a [`synthetic_to_rdbms`](local.md#synthetic-data) pipeline that fills a database of your choice. Then it ingests that database as any other source.
 
-It does not design the data model of your warehouse, or deploy to Airflow.
+After an ingestion, it asks which questions the data should answer, proposes the tables and the definition of each metric, and writes a [`sql_transformation`](local.md#sql-transformations) pipeline: the last version of each row, the joins and the metrics. It compares the totals with the source tables before it shows them.
+
+It does not deploy to Airflow.
 
 ## Credentials
 

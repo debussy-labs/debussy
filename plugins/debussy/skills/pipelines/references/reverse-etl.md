@@ -5,7 +5,7 @@ A reverse ETL sends the result of a warehouse query to a database (`reverse_etl_
 Ask for:
 
 - **What to send**: a table, or a query in the SQL of the environment's warehouse. Offer to write the query, and run it on the warehouse to show the user some rows first. Ask before a query on a warehouse that bills by query, such as BigQuery.
-- **Which rows**: a raw table keeps every version of a row that an incremental ingestion loaded. To send the last one of each, use a query: `SELECT * FROM debussy_raw.mysql_shop_customers QUALIFY row_number() OVER (PARTITION BY customer_id ORDER BY updated_at DESC, _ts_window_start DESC) = 1` (DuckDB and BigQuery).
+- **Which rows**: a raw table keeps every version of a row that an incremental ingestion loaded. Send a table of a transformation ([transformations.md](transformations.md)), or keep the last version in the query: `SELECT * FROM debussy_raw.mysql_shop_customers QUALIFY row_number() OVER (PARTITION BY customer_id ORDER BY updated_at DESC, _ts_window_start DESC) = 1` (DuckDB and BigQuery).
 - **Where**: the type of the destination, its connection id ([connections.md](connections.md)) and the table or the folder.
 
 ## To a database

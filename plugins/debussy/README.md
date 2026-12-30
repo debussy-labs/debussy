@@ -7,6 +7,6 @@ The skill `pipelines` for Claude Code: it takes you from a source database to a 
 /plugin install debussy@debussy-labs
 ```
 
-Then ask for what you need ("ingest the orders table of my MySQL database into DuckDB", or "create a shop database with a year of orders"), or call `/debussy:pipelines`.
+Then ask for what you need ("ingest the orders table of my MySQL database into DuckDB", "create a shop database with a year of orders", or "how much do we sell per day?"), or call `/debussy:pipelines`.
 
 [The documentation](https://github.com/debussy-labs/debussy/blob/main/docs/agent-skill.md) says what it does, what it asks and how it treats credentials.

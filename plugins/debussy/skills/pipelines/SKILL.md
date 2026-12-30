@@ -1,6 +1,6 @@
 ---
 name: pipelines
-description: Create, check, run and fix data pipelines with Debussy, the framework behind the `debussy` command. Use when the user wants to ingest tables from a database (MySQL, PostgreSQL, SQL Server, SQLite, Ingres) into a warehouse (DuckDB, BigQuery, Actian), send warehouse data to a database, a bucket or an SFTP server (reverse ETL), generate synthetic data in a database for a demo or a test, start a Debussy project, or work on a project that has a Debussy environment.yaml or a composition.yaml with composition_type.
+description: Create, check, run and fix data pipelines with Debussy, the framework behind the `debussy` command. Use when the user wants to ingest tables from a database (MySQL, PostgreSQL, SQL Server, SQLite, Ingres) into a warehouse (DuckDB, BigQuery, Actian), transform the raw tables into clean ones, joins and metrics with SQL, send warehouse data to a database, a bucket or an SFTP server (reverse ETL), generate synthetic data in a database for a demo or a test, start a Debussy project, or work on a project that has a Debussy environment.yaml or a composition.yaml with composition_type.
 ---
 
 # Debussy pipelines
@@ -29,6 +29,8 @@ Debussy builds data pipelines from YAML files and runs them on this machine (`de
 A reverse ETL has the same steps with another command in step 4: read [reverse-etl.md](references/reverse-etl.md).
 
 If the user has no source, or wants data for a demo, a workshop or a test, do steps 1 to 3 and read [synthetic-data.md](references/synthetic-data.md): it interviews the user, fills a database and ingests it.
+
+If the user wants an answer, a report or a metric from tables that are already ingested, read [transformations.md](references/transformations.md).
 
 ### 1. Install
 
@@ -113,12 +115,13 @@ A run that succeeds may still have loaded nothing. Count the rows. With DuckDB, 
 python -c "import duckdb; duckdb.connect('.debussy/local/data/warehouse.duckdb', read_only=True).sql('SELECT _ts_window_start, count(*) FROM debussy_raw.mysql_shop_orders GROUP BY 1 ORDER BY 1').show()"
 ```
 
-Tell the user what was loaded: the tables, the rows and the dates. Say what they can do next, in one line: load more dates, send data back (reverse ETL), run it on Airflow or move it to a cloud.
+Tell the user what was loaded: the tables, the rows and the dates. Say what they can do next, in one line: load more dates, turn the tables into metrics ([transformations.md](references/transformations.md)), send data back (reverse ETL), run it on Airflow or move it to a cloud.
 
 ## A project that exists
 
 - **The source changed.** `debussy schema check <pipeline> --json` lists it: `differences` for a column that is `missing` in the definition, `retyped` or `extra`, and `new_columns` for one the query does not read. Agree with the user, change the query and the definition, and check again. The next run adds a new column to the table. `debussy schema generate <pipeline> --movement orders --force` writes the whole definition again instead, without the types chosen for a `# TODO`. With `--strict`, a new column fails too: propose it for CI.
 - **A pipeline from Debussy 1.x** (`dag_parameters`, `debussy_concert`): `debussy migrate <folder> --diff` shows the changes and writes nothing. Show them, then add `--write`.
+- **SQL transformations** (`sql_transformation`): see [transformations.md](references/transformations.md).
 - **dbt models**: `dbt_transformation` pipelines run a dbt project. `debussy new` does not write them yet; start from the [example](https://github.com/debussy-labs/debussy/tree/main/examples/data_transformation/duckdb_sakila_transformation).
 - **Airflow**: `debussy new project` with `--set airflow=yes` writes `dags/debussy_dags.py`, which builds a DAG per pipeline. On Airflow, a connection id is an Airflow connection, not a variable. See [Deploying to Airflow](https://github.com/debussy-labs/debussy/wiki/User's-Guide#deploying-to-airflow).
 

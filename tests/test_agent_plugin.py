@@ -9,6 +9,8 @@ import json
 import re
 import shlex
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -190,8 +192,8 @@ def test_the_commands_of_the_skill_run_from_sqlite_to_duckdb(shop, monkeypatch):
         assert rows.fetchall() == [(1,)]
 
 
-def test_the_synthetic_data_of_the_skill_is_generated_and_ingested(shop, monkeypatch):
-    """The commands and the YAML of synthetic-data.md, as they are written."""
+def test_the_skill_generates_ingests_and_transforms_a_shop(shop, monkeypatch):
+    """synthetic-data.md and then transformations.md, as they are written."""
     duckdb = pytest.importorskip("duckdb")
     pytest.importorskip("faker")
     text = (SKILL.parent / "references/synthetic-data.md").read_text()
@@ -219,3 +221,42 @@ def test_the_synthetic_data_of_the_skill_is_generated_and_ingested(shop, monkeyp
             raw = f"debussy_raw.sqlite_shop_{name}"
             assert warehouse.execute(f"{query} {raw}").fetchone() == (rows,), name
             assert rows > 0
+
+    text = (SKILL.parent / "references/transformations.md").read_text()
+    create, *others, check = blocks(text)
+    run_command(create)
+    files = re.findall(r"^`(\S+\.sql)`:\n\n```sql\n(.*?)^```", text, re.M | re.S)
+    assert [Path(path).stem for path, _ in files] == ["daily_sales", "customer_summary"]
+    for path, sql in files:
+        Path(path).write_text(sql)
+    (movements,) = re.findall(r"^```yaml\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    with open("pipelines/shop_analytics/composition.yaml", "a") as pipeline_file:
+        pipeline_file.write(movements)
+    for line in others:
+        run_command(line)
+
+    code = shlex.split(check)[2]
+    shown = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert "expected" in shown.stdout, shown.stderr
+    with (
+        closing(sqlite3.connect(shop)) as source,
+        duckdb.connect(".debussy/local/data/warehouse.duckdb") as warehouse,
+    ):
+        for name in names:
+            (rows,) = source.execute(f"SELECT count(*) FROM {name}").fetchone()
+            cleaned = f"SELECT count(*) FROM debussy_trusted.{name}"
+            assert warehouse.execute(cleaned).fetchone() == (rows,), name
+        (expected,) = source.execute(
+            "SELECT sum(i.quantity * p.price) FROM order_items i"
+            " JOIN products p USING (product_id) JOIN orders o USING (order_id)"
+            " WHERE o.status <> 'cancelled'"
+        ).fetchone()
+        revenue = "SELECT sum(revenue) FROM debussy_refined.daily_sales"
+        assert float(warehouse.execute(revenue).fetchone()[0]) == pytest.approx(
+            expected
+        )
+        (accounts,) = source.execute(
+            "SELECT count(*) FROM customers WHERE deleted_at IS NULL"
+        ).fetchone()
+        summary = "SELECT count(*) FROM debussy_refined.customer_summary"
+        assert warehouse.execute(summary).fetchone() == (accounts,)

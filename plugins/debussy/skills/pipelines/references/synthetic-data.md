@@ -158,6 +158,6 @@ debussy run pipelines/shop_data/composition.yaml --logical-date 2026-01-02 --dat
 debussy run pipelines/shop_orders/composition.yaml --logical-date 2026-01-02 --data-interval-end 2026-01-03 --local --quiet
 ```
 
-## 6. Send it back
+## 6. The rest of the cycle
 
-To show the whole cycle, send a result to another database, such as a SQLite file for a CRM: read [reverse-etl.md](reverse-etl.md).
+To show the whole of it, turn the raw tables into the numbers of the business ([transformations.md](transformations.md)), and send a result to another database, such as a SQLite file for a CRM ([reverse-etl.md](reverse-etl.md)).
