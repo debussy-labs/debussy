@@ -36,6 +36,7 @@ The [Contributing Guide](https://github.com/debussy-labs/debussy/wiki/Contributi
 
 ## Pull requests
 
+- **Branch:** we recommend `type/issue-short-description`, for example `fix/237-sqlite-decimal`: the type is the one in the pull request title, and the description is two to five words in lower case, with hyphens. Leave the number out when there is no issue. No check enforces it, so there is no need to rename a branch that already has a pull request.
 - **Title:** use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`, with the description in English, in the imperative and in lower case, for example `refactor(core): remove unused motif builder`. The types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style` and `revert`; the scope is optional (a package or area such as `core`, `cli`, `spark`); add `!` before the colon for a breaking change (`feat(cli)!: ...`). Pull requests are squash merged (the only merge method), so the title is the commit message on `main`; commits inside your branch can use any style. The "Conventional title" check fails a pull request whose title does not match; editing the title runs it again.
 - Fill in the pull request template. Keep each pull request to one focused change, with tests.
 - Code, comments, commit messages and documentation are in English.
