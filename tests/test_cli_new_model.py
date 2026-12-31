@@ -5,6 +5,7 @@ import sqlite3
 
 import pytest
 
+from debussy.cli.errors import CliError
 from tests.test_cli_new import (  # noqa: F401
     WAREHOUSE,
     composition,
@@ -39,6 +40,21 @@ CREATE TABLE customers (id INTEGER, email TEXT, updated_at TIMESTAMP);
 CREATE TABLE orders (code TEXT, order_id INTEGER, customer_id INTEGER, total REAL,
   updated_at TIMESTAMP);
 CREATE TABLE logs (line TEXT);
+"""
+#: It reads the warehouse of the environment, so it names no source connection.
+BIGQUERY = """
+composition_type: bigquery_ingestion
+name: events
+source: {type: bigquery, name: web}
+pipeline: {id: events, schedule: null, start_date: {year: 2026, month: 1, day: 1}}
+movements:
+  - name: visits
+    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/visits.yaml
+    extract_connection_id: google_cloud_debussy
+    extraction_query: SELECT visit_id, page FROM web.visits
+    data_partitioning:
+      storage_partition_schema: _load_flag=incr/_ts_logical={{ logical_date }}
+      destination_partition: "{{ logical_date.strftime('%Y%m%d') }}"
 """
 
 
@@ -225,9 +241,69 @@ def test_two_ingestions_share_a_key(plain, monkeypatch):
     columns = composition(plain, "star")["dimensions"]["customer"]["columns"]
     assert set(columns) == {"email", "phone"}
     # Another name for the customers of one of them.
-    names = ["", "none", "", "", "", "Not One", "client", "deal"]
-    code, out = _new("apart", "data_vault", *options, answers=names)
+    answers = [
+        *("", "none", ""),  # the keys of customers, logs and orders
+        *("", ""),  # customer_id of orders, and order_id of calls
+        "",  # the key of deals
+        *("Not One", "client", "", "", "", ""),  # what the keys are of
+    ]
+    code, out = _new("apart", "data_vault", *options, answers=answers)
     assert code == 0, out
+    apart = composition(plain, "apart")
+    keys = {key for item in apart["sources"].values() for key in item.get("keys", ())}
+    assert keys == {"client", "order", "call", "customer", "deal"}
+
+
+def test_a_key_that_two_links_give(project, monkeypatch):  # noqa: F811
+    _ingest(
+        project,
+        monkeypatch,
+        "store",
+        "CREATE TABLE cities (id INTEGER PRIMARY KEY, name TEXT);"
+        "CREATE TABLE people (id INTEGER PRIMARY KEY, email TEXT,"
+        " city_id INTEGER REFERENCES cities);"
+        "CREATE TABLE sales (id INTEGER PRIMARY KEY, amount INTEGER,"
+        " person_id INTEGER REFERENCES people, city_id INTEGER REFERENCES cities);",
+    )
+    assert _new("vault", "data_vault")[0] == 0
+    code, out = _new("star", "dimensional_model", "--from-vault", "vault")
+    assert code == 0, out
+    sale = composition(project, "star")["facts"]["sale"]
+    assert sale["dimensions"] == ["city", "people"]
+    text = _text(project, "star")
+    assert "TODO: city is the one of the link sale_city, not of people_city" in text
+
+
+def test_definitions_in_another_folder(plain):
+    folder = plain / "pipelines/plain"  # noqa: F811
+    (folder / "table_schemas").rename(folder / "definitions")
+    path = folder / "composition.yaml"
+    path.write_text(path.read_text().replace("table_schemas/", "definitions/"))
+    code, out = _new("vault", "data_vault", "--from-pipeline", "plain")
+    assert code == 0, out
+    assert "table_definitions" not in composition(plain, "vault")
+
+
+def test_no_fact_and_no_dimension(plain):
+    answers = ["plain", "", "none", "", "", "none", "none"]
+    with pytest.raises(CliError, match="No star schema comes from this"):
+        _new("star", "dimensional_model", answers=answers)
+    assert not (plain / "pipelines/star").exists()
+
+
+def test_an_ingestion_with_no_connection_to_read(project):  # noqa: F811
+    folder = project / "pipelines/events"  # noqa: F811
+    folder.mkdir()
+    folder.joinpath("visits.yaml").write_text(
+        "type_system: iso\npartitioning: null\n"
+        "fields:\n- {name: visit_id, data_type: BIGINT}\n- {name: page, data_type: VARCHAR}\n"
+    )
+    folder.joinpath("composition.yaml").write_text(BIGQUERY)
+    code, out = _new("star", "dimensional_model", "--from-pipeline", "events")
+    assert code == 0, out
+    assert "TODO: guessed from the names of the columns: the key visit_id" in _text(
+        project, "star"
+    )
 
 
 def test_a_source_that_cannot_be_read(shop, monkeypatch):
