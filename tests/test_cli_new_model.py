@@ -1,0 +1,269 @@
+"""``debussy new pipeline`` of a ``data_vault`` and of a ``dimensional_model``."""
+
+import json
+import sqlite3
+
+import pytest
+
+from tests.test_cli_new import (  # noqa: F401
+    WAREHOUSE,
+    composition,
+    folder,
+    project,
+    run,
+)
+
+START = ("--start-date", "2026-01-01")
+SHOP = """
+CREATE TABLE cities (city_id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE people (id INTEGER PRIMARY KEY, email TEXT, load_date DATE,
+  home_id INTEGER REFERENCES cities, work_id INTEGER REFERENCES cities,
+  boss_id INTEGER REFERENCES people, updated_at TIMESTAMP);
+CREATE TABLE sales (sale_id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES people,
+  amount DECIMAL(10, 2), modified_at TIMESTAMP);
+CREATE TABLE tags (tag_id INTEGER PRIMARY KEY, label TEXT, updated_at TIMESTAMP);
+CREATE TABLE sale_tags (sale_id INTEGER REFERENCES sales, tag_id INTEGER REFERENCES tags,
+  since DATE, updated_at TIMESTAMP, PRIMARY KEY (sale_id, tag_id));
+CREATE TABLE notes (day DATE, author TEXT, PRIMARY KEY (day, author));
+CREATE TABLE "2026_plan" (id INTEGER PRIMARY KEY, goal INTEGER);
+INSERT INTO cities VALUES (1, 'Rio'), (2, 'Lima');
+INSERT INTO people VALUES (1, 'a', NULL, 1, 2, 1, '2026-01-01 08:00:00');
+INSERT INTO sales VALUES (10, 1, 5, '2026-01-01 08:00:00'),
+  (11, 2, 7, '2026-01-01 08:00:00');
+INSERT INTO tags VALUES (5, 'gift', '2026-01-01 08:00:00');
+INSERT INTO sale_tags VALUES (10, 5, '2026-01-01', '2026-01-01 08:00:00');
+"""
+#: The databases that declare no key.
+PLAIN = """
+CREATE TABLE customers (id INTEGER, email TEXT, updated_at TIMESTAMP);
+CREATE TABLE orders (code TEXT, order_id INTEGER, customer_id INTEGER, total REAL,
+  updated_at TIMESTAMP);
+CREATE TABLE logs (line TEXT);
+"""
+
+
+def _ingest(project, monkeypatch, name, script):  # noqa: F811
+    """A database ``name``, and its ingestion, with the same id."""
+    file = project.parent / f"{name}_source.db"
+    with sqlite3.connect(file) as connection:
+        connection.executescript(script)
+    connection.close()
+    monkeypatch.setenv(
+        f"DEBUSSY__CONNECTION__{name.upper()}",
+        json.dumps({"type": "sqlite", "path": str(file)}),
+    )
+    code, out = run(
+        *("new", "pipeline", name, "--type", "rdbms_ingestion", "--source", name),
+        *("--no-input", *START),
+    )
+    assert code == 0, out
+
+
+@pytest.fixture
+def shop(project, monkeypatch):  # noqa: F811
+    _ingest(project, monkeypatch, "store", SHOP)
+    return project
+
+
+@pytest.fixture
+def plain(project, monkeypatch):  # noqa: F811
+    _ingest(project, monkeypatch, "plain", PLAIN)
+    return project
+
+
+def _new(name, kind, *options, answers=None):
+    no_input = () if answers is not None else ("--no-input",)
+    command = ("new", "pipeline", name, "--type", kind, *START, *no_input, *options)
+    return run(*command, answers=answers)
+
+
+def _text(project, name):  # noqa: F811
+    return (project / f"pipelines/{name}/composition.yaml").read_text()
+
+
+def _run(name):
+    file = f"pipelines/{name}/composition.yaml"
+    dates = ("--logical-date", "2026-01-01", "--data-interval-end", "2026-01-02")
+    code, out = run("run", file, "-q", *dates)
+    assert code == 0, out
+
+
+def _rows(sql):
+    import duckdb
+
+    with duckdb.connect(WAREHOUSE) as connection:
+        return connection.execute(sql).fetchall()
+
+
+def test_a_vault_and_its_star_from_the_keys_of_the_source(shop):
+    pytest.importorskip("duckdb")
+    code, out = _new("vault", "data_vault")
+    assert code == 0, out
+    model = composition(shop, "vault")
+    begins = next(iter(model["table_definitions"]))
+    assert model["updated_at"] == "updated_at"
+    sources = {
+        name.removeprefix(f"{begins}_"): item for name, item in model["sources"].items()
+    }
+    assert sources["people"] == {"keys": {"people": "id", "city": "home_id"}}
+    assert sources["sales"] == {
+        "keys": {"sale": "sale_id", "people": "person_id"},
+        "updated_at": "modified_at",
+    }
+    assert sources["cities"] == {"keys": {"city": "city_id"}, "updated_at": None}
+    assert model["links"]["sale_people"]["driving"] == ["sale"]
+    assert "driving" not in model["links"]["sale_tag"]
+    assert model["satellites"]["sale_tag"]["link"] == "sale_tag"
+    assert model["satellites"]["people"]["columns"] == {
+        "email": "email",
+        "source_load_date": "load_date",
+        "work_id": "work_id",
+        "boss_id": "boss_id",
+    }
+    text = _text(shop, "vault")
+    assert "# TODO: work_id also names cities" in text
+    assert "# TODO: it has no key of one column" in text
+
+    code, out = _new("star", "dimensional_model", "--from-vault", "vault")
+    assert code == 0, out
+    star = composition(shop, "star")
+    assert star["data_vault"] == "../vault/composition.yaml"
+    assert star["facts"]["sale"] == {
+        "key": "sale",
+        "through": ["sale_people", "people_city"],
+        "dimensions": ["city", "people"],
+        "columns": {"amount": "sale.amount"},
+    }
+    for name in ("store", "vault", "star"):
+        _run(name)
+    # The person of a sale who is not in the source yet.
+    assert _rows(
+        "SELECT sale_id, people_id, email, is_inferred FROM debussy_refined.fact_sale "
+        "JOIN debussy_refined.dim_people USING (people_id) ORDER BY 1"
+    ) == [(10, 1, "a", False), (11, 2, None, True)]
+
+
+def test_a_star_from_the_keys_of_the_source(shop):
+    pytest.importorskip("duckdb")
+    code, out = _new("star", "dimensional_model", "--from-pipeline", "store")
+    assert code == 0, out
+    star = composition(shop, "star")
+    assert star["sources"]["people"]["references"] == {
+        "home_id": "cities",
+        "work_id": "cities",
+        "boss_id": "people",
+    }
+    assert star["facts"]["sale"]["dimensions"] == ["people"]
+    text = _text(shop, "star")
+    assert "# TODO: cities is reached in more than one way, from people.home_id" in text
+    assert "# TODO: notes has no key of one column" in text
+    for name in ("store", "star"):
+        _run(name)
+    assert _rows(
+        "SELECT sale_id, people_id FROM debussy_refined.fact_sale ORDER BY 1"
+    ) == [
+        (10, 1),
+        (11, 2),
+    ]
+
+
+def test_keys_that_nobody_confirmed_are_marked(plain):
+    code, out = _new("star", "dimensional_model", "--from-pipeline", "plain")
+    assert code == 0, out
+    text = _text(plain, "star")
+    assert "# TODO: guessed from the names of the columns: the key id." in text
+    assert "the key order_id, customer_id of customers." in text
+    assert "# TODO: logs has no key of one column: it is left out." in text
+    assert composition(plain, "star")["facts"]["order"]["dimensions"] == ["customer"]
+
+
+def test_the_user_confirms_or_changes_what_was_guessed(plain):
+    answers = [
+        "plain",
+        *("", "nope", "none", "code"),  # the keys of customers, logs and orders
+        "none",  # customer_id is of no table
+        *("nope", "orders", "none"),  # the facts, then the dimensions
+    ]
+    code, out = _new("star", "dimensional_model", answers=answers)
+    assert code == 0, out
+    star = composition(plain, "star")
+    assert "TODO: guessed" not in _text(plain, "star")
+    assert star["sources"]["orders"]["key"] == "code"
+    assert "references" not in star["sources"]["orders"]
+    assert "dimensions" not in star
+
+
+def test_a_vault_with_a_mistake(plain, capsys):
+    assert _new("vault", "data_vault", "--from-pipeline", "plain")[0] == 0
+    path = plain / "pipelines/vault/composition.yaml"
+    path.write_text(path.read_text() + "typo: 1\n")
+    assert _new("star", "dimensional_model", "--from-vault", "vault")[0] != 0
+    assert "unknown keys typo" in capsys.readouterr().err
+
+
+def test_two_ingestions_share_a_key(plain, monkeypatch):
+    clients = (
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY, phone TEXT);"
+        "CREATE TABLE calls (id INTEGER PRIMARY KEY, order_id INTEGER);"
+    )
+    _ingest(plain, monkeypatch, "crm", clients + "CREATE TABLE deals (id INTEGER);")
+    options = ("--from-pipeline", "plain", "--from-pipeline", "crm")
+    code, out = _new("vault", "data_vault", *options)
+    assert code == 0, out
+    vault = composition(plain, "vault")
+    assert len(vault["table_definitions"]) == 2
+    of_customer = [
+        name for name, item in vault["satellites"].items() if item["key"] == "customer"
+    ]
+    assert len(of_customer) == 2
+    # An order is of the other system, whose database cannot declare it.
+    assert vault["links"]["call_order"]["driving"] == ["call"]
+    assert "columns: order_id of orders." in _text(plain, "vault")
+    assert run("validate", "pipelines/vault/composition.yaml")[0] == 0
+    code, out = _new("star", "dimensional_model", "--from-vault", "vault")
+    assert code == 0, out
+    columns = composition(plain, "star")["dimensions"]["customer"]["columns"]
+    assert set(columns) == {"email", "phone"}
+    # Another name for the customers of one of them.
+    names = ["", "none", "", "", "", "Not One", "client", "deal"]
+    code, out = _new("apart", "data_vault", *options, answers=names)
+    assert code == 0, out
+
+
+def test_a_source_that_cannot_be_read(shop, monkeypatch):
+    connection = json.dumps({"type": "sqlite", "path": "gone.db"})
+    monkeypatch.setenv("DEBUSSY__CONNECTION__STORE", connection)
+    code, out = _new("vault", "data_vault", "--from-pipeline", "store")
+    assert code == 0, out
+    assert "The keys of store are not the ones that its source declares" in out
+    assert "TODO: guessed" in _text(shop, "vault")
+
+
+@pytest.mark.parametrize(
+    ("kind", "options", "message"),
+    [
+        ("rdbms_ingestion", ("--from-vault", "a"), "--from-vault is not for rdbms"),
+        ("data_vault", ("--from-pipeline", "nope"), "'nope' is not an ingestion"),
+        ("data_vault", ("--from-vault", "nope"), "--from-vault is not for data_vault"),
+        ("data_vault", ("--movement", "a"), "--movement and its options are not for"),
+        ("dimensional_model", ("--from-vault", "plain"), "'plain' is not a data_vault"),
+        ("dimensional_model", ("--from-vault", "a", "--from-pipeline", "b"), "not both"),
+        ("sql_transformation", ("--from-pipeline", "a", "--from-pipeline", "b"),
+         "takes one --from-pipeline"),
+    ],
+)  # fmt: skip
+def test_a_model_that_is_refused(plain, capsys, kind, options, message):
+    code, out = _new("model", kind, *options)
+    assert code != 0
+    assert message in out + capsys.readouterr().err
+    assert not (plain / "pipelines/model").exists()
+
+
+def test_no_ingestion_and_no_key(project, monkeypatch, capsys):  # noqa: F811
+    assert _new("star", "dimensional_model")[0] != 0
+    assert "Name an ingestion of the project" in capsys.readouterr().err
+    _ingest(project, monkeypatch, "log", "CREATE TABLE logs (line TEXT);")
+    assert _new("star", "dimensional_model")[0] != 0
+    assert "No table has a key of one column" in capsys.readouterr().err
+    assert _new("vault", "data_vault")[0] != 0
+    assert "at least one table needs keys" in capsys.readouterr().err

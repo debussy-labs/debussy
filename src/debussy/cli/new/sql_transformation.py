@@ -2,12 +2,12 @@
 
 A raw table keeps what every load brought. The ``SELECT`` written for it keeps the last
 version of each row: the rows of the last load when each one brings the whole table, else
-the last row of each key, which the ingestion does not record.
+the last row of each key: the primary key that the source declares, or the one the user gives.
 """
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from debussy.cli.errors import CliError
@@ -20,6 +20,7 @@ from debussy.cli.new.pipeline import (
     one_option,
     read_query_file,
 )
+from debussy.cli.new.source_keys import source_keys
 from debussy.cli.new.synthetic import singular
 from debussy.cli.schema.definition import (
     HASH_KEY,
@@ -28,6 +29,7 @@ from debussy.cli.schema.definition import (
     yaml_scalar,
 )
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
+from debussy.engine.source import TableKeys
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
 from debussy.pipeline.data_transformation.dependencies import movement_dependencies
 from debussy.pipeline.data_transformation.movement_parameters import (
@@ -64,6 +66,10 @@ class RawTable:
     #: The columns that the loads added.
     added: tuple[str, ...]
     is_full_load: bool
+    #: The type of each column, as the table definition has it.
+    types: dict[str, str] = field(default_factory=dict)
+    #: How the names of the raw tables of the ingestion begin.
+    begins: str = ""
 
     @property
     def needs_key(self) -> bool:
@@ -82,14 +88,16 @@ def write(request: Request) -> dict[str, str]:
     given = _given(request)
     default_key = (request.args.movement_defaults or {}).get("key")
     source = _ingestion(request, asks=not given)
-    tables = _raw_tables(request, source) if source else []
+    tables = raw_tables(request, source) if source else []
+    primary = _primary_keys(request, source, tables, given, default_key)
     movements = []
     without_key = []
     for table in tables:
         options = given.pop(table.name, {})
         query = _own_query(table.name, options)
         if query is None:
-            key = _key(request, table, options.get("key") or default_key)
+            declared_key = primary.get(table.name, ())
+            key = _key(request, table, options.get("key") or default_key, declared_key)
             if table.needs_key and not key or _LOADED_AT not in table.added:
                 without_key.append(table.name)
             query = _last_versions(table, key, sql["quote"])
@@ -138,19 +146,29 @@ def _defaults(request: Request) -> dict:
 
 
 # -- the ingestion --------------------------------------------------------
-def _ingestion(request: Request, asks: bool) -> Path | None:
-    """The YAML file of the ingestion to start from, if any."""
-    given = request.args.from_pipeline
-    found = {
+def ingestions(request: Request) -> dict[str, Path]:
+    """The ingestions of the project, by their names."""
+    return {
         path.parent.name if path.name == PIPELINE_FILE else path.stem: path
         for path in sorted(request.pipelines.rglob("*"))
         if composition_type_of(path) in _INGESTIONS
     }
+
+
+def _ingestion(request: Request, asks: bool) -> Path | None:
+    """The YAML file of the ingestion to start from, if any."""
+    given, *others = request.args.from_pipeline or [None]
+    if others:
+        raise CliError("A sql_transformation takes one --from-pipeline")
+    found = ingestions(request)
     if not given and asks and found:
         text = f"Ingestion to start from, of {', '.join(found)} (Enter: none)"
         given = request.questions.answer(text, "")
-    if not given:
-        return None
+    return find_ingestion(given, found) if given else None
+
+
+def find_ingestion(given: str, found: dict[str, Path]) -> Path:
+    """The ingestion ``given``, its name in ``found`` or its YAML file."""
     if given in found:
         return found[given]
     if composition_type_of(given) in _INGESTIONS:
@@ -161,7 +179,7 @@ def _ingestion(request: Request, asks: bool) -> Path | None:
     )
 
 
-def _raw_tables(request: Request, path: Path) -> list[RawTable]:
+def raw_tables(request: Request, path: Path) -> list[RawTable]:
     config, _ = load_yaml_pipeline(path, request.environment_file)
     if not isinstance(config, ConfigDataIngestionBase):
         raise CliError(f"{path} is not an ingestion")
@@ -180,17 +198,54 @@ def _raw_tables(request: Request, path: Path) -> list[RawTable]:
                 columns=tuple(name for name in names if name not in loads),
                 added=tuple(name for name in names if name in loads),
                 is_full_load=bool(_FULL_LOAD.search(folders)),
+                types={field.name: field.type for field in definition.schema.fields},
+                begins=config.table_prefix,
             )
         )
     return tables
 
 
-def _key(request: Request, table: RawTable, given: str | None) -> tuple[str, ...]:
+def _primary_keys(
+    request: Request,
+    source: Path | None,
+    tables: list[RawTable],
+    given: dict[str, dict],
+    default_key: str | None,
+) -> dict[str, tuple[str, ...]]:
+    """The primary keys that the source declares, when a table needs one of them."""
+    asked = [
+        table
+        for table in tables
+        if table.needs_key
+        and not default_key
+        and not {"key", "query", "query_file"} & set(given.get(table.name, {}))
+    ]
+    if not (source and asked):
+        return {}
+    _, keys = source_keys(request, source)
+    found = {}
+    for table in asked:
+        names = {column.lower(): column for column in table.columns}
+        primary = keys.get(table.name, TableKeys()).primary
+        # A part that the ingestion renames or leaves out is not found by its name.
+        if primary and all(name.lower() in names for name in primary):
+            found[table.name] = tuple(names[name.lower()] for name in primary)
+    return found
+
+
+def _key(
+    request: Request,
+    table: RawTable,
+    given: str | None,
+    declared_key: tuple[str, ...] = (),
+) -> tuple[str, ...]:
     """The columns of the key of ``table``, or none."""
     if not table.needs_key:
         return ()
     if given:
         return _key_columns(table, given)
+    if declared_key:
+        return declared_key
     names = {column.lower(): column for column in table.columns}
     guesses = ("id", f"{singular(table.name)}_id".lower())
     guess = next((names[name] for name in guesses if name in names), _NO_KEY)

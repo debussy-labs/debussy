@@ -151,34 +151,64 @@ class DataVault:
         return vault
 
 
-def definition_folders(values: Mapping, folder: Path) -> list[Path]:
-    """The folders of ``table_definitions``, which are relative to ``folder``."""
-    folders = values.get("table_definitions")
+@dataclass(frozen=True)
+class DefinitionFolder:
+    """A folder of table definitions, each in a file with the name of its raw table.
+
+    With ``begins``, the names of the files are without it: ``orders.yaml`` for the raw
+    table ``mysql_shop_orders``, when it is ``mysql_shop``.
+    """
+
+    path: Path
+    begins: str = ""
+
+    def file(self, table: str) -> Path | None:
+        if self.begins and not table.startswith(f"{self.begins}_"):
+            return None
+        name = table[len(self.begins) + 1 :] if self.begins else table
+        path = self.path / f"{name}.yaml"
+        return path if path.is_file() else None
+
+
+def definition_folders(values: Mapping, folder: Path) -> list[DefinitionFolder]:
+    """The folders of ``table_definitions``, which are relative to ``folder``.
+
+    They are one, a list, or ``{how the raw tables' names begin: folder}``.
+    """
+    where = "table_definitions"
+    folders = values.get(where)
+    if isinstance(folders, dict):
+        return [
+            DefinitionFolder(folder / declaration.text(path, where), begins)
+            for begins, path in declaration.section(
+                values, where, any_name=True
+            ).items()
+        ]
     if isinstance(folders, str):
         folders = [folders]
     return [
-        folder / name for name in declaration.names(folders or [], "table_definitions")
+        DefinitionFolder(folder / name)
+        for name in declaration.names(folders or [], where)
     ]
 
 
 def _known_columns(
-    name: str, folders: Sequence[Path], where: str
+    name: str, folders: Sequence[DefinitionFolder], where: str
 ) -> frozenset[str] | None:
-    """The columns of the table definition ``<name>.yaml``, in lower case."""
+    """The columns of the definition of the raw table ``name``, in lower case."""
     if not folders:
         return None
     for folder in folders:
-        path = folder / f"{name}.yaml"
-        if path.is_file():
+        if path := folder.file(name):
             table = Table.load_from_file(str(path))
             return frozenset(field.name.lower() for field in table.schema.fields)
     raise ValueError(
-        f"{where}: there is no {name}.yaml in table_definitions: "
-        f"{', '.join(str(folder) for folder in folders)}"
+        f"{where}: there is no definition of {name} in table_definitions: "
+        f"{', '.join(str(folder.path) for folder in folders)}"
     )
 
 
-def _source(name: str, item, updated_at, folders: Sequence[Path]) -> Source:
+def _source(name: str, item, updated_at, folders: Sequence[DefinitionFolder]) -> Source:
     where = f"sources.{name}"
     values = declaration.fields(item, where, (), ("keys", "updated_at"))
     keys = {
@@ -190,7 +220,11 @@ def _source(name: str, item, updated_at, folders: Sequence[Path]) -> Source:
 
 
 def raw_table(
-    name: str, keys: Mapping[str, str], updated_at, folders: Sequence[Path], where: str
+    name: str,
+    keys: Mapping[str, str],
+    updated_at,
+    folders: Sequence[DefinitionFolder],
+    where: str,
 ) -> Source:
     """The raw table ``name``, with its columns checked against its definition."""
     if updated_at is not None:

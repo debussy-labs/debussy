@@ -114,12 +114,12 @@ class ConfigDimensionalModel(_ConfigModel):
         if loaded.sources:
             return begin, StarOverTables(raw, _quote(), loaded).tables()
         name = declaration.text(model["data_vault"], "data_vault")
-        found, vault_begin = _read_vault(path.parent / name, env_file_path)
+        found, vault_begin = read_vault(path.parent / name, env_file_path)
         sql = StarOverVault(raw, _quote(), loaded, found, vault_begin)
         return begin, sql.tables()
 
 
-def _read_vault(path: Path, env_file_path) -> tuple[vault.DataVault, str]:
+def read_vault(path: Path, env_file_path) -> tuple[vault.DataVault, str]:
     """The model of the ``data_vault`` pipeline in ``path``, and how its tables begin."""
     if not path.is_file():
         raise ValueError(f"data_vault: there is no file {path}")
