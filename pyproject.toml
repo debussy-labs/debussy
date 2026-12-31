@@ -192,6 +192,9 @@ airflow-sftp = [
 # with .pre-commit-config.yaml, so local runs match CI.
 [dependency-groups]
 dev = ["Faker>=30", "jsonschema", "pytest", "pytest-cov", "ruff==0.17.6", "ty"]
+# The tests of the Airflow operators for databases write to SQLite with its hook, and
+# skip without this provider. No extra has it.
+airflow-tests = ["apache-airflow-providers-sqlite"]
 
 [tool.coverage.run]
 source = ["debussy"]
