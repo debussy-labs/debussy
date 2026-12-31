@@ -7,7 +7,7 @@ import pytest
 
 from debussy.core.contracts.types import NativeColumn
 from debussy.engine import source as catalog
-from debussy.engine.source import SourceError, open_source, source_entry
+from debussy.engine.source import SourceError, TableKeys, open_source, source_entry
 
 SETTINGS = {"host": "db.internal", "user": "someuser", "password": "somepassword"}
 
@@ -48,6 +48,11 @@ def test_a_database_that_opens_its_own_connection(own):
         assert source.quote("id") == '"id"'
         assert not own.connection.closed
     assert own.connection.closed
+
+
+def test_a_database_that_opens_its_own_connection_shows_no_keys(own):
+    with open_source("ingres", SETTINGS, "shop") as source:
+        assert source.keys("orders") == TableKeys()
 
 
 def test_its_connection_is_closed_after_an_error(own):

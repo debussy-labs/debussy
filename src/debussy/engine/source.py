@@ -8,7 +8,7 @@ import logging
 import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -30,6 +30,18 @@ _SHORTEST_SECRET = 3
 
 class SourceError(ValueError):
     """A source connection or catalog lookup failed."""
+
+
+@dataclass(frozen=True)
+class TableKeys:
+    """The primary key of a table, and its foreign keys of one column.
+
+    ``references`` has each of these columns -> the schema, if any, and the table that it
+    names.
+    """
+
+    primary: tuple[str, ...] = ()
+    references: dict[str, tuple[str | None, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -95,6 +107,34 @@ class Source:
                 "Cannot read the source table comment (%s)", type(error).__name__
             )
             return None
+
+    def keys(self, table: str, schema: str | None = None) -> TableKeys:
+        """The keys that the database declares for ``table``, a name with no quotes."""
+        from sqlalchemy import inspect
+        from sqlalchemy.exc import NoInspectionAvailable
+
+        try:
+            inspector = inspect(self.connection)
+        except NoInspectionAvailable:  # a source with a connection of its own
+            return TableKeys()
+        what = f"Cannot read the keys of {table}"
+        primary = self._ask(
+            what, lambda _: inspector.get_pk_constraint(table, schema=schema)
+        )
+        foreign = self._ask(
+            what, lambda _: inspector.get_foreign_keys(table, schema=schema)
+        )
+        return TableKeys(
+            tuple(primary.get("constrained_columns") or ()),
+            {
+                key["constrained_columns"][0]: (
+                    key.get("referred_schema"),
+                    key["referred_table"],
+                )
+                for key in foreign
+                if len(key["constrained_columns"]) == 1
+            },
+        )
 
     def quote(self, name: str) -> str:
         """``name`` as an identifier in a query."""
