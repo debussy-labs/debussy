@@ -116,7 +116,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+          "config": "<config ConfigDimensionalModel name=sakila_star_schema>"
         },
         "templates_dict": null
       },
@@ -137,7 +137,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_dim_customer"
             },
-            "query": "-- One row per customer, from two systems that may disagree: the CRM wins, and the stores\n-- give what it does not have. emails_differ marks the customers to look at.\nSELECT\n  h.customer_id,\n  COALESCE(crm.first_name, st.first_name) AS first_name,\n  COALESCE(crm.last_name, st.last_name) AS last_name,\n  COALESCE(crm.email, st.email) AS email,\n  COALESCE(crm.active, st.active) AS is_active,\n  CASE WHEN crm.email <> st.email THEN 1 ELSE 0 END AS emails_differ,\n  c.city,\n  n.country\nFROM debussy_trusted.sakila_hub_customer h\nLEFT JOIN (\n  SELECT customer_id, first_name, last_name, email, active\n  FROM (\n    SELECT\n      customer_id, first_name, last_name, email, active,\n      ROW_NUMBER() OVER (\n        PARTITION BY customer_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_customer_crm\n  ) versions\n  WHERE from_last = 1\n) crm ON crm.customer_id = h.customer_id\nLEFT JOIN (\n  SELECT customer_id, first_name, last_name, email, active\n  FROM (\n    SELECT\n      customer_id, first_name, last_name, email, active,\n      ROW_NUMBER() OVER (\n        PARTITION BY customer_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_customer_store\n  ) versions\n  WHERE from_last = 1\n) st ON st.customer_id = h.customer_id\nLEFT JOIN debussy_trusted.sakila_link_customer_address l\n  ON l.customer_id = h.customer_id AND l.is_current = TRUE\nLEFT JOIN (\n  SELECT address_id, city_id\n  FROM (\n    SELECT\n      address_id, city_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY address_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_address\n  ) versions\n  WHERE from_last = 1\n) a ON a.address_id = l.address_id\nLEFT JOIN debussy_trusted.sakila_ref_city c ON c.city_id = a.city_id\nLEFT JOIN debussy_trusted.sakila_ref_country n ON n.country_id = c.country_id\n",
+            "query": "SELECT\n  `hub_customer`.`customer_id` AS `customer_id`,\n  COALESCE(`sat_customer_crm`.`first_name`, `sat_customer_store`.`first_name`) AS `first_name`,\n  COALESCE(`sat_customer_crm`.`last_name`, `sat_customer_store`.`last_name`) AS `last_name`,\n  COALESCE(`sat_customer_crm`.`email`, `sat_customer_store`.`email`) AS `email`,\n  COALESCE(`sat_customer_crm`.`active`, `sat_customer_store`.`active`) AS `is_active`,\n  CASE WHEN `sat_customer_crm`.`email` <> `sat_customer_store`.`email` THEN 1 ELSE 0 END AS `emails_differ`,\n  `ref_city`.`city` AS `city`,\n  `ref_country`.`country` AS `country`,\n  CASE WHEN `sat_customer_crm`.`customer_id` IS NULL AND `sat_customer_store`.`customer_id` IS NULL THEN TRUE ELSE FALSE END AS `is_inferred`\nFROM debussy_trusted.sakila_hub_customer `hub_customer`\nLEFT JOIN (\n  SELECT `customer_id`, `first_name`, `last_name`, `email`, `active`\n  FROM (\n    SELECT\n      `customer_id`,\n      `first_name`,\n      `last_name`,\n      `email`,\n      `active`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `customer_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_customer_crm\n  ) versions\n  WHERE from_last = 1\n) `sat_customer_crm` ON `sat_customer_crm`.`customer_id` = `hub_customer`.`customer_id`\nLEFT JOIN (\n  SELECT `customer_id`, `first_name`, `last_name`, `email`, `active`\n  FROM (\n    SELECT\n      `customer_id`,\n      `first_name`,\n      `last_name`,\n      `email`,\n      `active`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `customer_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_customer_store\n  ) versions\n  WHERE from_last = 1\n) `sat_customer_store` ON `sat_customer_store`.`customer_id` = `hub_customer`.`customer_id`\nLEFT JOIN debussy_trusted.sakila_link_customer_address `link_customer_address` ON `link_customer_address`.`customer_id` = `hub_customer`.`customer_id` AND `link_customer_address`.is_current = TRUE\nLEFT JOIN (\n  SELECT `address_id`, `city_id`\n  FROM (\n    SELECT\n      `address_id`,\n      `city_id`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `address_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_address\n  ) versions\n  WHERE from_last = 1\n) `sat_address` ON `sat_address`.`address_id` = `link_customer_address`.`address_id`\nLEFT JOIN debussy_trusted.sakila_ref_city `ref_city` ON `ref_city`.`city_id` = `sat_address`.`city_id`\nLEFT JOIN debussy_trusted.sakila_ref_country `ref_country` ON `ref_country`.`country_id` = `ref_city`.`country_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -176,7 +176,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+          "config": "<config ConfigDimensionalModel name=sakila_star_schema>"
         },
         "templates_dict": null
       },
@@ -197,7 +197,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_dim_film"
             },
-            "query": "-- The films as they are now, with their category. A film that a store has and the catalog\n-- does not is here too, with no title.\nSELECT\n  h.film_id,\n  f.title,\n  f.rating,\n  f.rental_rate,\n  c.name AS category\nFROM debussy_trusted.sakila_hub_film h\nLEFT JOIN (\n  SELECT film_id, title, rating, rental_rate\n  FROM (\n    SELECT\n      film_id, title, rating, rental_rate,\n      ROW_NUMBER() OVER (\n        PARTITION BY film_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_film\n  ) versions\n  WHERE from_last = 1\n) f ON f.film_id = h.film_id\nLEFT JOIN debussy_trusted.sakila_link_film_category l\n  ON l.film_id = h.film_id AND l.is_current = TRUE\nLEFT JOIN (\n  SELECT category_id, name\n  FROM (\n    SELECT\n      category_id, name,\n      ROW_NUMBER() OVER (\n        PARTITION BY category_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_category\n  ) versions\n  WHERE from_last = 1\n) c ON c.category_id = l.category_id\n",
+            "query": "SELECT\n  `hub_film`.`film_id` AS `film_id`,\n  `sat_film`.`title` AS `title`,\n  `sat_film`.`rating` AS `rating`,\n  `sat_film`.`rental_rate` AS `rental_rate`,\n  `sat_category`.`name` AS `category`,\n  CASE WHEN `sat_film`.`film_id` IS NULL THEN TRUE ELSE FALSE END AS `is_inferred`\nFROM debussy_trusted.sakila_hub_film `hub_film`\nLEFT JOIN (\n  SELECT `film_id`, `title`, `rating`, `rental_rate`\n  FROM (\n    SELECT\n      `film_id`,\n      `title`,\n      `rating`,\n      `rental_rate`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `film_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_film\n  ) versions\n  WHERE from_last = 1\n) `sat_film` ON `sat_film`.`film_id` = `hub_film`.`film_id`\nLEFT JOIN debussy_trusted.sakila_link_film_category `link_film_category` ON `link_film_category`.`film_id` = `hub_film`.`film_id` AND `link_film_category`.is_current = TRUE\nLEFT JOIN (\n  SELECT `category_id`, `name`\n  FROM (\n    SELECT\n      `category_id`,\n      `name`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `category_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_category\n  ) versions\n  WHERE from_last = 1\n) `sat_category` ON `sat_category`.`category_id` = `link_film_category`.`category_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -236,7 +236,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+          "config": "<config ConfigDimensionalModel name=sakila_star_schema>"
         },
         "templates_dict": null
       },
@@ -257,7 +257,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_dim_store"
             },
-            "query": "-- The stores, with their address.\nSELECT\n  h.store_id,\n  a.address,\n  a.district,\n  c.city,\n  n.country\nFROM debussy_trusted.sakila_hub_store h\nLEFT JOIN debussy_trusted.sakila_link_store_address l\n  ON l.store_id = h.store_id AND l.is_current = TRUE\nLEFT JOIN (\n  SELECT address_id, address, district, city_id\n  FROM (\n    SELECT\n      address_id, address, district, city_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY address_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_address\n  ) versions\n  WHERE from_last = 1\n) a ON a.address_id = l.address_id\nLEFT JOIN debussy_trusted.sakila_ref_city c ON c.city_id = a.city_id\nLEFT JOIN debussy_trusted.sakila_ref_country n ON n.country_id = c.country_id\n",
+            "query": "SELECT\n  `hub_store`.`store_id` AS `store_id`,\n  `sat_address`.`address` AS `address`,\n  `sat_address`.`district` AS `district`,\n  `ref_city`.`city` AS `city`,\n  `ref_country`.`country` AS `country`,\n  FALSE AS `is_inferred`\nFROM debussy_trusted.sakila_hub_store `hub_store`\nLEFT JOIN debussy_trusted.sakila_link_store_address `link_store_address` ON `link_store_address`.`store_id` = `hub_store`.`store_id` AND `link_store_address`.is_current = TRUE\nLEFT JOIN (\n  SELECT `address_id`, `address`, `district`, `city_id`\n  FROM (\n    SELECT\n      `address_id`,\n      `address`,\n      `district`,\n      `city_id`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `address_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_address\n  ) versions\n  WHERE from_last = 1\n) `sat_address` ON `sat_address`.`address_id` = `link_store_address`.`address_id`\nLEFT JOIN debussy_trusted.sakila_ref_city `ref_city` ON `ref_city`.`city_id` = `sat_address`.`city_id`\nLEFT JOIN debussy_trusted.sakila_ref_country `ref_country` ON `ref_country`.`country_id` = `ref_city`.`country_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -296,7 +296,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+          "config": "<config ConfigDimensionalModel name=sakila_star_schema>"
         },
         "templates_dict": null
       },
@@ -317,7 +317,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_fact_payment"
             },
-            "query": "-- One row per payment: the revenue. The payment is from the billing, and its film and store\n-- from the rental that the stores know. A payment for no rental has neither.\nSELECT\n  p.payment_id,\n  p.customer_id,\n  pr.rental_id,\n  i.film_id,\n  i.store_id,\n  CAST(s.payment_date AS DATE) AS payment_day,\n  s.amount\nFROM debussy_trusted.sakila_link_payment p\nJOIN (\n  SELECT payment_id, amount, payment_date\n  FROM (\n    SELECT\n      payment_id, amount, payment_date,\n      ROW_NUMBER() OVER (\n        PARTITION BY payment_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_payment\n  ) versions\n  WHERE from_last = 1\n) s ON s.payment_id = p.payment_id\nLEFT JOIN debussy_trusted.sakila_link_payment_rental pr\n  ON pr.payment_id = p.payment_id AND pr.is_current = TRUE\nLEFT JOIN debussy_trusted.sakila_link_rental r\n  ON r.rental_id = pr.rental_id AND r.is_current = TRUE\nLEFT JOIN debussy_trusted.sakila_link_inventory i\n  ON i.inventory_id = r.inventory_id AND i.is_current = TRUE\nWHERE p.is_current = TRUE\n",
+            "query": "SELECT\n  `hub_payment`.`payment_id` AS `payment_id`,\n  `link_payment_rental`.`rental_id` AS `rental_id`,\n  `link_payment`.`customer_id` AS `customer_id`,\n  `link_inventory`.`film_id` AS `film_id`,\n  `link_inventory`.`store_id` AS `store_id`,\n  CAST(`sat_payment`.`payment_date` AS DATE) AS `payment_day`,\n  `sat_payment`.`amount` AS `amount`\nFROM debussy_trusted.sakila_hub_payment `hub_payment`\nLEFT JOIN debussy_trusted.sakila_link_payment_rental `link_payment_rental` ON `link_payment_rental`.`payment_id` = `hub_payment`.`payment_id` AND `link_payment_rental`.is_current = TRUE\nLEFT JOIN debussy_trusted.sakila_link_payment `link_payment` ON `link_payment`.`payment_id` = `hub_payment`.`payment_id` AND `link_payment`.is_current = TRUE\nLEFT JOIN debussy_trusted.sakila_link_rental `link_rental` ON `link_rental`.`rental_id` = `link_payment_rental`.`rental_id` AND `link_rental`.is_current = TRUE\nLEFT JOIN debussy_trusted.sakila_link_inventory `link_inventory` ON `link_inventory`.`inventory_id` = `link_rental`.`inventory_id` AND `link_inventory`.is_current = TRUE\nLEFT JOIN (\n  SELECT `payment_id`, `payment_date`, `amount`\n  FROM (\n    SELECT\n      `payment_id`,\n      `payment_date`,\n      `amount`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `payment_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_payment\n  ) versions\n  WHERE from_last = 1\n) `sat_payment` ON `sat_payment`.`payment_id` = `hub_payment`.`payment_id`\nWHERE (`sat_payment`.`payment_id` IS NOT NULL)",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -356,7 +356,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_star_schema>"
+          "config": "<config ConfigDimensionalModel name=sakila_star_schema>"
         },
         "templates_dict": null
       },
@@ -377,7 +377,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_fact_rental"
             },
-            "query": "-- One row per rental of the stores.\nSELECT\n  r.rental_id,\n  r.customer_id,\n  i.film_id,\n  i.store_id,\n  CAST(s.rental_date AS DATE) AS rental_day,\n  CAST(s.return_date AS DATE) AS return_day,\n  CASE WHEN s.return_date IS NULL THEN 0 ELSE 1 END AS is_returned\nFROM debussy_trusted.sakila_link_rental r\nLEFT JOIN debussy_trusted.sakila_link_inventory i\n  ON i.inventory_id = r.inventory_id AND i.is_current = TRUE\nJOIN (\n  SELECT rental_id, rental_date, return_date\n  FROM (\n    SELECT\n      rental_id, rental_date, return_date,\n      ROW_NUMBER() OVER (\n        PARTITION BY rental_id ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_rental\n  ) versions\n  WHERE from_last = 1\n) s ON s.rental_id = r.rental_id\nWHERE r.is_current = TRUE\n",
+            "query": "SELECT\n  `hub_rental`.`rental_id` AS `rental_id`,\n  `link_rental`.`customer_id` AS `customer_id`,\n  `link_inventory`.`film_id` AS `film_id`,\n  `link_inventory`.`store_id` AS `store_id`,\n  CAST(`sat_rental`.`rental_date` AS DATE) AS `rental_day`,\n  CAST(`sat_rental`.`return_date` AS DATE) AS `return_day`,\n  CASE WHEN `sat_rental`.`return_date` IS NULL THEN 0 ELSE 1 END AS `is_returned`\nFROM debussy_trusted.sakila_hub_rental `hub_rental`\nLEFT JOIN debussy_trusted.sakila_link_rental `link_rental` ON `link_rental`.`rental_id` = `hub_rental`.`rental_id` AND `link_rental`.is_current = TRUE\nLEFT JOIN debussy_trusted.sakila_link_inventory `link_inventory` ON `link_inventory`.`inventory_id` = `link_rental`.`inventory_id` AND `link_inventory`.is_current = TRUE\nLEFT JOIN (\n  SELECT `rental_id`, `rental_date`, `return_date`\n  FROM (\n    SELECT\n      `rental_id`,\n      `rental_date`,\n      `return_date`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `rental_id`\n        ORDER BY version_number DESC\n      ) AS from_last\n    FROM debussy_trusted.sakila_sat_rental\n  ) versions\n  WHERE from_last = 1\n) `sat_rental` ON `sat_rental`.`rental_id` = `hub_rental`.`rental_id`\nWHERE (`sat_rental`.`rental_id` IS NOT NULL)",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"

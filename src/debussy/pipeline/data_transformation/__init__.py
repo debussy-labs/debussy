@@ -10,6 +10,10 @@ COMPOSITION_TYPES = {
         "debussy.pipeline.data_transformation.modeling.config:ConfigDataVault",
         "debussy.pipeline.data_transformation.composition:SqlTransformationComposition",
     ),
+    "dimensional_model": (
+        "debussy.pipeline.data_transformation.modeling.config:ConfigDimensionalModel",
+        "debussy.pipeline.data_transformation.composition:SqlTransformationComposition",
+    ),
     "sql_transformation": (
         "debussy.pipeline.data_transformation.config:ConfigSqlTransformation",
         "debussy.pipeline.data_transformation.composition:SqlTransformationComposition",

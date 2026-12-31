@@ -1,13 +1,14 @@
-# A star schema from one source, without dbt
+# A star schema from one source, with no SQL
 
-A `sql_transformation` pipeline: each movement writes one table, from a `SELECT` that may join any others, on the warehouse. It goes from the raw tables of the [`sqlite_retail_ingestion`](../../data_ingestion/sqlite_retail_ingestion) example to a dimensional model, in two layers:
+A `dimensional_model` pipeline: [`composition.yaml`](composition.yaml) says which key each raw table of the [`sqlite_retail_ingestion`](../../data_ingestion/sqlite_retail_ingestion) example has, which tables it refers to, and what the reports need. Debussy writes the SQL of three tables in the refined dataset (`DEBUSSY__REFINED_DATASET`):
 
-| Dataset | Tables | What they are |
-| --- | --- | --- |
-| trusted (`DEBUSSY__TRUSTED_DATASET`) | `retail_customers`, `retail_products`, `retail_orders`, `retail_order_items` | The last version of each row, since a raw table keeps them all |
-| refined (`DEBUSSY__REFINED_DATASET`) | `retail_dim_customer`, `retail_dim_product`, `retail_fact_sales` | Joins and business rules, for reports |
+| Table | One row for each |
+| --- | --- |
+| `retail_dim_customer` | customer, as it is now |
+| `retail_dim_product` | product, with its current price |
+| `retail_fact_sales` | item of an order that was not cancelled |
 
-The fact comes first in the YAML and runs last: Debussy finds in its SQL the tables that it reads. A run replaces the tables, so running it again gives the same rows.
+A raw table keeps every version of a row, and the model reads the last one. A sale of a customer that the source does not have yet stays in the fact, and the customer is in the dimension with `is_inferred` true. A run replaces the tables, so running it again gives the same rows.
 
 Run it after the ingestion, from the repository root. The source is [synthetic](../../data_generation/sqlite_retail_generation), so nothing else is needed:
 
@@ -23,7 +24,7 @@ debussy run examples/data_generation/sqlite_retail_generation/composition.yaml \
 debussy run examples/data_ingestion/sqlite_retail_ingestion/composition.yaml \
   --logical-date 2026-01-01 --data-interval-end 2026-01-02 --local
 
-debussy plan examples/data_transformation/retail_star_schema/composition.yaml --format tree
+debussy plan examples/data_transformation/retail_star_schema/composition.yaml --format sql
 debussy run examples/data_transformation/retail_star_schema/composition.yaml --local
 
 python -c "import duckdb; print(duckdb.connect('.debussy/local/data/warehouse.duckdb').sql('SELECT segment, sum(amount) AS sales FROM debussy_refined.retail_fact_sales JOIN debussy_refined.retail_dim_customer USING (customer_id) GROUP BY ALL ORDER BY sales DESC'))"
@@ -33,4 +34,4 @@ Generate and ingest the next day, `2026-01-02`, and run it again: the customers,
 
 On BigQuery or Actian, run the ingestion and this pipeline with `--env <your environment>` instead of `--local`.
 
-When several systems have to be reconciled first, see [`sakila_data_vault`](../../sakila_company/data_transformation/sakila_data_vault). [SQL transformations](../../../docs/local.md#sql-transformations) explains every key.
+When several systems have to be reconciled first, see [`sakila_data_vault`](../../sakila_company/data_transformation/sakila_data_vault). For more tables from this one, with SQL of your own, see [`retail_monthly_sales`](../retail_monthly_sales). [Dimensional models](../../../docs/local.md#dimensional-models) explains every key.

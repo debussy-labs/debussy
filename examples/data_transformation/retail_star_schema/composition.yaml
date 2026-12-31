@@ -1,10 +1,10 @@
-# A star schema of a small shop, with SQL alone: the raw tables that
-# examples/data_ingestion/sqlite_retail_ingestion loads, cleaned in the trusted dataset,
-# then joined into dimensions and a fact in the refined one. README.md in this folder runs
-# it from the start:
+# The star schema of a small shop, from the raw tables that
+# examples/data_ingestion/sqlite_retail_ingestion loads: which key each table has, which
+# tables it refers to, and what the reports need. Debussy writes the SQL. README.md in this
+# folder runs it from the start:
 #
 #   debussy run examples/data_transformation/retail_star_schema/composition.yaml --local
-composition_type: sql_transformation
+composition_type: dimensional_model
 name: retail_star_schema
 pipeline:
   id: retail_star_schema
@@ -20,27 +20,45 @@ pipeline:
   airflow:
     catchup: false
     default_args: {owner: debussy}
-movements:
-  # The order is found in the SQL, not here: the fact runs last, after what it reads.
-  - name: fact_sales
-    query_file: sql/fact_sales.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_fact_sales
-  - name: dim_customer
-    query_file: sql/dim_customer.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_dim_customer
-  - name: dim_product
-    query_file: sql/dim_product.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_dim_product
-  # The last version of each row of the shop.
-  - name: customers
-    query_file: sql/customers.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_customers
-  - name: products
-    query_file: sql/products.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_products
-  - name: orders
-    query_file: sql/orders.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_orders
-  - name: order_items
-    query_file: sql/order_items.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.retail_order_items
+prefix: retail_
+# The source's time of each version of a row: the model reads the last one.
+updated_at: updated_at
+# The definitions of the raw tables: debussy validate checks every column against them.
+table_definitions: ../../data_ingestion/sqlite_retail_ingestion/table_schemas
+
+sources:
+  customers: {table: sqlite_retail_customers, key: customer_id}
+  products: {table: sqlite_retail_products, key: product_id}
+  orders:
+    table: sqlite_retail_orders
+    key: order_id
+    references: {customer_id: customers}
+  order_items:
+    table: sqlite_retail_order_items
+    key: order_item_id
+    references: {order_id: orders, product_id: products}
+
+dimensions:
+  customer:
+    from: customers
+    columns:
+      customer_name: customers.name
+      segment: customers.segment
+      customer_since: {sql: CAST(customers.created_at AS DATE)}
+      is_active: {sql: CASE WHEN customers.deleted_at IS NULL THEN 1 ELSE 0 END}
+  product:
+    from: products
+    columns: {product_name: products.name, current_price: products.price}
+
+facts:
+  # One row for each item of an order. The shop keeps no price in the item, so the amount
+  # is at the current price of the product. A cancelled order is not a sale.
+  sales:
+    from: order_items
+    dimensions: [customer, product]
+    where: orders.status <> 'cancelled'
+    columns:
+      order_id: order_items.order_id
+      order_date: {sql: CAST(orders.created_at AS DATE)}
+      quantity: order_items.quantity
+      amount: {sql: order_items.quantity * products.price}

@@ -1,0 +1,28 @@
+# The sales of a small shop by month, with SQL alone, from the star schema that
+# ../retail_star_schema writes. README.md in this folder runs it:
+#
+#   debussy run examples/data_transformation/retail_monthly_sales/composition.yaml --local
+composition_type: sql_transformation
+name: retail_monthly_sales
+pipeline:
+  id: retail_monthly_sales
+  description: The sales of the shop by month and segment
+  schedule: null
+  max_active_runs: 1
+  start_date: {year: 2026, month: 1, day: 1}
+  tags:
+    - framework:debussy
+    - project:example
+    - type:transformation
+    - layer:enhanced
+  airflow:
+    catchup: false
+    default_args: {owner: debussy}
+movements:
+  # The order is found in the SQL, not here: this one reads the other, and runs after it.
+  - name: best_segment
+    query_file: sql/best_segment.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_best_segment
+  - name: monthly_sales
+    query_file: sql/monthly_sales.sql
+    destination_table: ${DEBUSSY__REFINED_DATASET}.retail_monthly_sales

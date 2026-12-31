@@ -14,7 +14,8 @@ Ready-to-use pipelines for every pipeline type. Each one is a folder with its co
 | [`sqlite_retail_generation`](data_generation/sqlite_retail_generation) | Synthetic data: the related tables of a small shop, with new rows and changes every day, in SQLite, MySQL, PostgreSQL or SQL Server | synthetic | `nocloud`, `synthetic` |
 | [`sqlite_orders_generation`](data_generation/sqlite_orders_generation) | Synthetic data whose rows and values follow from one another: listed rows, rows for each parent, growth, and Python functions | synthetic | `nocloud`, `synthetic` |
 | [`sqlite_retail_ingestion`](data_ingestion/sqlite_retail_ingestion) | Ingests the tables of that shop: a full load on the first day, then what changed | pandas | `nocloud` |
-| [`retail_star_schema`](data_transformation/retail_star_schema) | SQL transformation, without dbt: cleans the raw tables of that shop, then joins them into dimensions and a fact (run the ingestion first) | the warehouse | `nocloud`, `synthetic` |
+| [`retail_star_schema`](data_transformation/retail_star_schema) | A star schema declared in YAML, with no SQL and no dbt, from the raw tables of that shop (run the ingestion first) | the warehouse | `nocloud`, `synthetic` |
+| [`retail_monthly_sales`](data_transformation/retail_monthly_sales) | SQL transformation, without dbt: the sales by month, from that star schema (run it first) | the warehouse | `nocloud`, `synthetic` |
 | [`ingres_sakila_ingestion`](data_ingestion/ingres_sakila_ingestion) | Ingests an Ingres table (also Actian X, Vector, the Actian Data Platform) | pandas; Spark in `composition_spark.yaml` | `nocloud`, `actian` or `actian-jdbc`, an Ingres database (Docker works) |
 
 CI runs the SQLite and DuckDB examples on every change, locally and on Airflow.
