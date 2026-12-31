@@ -149,17 +149,20 @@ def test_a_sql_transformation_runs_from_the_source_to_the_star(settings):
     settings.venv_airflow = settings.venv_local
     assert matrix.select([case], {}) == [case]
     paths = matrix.write_pipelines(case, settings)
-    generation, ingestion, star = (yaml.safe_load(path.read_text()) for path in paths)
+    pipelines = [yaml.safe_load(path.read_text()) for path in paths]
+    generation, ingestion, star, monthly = pipelines
     assert ingestion["source"]["name"] == "retail_airflow"
-    movements = {movement["name"]: movement for movement in star["movements"]}
-    orders = movements["orders"]
-    assert "query_file" not in orders
-    assert ".sqlite_retail_airflow_orders" in orders["query"]
-    assert orders["destination_table"] == (
-        "${DEBUSSY__TRUSTED_DATASET}.retail_airflow_orders"
+    assert star["sources"]["orders"]["table"] == "sqlite_retail_airflow_orders"
+    assert star["prefix"] == "retail_airflow_"
+    movements = {movement["name"]: movement for movement in monthly["movements"]}
+    sales = movements["monthly_sales"]
+    assert "query_file" not in sales
+    assert ".retail_airflow_fact_sales" in sales["query"]
+    assert sales["destination_table"] == (
+        "${DEBUSSY__REFINED_DATASET}.retail_airflow_monthly_sales"
     )
-    assert orders["destination_table"] in movements["fact_sales"]["query"]
-    ids = [pipeline["pipeline"]["id"] for pipeline in (generation, ingestion, star)]
+    assert sales["destination_table"] in movements["best_segment"]["query"]
+    ids = [pipeline["pipeline"]["id"] for pipeline in pipelines]
     runs = [step.command[-2:] for step in matrix.steps(case, settings)[1:]]
     assert runs == [
         [ids[0], "2026-01-02"],
@@ -168,6 +171,7 @@ def test_a_sql_transformation_runs_from_the_source_to_the_star(settings):
         [ids[1], "2026-01-03"],
         [ids[2], "2026-01-03"],
         [ids[2], "2026-01-03"],
+        [ids[3], "2026-01-03"],
     ]
 
 

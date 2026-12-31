@@ -75,7 +75,11 @@ satellites:
     {from: postgresql_sakila_film, key: film, columns: [title, rating, rental_rate]}
   actor: {from: postgresql_sakila_actor, key: actor, columns: [first_name, last_name]}
   category: {from: postgresql_sakila_category, key: category, columns: [name]}
-  address: {from: mysql_sakila_address, key: address, columns: [address, district, city_id]}
+  address:
+    from: mysql_sakila_address
+    key: address
+    columns: [address, district, city_id]
+    references: {city_id: city}
   customer_crm:
     from: mssql_sakila_customer
     key: customer
@@ -89,5 +93,9 @@ satellites:
 
 # Codes, as they are now, with no history.
 reference_tables:
-  city: {from: mysql_sakila_city, key: city_id, columns: [city, country_id]}
+  city:
+    from: mysql_sakila_city
+    key: city_id
+    columns: [city, country_id]
+    references: {country_id: country}
   country: {from: mysql_sakila_country, key: country_id, columns: [country]}

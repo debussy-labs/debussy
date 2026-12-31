@@ -3,7 +3,8 @@
 ``new project`` (``project``) writes the folder with its environment file. ``new
 pipeline`` writes a pipeline in it (``pipeline``): an RDBMS ingestion from the tables of
 the source (``ingestion``), SQL transformations from the raw tables of an ingestion or
-from the user's SQL (``sql_transformation``), a reverse ETL from a template
+from the user's SQL (``sql_transformation``), a data vault or a star schema from the keys of
+the source (``data_vault``, ``dimensional_model``), a reverse ETL from a template
 (``reverse_etl``), or synthetic data from the tables the user names (``synthetic``).
 Nothing is written before every question has an answer and the source has been read.
 """
@@ -68,6 +69,7 @@ def add_parser(commands, add_environment_arguments) -> None:
         description="Create pipelines/<id>/ in the project. An rdbms_ingestion is "
         "written from the tables of the source database, with their table definitions; "
         "a sql_transformation from the raw tables of an ingestion, and from your SQL; "
+        "a data_vault and a dimensional_model from the keys of an ingestion's source; "
         "a reverse ETL from a template, to review; and synthetic_to_rdbms from the "
         "tables you name.",
     )
@@ -114,9 +116,18 @@ def add_parser(commands, add_environment_arguments) -> None:
     )
     transformation.add_argument(
         "--from-pipeline",
+        action="append",
         metavar="ID",
         help="an ingestion of the project, by its id or its YAML file: write a table "
-        "from each of its raw tables",
+        "from each of its raw tables. A data_vault and a dimensional_model take it too, "
+        "once for each ingestion, and read the keys of its source",
+    )
+    model = pipeline.add_argument_group("dimensional_model")
+    model.add_argument(
+        "--from-vault",
+        metavar="ID",
+        help="a data_vault of the project, by its id or its YAML file, in place of "
+        "--from-pipeline",
     )
     pipeline.set_defaults(movements=None, movement_defaults=None)
     reverse = pipeline.add_argument_group(

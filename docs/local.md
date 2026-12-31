@@ -90,7 +90,7 @@ shop/
 
 ### `debussy new pipeline <id>`
 
-It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `sql_transformation`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `sql_transformation`, `data_vault`, `dimensional_model`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
 
 **An `rdbms_ingestion`** is written from the source, over its read-only connection:
 
@@ -109,11 +109,27 @@ debussy new pipeline shop_trusted --type sql_transformation \
 ```
 
 - `--from-pipeline` is an ingestion of the project, by its id or its YAML file. Each of its raw tables gets a movement, whose `SELECT` names the columns of the table definition, in the warehouse's SQL. The command does not connect to the warehouse.
-- **The last version of each row**: a raw table keeps what every load brought. When each load brings the whole table, the `SELECT` reads the last one. After incremental loads, it keeps the last row of each key, and the ingestion does not record the key: give it with `--key A,B`, after a `--movement` with the table's name or, for every table, before the first `--movement`. Without it, the command asks, and proposes a column such as `id` or `order_id`. With `--no-input` it does not guess: the `SELECT` gets a `TODO` and reads every version.
+- **The last version of each row**: a raw table keeps what every load brought. When each load brings the whole table, the `SELECT` reads the last one. After incremental loads, it keeps the last row of each key: the primary key that the source declares, read over the ingestion's read-only connection. `--key A,B` gives another one, after a `--movement` with the table's name or, for every table, before the first `--movement`. When the source declares none, or cannot be read, the command asks, and proposes a column such as `id` or `order_id`. With `--no-input` it does not guess: the `SELECT` gets a `TODO` and reads every version.
 - Any other `--movement` is a table from your SQL, such as a join or a metric, with `--query` or `--query-file`. One with the name of a raw table replaces its `SELECT`.
 - `--destination` is the table to write. The default is the movement's name in the trusted dataset, `${DEBUSSY__TRUSTED_DATASET}`.
 - Each `SELECT` is written to its own file, `sql/<movement>.sql`; a `--query-file` is copied there. The order of the movements is not asked: it comes from the SQL.
 - The two pipelines do not wait for each other: give this one a `--schedule` after the ingestion ends.
+
+**A [`data_vault`](#data-vaults) or a [`dimensional_model`](#dimensional-models)** is written from the keys of the source, with no language model involved:
+
+```bash
+debussy new pipeline shop_star --type dimensional_model --from-pipeline shop_orders
+
+debussy new pipeline shop_vault --type data_vault --from-pipeline shop_orders --from-pipeline crm
+debussy new pipeline shop_star --type dimensional_model --from-vault shop_vault
+```
+
+- `--from-pipeline` is an ingestion of the project, once for each one. The command reads the primary and foreign keys of its tables, over the ingestion's read-only connection, from SQLite, MySQL, PostgreSQL and SQL Server. It reads no row.
+- **What the source does not declare is proposed from the names of the columns**: `id` or `order_id` as the key of `orders`, and `customer_id` as a reference to `customers`, also between two ingestions, since no database declares a key of another one. The command asks to confirm each one. With `--no-input`, it is written with a `TODO`: check it, since a wrong key loses rows. The same happens when the source cannot be read.
+- **For a vault**, a primary key gives a hub and a satellite, a foreign key a link, and a table whose key is made of foreign keys a link of many to many. With several ingestions, the command asks for the name of what each key is of: give the same one to the clients of a system and the customers of another, when their keys mean the same.
+- **For a star schema**, it asks which tables are facts and which are dimensions. It proposes as facts the ones that refer to others and have numbers, or that no other refers to. A dimension that a fact reaches in more than one way gets a `TODO`.
+- A table with no key of one column is left out, with a comment that says so.
+- `--from-vault` is a `data_vault` of the project, by its id or its YAML file, for a star schema that reads it.
 
 **A reverse ETL** is written from a template, in the SQL of the environment's warehouse. The query is yours, and the pipeline keeps its rows with the run's date and reads the last ones back, so a run sends one version of its date's rows ([ADR-0022](adr/0022-backend-neutral-reverse-etl-idempotent-per-run-date.md)). Name each movement with `--movement NAME`; the options after it are its own, and the ones before the first `--movement` are of all:
 
@@ -508,31 +524,7 @@ movements:
 - `debussy validate` refuses movements that depend on each other in a cycle (or on the table they write), an unknown name in `depends_on`, two movements that write the same table, and `pipeline.split_by_movement: true` when there are dependencies.
 - Data tests, views, merges and incremental models are left out: dbt does them.
 
-A dimensional model is a movement for each dimension and each fact. This one denormalizes the city into the customers, and the sales read the dimension, so they run after it:
-
-```yaml
-movements:
-  - name: fact_sales
-    query: |
-      SELECT i.item_id, o.order_id, c.customer_id, o.order_date, i.quantity * i.price AS amount
-      FROM ${DEBUSSY__TRUSTED_DATASET}.order_items i
-      JOIN ${DEBUSSY__TRUSTED_DATASET}.orders o ON o.order_id = i.order_id
-      JOIN ${DEBUSSY__REFINED_DATASET}.dim_customer c ON c.customer_id = o.customer_id
-    destination_table: ${DEBUSSY__REFINED_DATASET}.fact_sales
-  - name: dim_customer
-    query: |
-      SELECT c.customer_id, c.name, t.city, t.state
-      FROM ${DEBUSSY__TRUSTED_DATASET}.customers c
-      LEFT JOIN ${DEBUSSY__TRUSTED_DATASET}.cities t ON t.city_id = c.city_id
-    destination_table: ${DEBUSSY__REFINED_DATASET}.dim_customer
-```
-
-For a surrogate key, use a hash of the natural key: a sequential number may change in the next run, and the partitions of a fact written before would keep the old one.
-
-Two examples go from the raw tables to a dimensional model, with SQL written for DuckDB, BigQuery and Actian; CI runs them on DuckDB, on both orchestrators:
-
-- **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema) cleans the tables of a shop in the trusted dataset, and joins them into a star schema in the refined one.
-- **Several sources to reconcile**: [`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a [data vault](#data-vaults) in the trusted dataset, with no SQL, and [`sakila_star_schema`](../examples/sakila_company/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history. Both are part of [`sakila_company`](../examples/sakila_company), which goes from the three databases to the star schema and back to the CRM.
+For a data vault or a star schema, declare the model instead, and Debussy writes the SQL: see [Data vaults](#data-vaults) and [Dimensional models](#dimensional-models). A `sql_transformation` is for the other tables, and may read theirs. [`retail_monthly_sales`](../examples/data_transformation/retail_monthly_sales) does, with SQL that runs on DuckDB, BigQuery and Actian; CI runs it on DuckDB, on both orchestrators.
 
 [`debussy new pipeline --type sql_transformation`](#debussy-new-pipeline-id) writes a first version from the raw tables of an ingestion.
 
@@ -540,7 +532,7 @@ Two examples go from the raw tables to a dimensional model, with SQL written for
 
 A `data_vault` pipeline declares a data vault, and Debussy writes its SQL: which raw tables have which business keys, how the keys relate, and what each source says about them. It becomes the movements of a [`sql_transformation`](#sql-transformations), one for each table, so it runs on every warehouse, locally and on Airflow, with no dbt and nothing else to install ([ADR-0054](adr/0054-models-are-declared-and-debussy-writes-their-sql.md)). Its keys are provisional in 2.0: a minor release may change them.
 
-Use one when several systems know the same customers or products and have to be reconciled, or when you need the history of what each one said. For a single source, a star schema alone is simpler.
+Use one when several systems know the same customers or products and have to be reconciled, or when you need the history of what each one said. For a single source, a [star schema](#dimensional-models) alone is simpler.
 
 ```yaml
 composition_type: data_vault
@@ -568,8 +560,9 @@ reference_tables:
 | `links` | Keys that relate, two or more, `from` a source that has them. `driving` names the keys that have one of the others at a time: a sale has one customer. Without it, all the combinations are valid, as between films and actors |
 | `satellites` | What a source says about a `key`, or about the keys of a `link`. `columns` is a list, or `{new name: column}` |
 | `reference_tables` | Codes and their descriptions, as they are now |
+| `references` | Optional, in a satellite or a reference table: `{column: reference table}`, for the columns that hold the code of one. A [dimensional model](#dimensional-models) follows them |
 | `updated_at` | Optional: the column with the source's time of each version of a row, in every source |
-| `table_definitions` | Optional: the folder of the raw tables' definitions, or a list of folders, relative to the pipeline's. `debussy validate` then refuses a column that a table does not have |
+| `table_definitions` | Optional: the folder of the raw tables' definitions, `<raw table>.yaml`, or a list of folders, relative to the pipeline's. For files with shorter names, as `debussy new` writes them, `{how the raw tables' names begin: folder}`, such as `{mysql_shop: ../shop_orders/table_schemas}` for `orders.yaml`. `debussy validate` then refuses a column that a table does not have |
 | `prefix`, `dataset` | Optional: how the names of the tables begin, and their dataset (`DEBUSSY__TRUSTED_DATASET` by default) |
 
 Debussy writes these tables. The column of a key is its name with `_id`, such as `customer_id`:
@@ -590,7 +583,84 @@ Debussy writes these tables. The column of a key is its name with `_id`, such as
 - A mistake in the YAML, such as a link with a key that its source does not have, fails in `debussy validate`, and the message says where it is.
 - `debussy plan <pipeline> --format sql` prints the SQL. For a table that the model cannot describe, add a `sql_transformation` that reads the vault.
 
+[`debussy new pipeline --type data_vault`](#debussy-new-pipeline-id) writes a first version from the keys of the sources.
+
 [`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault) is a whole one, from three systems, with rows to try it on DuckDB.
+
+## Dimensional models
+
+A `dimensional_model` pipeline declares the dimensions and the facts of a star schema, and Debussy writes the SQL: the last version of each row and the joins from each fact to its dimensions ([ADR-0054](adr/0054-models-are-declared-and-debussy-writes-their-sql.md)). It becomes the movements of a [`sql_transformation`](#sql-transformations), so it runs on every warehouse, locally and on Airflow. Its keys are provisional in 2.0: a minor release may change them.
+
+It reads tables, or a [data vault](#data-vaults). With one source, start from its raw tables:
+
+```yaml
+composition_type: dimensional_model
+name: shop_star_schema
+pipeline: {id: shop_star_schema, schedule: "@daily", start_date: {year: 2026, month: 1, day: 1}}
+prefix: shop_
+updated_at: updated_at
+sources:
+  customers: {table: crm_customers, key: customer_id}
+  products: {table: crm_products, key: product_id}
+  orders: {table: crm_orders, key: order_id, references: {customer_id: customers}}
+  items: {table: crm_order_items, key: item_id, references: {order_id: orders, product_id: products}}
+dimensions:
+  customer: {from: customers, columns: [customers.name, customers.segment]}
+  product: {from: products, columns: {product_name: products.name}}
+facts:
+  sales:
+    from: items
+    dimensions: [customer, product]
+    where: orders.status <> 'cancelled'
+    columns:
+      order_date: {sql: CAST(orders.created_at AS DATE)}
+      quantity: items.quantity
+      amount: {sql: items.quantity * products.price}
+```
+
+| Key | What it is |
+| --- | --- |
+| `sources` | The tables, with a name for the model. `table` is a raw table, or `<dataset>.<table>` for any other, which must have one row for each `key`. `references` maps each foreign key to the source it names. `updated_at` is the one of that raw table |
+| `data_vault` | In place of `sources`: the YAML file of a `data_vault` pipeline, relative to this one's folder |
+| `dimensions` | `from` is the source that has one row for each member. Over a vault, `key` is its business key, and `through` the links to follow |
+| `facts` | `from` is the source whose rows are the facts: one row for each of its keys. Over a vault, `key` and `through`, and `keys` for other business keys to have. `dimensions` are the ones it points to. `where` keeps only the rows for which the condition is true |
+| `columns` | `{name: table.column}`, or a list of `table.column`. A list for one name, such as `email: [crm.email, store.email]`, takes the first that is not null. `{sql: ...}` is an expression, with the columns named `table.column` |
+| `updated_at`, `table_definitions` | Optional, with `sources`, as in a [data vault](#data-vaults) |
+| `prefix`, `dataset` | Optional: how the names of the tables begin, and their dataset (`DEBUSSY__REFINED_DATASET` by default) |
+
+It writes `dim_<name>` and `fact_<name>`. The key of a dimension is its name with `_id`, such as `customer_id`, in the dimension and in the facts.
+
+- **A join never multiplies the rows of a fact.** It goes from the table with the foreign key to the one it names, and as far as needed: a column of `customers` in `sales` comes through `orders`. What cannot be reached so is refused, and so is a table reached in two ways, such as a billing and a shipping address: declare it twice in `sources`, with two names.
+- **A fact may arrive before its dimension.** The dimension also has the keys that only the facts know, with the other columns empty and `is_inferred` true. The next run fills them in, when the source has the row. So the sale stays, and a join of the two tables does not lose it.
+- **A dimension has the current values.** One with history is not supported yet: `history` is refused.
+- **An expression is in the warehouse's dialect**: it is sent as it is, besides the names of its columns.
+- **A run builds everything again.** `debussy plan <pipeline> --format sql` prints the SQL.
+
+Over a vault, a table of the model is a satellite or a reference table, and `through` lists the links in the order to follow them. Each one goes from its `driving` keys to the others, so a link with none is refused. When two links give the same key, the first one does:
+
+```yaml
+composition_type: dimensional_model
+name: shop_star_schema
+pipeline: {id: shop_star_schema, schedule: "@daily", start_date: {year: 2026, month: 1, day: 1}}
+data_vault: ../shop_data_vault/composition.yaml
+dimensions:
+  customer: {key: customer, columns: [customer.name, customer.email]}
+facts:
+  sale:
+    key: sale
+    through: [sale]
+    dimensions: [customer]
+    columns: {total: sale.total}
+```
+
+To read the columns of a reference table, the satellite that has its code says so in the vault, with `references: {country_code: country}`.
+
+[`debussy new pipeline --type dimensional_model`](#debussy-new-pipeline-id) writes a first version from the keys of a source, or from a vault.
+
+Two examples, which CI runs on DuckDB, on both orchestrators:
+
+- **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema), over the raw tables of a shop.
+- **Several sources to reconcile**: [`sakila_star_schema`](../examples/sakila_company/data_transformation/sakila_star_schema), over the vault of [`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault), which joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server. Both are part of [`sakila_company`](../examples/sakila_company), which goes from the three databases to the star schema and back to the CRM.
 
 ## dbt transformations
 

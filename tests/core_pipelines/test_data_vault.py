@@ -244,7 +244,10 @@ def definitions(tmp_path):
     for name, names in columns.items():
         fields = [{"name": column, "data_type": "VARCHAR"} for column in names]
         content = {"type_system": "iso", "fields": fields}
-        (folder / f"{name}.yaml").write_text(yaml.safe_dump(content))
+        short = tmp_path / "short" / f"{name.partition('_')[2]}.yaml"
+        short.parent.mkdir(exist_ok=True)
+        for file in (folder / f"{name}.yaml", short):
+            file.write_text(yaml.safe_dump(content))
     return folder
 
 
@@ -255,13 +258,14 @@ def test_the_columns_are_checked_with_the_table_definitions(load, definitions):
     }
     assert "_ts_ingestion, _hash_key" in queries["sat_customer"]
     assert "ORDER BY _ts_ingestion, _ts_window_start" in queries["sat_order_customer"]
+    load(table_definitions={"crm": "short", "shop": "short"})
     satellites = {
         "customer": {"from": "crm_customer", "key": "customer", "columns": ["mail"]}
     }
     with pytest.raises(ValueError, match="crm_customer has no column mail"):
         load(table_definitions=["tables"], satellites=satellites)
     (definitions / "shop_order.yaml").unlink()
-    with pytest.raises(ValueError, match="there is no shop_order.yaml"):
+    with pytest.raises(ValueError, match="there is no definition of shop_order in"):
         load(table_definitions=["tables"])
 
 
@@ -276,6 +280,21 @@ def _with(section: str, name: str, **values) -> dict:
         ({"links": None, "sources": {"a": None}, "satellites": None,
           "reference_tables": None}, "sources: at least one table needs keys"),
         ({"sources": ["a"]}, "sources must be a mapping of names"),
+        (
+            _with("reference_tables", "customer", **{"from": "shop_order"}, key="client",
+                  columns=["amount"]),
+            "reference_tables.customer: a satellite has this name",
+        ),
+        (
+            _with("satellites", "a", **{"from": "shop_order"}, key="order",
+                  columns=["amount"], references={"amount": "b"}),
+            "satellites.a.references.amount: 'b' is not one of city",
+        ),
+        (
+            _with("satellites", "a", **{"from": "shop_order"}, key="order",
+                  columns=["amount"], references={"b": "city"}),
+            "satellites.a.references: 'b' is not one of amount",
+        ),
         ({"sources": {" ": None}}, "sources must be a name"),
         ({"prefix": 1}, "prefix must be a name, not 1"),
         (_with("sources", "a", keys={1: "b"}), "sources.a.keys: 1 must have only"),

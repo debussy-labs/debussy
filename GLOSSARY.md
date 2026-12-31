@@ -165,6 +165,10 @@ A model of the trusted layer that joins several sources by their business keys a
 
 _Avoid:_ "vault" alone where it may be read as the [raw vault](#raw-vault), which is files in a storage.
 
+### Dimensional model
+
+A star schema: facts, such as sales, that point to dimensions, such as customers and products, for reports. A `dimensional_model` pipeline declares it in YAML, over raw tables or over a [data vault](#data-vault), and Debussy writes its SQL.
+
 ### Raw vault
 
 The raw layer's files: every extraction kept as Parquet, partitioned by the run, so the history can be reloaded.

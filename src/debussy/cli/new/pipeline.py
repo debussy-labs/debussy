@@ -23,10 +23,14 @@ from debussy.core.local import nearest_environment_file
 PIPELINE_TYPES = {
     "rdbms_ingestion": "debussy.cli.new.ingestion",
     "sql_transformation": "debussy.cli.new.sql_transformation",
+    "data_vault": "debussy.cli.new.data_vault",
+    "dimensional_model": "debussy.cli.new.dimensional_model",
     "reverse_etl_warehouse_to_rdbms": "debussy.cli.new.reverse_etl",
     "reverse_etl_warehouse_to_storage": "debussy.cli.new.reverse_etl",
     "synthetic_to_rdbms": "debussy.cli.new.synthetic",
 }
+#: The types that are written from another pipeline of the project.
+_FROM_PIPELINE = ("sql_transformation", "data_vault", "dimensional_model")
 #: The types this command writes in a later release.
 LATER_TYPES = ("dbt_transformation", "warehouse_ingestion")
 PIPELINE_FILE = "composition.yaml"
@@ -193,8 +197,10 @@ def cmd_new_pipeline(args, out, ask_input=input) -> int:
         raise CliError(f"{_relative(folder)} exists: pass --force to overwrite it")
     questions = Questions(ask_input, args.no_input)
     kind = _pipeline_type(args, questions)
-    if args.from_pipeline and kind != "sql_transformation":
+    if args.from_pipeline and kind not in _FROM_PIPELINE:
         raise CliError(f"--from-pipeline is not for {kind}")
+    if args.from_vault and kind != "dimensional_model":
+        raise CliError(f"--from-vault is not for {kind}")
     environment = ConfigEnvironment.load_from_file(environment_file)
     request = Request(args, kind, questions, environment, environment_file, out)
     check_schedule(request.schedule)

@@ -15,6 +15,7 @@ from tests.test_cli_new import (  # noqa: F401
 
 NEW = ("new", "pipeline", "trusted", "--type", "sql_transformation")
 START = ("--start-date", "2026-01-01")
+RAW = ("--from-pipeline", "raw")
 TOTALS = (
     "SELECT customer, SUM(total) AS total "
     "FROM ${DEBUSSY__TRUSTED_DATASET}.orders GROUP BY customer;"
@@ -30,6 +31,18 @@ def shop(project):  # noqa: F811
     )
     assert code == 0
     return project
+
+
+@pytest.fixture
+def no_key(shop, tmp_path):
+    """The shop, whose source declares no primary key for ``orders``."""
+    with sqlite3.connect(tmp_path / "shop.db") as source:
+        source.executescript(
+            "CREATE TABLE plain AS SELECT * FROM orders; DROP TABLE orders;"
+            "ALTER TABLE plain RENAME TO orders"
+        )
+    source.close()
+    return shop
 
 
 def _sql(project, name):  # noqa: F811
@@ -91,7 +104,7 @@ def test_from_an_ingestion_to_the_last_versions(shop, tmp_path):
     ]
 
 
-def test_from_the_answers(shop, tmp_path):
+def test_from_the_answers(no_key, tmp_path):
     (tmp_path / "totals.sql").write_text(TOTALS)
     code, _ = run(
         *(*NEW, *START),
@@ -102,28 +115,65 @@ def test_from_the_answers(shop, tmp_path):
         ],
     )
     assert code == 0
-    assert 'PARTITION BY "id", "customer"' in _sql(shop, "orders")
-    assert "_load_flag" not in _sql(shop, "orders")
-    assert "SUM(total)" in _sql(shop, "totals")
-    assert _sql(shop, "big") == "SELECT 1 AS one\n"
+    assert 'PARTITION BY "id", "customer"' in _sql(no_key, "orders")
+    assert "_load_flag" not in _sql(no_key, "orders")
+    assert "SUM(total)" in _sql(no_key, "totals")
+    assert _sql(no_key, "big") == "SELECT 1 AS one\n"
 
 
-def test_the_guessed_key_is_only_for_the_user_to_confirm(shop):
+def test_the_guessed_key_is_only_for_the_user_to_confirm(no_key):
     code, out = run(*NEW, *START, "--no-input", "--from-pipeline", "raw")
     assert code == 0
     assert "have a TODO in their SQL: orders." in out
-    assert _sql(shop, "orders").startswith("-- TODO: ")
+    assert _sql(no_key, "orders").startswith("-- TODO: ")
     # Enter takes the guess.
     code, out = run(
         *(*NEW, *START, "--force", "--from-pipeline", "raw"), answers=["", ""]
     )
     assert code == 0
-    assert 'PARTITION BY "id"' in _sql(shop, "orders")
+    assert 'PARTITION BY "id"' in _sql(no_key, "orders")
     code, out = run(
         *(*NEW, *START, "--force", "--from-pipeline", "raw"), answers=["none", ""]
     )
     assert code == 0
     assert "TODO" in out
+
+
+def test_the_primary_key_of_the_source_is_not_asked(shop):
+    code, out = run(*NEW, *START, *RAW, "--no-input")
+    assert code == 0
+    assert "TODO" not in out
+    assert 'PARTITION BY "id"' in _sql(shop, "orders")
+
+
+def test_a_primary_key_of_two_columns_and_one_that_is_renamed(shop, tmp_path):
+    with sqlite3.connect(tmp_path / "shop.db") as source:
+        source.executescript(
+            "DROP TABLE orders; CREATE TABLE orders (id INTEGER, customer TEXT, "
+            "PRIMARY KEY (customer, id))"
+        )
+    source.close()
+    assert run(*NEW, *START, *RAW, "--no-input")[0] == 0
+    assert 'PARTITION BY "customer", "id"' in _sql(shop, "orders")
+    with sqlite3.connect(tmp_path / "shop.db") as source:
+        source.executescript(
+            "DROP TABLE orders; CREATE TABLE orders (number INTEGER PRIMARY KEY)"
+        )
+    source.close()
+    assert run(*NEW, *START, *RAW, "--no-input", "--force")[0] == 0
+    assert _sql(shop, "orders").startswith("-- TODO: ")
+
+
+@pytest.mark.parametrize("connection", [None, '{"type": "sqlite", "path": "gone.db"}'])
+def test_a_source_that_cannot_be_read(shop, monkeypatch, connection):
+    if connection is None:
+        monkeypatch.delenv("DEBUSSY__CONNECTION__SHOP_DB")
+    else:
+        monkeypatch.setenv("DEBUSSY__CONNECTION__SHOP_DB", connection)
+    code, out = run(*NEW, *START, *RAW, "--no-input")
+    assert code == 0
+    assert "The keys of raw are not the ones that its source declares" in out
+    assert _sql(shop, "orders").startswith("-- TODO: ")
 
 
 def test_the_ingestion_by_its_file_and_a_table_from_the_users_own_sql(shop):
@@ -142,9 +192,6 @@ def test_a_project_with_no_ingestion(project):  # noqa: F811
     assert code == 0
     assert "ingestion" not in out
     assert [m["name"] for m in composition(project, "trusted")["movements"]] == ["one"]
-
-
-RAW = ("--from-pipeline", "raw")
 
 
 @pytest.mark.parametrize(
@@ -186,7 +233,7 @@ def test_a_pipeline_that_is_refused(shop, capsys, argv, message):
     assert not (shop / "pipelines/trusted").exists()
 
 
-def test_a_name_asked_twice(shop):
+def test_a_name_asked_twice(no_key):
     from debussy.cli.errors import CliError
 
     with pytest.raises(CliError, match="named orders"):
