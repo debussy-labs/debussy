@@ -156,6 +156,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 
 ### Fixed
 
+- A reverse ETL on Airflow can load decimals such as `0.000000000` into SQL Server without rounding them in the query. The database hook now receives decimal text without exponents.
 - The pandas RDBMS tests now run without the Google Cloud libraries. Only the end-to-end test that uses BigQuery is skipped when the client is missing.
 - The pandas engine can extract whole numbers from SQLite into a narrow `DECIMAL` column when the values fit its precision and scale.
 - **The reverse ETL writes to SQL Server about ten times faster** with the pandas engine: SQL Server compiles its `MERGE` once, and not for every row. On Airflow, the operator of the Microsoft provider writes with the provider's own hook and does not change.
