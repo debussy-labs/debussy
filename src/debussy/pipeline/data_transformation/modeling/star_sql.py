@@ -102,7 +102,7 @@ class StarOverTables(StarSql):
                 source.key,
                 lambda columns, source=source: self._read(source, columns),
                 source.references,
-                source.raw and source.raw.known,
+                source.raw.known if source.raw else None,
             )
             for source in self.model.sources.values()
         }
