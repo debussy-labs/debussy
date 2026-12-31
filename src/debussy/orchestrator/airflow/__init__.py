@@ -18,6 +18,8 @@ named in the entry points ``debussy.airflow_integrations``. It declares:
 * ``RDBMS_CONNECTION_TYPES``: database -> the type of its Airflow connections, and
   ``HOOK_PACKAGES``: that type -> the Airflow provider package with its hook
   (``debussy.orchestrator.airflow.connections``).
+* ``HOOK_ROWS``: connection type -> a function that prepares a row for the hook's
+  ``insert_rows``. Other hooks receive a tuple of the original values.
 * ``CONNECTIONS``: platform type -> the function that reads such a connection by its id
   (``debussy.connections.orchestrated``).
 """

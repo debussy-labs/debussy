@@ -20,6 +20,7 @@ from airflow.sdk import BaseOperator
 
 from debussy.core.contracts import types
 from debussy.orchestrator.airflow import connections, storages
+from debussy.registry.orchestrators import airflow_declared
 from debussy.registry.providers import DEFAULT_DATABASE
 
 
@@ -232,6 +233,8 @@ class StorageToRdbmsOperator(BaseOperator):
         """Write ``frames`` with the provider's ``hook``, one commit per frame."""
         from debussy.engine.pandas.reverse_etl import records
 
+        conn_type = getattr(hook, "conn_type", None)
+        prepare_row = airflow_declared("HOOK_ROWS").get(conn_type, tuple)
         total = 0
         keys = None
         for frame in frames:
@@ -252,7 +255,7 @@ class StorageToRdbmsOperator(BaseOperator):
                     total += len(frame)
                     continue
                 keys = self._primary_keys(hook)
-            rows = [tuple(row.values()) for row in records(frame)]
+            rows = [prepare_row(row.values()) for row in records(frame)]
             hook.insert_rows(
                 self.table_name,
                 rows,

@@ -2,6 +2,8 @@
 
 import json
 import sqlite3
+from decimal import Decimal
+from unittest.mock import Mock
 
 import pytest
 
@@ -197,6 +199,34 @@ def test_bigquery_timestamps_load_as_datetimes(destination):
     operator(csv).execute({})
     # The hook binds a datetime, which SqliteHook writes in ISO format.
     assert rows(path) == [(1, "2026-12-04T15:42:37.709085")]
+
+
+def test_sql_server_hook_receives_decimals_without_exponents(monkeypatch):
+    import pandas as pd
+
+    task = operator("amounts.parquet")
+    monkeypatch.setattr(task, "_table_exists", lambda hook: True)
+    monkeypatch.setattr(task, "_primary_keys", lambda hook: ["id"])
+    frame = pd.DataFrame(
+        {
+            "id": [1, 2, 3, 4],
+            "total": [Decimal("0E-9"), Decimal("-1E-9"), Decimal("1.2300"), None],
+            "label": ["0E-9", "small", "scaled", "missing"],
+        }
+    )
+    hook = Mock(conn_type="mssql")
+
+    assert task.write(hook, [frame]) == 4
+    assert hook.insert_rows.call_args.args[1] == [
+        (1, "0.000000000", "0E-9"),
+        (2, "-0.000000001", "small"),
+        (3, "1.2300", "scaled"),
+        (4, None, "missing"),
+    ]
+
+    other = Mock(conn_type="postgres")
+    task.write(other, [frame])
+    assert isinstance(other.insert_rows.call_args.args[1][0][1], Decimal)
 
 
 def test_parquet_files_load_with_their_types(destination):
