@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from debussy import application
+from debussy.application import pipelines
 from debussy.application.environment import (
     EnvironmentCheck,
     check_can_write,
@@ -25,7 +26,8 @@ from debussy.application.errors import (
 from debussy.application.migrate import plan_migration
 from debussy.application.pipelines import build_plan, build_plans, validate
 from debussy.application.runs import RunRequest, run
-from debussy.application.sources import declared_keys
+from debussy.application.schema import read_movements
+from debussy.application.sources import DeclaredKeys, declared_keys
 from debussy.cli.errors import _HINTS, message
 from debussy.core.local import LOCAL_HOME_VARIABLE
 from debussy.registry import providers
@@ -100,6 +102,18 @@ def test_a_part_of_a_split_pipeline_needs_its_movement():
     assert message(error.value).endswith("per movement; pick one with --movement")
 
 
+def test_a_target_that_names_no_pipeline(tmp_path, monkeypatch):
+    file = tmp_path / "pipelines.py"
+    file.write_text("config = 1\n")
+    with pytest.raises(ApplicationError, match="defines no 'other'"):
+        build_plans(f"{file}:other", None)
+    with pytest.raises(ApplicationError, match="Expected a YAML file"):
+        build_plans("config", None)
+    monkeypatch.setattr(pipelines, "build_workflow", lambda *args: [])
+    with pytest.raises(ApplicationError, match="did not build a pipeline"):
+        build_plans(WHOLE, ENVIRONMENT)
+
+
 def test_a_validation_is_data():
     data = validate(build_plans(WHOLE, ENVIRONMENT)).to_dict()
     assert data["ok"] is True
@@ -116,6 +130,16 @@ def test_a_source_that_cannot_be_read_is_data(monkeypatch, tmp_path):
     assert list(declared.tables.values()) == ["film_actor"]
     assert declared.keys == {}
     assert "does not exist" in declared.error
+
+
+def test_a_pipeline_with_no_source_declares_no_key(tmp_path):
+    file = tmp_path / "composition.yaml"
+    file.write_text(
+        "composition_type: rdbms_ingestion\nname: x\npipeline: {id: x}\nmovements: []\n"
+    )
+    assert declared_keys(file, Path(ENVIRONMENT)) == DeclaredKeys({}, {})
+    with pytest.raises(ApplicationError, match="source.connection are required"):
+        read_movements(file, ENVIRONMENT)
 
 
 def test_a_new_environment_asks_what_was_not_given():

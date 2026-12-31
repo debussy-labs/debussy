@@ -497,3 +497,39 @@ def test_two_dataproc_configs_are_left_to_the_user():
     assert "both dataproc_config and dataproc_serverless_config: keep one" in (
         migrated.manual
     )
+
+
+_EASY_SETUP = """\
+from debussy_concert.utils.composition import airflow_easy_setup
+
+debussy_composition = airflow_easy_setup(
+    rel_path_env_file="environment.yaml",
+    rel_path_composition_file="{composition}",
+    composition_type="rdbms_ingestion",
+)
+dag = debussy_composition.auto_play()
+"""
+
+
+def test_what_applies_to_the_whole_project(tmp_path):
+    (tmp_path / "old.py").write_text(_EASY_SETUP.format(composition="gone.yaml"))
+    (tmp_path / "loader.py").write_text(
+        "from debussy.orchestrator.airflow import load_dags\nload_dags(globals())\n"
+    )
+    code, out = run(tmp_path)
+    assert code == 0
+    assert "! a load_dags file exists already" in out
+    assert "! gone.yaml (named by an airflow_easy_setup call) is not under" in out
+    assert "pass --dags-folder" in out
+    assert "2 step(s) left to do by hand" in out
+
+
+def test_one_file_and_files_that_cannot_be_read(tmp_path, capsys):
+    query = tmp_path / "query.sql"
+    query.write_text("SELECT '${DEBUSSY_CONCERT__X}'")
+    (tmp_path / "latin.sql").write_bytes(b"SELECT '\xe9'")
+    (tmp_path / "broken.yaml").write_text("a: [")
+    assert "Would change 1 file(s)" in run(query)[1]
+    assert "Would change 1 file(s)" in run(tmp_path)[1]
+    assert run(tmp_path / "missing")[0] == 2
+    assert "does not exist" in capsys.readouterr().err

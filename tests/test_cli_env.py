@@ -131,6 +131,17 @@ def test_create_asks_and_creates_only_what_is_missing(fake_gcp):
     assert "Nothing to create" in env("create", "--yes")[1]
 
 
+def test_create_creates_nothing_when_the_input_ends(fake_gcp):
+    def ended(prompt):
+        raise EOFError
+
+    out = io.StringIO()
+    args = cli.make_parser().parse_args(["env", "create"])
+    assert cli.cmd_env(args, out, ask_input=ended) == cli.EXIT_FAILED
+    assert "Nothing created." in out.getvalue()
+    assert not BUCKETS
+
+
 def test_a_check_that_fails_is_unknown_not_missing(fake_gcp, monkeypatch):
     def denied(bucket, connection_id=None):
         raise PermissionError("403 storage.buckets.get denied. Long details")

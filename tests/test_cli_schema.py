@@ -222,6 +222,15 @@ def test_a_pipeline_without_a_source_fails_with_a_message(project, capsys):
     assert "rdbms_ingestion is the only one" in capsys.readouterr().err
 
 
+def test_an_extraction_query_with_a_broken_template(project, capsys):
+    path = project / "composition.yaml"
+    path.write_text(
+        path.read_text().replace("SELECT name FROM", "SELECT '{{ nope( }}' FROM")
+    )
+    assert schema(project, "check")[0] == 2
+    assert "clients: cannot render the extraction query" in capsys.readouterr().err
+
+
 def test_a_missing_database_file_is_not_created(project, capsys, monkeypatch):
     path = project / "nope.db"
     monkeypatch.setenv(
