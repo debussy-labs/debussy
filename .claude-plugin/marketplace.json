@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "debussy-labs",
+  "description": "Plugins for the Debussy data pipeline framework",
+  "owner": {
+    "name": "Debussy Labs",
+    "url": "https://github.com/debussy-labs"
+  },
+  "plugins": [
+    {
+      "name": "debussy",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/debussy-labs/debussy.git",
+        "path": "plugins/debussy",
+        "ref": "plugin-release"
+      },
+      "description": "Create, check and run Debussy data pipelines with the debussy command"
+    }
+  ]
+}

@@ -370,6 +370,24 @@ jobs:
             --only "warehouse=duckdb,$ONLY" $SETUP_AIRFLOW --strict \
             || { tail -n 80 "$E2E"/home/e2e/runs/*/*.log; exit 1; }
 
+  # The manifests and the skill of plugins/debussy, and the marketplace that lists it,
+  # as Claude Code reads them. It needs no account. tests/test_agent_plugin.py checks
+  # the commands the skill names.
+  agent-plugin:
+    name: Agent plugin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLAUDE_CODE_VERSION: "2.1.358"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate the marketplace and the plugin
+        run: |
+          for path in . plugins/debussy; do
+            npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin validate --strict "$path"
+          done
+
   # Type check with ty. It does not block merging yet: the job is allowed to fail
   # and is not part of "Lint and test" below. It becomes blocking after the first
   # clean run, once the diagnostics are fixed or configured in [tool.ty].
@@ -407,7 +425,7 @@ jobs:
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [lint, test, test-locked, test-spark, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e]
+    needs: [lint, test, test-locked, test-spark, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e, agent-plugin]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -420,3 +438,4 @@ jobs:
           test "${{ needs.dbt-no-cloud.result }}" = "success"
           test "${{ needs.no-cloud-e2e.result }}" = "success"
           test "${{ needs.test-spark.result }}" = "success"
+          test "${{ needs.agent-plugin.result }}" = "success"

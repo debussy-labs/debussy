@@ -7,6 +7,7 @@ What a project that uses Debussy may depend on: the files it writes, the command
 - [Column types](#column-types)
 - [The environment file](#the-environment-file)
 - [The debussy command](#the-debussy-command)
+- [The agent plugin](#the-agent-plugin)
 - [Environment variables](#environment-variables)
 - [Python](#python)
 - [Extending Debussy](#extending-debussy)
@@ -227,6 +228,10 @@ The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `
 | `2` | The command could not run: a wrong option or argument, a missing or invalid file, a pipeline or environment that does not load, a source database that cannot be read, a missing extra. |
 
 `src/debussy/cli/errors.py` defines them.
+
+## The agent plugin
+
+The name of the [plugin](agent-skill.md), `debussy`, that of its marketplace, `debussy-labs`, and that of its skill, `pipelines`, and the tag `debussy--v<version>` of each release. The text of the skill may change in any release.
 
 ## Environment variables
 
