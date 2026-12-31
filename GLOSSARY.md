@@ -151,6 +151,12 @@ Where the layers' tables live and SQL runs: BigQuery, the Actian warehouse or Du
 
 One of the places data goes through, in the TRACER model ([ADR-0014](docs/adr/0014-an-opinionated-layer-model-tracer.md)): **T**ransient, **R**aw, **C**lean, **E**nhanced and **R**everse ETL. Each layer names its bucket and its dataset in the `layers:` section of the environment.
 
+### Data vault
+
+A model of the trusted layer that joins several sources by their business keys and keeps the history of what each one said: hubs have the keys, links how they relate, and satellites the versions of their attributes. A `data_vault` pipeline declares it in YAML, and Debussy writes its SQL ([ADR-0054](docs/adr/0054-models-are-declared-and-debussy-writes-their-sql.md)).
+
+_Avoid:_ "vault" alone where it may be read as the [raw vault](#raw-vault), which is files in a storage.
+
 ### Raw vault
 
 The raw layer's files: every extraction kept as Parquet, partitioned by the run, so the history can be reloaded.

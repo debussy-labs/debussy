@@ -148,7 +148,20 @@ def parse_param(value: str) -> tuple[str, object]:
     return key, raw
 
 
-PLAN_FORMATS = ("text", "json", *RENDERERS)
+PLAN_FORMATS = ("text", "json", *RENDERERS, "sql")
+
+
+def render_sql(plan: Plan) -> str:
+    """The query of each task that has one, in run order, as the plan has it.
+
+    Its templates are filled when it runs.
+    """
+    return "\n\n".join(
+        f"-- {task.spec.params.get('destination_table') or task.id}\n"
+        f"{task.spec.params['sql'].strip().removesuffix(';')};"
+        for task in plan.topological_order()
+        if isinstance(task.spec.params.get("sql"), str)
+    )
 
 
 def render_plan(plan: Plan) -> str:
@@ -227,7 +240,9 @@ def cmd_plan(args, out) -> int:
     for index, plan in enumerate(plans):
         if index:
             print(file=out)
-        if args.format in RENDERERS:
+        if args.format == "sql":
+            print(render_sql(plan), file=out)
+        elif args.format in RENDERERS:
             print(render_graph(plan, args.format), file=out)
             if args.format == "tree":
                 _print_problems(plan, out)
