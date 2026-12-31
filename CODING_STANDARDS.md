@@ -33,6 +33,7 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 - `core/contracts/` is what orchestrators and providers implement: the task contract, one module per family of named actions (`actions/warehouse.py`, `actions/spark.py`...), the table definition and the workflow service.
 - `core/config/` reads the environment and the pipeline YAML; `core/lifecycle.py` has the start and end every pipeline shares.
 - `pipeline/` has one package per pipeline type at its root; a pipeline type uses a folder for a layer (`motif/`, `phrase/`) only when it has more than one module.
+- `application/` has what Debussy does for a user, one module per subject, and `cli/` only what a terminal needs: arguments, questions, text and exit codes ([ADR-0055](docs/adr/0055-interfaces-share-a-layer-of-use-cases.md)). The logic of `debussy new` still has to move there.
 - `orchestrator/local/` stays minimal: no scheduler ([ADR-0010](docs/adr/0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md)).
 - Only `orchestrator/airflow/` imports Airflow **(test)**. What Airflow alone has for a provider (operators, hooks, its connections) is in `orchestrator/airflow/integrations/<provider>.py`, and what the relational databases need, their connections and small functions such as a value conversion, in `integrations/rdbms.py`; a database that needs operators of its own gets a module, and a provider imports no orchestrator ([ADR-0041](docs/adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
 - An orchestrator's package uses the same names as the others for what they all have (`integrations/`, `connections.py`, `storages.py`), and the tool's own names for what only it has (`dag/`, `operators/`).
@@ -48,7 +49,9 @@ These keep the package easy to navigate as it grows ([ADR-0019](docs/adr/0019-co
 
 **The core names nothing it does not own (test).** No provider, cloud, warehouse, engine or pipeline type appears in the core's code ([ADR-0042](docs/adr/0042-components-depend-in-one-direction-through-a-registry.md)). Providers and engines declare what they add (`WAREHOUSES`, `STORAGE_SCHEMES`, `SCAFFOLD`, `SPARK_RUNNERS`, `ENVIRONMENT`...), and the core reads the declarations. `tests/test_provider_registry.py` enforces it.
 
-**Engines, orchestrators, pipelines and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
+**A use case knows no interface (test).** Nothing in `application/` prints, asks, reads arguments or names an option in a message: it returns data or raises an `ApplicationError`, and the interface adds what to type. An interface never imports another, nor runs its commands ([ADR-0055](docs/adr/0055-interfaces-share-a-layer-of-use-cases.md)). `tests/test_application.py` and `tests/test_dependencies.py` enforce it.
+
+**Engines, orchestrators, pipelines, the use cases and the CLI import no provider package (test).** They reach a provider through the routers in `debussy.routing` and the declarations. The Airflow integrations are the exception: they wrap the provider's own functions.
 
 **Engines and orchestrators name no provider or database (test).** They read a database's drivers, statements and types from its entry in the registry (`debussy.routing.rdbms`, [ADR-0045](docs/adr/0045-each-database-has-one-entry-in-a-registry.md)). The Airflow integrations, the Spark jobs (which run where Debussy is not installed) and the dbt modules are the exceptions, listed in `tests/test_provider_registry.py`.
 

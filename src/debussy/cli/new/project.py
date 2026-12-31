@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from debussy.cli.environment import new_environment
+from debussy.application.environment import new_environment
 from debussy.cli.errors import EXIT_OK, CliError
 from debussy.cli.questions import Questions
 from debussy.core.config.environment import ConfigEnvironment, scaffold
@@ -99,7 +99,7 @@ def cmd_new_project(args, out, ask_input=input) -> int:
     if folder.is_dir() and any(folder.iterdir()) and not args.force:
         raise CliError(f"{folder} is not empty: pass --force to write in it")
     given = dict(args.values)
-    environment = new_environment(given, questions, extra=(AIRFLOW_KEY,))
+    environment = new_environment(given, questions.ask, extra=(AIRFLOW_KEY,))
     airflow = given.get(AIRFLOW_KEY) or questions.choose(
         "Run the pipelines on Airflow", "no", _YES_NO
     )

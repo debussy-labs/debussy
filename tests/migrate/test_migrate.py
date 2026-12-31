@@ -8,15 +8,21 @@ import warnings
 from pathlib import Path
 
 import pytest
+import yaml
 
-from debussy.cli import main
-from debussy.cli.migrate.pipelines import KEY, Migrated, _parts, migrate_pipeline
-from debussy.cli.migrate.table_types import (
+from debussy.application.migrate.pipelines import (
+    KEY,
+    Migrated,
+    _parts,
+    migrate_pipeline,
+)
+from debussy.application.migrate.table_types import (
     is_table_definition,
     migrate_table_types,
     python_definitions,
 )
-from debussy.cli.migrate.templates import rewrite_jinja
+from debussy.application.migrate.templates import rewrite_jinja
+from debussy.cli import main
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline, pipeline_from_config
 from debussy.core.deprecation import DebussyDeprecationWarning
@@ -455,3 +461,39 @@ def test_the_parts_of_a_key_need_the_line_of_a_key():
     assert _parts(KEY, "  retries: 2") == ("  ", "retries", " 2")
     with pytest.raises(ValueError, match="Not the line of a YAML key: '- item'"):
         _parts(KEY, "- item")
+
+
+def test_a_dataproc_config_with_a_script_and_jars_of_its_own():
+    migrated = migrate_pipeline(
+        Path("/p/pipe.yaml"),
+        "name: sales\n"
+        "extraction_engine: spark\n"
+        "dataproc_config:  # the cluster\n"
+        "  num_workers: 2\n"
+        "  pyspark_script: gs://code/my_job.py\n"
+        "  spark_jars_packages: 'org.acme:driver:1.0, gs://jars/other.jar'\n",
+        None,
+        Path("/p"),
+    )
+    assert yaml.safe_load(migrated.new)["engine"] == {
+        "type": "spark",
+        "options": {"num_workers": 2},
+        "packages": ["org.acme:driver:1.0"],
+        "jar_file_uris": ["gs://jars/other.jar"],
+        "main_file_uri": "gs://code/my_job.py",
+    }
+    assert "extraction_engine" not in migrated.new
+    assert any("my_job.py became engine.main_file_uri" in s for s in migrated.manual)
+    assert "the comments inside dataproc_config were not kept" in migrated.manual
+
+
+def test_two_dataproc_configs_are_left_to_the_user():
+    text = (
+        "name: sales\ndataproc_config:\n  num_workers: 2\n"
+        "dataproc_serverless_config:\n  ttl: 1\n"
+    )
+    migrated = migrate_pipeline(Path("/p/pipe.yaml"), text, None, Path("/p"))
+    assert "num_workers: 2" in migrated.new
+    assert "both dataproc_config and dataproc_serverless_config: keep one" in (
+        migrated.manual
+    )

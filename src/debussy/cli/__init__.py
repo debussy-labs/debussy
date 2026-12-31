@@ -22,28 +22,19 @@ error.
 """
 
 import argparse
-import os
 import sys
 import warnings
 from collections.abc import Sequence
-from pathlib import Path
 
 from debussy import __version__
+from debussy.application.errors import USER_ERRORS
+from debussy.application.project import use_root
 from debussy.cli import migrate, new, schema
-from debussy.cli.environment import (
-    ENVIRONMENT_FILE_NAMES,
-    ENVIRONMENT_FILE_VARIABLE,
-    cmd_env,
-    cmd_init,
-    environment_file_given,
-    find_environment_file,
-)
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK, EXIT_USAGE, CliError
+from debussy.cli.environment import cmd_env, cmd_init
+from debussy.cli.errors import EXIT_FAILED, EXIT_OK, EXIT_USAGE, CliError, message
 from debussy.cli.output import add_json_argument
 from debussy.cli.pipelines import (
     PLAN_FORMATS,
-    build_plan,
-    build_plans,
     cmd_plan,
     cmd_run,
     cmd_validate,
@@ -53,7 +44,11 @@ from debussy.cli.pipelines import (
     render_plan,
 )
 from debussy.core.deprecation import DebussyDeprecationWarning
-from debussy.core.local import LOCAL_HOME_VARIABLE
+from debussy.core.local import (
+    ENVIRONMENT_FILE_NAMES,
+    ENVIRONMENT_FILE_VARIABLE,
+    LOCAL_HOME_VARIABLE,
+)
 from debussy.registry import providers
 
 
@@ -340,9 +335,8 @@ def _show_warning(show):
 def main(argv: Sequence[str] | None = None, out=None) -> int:
     try:
         return _main(argv, out or sys.stdout)
-    except (CliError, FileNotFoundError, ValueError, ImportError) as error:
-        message = providers.missing_extra(error) or error
-        print(f"debussy: error: {message}", file=sys.stderr)
+    except USER_ERRORS as error:
+        print(f"debussy: error: {message(error)}", file=sys.stderr)
         return EXIT_USAGE
 
 
@@ -352,16 +346,7 @@ def _main(argv: Sequence[str] | None, out) -> int:
     if args.command is None:  # plain `debussy`: the commands
         parser.print_help(out)
         return EXIT_OK
-    root = (
-        getattr(args, "root", None)
-        or os.environ.get("DEBUSSY__DAGS_FOLDER")
-        or os.getcwd()
-    )
-    root = str(Path(root).resolve())
-    os.environ["DEBUSSY__DAGS_FOLDER"] = root
-    if root not in sys.path:
-        # As on Airflow, a pipeline can name Python code of the DAGs folder.
-        sys.path.append(root)
+    use_root(getattr(args, "root", None))
     with warnings.catch_warnings():
         # Python hides DeprecationWarnings raised by library code.
         warnings.simplefilter("default", DebussyDeprecationWarning)
@@ -378,12 +363,8 @@ __all__ = [
     "EXIT_OK",
     "EXIT_USAGE",
     "CliError",
-    "build_plan",
-    "build_plans",
     "cmd_env",
     "cmd_init",
-    "environment_file_given",
-    "find_environment_file",
     "main",
     "make_parser",
     "render_plan",

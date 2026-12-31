@@ -119,7 +119,7 @@ def _logged_movements(plan):
 
 
 def test_each_workflow_logs_only_its_movement():
-    from debussy.cli import build_plans
+    from debussy.application.pipelines import build_plans
 
     plans = build_plans(SPLIT, None)
     assert [_logged_movements(plan) for plan in plans] == [["film_actor"], ["actor"]]

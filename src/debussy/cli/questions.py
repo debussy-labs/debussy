@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 from debussy.cli.errors import CliError
+from debussy.core.config.environment.scaffold import Question
 
 
 class Questions:
@@ -23,6 +24,10 @@ class Questions:
         except EOFError:  # input ended: keep the defaults, and ask nothing else
             self.no_input = True
             return default
+
+    def ask(self, question: Question, default: str) -> str:
+        """The answer to a question about a new environment."""
+        return self.answer(question.text, default, question.choices)
 
     def choose(
         self, text: str, default: str, choices: tuple[str, ...], shown: bool = True

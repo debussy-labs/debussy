@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from debussy import cli
+from debussy.application.environment import environment_file_given
 from debussy.routing import resources
 
 # A fake provider: buckets and schemas in memory.
@@ -177,14 +178,17 @@ def test_local_paths_are_folders(tmp_path, monkeypatch):
     assert env("check")[0] == cli.EXIT_OK
 
 
-def test_the_environment_file_variable(tmp_path_factory, monkeypatch, fake_gcp):
+def test_the_environment_file_variable(tmp_path_factory, monkeypatch, fake_gcp, capsys):
     monkeypatch.chdir(tmp_path_factory.mktemp("no_environment_here"))
-    with pytest.raises(cli.CliError, match="DEBUSSY_ENVIRONMENT_FILE"):
-        env("check")
+    assert cli.main(["env", "check"]) == cli.EXIT_USAGE
+    assert (
+        "in this folder or its parents; pass --env or set DEBUSSY_ENVIRONMENT_FILE"
+        in capsys.readouterr().err
+    )
     monkeypatch.setenv("DEBUSSY_ENVIRONMENT_FILE", str(fake_gcp))
     assert f"Environment: {fake_gcp.resolve()}" in env("check")[1]
-    assert cli.environment_file_given(None) == fake_gcp
-    assert cli.environment_file_given("x.yaml").name == "x.yaml"  # --env wins
+    assert environment_file_given(None) == fake_gcp
+    assert environment_file_given("x.yaml").name == "x.yaml"  # --env wins
 
 
 def test_validate_reads_the_environment_file_variable(monkeypatch, capsys):

@@ -10,6 +10,12 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from debussy.application.schema.definition import (
+    HASH_KEY,
+    PARTITION_COLUMNS,
+    partition_columns,
+    yaml_scalar,
+)
 from debussy.cli.errors import CliError
 from debussy.cli.new.pipeline import (
     PIPELINE_FILE,
@@ -21,12 +27,6 @@ from debussy.cli.new.pipeline import (
     read_query_file,
 )
 from debussy.cli.new.synthetic import singular
-from debussy.cli.schema.definition import (
-    HASH_KEY,
-    PARTITION_COLUMNS,
-    partition_columns,
-    yaml_scalar,
-)
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
 from debussy.pipeline.data_transformation.dependencies import movement_dependencies

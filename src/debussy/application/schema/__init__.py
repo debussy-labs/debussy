@@ -1,22 +1,21 @@
-"""``debussy schema``: the table definitions of an RDBMS ingestion, from the source.
+"""The table definitions of an RDBMS ingestion, from the source.
 
-``generate`` writes them and ``check`` compares them with the source. Both describe the
-result of each movement's extraction query (``source``) and give its columns ISO types
-(``definition``). ``check`` also looks for columns of the source's table that the query
-(``query``) does not name.
+``read_movements`` describes the result of each movement's extraction query (``source``)
+and gives its columns ISO types (``definition``). ``generate`` writes the definitions and
+``compare`` compares them with the source, also with the columns of the source's table
+that the query (``query``) does not name.
 """
 
 import datetime as dt
-import sys
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import jinja2
 
-from debussy.cli.environment import pipeline_environment_file
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
-from debussy.cli.output import add_json_argument, print_json
-from debussy.cli.schema import definition
+from debussy.application.environment import pipeline_environment_file
+from debussy.application.errors import ApplicationError, DefinitionNotFound
+from debussy.application.schema import definition
 from debussy.connections import resolve_connection
 from debussy.core.config.loading import composition_type_of, read_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline
@@ -25,48 +24,10 @@ from debussy.core.contracts.tasks.context import RunContext
 from debussy.core.contracts.types import NativeColumn
 from debussy.engine.source import Source, SourceError, open_source
 
-#: The only pipeline type whose table definitions come from a source the CLI reads.
+#: The only pipeline type whose table definitions come from a source that is read here.
 PIPELINE_TYPE = "rdbms_ingestion"
 DEFINITION_KEY = "raw_table_definition"
 DEFINITIONS_FOLDER = "table_schemas"
-
-
-def add_parser(commands) -> None:
-    schema = commands.add_parser(
-        "schema",
-        help="write an ingestion's table definitions from the source, or compare them",
-    )
-    actions = schema.add_subparsers(
-        dest="schema_command", required=True, metavar="ACTION"
-    )
-    for name, text in (
-        ("generate", "write the table definition of each movement from the source"),
-        (
-            "check",
-            "compare the table definitions with the source: 0 when they match, "
-            "1 when they differ, 2 when one cannot be read",
-        ),
-    ):
-        action = actions.add_parser(name, help=text, description=text)
-        action.add_argument("pipeline", help=f"a pipeline YAML file ({PIPELINE_TYPE})")
-        action.add_argument(
-            "--env",
-            metavar="FILE",
-            help="environment YAML (default: as debussy validate)",
-        )
-        action.add_argument("--movement", metavar="NAME", help="only this movement")
-        if name == "generate":
-            action.add_argument(
-                "--force", action="store_true", help="overwrite the files that exist"
-            )
-        else:
-            action.add_argument(
-                "--strict",
-                action="store_true",
-                help="also exit with 1 when the source table has a column that the "
-                "extraction query does not read",
-            )
-            add_json_argument(action)
 
 
 @dataclass(frozen=True)
@@ -91,17 +52,6 @@ class Movement:
         )
 
 
-def warn_of_choices(name: str, columns: list[definition.SourceColumn]) -> None:
-    """Print a warning for each column of ``name`` whose type needs a choice."""
-    for column in columns:
-        if column.reason:
-            print(
-                f"debussy: warning: {name}.{column.name} is written as {column.type} "
-                f"with a TODO: {column.reason}",
-                file=sys.stderr,
-            )
-
-
 def first_interval(pipeline: ConfigPipeline) -> RunContext:
     """A run of the pipeline's first day, which gives the queries their dates."""
     start = pipeline.start_date or dt.datetime.now(dt.UTC)
@@ -122,16 +72,16 @@ def read_movements(
     environment_file = pipeline_environment_file(path, env)
     kind = composition_type_of(path)
     if kind is not None and kind != PIPELINE_TYPE:
-        raise CliError(
-            f"{path} is of type {kind}: debussy schema is for {PIPELINE_TYPE}, the only "
-            "one whose table definitions come from a source database"
+        raise ApplicationError(
+            f"{path} is of type {kind}: {PIPELINE_TYPE} is the only one whose table "
+            "definitions come from a source database"
         )
     config, movements = read_yaml_pipeline(path, environment_file)
     names = [movement["name"] for movement in movements]
     if only is not None:
         movements = [m for m in movements if m["name"] == only]
         if not movements:
-            raise CliError(
+            raise ApplicationError(
                 f"No movement {only!r}: the movements are {', '.join(names)}"
             )
     platform = config["environment"].platform
@@ -139,7 +89,9 @@ def read_movements(
     connection = config.get("source_connection") or config.get("secret_manager_uri")
     source_type = config.get("source_type")
     if not (connection and source_type):
-        raise CliError(f"{path}: source.type and source.connection are required")
+        raise ApplicationError(
+            f"{path}: source.type and source.connection are required"
+        )
     settings = resolve_connection(
         connection, storage_conn_id=platform.connection_id if platform else None
     )
@@ -168,7 +120,9 @@ def _read_movement(
         query = context.render(movement["extraction_query"])
         partition = context.render(partitioning.get("destination_partition") or "")
     except jinja2.TemplateError as error:
-        raise CliError(f"{name}: cannot render the extraction query: {error}") from None
+        raise ApplicationError(
+            f"{name}: cannot render the extraction query: {error}"
+        ) from None
     native = source.describe(query, f"{name}: cannot describe the extraction query")
     not_read, not_compared = [], None
     if new_columns:
@@ -179,7 +133,7 @@ def _read_movement(
             not_read = definition.source_columns(
                 missed, source.entry.iso_type, warehouse
             )
-        except (CliError, SourceError) as error:
+        except (ApplicationError, SourceError) as error:
             not_compared = str(error)
     table = None if new_columns else source.query_info(query).single_table
     return Movement(
@@ -203,50 +157,63 @@ def _not_read(source: Source, sql: str, returned: set[str]) -> list[NativeColumn
     """
     query = source.query_info(sql)
     if query.table is None:
-        raise CliError("the query is not a plain SELECT from one table")
+        raise ApplicationError("the query is not a plain SELECT from one table")
     known = returned | query.names() | query.left_out
     columns = source.describe_table(query.table)
     return [column for column in columns if column.name.lower() not in known]
 
 
-def _generate(path: Path, movements: list[Movement], force: bool, out) -> int:
+@dataclass(frozen=True)
+class Generated:
+    """What ``generate`` did for a movement."""
+
+    movement: Movement
+    #: ``None`` for a table definition that is in the pipeline, not in a file.
+    file: Path | None
+    #: Whether the file was written, or kept as it was.
+    written: bool
+
+    @property
+    def to_add(self) -> str | None:
+        """The line that the movement needs to use the file, or ``None``."""
+        if self.file is None or self.movement.definition is not None:
+            return None
+        return (
+            f"{DEFINITION_KEY}: "
+            f"${{DEBUSSY__PIPELINE_FOLDER}}/{DEFINITIONS_FOLDER}/{self.file.name}"
+        )
+
+
+def generate(
+    path: Path, movements: list[Movement], overwrite: bool = False
+) -> Iterator[Generated]:
+    """Write the table definition of each movement of the pipeline ``path``.
+
+    A file that exists is kept, unless ``overwrite``.
+    """
     for movement in movements:
         if isinstance(movement.definition, dict):
-            print(
-                f"kept     {movement.name}: its table definition is in the pipeline, "
-                "not in a file",
-                file=out,
-            )
+            yield Generated(movement, None, written=False)
             continue
         file = Path(
             movement.definition
             or path.parent / DEFINITIONS_FOLDER / f"{movement.name}.yaml"
         )
-        if file.exists() and not force:
-            print(f"kept     {file} (--force overwrites it)", file=out)
-        else:
+        write = overwrite or not file.exists()
+        if write:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(movement.render(), encoding="utf-8")
-            warn_of_choices(movement.name, movement.columns)
-            print(f"wrote    {file}", file=out)
-        if movement.definition is None:
-            print(
-                f"         add to the movement {movement.name}: {DEFINITION_KEY}: "
-                f"${{DEBUSSY__PIPELINE_FOLDER}}/{DEFINITIONS_FOLDER}/{file.name}",
-                file=out,
-            )
-    return EXIT_OK
+        yield Generated(movement, file, written=write)
 
 
 def _load_definition(movement: Movement) -> Table:
     if movement.definition is None:
-        raise CliError(f"{movement.name} has no {DEFINITION_KEY} to compare")
+        raise ApplicationError(f"{movement.name} has no {DEFINITION_KEY} to compare")
     if isinstance(movement.definition, dict):
         return Table.load_from_dict(movement.definition, movement.name)
     if not Path(movement.definition).is_file():
-        raise CliError(
-            f"{movement.name}: no such file: {movement.definition} "
-            "(debussy schema generate writes it)"
+        raise DefinitionNotFound(
+            f"{movement.name}: no such file: {movement.definition}"
         )
     return Table.load_from_file(movement.definition)
 
@@ -264,21 +231,7 @@ class Comparison:
     def ok(self) -> bool:
         return not (self.differences or (self.strict and self.movement.not_read))
 
-    def lines(self) -> list[str]:
-        """What to tell a person."""
-        lines = [f"{self.movement.name}: {'ok' if self.ok else 'differs'}"]
-        lines += [f"  {difference}" for difference in self.differences]
-        lines += [
-            f"  new      {column.name} ({column.type}): in the source table, not in the "
-            "extraction query"
-            for column in self.movement.not_read
-        ]
-        if self.movement.not_compared:
-            lines.append(f"  not checked for new columns: {self.movement.not_compared}")
-        return lines
-
     def to_dict(self) -> dict:
-        """The same, as data."""
         return {
             "name": self.movement.name,
             "ok": self.ok,
@@ -291,29 +244,39 @@ class Comparison:
         }
 
 
-def _check(movements: list[Movement], strict: bool, as_json: bool, out) -> int:
+@dataclass(frozen=True)
+class SchemaCheck:
+    """The table definitions of a pipeline, compared with the source."""
+
+    movements: list[Comparison]
+
+    @property
+    def ok(self) -> bool:
+        return all(comparison.ok for comparison in self.movements)
+
+    def to_dict(self) -> dict:
+        return {
+            "ok": self.ok,
+            "movements": [comparison.to_dict() for comparison in self.movements],
+        }
+
+
+def compare(movements: list[Movement], strict: bool = False) -> SchemaCheck:
+    """Compare the table definition of each movement with the source.
+
+    With ``strict``, a column of the source's table that the query does not read also
+    makes a movement not ``ok``.
+    """
     tables = [_load_definition(movement) for movement in movements]
-    compared = [
-        Comparison(
-            movement,
-            definition.differences(table, movement.columns, movement.partition_keys),
-            strict,
-        )
-        for movement, table in zip(movements, tables, strict=True)
-    ]
-    ok = all(comparison.ok for comparison in compared)
-    if as_json:
-        print_json({"ok": ok, "movements": [c.to_dict() for c in compared]}, out)
-    else:
-        for comparison in compared:
-            print("\n".join(comparison.lines()), file=out)
-    return EXIT_OK if ok else EXIT_FAILED
-
-
-def cmd_schema(args, out) -> int:
-    path = Path(args.pipeline)
-    is_check = args.schema_command == "check"
-    movements = read_movements(path, args.env, args.movement, new_columns=is_check)
-    if is_check:
-        return _check(movements, args.strict, args.json, out)
-    return _generate(path, movements, args.force, out)
+    return SchemaCheck(
+        [
+            Comparison(
+                movement,
+                definition.differences(
+                    table, movement.columns, movement.partition_keys
+                ),
+                strict,
+            )
+            for movement, table in zip(movements, tables, strict=True)
+        ]
+    )

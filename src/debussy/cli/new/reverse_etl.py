@@ -7,6 +7,7 @@ that date's last rows back and sends them, so a run sends one version of its dat
 from dataclasses import dataclass
 from pathlib import Path
 
+from debussy.application.schema.definition import yaml_scalar
 from debussy.cli.errors import CliError
 from debussy.cli.new.pipeline import (
     PIPELINE_FILE,
@@ -20,7 +21,6 @@ from debussy.cli.new.pipeline import (
     yaml_block,
     yaml_quoted,
 )
-from debussy.cli.schema.definition import yaml_scalar
 from debussy.pipeline.reverse_etl.motif.storage_to_storage import FILE_DESTINATIONS
 from debussy.registry.providers import declared
 from debussy.routing import rdbms, storage

@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from debussy.application.schema.definition import yaml_scalar
 from debussy.cli.errors import CliError
 from debussy.cli.new.generators import guess
 from debussy.cli.new.pipeline import (
@@ -21,7 +22,6 @@ from debussy.cli.new.pipeline import (
     connection_help,
     yaml_quoted,
 )
-from debussy.cli.schema.definition import yaml_scalar
 from debussy.core.contracts import types
 from debussy.engine.synthetic.definitions import read_tables
 from debussy.routing import rdbms

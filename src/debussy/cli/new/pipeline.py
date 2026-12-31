@@ -10,11 +10,11 @@ from importlib import import_module
 from pathlib import Path
 from typing import TextIO
 
-from debussy.cli.environment import environment_file_given
+from debussy.application.environment import environment_file_given
+from debussy.application.schema.definition import yaml_scalar
 from debussy.cli.errors import EXIT_OK, CliError
 from debussy.cli.new.project import PIPELINES_FOLDER
 from debussy.cli.questions import Questions
-from debussy.cli.schema.definition import yaml_scalar
 from debussy.connections import is_secret_uri, variable_name
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.local import nearest_environment_file

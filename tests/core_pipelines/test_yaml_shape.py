@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from debussy.cli.migrate.pipelines import migrate_pipeline
+from debussy.application.migrate.pipelines import migrate_pipeline
 from debussy.core.config.loading import load_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.config.shape import YamlShape, normalize

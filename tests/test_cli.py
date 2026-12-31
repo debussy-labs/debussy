@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from debussy import cli
-from debussy.cli import find_environment_file, main, parse_datetime, parse_param
+from debussy.application.environment import find_environment_file
+from debussy.cli import main, parse_datetime, parse_param
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO = str(REPO_ROOT / "tests/resource/local_pipeline.py") + ":pipeline"

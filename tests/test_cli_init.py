@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from debussy import cli
+from debussy.application.errors import ApplicationError
 from debussy.core.config.environment import ConfigEnvironment
 
 
@@ -115,11 +116,11 @@ def test_no_platform_writes_local_paths_and_duckdb(tmp_path):
     assert environment.raw_vault_bucket == ".debussy/local/data/storage/raw_vault"
 
 
-def test_an_existing_file_needs_force(tmp_path):
+def test_an_existing_file_needs_force(tmp_path, capsys):
     path = tmp_path / "environment.yaml"
     path.write_text("keep me")
-    with pytest.raises(cli.CliError, match="--force"):
-        init(tmp_path, str(path), "--no-input")
+    assert cli.main(["init", str(path), "--no-input"]) == cli.EXIT_USAGE
+    assert "exists: pass --force to overwrite it" in capsys.readouterr().err
     assert path.read_text() == "keep me"
     assert init(tmp_path, str(path), "--no-input", "--force")[0] == 0
 
@@ -133,7 +134,7 @@ def test_an_existing_file_needs_force(tmp_path):
 )
 def test_bad_settings_fail_without_writing(tmp_path, setting, message):
     path = tmp_path / "environment.yaml"
-    with pytest.raises((cli.CliError, ValueError), match=message):
+    with pytest.raises((ApplicationError, ValueError), match=message):
         init(tmp_path, str(path), "--no-input", "--set", setting)
     assert not path.exists()
 
