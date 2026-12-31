@@ -33,11 +33,12 @@ def source_keys(
         with open_source(
             source_type, settings, config.get("source_name") or ""
         ) as source:
-            return sources, {
-                name: source.keys(*reversed(split_name(table)))
-                for name, table in sources.items()
-                if table
-            }
+            declared = {}
+            for name, table in sources.items():
+                if table:
+                    schema, table_name = split_name(table)
+                    declared[name] = source.keys(table_name, schema)
+            return sources, declared
     except (CliError, ValueError) as error:
         print(
             f"The keys of {path.parent.name} are not the ones that its source declares, "
