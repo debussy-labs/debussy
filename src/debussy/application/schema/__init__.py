@@ -16,13 +16,13 @@ import jinja2
 from debussy.application.environment import pipeline_environment_file
 from debussy.application.errors import ApplicationError, DefinitionNotFound
 from debussy.application.schema import definition
-from debussy.connections import resolve_connection
+from debussy.application.sources import pipeline_source
 from debussy.core.config.loading import composition_type_of, read_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.tasks.context import RunContext
 from debussy.core.contracts.types import NativeColumn
-from debussy.engine.source import Source, SourceError, open_source
+from debussy.engine.source import Source, SourceError
 
 #: The only pipeline type whose table definitions come from a source that is read here.
 PIPELINE_TYPE = "rdbms_ingestion"
@@ -84,21 +84,9 @@ def read_movements(
             raise ApplicationError(
                 f"No movement {only!r}: the movements are {', '.join(names)}"
             )
-    platform = config["environment"].platform
     warehouse = config["environment"].warehouse
-    connection = config.get("source_connection") or config.get("secret_manager_uri")
-    source_type = config.get("source_type")
-    if not (connection and source_type):
-        raise ApplicationError(
-            f"{path}: source.type and source.connection are required"
-        )
-    settings = resolve_connection(
-        connection, storage_conn_id=platform.connection_id if platform else None
-    )
-    # It is also the database, for a connection that names none.
-    source_name = config.get("source_name") or ""
     context = first_interval(config["pipeline"])
-    with open_source(source_type, settings, source_name) as source:
+    with pipeline_source(path, config) as source:
         return [
             _read_movement(
                 movement, source, context, warehouse and warehouse.type, new_columns

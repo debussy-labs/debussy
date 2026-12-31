@@ -25,6 +25,7 @@ from debussy.application.errors import (
 from debussy.application.migrate import plan_migration
 from debussy.application.pipelines import build_plan, build_plans, validate
 from debussy.application.runs import RunRequest, run
+from debussy.application.sources import declared_keys
 from debussy.cli.errors import _HINTS, message
 from debussy.core.local import LOCAL_HOME_VARIABLE
 from debussy.registry import providers
@@ -103,6 +104,18 @@ def test_a_validation_is_data():
     data = validate(build_plans(WHOLE, ENVIRONMENT)).to_dict()
     assert data["ok"] is True
     assert [workflow["problems"] for workflow in data["workflows"]] == [[]]
+
+
+def test_a_source_that_cannot_be_read_is_data(monkeypatch, tmp_path):
+    monkeypatch.setenv("DEBUSSY__DAGS_FOLDER", str(tmp_path))
+    monkeypatch.setenv(
+        "SQLITE_SAKILA_CONNECTION",
+        json.dumps({"type": "sqlite", "path": str(tmp_path / "nope.db")}),
+    )
+    declared = declared_keys(Path(WHOLE), Path(ENVIRONMENT))
+    assert list(declared.tables.values()) == ["film_actor"]
+    assert declared.keys == {}
+    assert "does not exist" in declared.error
 
 
 def test_a_new_environment_asks_what_was_not_given():

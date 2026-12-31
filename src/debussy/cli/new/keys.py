@@ -13,19 +13,20 @@ from pathlib import Path
 
 import yaml
 
+from debussy.application.schema import DEFINITIONS_FOLDER
 from debussy.cli.errors import CliError
 from debussy.cli.new.ingestion import CHANGE_COLUMNS
 from debussy.cli.new.pipeline import PIPELINE_FILE, Request, identifier
-from debussy.cli.new.source_keys import source_keys, split_name
 from debussy.cli.new.sql_transformation import (
     RawTable,
     find_ingestion,
     ingestions,
     raw_tables,
+    source_keys,
 )
 from debussy.cli.new.synthetic import singular
-from debussy.cli.schema import DEFINITIONS_FOLDER
 from debussy.engine.source import TableKeys
+from debussy.routing.query import split_name
 
 _NONE = "none"
 _NUMBER = re.compile(r"SMALLINT|INTEGER|BIGINT|DECIMAL|REAL|DOUBLE")

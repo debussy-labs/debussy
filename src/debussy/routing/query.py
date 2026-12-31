@@ -44,6 +44,12 @@ def table_parts(table: str) -> list[str]:
     return names
 
 
+def split_name(table: str) -> tuple[str | None, str]:
+    """The schema, if any, and the name of a table, as a query has it."""
+    parts = table_parts(table)
+    return (parts[-2] if len(parts) > 1 else None, parts[-1])
+
+
 class Query:
     """An extraction query, as its text has it."""
 
