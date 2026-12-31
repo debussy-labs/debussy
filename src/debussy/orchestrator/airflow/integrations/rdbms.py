@@ -1,7 +1,8 @@
 """The relational databases on Airflow: their connections, and the providers with the hooks.
 
-Their hooks share the same interface, but a database may need a different way
-to prepare a row for its hook.
+One module for all of them: names, and small functions such as a value conversion. A
+database that needs operators of its own gets a module, and so does one that is not
+relational, such as a document store.
 """
 
 from decimal import Decimal
