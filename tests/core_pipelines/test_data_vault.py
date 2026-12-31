@@ -276,6 +276,21 @@ def _with(section: str, name: str, **values) -> dict:
         ({"links": None, "sources": {"a": None}, "satellites": None,
           "reference_tables": None}, "sources: at least one table needs keys"),
         ({"sources": ["a"]}, "sources must be a mapping of names"),
+        (
+            _with("reference_tables", "customer", **{"from": "shop_order"}, key="client",
+                  columns=["amount"]),
+            "reference_tables.customer: a satellite has this name",
+        ),
+        (
+            _with("satellites", "a", **{"from": "shop_order"}, key="order",
+                  columns=["amount"], references={"amount": "b"}),
+            "satellites.a.references.amount: 'b' is not one of city",
+        ),
+        (
+            _with("satellites", "a", **{"from": "shop_order"}, key="order",
+                  columns=["amount"], references={"b": "city"}),
+            "satellites.a.references: 'b' is not one of amount",
+        ),
         ({"sources": {" ": None}}, "sources must be a name"),
         ({"prefix": 1}, "prefix must be a name, not 1"),
         (_with("sources", "a", keys={1: "b"}), "sources.a.keys: 1 must have only"),

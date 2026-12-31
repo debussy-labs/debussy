@@ -1,10 +1,9 @@
-# A star schema from the data vault that sakila_data_vault writes, with SQL alone. It reads
-# no raw table: the vault is its only source. Run it after that one, as README.md there
-# shows:
+# The star schema of sakila, from the vault that ../sakila_data_vault writes, with no SQL
+# but the few expressions below. Debussy finds the joins in the vault: the links to follow
+# are in "through". ../sakila_data_vault/README.md runs both:
 #
-#   cd examples/sakila_company
-#   debussy run data_transformation/sakila_star_schema/composition.yaml --local
-composition_type: sql_transformation
+#   debussy run examples/sakila_company/data_transformation/sakila_star_schema/composition.yaml --local
+composition_type: dimensional_model
 name: sakila_star_schema
 pipeline:
   id: sakila_star_schema
@@ -20,19 +19,54 @@ pipeline:
   airflow:
     catchup: false
     default_args: {owner: debussy}
-movements:
-  - name: dim_film
-    query_file: sql/dim_film.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_film
-  - name: dim_store
-    query_file: sql/dim_store.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_store
-  - name: dim_customer
-    query_file: sql/dim_customer.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_dim_customer
-  - name: fact_rental
-    query_file: sql/fact_rental.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_fact_rental
-  - name: fact_payment
-    query_file: sql/fact_payment.sql
-    destination_table: ${DEBUSSY__REFINED_DATASET}.sakila_fact_payment
+prefix: sakila_
+data_vault: ../sakila_data_vault/composition.yaml
+
+# A row for each key of the vault. A key that no source describes yet, such as a film that
+# a store has and the catalog does not, is there too: is_inferred marks it.
+dimensions:
+  film:
+    key: film
+    through: [film_category]
+    columns:
+      title: film.title
+      rating: film.rating
+      rental_rate: film.rental_rate
+      category: category.name
+  store:
+    key: store
+    through: [store_address]
+    columns: [address.address, address.district, city.city, country.country]
+  # Two systems may disagree: the CRM wins, and the stores give what it does not have.
+  customer:
+    key: customer
+    through: [customer_address]
+    columns:
+      first_name: [customer_crm.first_name, customer_store.first_name]
+      last_name: [customer_crm.last_name, customer_store.last_name]
+      email: [customer_crm.email, customer_store.email]
+      is_active: [customer_crm.active, customer_store.active]
+      emails_differ:
+        sql: CASE WHEN customer_crm.email <> customer_store.email THEN 1 ELSE 0 END
+      city: city.city
+      country: country.country
+
+facts:
+  rental:
+    key: rental
+    through: [rental, inventory]
+    dimensions: [customer, film, store]
+    columns:
+      rental_day: {sql: CAST(rental.rental_date AS DATE)}
+      return_day: {sql: CAST(rental.return_date AS DATE)}
+      is_returned: {sql: CASE WHEN rental.return_date IS NULL THEN 0 ELSE 1 END}
+  # The revenue. The payment is from the billing, and its film and store from the rental,
+  # which the stores know. A payment for no rental has neither.
+  payment:
+    key: payment
+    through: [payment, payment_rental, rental, inventory]
+    keys: [rental]
+    dimensions: [customer, film, store]
+    columns:
+      payment_day: {sql: CAST(payment.payment_date AS DATE)}
+      amount: payment.amount

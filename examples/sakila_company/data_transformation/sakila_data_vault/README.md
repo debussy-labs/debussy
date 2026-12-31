@@ -1,6 +1,6 @@
 # A data vault from three systems, then a star schema
 
-A `data_vault` and a `sql_transformation` of [`sakila_company`](../../README.md), for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
+A `data_vault` and a `dimensional_model` of [`sakila_company`](../../README.md), for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
 
 | System | Database | Its tables | Ingestion |
 | --- | --- | --- | --- |

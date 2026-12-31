@@ -23,7 +23,8 @@ A case is one flow on one combination:
   runs first (``--only`` adds it): a filter such as ``engine=spark`` runs no
   case of another engine or orchestrator.
 * ``sql_transformation``: the retail examples in a row, on every warehouse and either
-  orchestrator: two days of synthetic data and of their ingestion, then the star schema.
+  orchestrator: two days of synthetic data and of their ingestion, then the star schema and the
+  sales by month.
   Its cases are in the ``pandas`` shard.
 * ``data_vault``: the sakila data vault, then the star schema that reads it, on DuckDB and
   either orchestrator, from the rows of the example's ``raw_sample.sql``. It uses no engine:
@@ -373,6 +374,7 @@ REVERSE_ETL_EXAMPLES = {
 GENERATION_EXAMPLE = "data_generation/sqlite_retail_generation/composition.yaml"
 RETAIL_INGESTION = "data_ingestion/sqlite_retail_ingestion/composition.yaml"
 RETAIL_STAR = "data_transformation/retail_star_schema/composition.yaml"
+RETAIL_MONTHLY = "data_transformation/retail_monthly_sales/composition.yaml"
 SAKILA_VAULT = "sakila_company/data_transformation/sakila_data_vault/composition.yaml"
 SAKILA_STAR = "sakila_company/data_transformation/sakila_star_schema/composition.yaml"
 #: The raw tables that the data vault reads.
@@ -386,6 +388,7 @@ CHAINS = {
         (RETAIL_INGESTION, NEXT_DATES),
         (RETAIL_STAR, NEXT_DATES),
         (RETAIL_STAR, NEXT_DATES),
+        (RETAIL_MONTHLY, NEXT_DATES),
     ),
     "data_vault": (
         (SAKILA_VAULT, NEXT_DATES),
@@ -599,12 +602,21 @@ def chain_pipeline(case: Case, example: str) -> str:
     if example == RETAIL_INGESTION:
         # The source's name is in the names of its raw tables.
         pipeline["source"]["name"] = f"retail_{case.orchestrator}"
-    if example == SAKILA_VAULT:
-        pipeline["prefix"] = f"sakila_{case.orchestrator}_"
+    if "prefix" in pipeline:
+        pipeline["prefix"] += f"{case.orchestrator}_"
+    if "table_definitions" in pipeline:
+        folders = pipeline["table_definitions"]
         pipeline["table_definitions"] = [
             str((path.parent / folder).resolve())
-            for folder in pipeline["table_definitions"]
+            for folder in ([folders] if isinstance(folders, str) else folders)
         ]
+    if example == RETAIL_STAR:
+        # The names of the raw tables have the source's, and so do their definitions.
+        for source in pipeline["sources"].values():
+            source["table"] = source["table"].replace(
+                "sqlite_retail_", f"sqlite_retail_{case.orchestrator}_"
+            )
+        del pipeline["table_definitions"]
     text = yaml.safe_dump(pipeline, sort_keys=False, width=1000)
     text = text.replace("${DEBUSSY__PIPELINE_FOLDER}", str(path.parent))
     text = text.replace(".sqlite_retail_", f".sqlite_retail_{case.orchestrator}_")

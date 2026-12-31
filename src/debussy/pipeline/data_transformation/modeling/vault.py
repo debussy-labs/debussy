@@ -1,6 +1,6 @@
 """A data vault as its YAML declares it: sources, links, satellites, reference tables."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -20,7 +20,7 @@ KEYS = (
     "dataset",
 )
 #: The columns that the vault adds to what the sources have, in its tables or queries.
-_ADDED = (
+ADDED = (
     "load_date",
     "load_number",
     "record_source",
@@ -70,12 +70,16 @@ class Link:
 
 @dataclass(frozen=True)
 class Satellite:
-    """What a source says of a key, or of the keys of a link, with its history."""
+    """What a source says of a key, or of the keys of a link, with its history.
+
+    ``references`` has the columns that are the key of a reference table -> its name.
+    """
 
     name: str
     source: Source
     keys: tuple[str, ...]
     columns: Mapping[str, str]
+    references: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,7 @@ class ReferenceTable:
     source: Source
     key: str
     columns: Mapping[str, str]
+    references: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -112,13 +117,7 @@ class DataVault:
 
         ``folder`` is the pipeline's: ``table_definitions`` is relative to it.
         """
-        definitions = values.get("table_definitions")
-        if isinstance(definitions, str):
-            definitions = [definitions]
-        folders = [
-            folder / name
-            for name in declaration.names(definitions or [], "table_definitions")
-        ]
+        folders = definition_folders(values, folder)
         sources = {
             name: _source(name, item, values.get("updated_at"), folders)
             for name, item in declaration.section(
@@ -129,26 +128,42 @@ class DataVault:
             name: _link(name, item, sources)
             for name, item in declaration.section(values, "links").items()
         }
+        codes = declaration.section(values, "reference_tables")
         vault = cls(
             sources=sources,
             links=links,
             satellites={
-                name: _satellite(name, item, sources, links)
+                name: _satellite(name, item, sources, links, codes)
                 for name, item in declaration.section(values, "satellites").items()
             },
             reference_tables={
-                name: _reference_table(name, item, sources)
-                for name, item in declaration.section(
-                    values, "reference_tables"
-                ).items()
+                name: _reference_table(name, item, sources, codes)
+                for name, item in codes.items()
             },
         )
         if not vault.hubs:
             raise ValueError("sources: at least one table needs keys")
+        if both := sorted(set(vault.satellites) & set(codes)):
+            raise ValueError(
+                f"reference_tables.{both[0]}: a satellite has this name, and a column "
+                "has to be of one of them"
+            )
         return vault
 
 
-def _known_columns(name: str, folders: Sequence[Path]) -> frozenset[str] | None:
+def definition_folders(values: Mapping, folder: Path) -> list[Path]:
+    """The folders of ``table_definitions``, which are relative to ``folder``."""
+    folders = values.get("table_definitions")
+    if isinstance(folders, str):
+        folders = [folders]
+    return [
+        folder / name for name in declaration.names(folders or [], "table_definitions")
+    ]
+
+
+def _known_columns(
+    name: str, folders: Sequence[Path], where: str
+) -> frozenset[str] | None:
     """The columns of the table definition ``<name>.yaml``, in lower case."""
     if not folders:
         return None
@@ -158,7 +173,7 @@ def _known_columns(name: str, folders: Sequence[Path]) -> frozenset[str] | None:
             table = Table.load_from_file(str(path))
             return frozenset(field.name.lower() for field in table.schema.fields)
     raise ValueError(
-        f"sources.{name}: there is no {name}.yaml in table_definitions: "
+        f"{where}: there is no {name}.yaml in table_definitions: "
         f"{', '.join(str(folder) for folder in folders)}"
     )
 
@@ -171,9 +186,16 @@ def _source(name: str, item, updated_at, folders: Sequence[Path]) -> Source:
         for key, column in declaration.section(values, "keys", f"{where}.").items()
     }
     updated_at = values.get("updated_at", updated_at)
+    return raw_table(name, keys, updated_at, folders, where)
+
+
+def raw_table(
+    name: str, keys: Mapping[str, str], updated_at, folders: Sequence[Path], where: str
+) -> Source:
+    """The raw table ``name``, with its columns checked against its definition."""
     if updated_at is not None:
         declaration.text(updated_at, f"{where}.updated_at")
-    source = Source(name, keys, updated_at, _known_columns(name, folders))
+    source = Source(name, keys, updated_at, _known_columns(name, folders, where))
     for column in (*keys.values(), *([updated_at] if updated_at else [])):
         source.check(column, where)
     return source
@@ -218,10 +240,16 @@ def _columns(value, source: Source, taken: Sequence[str], where: str) -> dict[st
 
 
 def _satellite(
-    name: str, item, sources: Mapping[str, Source], links: Mapping[str, Link]
+    name: str,
+    item,
+    sources: Mapping[str, Source],
+    links: Mapping[str, Link],
+    codes: Mapping,
 ) -> Satellite:
     where = f"satellites.{name}"
-    values = declaration.fields(item, where, ("from", "columns"), ("key", "link"))
+    values = declaration.fields(
+        item, where, ("from", "columns"), ("key", "link", "references")
+    )
     source = _from(values, sources, where)
     if bool(values.get("key")) == bool(values.get("link")):
         raise ValueError(f"{where}: give a key or a link")
@@ -230,16 +258,33 @@ def _satellite(
         keys = _keys(list(links[link].keys), source, f"{where}.link")
     else:
         keys = _keys([values["key"]], source, f"{where}.key")
-    taken = (*_ADDED, *map(key_column, keys))
+    taken = (*ADDED, *map(key_column, keys))
     columns = _columns(values["columns"], source, taken, f"{where}.columns")
-    return Satellite(name, source, keys, columns)
+    references = _references(values, columns, codes, where)
+    return Satellite(name, source, keys, columns, references)
 
 
-def _reference_table(name: str, item, sources: Mapping[str, Source]) -> ReferenceTable:
+def _references(
+    values: Mapping, columns: Iterable[str], codes: Mapping, where: str
+) -> dict[str, str]:
+    """The columns that name a row of a reference table."""
+    references = declaration.section(values, "references", f"{where}.", any_name=True)
+    for column, table in references.items():
+        declaration.one_of(column, columns, f"{where}.references")
+        declaration.one_of(table, codes, f"{where}.references.{column}")
+    return references
+
+
+def _reference_table(
+    name: str, item, sources: Mapping[str, Source], codes: Mapping
+) -> ReferenceTable:
     where = f"reference_tables.{name}"
-    values = declaration.fields(item, where, ("from", "key", "columns"))
+    values = declaration.fields(
+        item, where, ("from", "key", "columns"), ("references",)
+    )
     source = _from(values, sources, where)
     key = declaration.text(values["key"], f"{where}.key")
     source.check(key, f"{where}.key")
     columns = _columns(values["columns"], source, (key.lower(),), f"{where}.columns")
-    return ReferenceTable(name, source, key, columns)
+    references = _references(values, columns, codes, where)
+    return ReferenceTable(name, source, key, columns, references)
