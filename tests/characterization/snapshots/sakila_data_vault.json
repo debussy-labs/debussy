@@ -286,6 +286,21 @@
     "TransformationMovement_ref_city.WarehouseTransformationPhrase": {
       "parent_group": "TransformationMovement_ref_city"
     },
+    "TransformationMovement_ref_country": {
+      "parent_group": null
+    },
+    "TransformationMovement_ref_country.EndPhrase": {
+      "parent_group": "TransformationMovement_ref_country"
+    },
+    "TransformationMovement_ref_country.StartPhrase": {
+      "parent_group": "TransformationMovement_ref_country"
+    },
+    "TransformationMovement_ref_country.StartPhrase.StartMotif": {
+      "parent_group": "TransformationMovement_ref_country.StartPhrase"
+    },
+    "TransformationMovement_ref_country.WarehouseTransformationPhrase": {
+      "parent_group": "TransformationMovement_ref_country"
+    },
     "TransformationMovement_sat_actor": {
       "parent_group": null
     },
@@ -431,7 +446,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -452,7 +467,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_actor"
             },
-            "query": "-- The actors of the catalog.\nSELECT actor_id, load_date, record_source\nFROM (\n  SELECT\n    actor_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY actor_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      actor_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_actor\n    UNION ALL\n    SELECT\n      actor_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_actor\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `actor_id`, load_date, record_source\nFROM (\n  SELECT\n    `actor_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `actor_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `actor_id`, _ts_ingestion AS load_date, 'postgresql_sakila_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_actor\n    UNION ALL\n    SELECT `actor_id`, _ts_ingestion AS load_date, 'postgresql_sakila_film_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_actor\n  ) sources\n  WHERE `actor_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -491,7 +506,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -512,7 +527,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_address"
             },
-            "query": "-- The addresses of the stores and of the customers.\nSELECT address_id, load_date, record_source\nFROM (\n  SELECT\n    address_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY address_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      address_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_address' AS record_source\n    FROM debussy_raw.mysql_sakila_address\n    UNION ALL\n    SELECT\n      address_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_store' AS record_source\n    FROM debussy_raw.mysql_sakila_store\n    UNION ALL\n    SELECT\n      address_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_customer' AS record_source\n    FROM debussy_raw.mssql_sakila_customer\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `address_id`, load_date, record_source\nFROM (\n  SELECT\n    `address_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `address_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `address_id`, _ts_ingestion AS load_date, 'mysql_sakila_store' AS record_source\n    FROM debussy_raw.mysql_sakila_store\n    UNION ALL\n    SELECT `address_id`, _ts_ingestion AS load_date, 'mysql_sakila_address' AS record_source\n    FROM debussy_raw.mysql_sakila_address\n    UNION ALL\n    SELECT `address_id`, _ts_ingestion AS load_date, 'mssql_sakila_customer' AS record_source\n    FROM debussy_raw.mssql_sakila_customer\n  ) sources\n  WHERE `address_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -551,7 +566,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -572,7 +587,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_category"
             },
-            "query": "-- The categories of the catalog.\nSELECT category_id, load_date, record_source\nFROM (\n  SELECT\n    category_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY category_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      category_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_category\n    UNION ALL\n    SELECT\n      category_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_category\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `category_id`, load_date, record_source\nFROM (\n  SELECT\n    `category_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `category_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `category_id`, _ts_ingestion AS load_date, 'postgresql_sakila_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_category\n    UNION ALL\n    SELECT `category_id`, _ts_ingestion AS load_date, 'postgresql_sakila_film_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_category\n  ) sources\n  WHERE `category_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -611,7 +626,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -632,7 +647,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_customer"
             },
-            "query": "-- The customers that the CRM or the stores know, with what refers to them.\nSELECT customer_id, load_date, record_source\nFROM (\n  SELECT\n    customer_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      customer_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_customer' AS record_source\n    FROM debussy_raw.mssql_sakila_customer\n    UNION ALL\n    SELECT\n      customer_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n    UNION ALL\n    SELECT\n      customer_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_customer' AS record_source\n    FROM debussy_raw.mysql_sakila_customer\n    UNION ALL\n    SELECT\n      customer_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `customer_id`, load_date, record_source\nFROM (\n  SELECT\n    `customer_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `customer_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `customer_id`, _ts_ingestion AS load_date, 'mysql_sakila_customer' AS record_source\n    FROM debussy_raw.mysql_sakila_customer\n    UNION ALL\n    SELECT `customer_id`, _ts_ingestion AS load_date, 'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n    UNION ALL\n    SELECT `customer_id`, _ts_ingestion AS load_date, 'mssql_sakila_customer' AS record_source\n    FROM debussy_raw.mssql_sakila_customer\n    UNION ALL\n    SELECT `customer_id`, _ts_ingestion AS load_date, 'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n  ) sources\n  WHERE `customer_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -671,7 +686,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -692,7 +707,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_film"
             },
-            "query": "-- The films of the catalog, and the ones the stores have copies of.\nSELECT film_id, load_date, record_source\nFROM (\n  SELECT\n    film_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY film_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      film_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film' AS record_source\n    FROM debussy_raw.postgresql_sakila_film\n    UNION ALL\n    SELECT\n      film_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_actor\n    UNION ALL\n    SELECT\n      film_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_category\n    UNION ALL\n    SELECT\n      film_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `film_id`, load_date, record_source\nFROM (\n  SELECT\n    `film_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `film_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `film_id`, _ts_ingestion AS load_date, 'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n    UNION ALL\n    SELECT `film_id`, _ts_ingestion AS load_date, 'postgresql_sakila_film' AS record_source\n    FROM debussy_raw.postgresql_sakila_film\n    UNION ALL\n    SELECT `film_id`, _ts_ingestion AS load_date, 'postgresql_sakila_film_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_actor\n    UNION ALL\n    SELECT `film_id`, _ts_ingestion AS load_date, 'postgresql_sakila_film_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_category\n  ) sources\n  WHERE `film_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -731,7 +746,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -752,7 +767,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_inventory"
             },
-            "query": "-- The copies of the films, in the stores.\nSELECT inventory_id, load_date, record_source\nFROM (\n  SELECT\n    inventory_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY inventory_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      inventory_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n    UNION ALL\n    SELECT\n      inventory_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `inventory_id`, load_date, record_source\nFROM (\n  SELECT\n    `inventory_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `inventory_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `inventory_id`, _ts_ingestion AS load_date, 'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n    UNION ALL\n    SELECT `inventory_id`, _ts_ingestion AS load_date, 'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n  ) sources\n  WHERE `inventory_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -791,7 +806,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -812,7 +827,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_payment"
             },
-            "query": "-- The payments.\nSELECT payment_id, load_date, record_source\nFROM (\n  SELECT\n    payment_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY payment_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      payment_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `payment_id`, load_date, record_source\nFROM (\n  SELECT\n    `payment_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `payment_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `payment_id`, _ts_ingestion AS load_date, 'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n  ) sources\n  WHERE `payment_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -851,7 +866,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -872,7 +887,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_rental"
             },
-            "query": "-- The rentals of the stores, and the ones that were paid.\nSELECT rental_id, load_date, record_source\nFROM (\n  SELECT\n    rental_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY rental_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      rental_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n    UNION ALL\n    SELECT\n      rental_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n    WHERE rental_id IS NOT NULL\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `rental_id`, load_date, record_source\nFROM (\n  SELECT\n    `rental_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `rental_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `rental_id`, _ts_ingestion AS load_date, 'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n    UNION ALL\n    SELECT `rental_id`, _ts_ingestion AS load_date, 'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n  ) sources\n  WHERE `rental_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -911,7 +926,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -932,7 +947,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_hub_store"
             },
-            "query": "-- The stores.\nSELECT store_id, load_date, record_source\nFROM (\n  SELECT\n    store_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY store_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      store_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_store' AS record_source\n    FROM debussy_raw.mysql_sakila_store\n    UNION ALL\n    SELECT\n      store_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT `store_id`, load_date, record_source\nFROM (\n  SELECT\n    `store_id`,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY `store_id` ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT `store_id`, _ts_ingestion AS load_date, 'mysql_sakila_store' AS record_source\n    FROM debussy_raw.mysql_sakila_store\n    UNION ALL\n    SELECT `store_id`, _ts_ingestion AS load_date, 'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n  ) sources\n  WHERE `store_id` IS NOT NULL\n) keys_seen\nWHERE seen = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -971,7 +986,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -992,7 +1007,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_customer_address"
             },
-            "query": "-- The address of each customer: the CRM has the customer, and the stores the address.\nSELECT customer_id, address_id, load_date, record_source\nFROM (\n  SELECT\n    customer_id, address_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id, address_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      customer_id, address_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_customer' AS record_source\n    FROM debussy_raw.mssql_sakila_customer\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `customer_id`,\n  `address_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'mssql_sakila_customer' AS record_source\nFROM (\n  SELECT\n    `customer_id`,\n    `address_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `customer_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mssql_sakila_customer\n) loaded\nWHERE `customer_id` IS NOT NULL AND `address_id` IS NOT NULL\nGROUP BY `customer_id`, `address_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1031,7 +1046,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1052,7 +1067,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_film_actor"
             },
-            "query": "-- The actors of each film.\nSELECT film_id, actor_id, load_date, record_source\nFROM (\n  SELECT\n    film_id, actor_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY film_id, actor_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      film_id, actor_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film_actor' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_actor\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `film_id`,\n  `actor_id`,\n  MIN(load_date) AS load_date,\n  'postgresql_sakila_film_actor' AS record_source\nFROM (\n  SELECT\n    `film_id`,\n    `actor_id`,\n    _ts_ingestion AS load_date\n  FROM debussy_raw.postgresql_sakila_film_actor\n) loaded\nWHERE `film_id` IS NOT NULL AND `actor_id` IS NOT NULL\nGROUP BY `film_id`, `actor_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1091,7 +1106,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1112,7 +1127,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_film_category"
             },
-            "query": "-- The category of each film.\nSELECT film_id, category_id, load_date, record_source\nFROM (\n  SELECT\n    film_id, category_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY film_id, category_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      film_id, category_id,\n      _ts_ingestion AS load_date,\n      'postgresql_sakila_film_category' AS record_source\n    FROM debussy_raw.postgresql_sakila_film_category\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `film_id`,\n  `category_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'postgresql_sakila_film_category' AS record_source\nFROM (\n  SELECT\n    `film_id`,\n    `category_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `film_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.postgresql_sakila_film_category\n) loaded\nWHERE `film_id` IS NOT NULL AND `category_id` IS NOT NULL\nGROUP BY `film_id`, `category_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1151,7 +1166,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1172,7 +1187,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_inventory"
             },
-            "query": "-- The film of each copy, and the store that has it.\nSELECT inventory_id, film_id, store_id, load_date, record_source\nFROM (\n  SELECT\n    inventory_id, film_id, store_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY inventory_id, film_id, store_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      inventory_id, film_id, store_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_inventory' AS record_source\n    FROM debussy_raw.mysql_sakila_inventory\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `inventory_id`,\n  `film_id`,\n  `store_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'mysql_sakila_inventory' AS record_source\nFROM (\n  SELECT\n    `inventory_id`,\n    `film_id`,\n    `store_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `inventory_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mysql_sakila_inventory\n) loaded\nWHERE `inventory_id` IS NOT NULL AND `film_id` IS NOT NULL AND `store_id` IS NOT NULL\nGROUP BY `inventory_id`, `film_id`, `store_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1211,7 +1226,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1232,7 +1247,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_payment"
             },
-            "query": "-- The customer of each payment.\nSELECT payment_id, customer_id, load_date, record_source\nFROM (\n  SELECT\n    payment_id, customer_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY payment_id, customer_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      payment_id, customer_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `payment_id`,\n  `customer_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'mssql_sakila_payment' AS record_source\nFROM (\n  SELECT\n    `payment_id`,\n    `customer_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `payment_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mssql_sakila_payment\n) loaded\nWHERE `payment_id` IS NOT NULL AND `customer_id` IS NOT NULL\nGROUP BY `payment_id`, `customer_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1271,7 +1286,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1292,7 +1307,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_payment_rental"
             },
-            "query": "-- The rental that a payment is for: the billing has the payment, and the stores the\n-- rental. A payment may be for none.\nSELECT payment_id, rental_id, load_date, record_source\nFROM (\n  SELECT\n    payment_id, rental_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY payment_id, rental_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      payment_id, rental_id,\n      _ts_ingestion AS load_date,\n      'mssql_sakila_payment' AS record_source\n    FROM debussy_raw.mssql_sakila_payment\n    WHERE rental_id IS NOT NULL\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `payment_id`,\n  `rental_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'mssql_sakila_payment' AS record_source\nFROM (\n  SELECT\n    `payment_id`,\n    `rental_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `payment_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mssql_sakila_payment\n) loaded\nWHERE `payment_id` IS NOT NULL AND `rental_id` IS NOT NULL\nGROUP BY `payment_id`, `rental_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1331,7 +1346,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1352,7 +1367,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_rental"
             },
-            "query": "-- The copy that each rental took, and the customer who took it.\nSELECT rental_id, inventory_id, customer_id, load_date, record_source\nFROM (\n  SELECT\n    rental_id, inventory_id, customer_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY rental_id, inventory_id, customer_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      rental_id, inventory_id, customer_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_rental' AS record_source\n    FROM debussy_raw.mysql_sakila_rental\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `rental_id`,\n  `inventory_id`,\n  `customer_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'mysql_sakila_rental' AS record_source\nFROM (\n  SELECT\n    `rental_id`,\n    `inventory_id`,\n    `customer_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `rental_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mysql_sakila_rental\n) loaded\nWHERE `rental_id` IS NOT NULL AND `inventory_id` IS NOT NULL AND `customer_id` IS NOT NULL\nGROUP BY `rental_id`, `inventory_id`, `customer_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1391,7 +1406,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1412,7 +1427,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_link_store_address"
             },
-            "query": "-- The address of each store.\nSELECT store_id, address_id, load_date, record_source\nFROM (\n  SELECT\n    store_id, address_id,\n    load_date,\n    record_source,\n    ROW_NUMBER() OVER (\n      PARTITION BY store_id, address_id ORDER BY load_date, record_source\n    ) AS seen\n  FROM (\n    SELECT\n      store_id, address_id,\n      _ts_ingestion AS load_date,\n      'mysql_sakila_store' AS record_source\n    FROM debussy_raw.mysql_sakila_store\n  ) sources\n) keys_seen\nWHERE seen = 1\n",
+            "query": "SELECT\n  `store_id`,\n  `address_id`,\n  MIN(load_date) AS load_date,\n  CASE WHEN MIN(from_last) = 1 THEN TRUE ELSE FALSE END AS is_current,\n  'mysql_sakila_store' AS record_source\nFROM (\n  SELECT\n    `store_id`,\n    `address_id`,\n    _ts_ingestion AS load_date,\n    ROW_NUMBER() OVER (\n      PARTITION BY `store_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mysql_sakila_store\n) loaded\nWHERE `store_id` IS NOT NULL AND `address_id` IS NOT NULL\nGROUP BY `store_id`, `address_id`",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1451,7 +1466,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1472,7 +1487,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_ref_city"
             },
-            "query": "-- A reference table: the cities as they are now, with their country. It has no history and\n-- no hub, since nothing but an address refers to it.\nSELECT\n  c.city_id,\n  c.city,\n  n.country\nFROM (\n  SELECT city_id, city, country_id\n  FROM (\n    SELECT\n      city_id, city, country_id,\n      ROW_NUMBER() OVER (\n        PARTITION BY city_id ORDER BY _ts_ingestion DESC, _ts_window_start DESC\n      ) AS version_number\n    FROM debussy_raw.mysql_sakila_city\n  ) versions\n  WHERE version_number = 1\n) c\nLEFT JOIN (\n  SELECT country_id, country\n  FROM (\n    SELECT\n      country_id, country,\n      ROW_NUMBER() OVER (\n        PARTITION BY country_id ORDER BY _ts_ingestion DESC, _ts_window_start DESC\n      ) AS version_number\n    FROM debussy_raw.mysql_sakila_country\n  ) versions\n  WHERE version_number = 1\n) n ON n.country_id = c.country_id\n",
+            "query": "SELECT\n  `city_id`,\n  `city`,\n  `country_id`\nFROM (\n  SELECT\n    `city_id`,\n    `city`,\n    `country_id`,\n    ROW_NUMBER() OVER (\n      PARTITION BY `city_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mysql_sakila_city\n  WHERE `city_id` IS NOT NULL\n) versions\nWHERE from_last = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1486,6 +1501,66 @@
       "trigger_rule": "all_success",
       "upstream": [
         "TransformationMovement_ref_city.StartPhrase.StartMotif.log_input"
+      ]
+    },
+    "TransformationMovement_ref_country.EndPhrase.EndMotif": {
+      "operator": "airflow.providers.standard.operators.empty.EmptyOperator",
+      "task_group": "TransformationMovement_ref_country.EndPhrase",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_ref_country.WarehouseTransformationPhrase.run_query"
+      ]
+    },
+    "TransformationMovement_ref_country.StartPhrase.StartMotif.begin_dag": {
+      "operator": "debussy.orchestrator.airflow.operators.lifecycle.StartOperator",
+      "task_group": "TransformationMovement_ref_country.StartPhrase.StartMotif",
+      "templated_fields": {},
+      "trigger_rule": "all_success",
+      "upstream": []
+    },
+    "TransformationMovement_ref_country.StartPhrase.StartMotif.log_input": {
+      "operator": "airflow.providers.standard.operators.python.PythonOperator",
+      "python_callable": "<callable debussy.core.lifecycle.log_input>",
+      "task_group": "TransformationMovement_ref_country.StartPhrase.StartMotif",
+      "templated_fields": {
+        "op_args": [],
+        "op_kwargs": {
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
+        },
+        "templates_dict": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_ref_country.StartPhrase.StartMotif.begin_dag"
+      ]
+    },
+    "TransformationMovement_ref_country.WarehouseTransformationPhrase.run_query": {
+      "operator": "debussy.orchestrator.airflow.integrations.gcp.BigQueryInsertJobOperator",
+      "task_group": "TransformationMovement_ref_country.WarehouseTransformationPhrase",
+      "templated_fields": {
+        "configuration": {
+          "query": {
+            "createDisposition": "CREATE_IF_NEEDED",
+            "destinationTable": {
+              "datasetId": "debussy_trusted",
+              "projectId": "my-gcp-project",
+              "tableId": "sakila_ref_country"
+            },
+            "query": "SELECT\n  `country_id`,\n  `country`\nFROM (\n  SELECT\n    `country_id`,\n    `country`,\n    ROW_NUMBER() OVER (\n      PARTITION BY `country_id`\n      ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END DESC, `last_update` DESC, _ts_ingestion DESC, _ts_window_start DESC, _hash_key DESC\n    ) AS from_last\n  FROM debussy_raw.mysql_sakila_country\n  WHERE `country_id` IS NOT NULL\n) versions\nWHERE from_last = 1",
+            "timePartitioning": null,
+            "useLegacySql": false,
+            "writeDisposition": "WRITE_TRUNCATE"
+          }
+        },
+        "gcp_conn_id": "google_cloud_debussy",
+        "impersonation_chain": null,
+        "job_id": null,
+        "project_id": null
+      },
+      "trigger_rule": "all_success",
+      "upstream": [
+        "TransformationMovement_ref_country.StartPhrase.StartMotif.log_input"
       ]
     },
     "TransformationMovement_sat_actor.EndPhrase.EndMotif": {
@@ -1511,7 +1586,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1532,7 +1607,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_actor"
             },
-            "query": "-- Every version of an actor. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  actor_id,\n  load_date,\n  first_name,\n  last_name,\n  source_updated_at,\n  'postgresql_sakila_actor' AS record_source\nFROM (\n  SELECT\n    actor_id,\n    _ts_ingestion AS load_date,\n    first_name,\n    last_name,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY actor_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.postgresql_sakila_actor\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `actor_id`,\n  load_date,\n  source_updated_at,\n  `first_name`,\n  `last_name`,\n  ROW_NUMBER() OVER (PARTITION BY `actor_id` ORDER BY load_number) AS version_number,\n  'postgresql_sakila_actor' AS record_source\nFROM (\n  SELECT\n    `actor_id`,\n    load_date,\n    source_updated_at,\n    `first_name`,\n    `last_name`,\n    load_number,\n    LAG(`first_name`) OVER (PARTITION BY `actor_id` ORDER BY load_number) AS _before_1,\n    LAG(`last_name`) OVER (PARTITION BY `actor_id` ORDER BY load_number) AS _before_2\n  FROM (\n    SELECT\n      `actor_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `first_name`,\n      `last_name`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `actor_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.postgresql_sakila_actor\n  ) loaded\n  WHERE `actor_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`first_name` = _before_1 OR (`first_name` IS NULL AND _before_1 IS NULL))\n    AND (`last_name` = _before_2 OR (`last_name` IS NULL AND _before_2 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1571,7 +1646,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1592,7 +1667,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_address"
             },
-            "query": "-- Every version of an address. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  address_id,\n  load_date,\n  address,\n  district,\n  city_id,\n  source_updated_at,\n  'mysql_sakila_address' AS record_source\nFROM (\n  SELECT\n    address_id,\n    _ts_ingestion AS load_date,\n    address,\n    district,\n    city_id,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY address_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.mysql_sakila_address\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `address_id`,\n  load_date,\n  source_updated_at,\n  `address`,\n  `district`,\n  `city_id`,\n  ROW_NUMBER() OVER (PARTITION BY `address_id` ORDER BY load_number) AS version_number,\n  'mysql_sakila_address' AS record_source\nFROM (\n  SELECT\n    `address_id`,\n    load_date,\n    source_updated_at,\n    `address`,\n    `district`,\n    `city_id`,\n    load_number,\n    LAG(`address`) OVER (PARTITION BY `address_id` ORDER BY load_number) AS _before_1,\n    LAG(`district`) OVER (PARTITION BY `address_id` ORDER BY load_number) AS _before_2,\n    LAG(`city_id`) OVER (PARTITION BY `address_id` ORDER BY load_number) AS _before_3\n  FROM (\n    SELECT\n      `address_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `address`,\n      `district`,\n      `city_id`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `address_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.mysql_sakila_address\n  ) loaded\n  WHERE `address_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`address` = _before_1 OR (`address` IS NULL AND _before_1 IS NULL))\n    AND (`district` = _before_2 OR (`district` IS NULL AND _before_2 IS NULL))\n    AND (`city_id` = _before_3 OR (`city_id` IS NULL AND _before_3 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1631,7 +1706,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1652,7 +1727,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_category"
             },
-            "query": "-- Every version of a category. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  category_id,\n  load_date,\n  name,\n  source_updated_at,\n  'postgresql_sakila_category' AS record_source\nFROM (\n  SELECT\n    category_id,\n    _ts_ingestion AS load_date,\n    name,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY category_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.postgresql_sakila_category\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `category_id`,\n  load_date,\n  source_updated_at,\n  `name`,\n  ROW_NUMBER() OVER (PARTITION BY `category_id` ORDER BY load_number) AS version_number,\n  'postgresql_sakila_category' AS record_source\nFROM (\n  SELECT\n    `category_id`,\n    load_date,\n    source_updated_at,\n    `name`,\n    load_number,\n    LAG(`name`) OVER (PARTITION BY `category_id` ORDER BY load_number) AS _before_1\n  FROM (\n    SELECT\n      `category_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `name`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `category_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.postgresql_sakila_category\n  ) loaded\n  WHERE `category_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`name` = _before_1 OR (`name` IS NULL AND _before_1 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1691,7 +1766,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1712,7 +1787,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_customer_crm"
             },
-            "query": "-- Every version of what the CRM says about a customer. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  customer_id,\n  load_date,\n  first_name,\n  last_name,\n  email,\n  active,\n  source_updated_at,\n  'mssql_sakila_customer' AS record_source\nFROM (\n  SELECT\n    customer_id,\n    _ts_ingestion AS load_date,\n    first_name,\n    last_name,\n    email,\n    active,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.mssql_sakila_customer\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `customer_id`,\n  load_date,\n  source_updated_at,\n  `first_name`,\n  `last_name`,\n  `email`,\n  `active`,\n  ROW_NUMBER() OVER (PARTITION BY `customer_id` ORDER BY load_number) AS version_number,\n  'mssql_sakila_customer' AS record_source\nFROM (\n  SELECT\n    `customer_id`,\n    load_date,\n    source_updated_at,\n    `first_name`,\n    `last_name`,\n    `email`,\n    `active`,\n    load_number,\n    LAG(`first_name`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_1,\n    LAG(`last_name`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_2,\n    LAG(`email`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_3,\n    LAG(`active`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_4\n  FROM (\n    SELECT\n      `customer_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `first_name`,\n      `last_name`,\n      `email`,\n      `active`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `customer_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.mssql_sakila_customer\n  ) loaded\n  WHERE `customer_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`first_name` = _before_1 OR (`first_name` IS NULL AND _before_1 IS NULL))\n    AND (`last_name` = _before_2 OR (`last_name` IS NULL AND _before_2 IS NULL))\n    AND (`email` = _before_3 OR (`email` IS NULL AND _before_3 IS NULL))\n    AND (`active` = _before_4 OR (`active` IS NULL AND _before_4 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1751,7 +1826,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1772,7 +1847,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_customer_store"
             },
-            "query": "-- Every version of what the stores say about a customer. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  customer_id,\n  load_date,\n  first_name,\n  last_name,\n  email,\n  active,\n  source_updated_at,\n  'mysql_sakila_customer' AS record_source\nFROM (\n  SELECT\n    customer_id,\n    _ts_ingestion AS load_date,\n    first_name,\n    last_name,\n    email,\n    active,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.mysql_sakila_customer\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `customer_id`,\n  load_date,\n  source_updated_at,\n  `first_name`,\n  `last_name`,\n  `email`,\n  `active`,\n  ROW_NUMBER() OVER (PARTITION BY `customer_id` ORDER BY load_number) AS version_number,\n  'mysql_sakila_customer' AS record_source\nFROM (\n  SELECT\n    `customer_id`,\n    load_date,\n    source_updated_at,\n    `first_name`,\n    `last_name`,\n    `email`,\n    `active`,\n    load_number,\n    LAG(`first_name`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_1,\n    LAG(`last_name`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_2,\n    LAG(`email`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_3,\n    LAG(`active`) OVER (PARTITION BY `customer_id` ORDER BY load_number) AS _before_4\n  FROM (\n    SELECT\n      `customer_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `first_name`,\n      `last_name`,\n      `email`,\n      `active`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `customer_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.mysql_sakila_customer\n  ) loaded\n  WHERE `customer_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`first_name` = _before_1 OR (`first_name` IS NULL AND _before_1 IS NULL))\n    AND (`last_name` = _before_2 OR (`last_name` IS NULL AND _before_2 IS NULL))\n    AND (`email` = _before_3 OR (`email` IS NULL AND _before_3 IS NULL))\n    AND (`active` = _before_4 OR (`active` IS NULL AND _before_4 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1811,7 +1886,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1832,7 +1907,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_film"
             },
-            "query": "-- Every version of a film. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  film_id,\n  load_date,\n  title,\n  rating,\n  rental_rate,\n  source_updated_at,\n  'postgresql_sakila_film' AS record_source\nFROM (\n  SELECT\n    film_id,\n    _ts_ingestion AS load_date,\n    title,\n    rating,\n    rental_rate,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY film_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.postgresql_sakila_film\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `film_id`,\n  load_date,\n  source_updated_at,\n  `title`,\n  `rating`,\n  `rental_rate`,\n  ROW_NUMBER() OVER (PARTITION BY `film_id` ORDER BY load_number) AS version_number,\n  'postgresql_sakila_film' AS record_source\nFROM (\n  SELECT\n    `film_id`,\n    load_date,\n    source_updated_at,\n    `title`,\n    `rating`,\n    `rental_rate`,\n    load_number,\n    LAG(`title`) OVER (PARTITION BY `film_id` ORDER BY load_number) AS _before_1,\n    LAG(`rating`) OVER (PARTITION BY `film_id` ORDER BY load_number) AS _before_2,\n    LAG(`rental_rate`) OVER (PARTITION BY `film_id` ORDER BY load_number) AS _before_3\n  FROM (\n    SELECT\n      `film_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `title`,\n      `rating`,\n      `rental_rate`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `film_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.postgresql_sakila_film\n  ) loaded\n  WHERE `film_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`title` = _before_1 OR (`title` IS NULL AND _before_1 IS NULL))\n    AND (`rating` = _before_2 OR (`rating` IS NULL AND _before_2 IS NULL))\n    AND (`rental_rate` = _before_3 OR (`rental_rate` IS NULL AND _before_3 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1871,7 +1946,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1892,7 +1967,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_payment"
             },
-            "query": "-- Every version of a payment. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  payment_id,\n  load_date,\n  amount,\n  payment_date,\n  source_updated_at,\n  'mssql_sakila_payment' AS record_source\nFROM (\n  SELECT\n    payment_id,\n    _ts_ingestion AS load_date,\n    amount,\n    payment_date,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY payment_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.mssql_sakila_payment\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `payment_id`,\n  load_date,\n  source_updated_at,\n  `amount`,\n  `payment_date`,\n  ROW_NUMBER() OVER (PARTITION BY `payment_id` ORDER BY load_number) AS version_number,\n  'mssql_sakila_payment' AS record_source\nFROM (\n  SELECT\n    `payment_id`,\n    load_date,\n    source_updated_at,\n    `amount`,\n    `payment_date`,\n    load_number,\n    LAG(`amount`) OVER (PARTITION BY `payment_id` ORDER BY load_number) AS _before_1,\n    LAG(`payment_date`) OVER (PARTITION BY `payment_id` ORDER BY load_number) AS _before_2\n  FROM (\n    SELECT\n      `payment_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `amount`,\n      `payment_date`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `payment_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.mssql_sakila_payment\n  ) loaded\n  WHERE `payment_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`amount` = _before_1 OR (`amount` IS NULL AND _before_1 IS NULL))\n    AND (`payment_date` = _before_2 OR (`payment_date` IS NULL AND _before_2 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"
@@ -1931,7 +2006,7 @@
       "templated_fields": {
         "op_args": [],
         "op_kwargs": {
-          "config": "<config ConfigSqlTransformation name=sakila_data_vault>"
+          "config": "<config ConfigDataVault name=sakila_data_vault>"
         },
         "templates_dict": null
       },
@@ -1952,7 +2027,7 @@
               "projectId": "my-gcp-project",
               "tableId": "sakila_sat_rental"
             },
-            "query": "-- Every version of a rental. A version that was loaded twice has the\n-- same _hash_key.\nSELECT\n  rental_id,\n  load_date,\n  rental_date,\n  return_date,\n  source_updated_at,\n  'mysql_sakila_rental' AS record_source\nFROM (\n  SELECT\n    rental_id,\n    _ts_ingestion AS load_date,\n    rental_date,\n    return_date,\n    last_update AS source_updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY rental_id, _hash_key ORDER BY _ts_ingestion\n    ) AS seen\n  FROM debussy_raw.mysql_sakila_rental\n) versions\nWHERE seen = 1\n",
+            "query": "SELECT\n  `rental_id`,\n  load_date,\n  source_updated_at,\n  `rental_date`,\n  `return_date`,\n  ROW_NUMBER() OVER (PARTITION BY `rental_id` ORDER BY load_number) AS version_number,\n  'mysql_sakila_rental' AS record_source\nFROM (\n  SELECT\n    `rental_id`,\n    load_date,\n    source_updated_at,\n    `rental_date`,\n    `return_date`,\n    load_number,\n    LAG(`rental_date`) OVER (PARTITION BY `rental_id` ORDER BY load_number) AS _before_1,\n    LAG(`return_date`) OVER (PARTITION BY `rental_id` ORDER BY load_number) AS _before_2\n  FROM (\n    SELECT\n      `rental_id`,\n      _ts_ingestion AS load_date,\n      `last_update` AS source_updated_at,\n      `rental_date`,\n      `return_date`,\n      ROW_NUMBER() OVER (\n        PARTITION BY `rental_id`\n        ORDER BY CASE WHEN `last_update` IS NULL THEN 0 ELSE 1 END, `last_update`, _ts_ingestion, _ts_window_start, _hash_key\n      ) AS load_number\n    FROM debussy_raw.mysql_sakila_rental\n  ) loaded\n  WHERE `rental_id` IS NOT NULL\n) compared\nWHERE load_number = 1\n  OR CASE WHEN (`rental_date` = _before_1 OR (`rental_date` IS NULL AND _before_1 IS NULL))\n    AND (`return_date` = _before_2 OR (`return_date` IS NULL AND _before_2 IS NULL))\n    THEN 0 ELSE 1 END = 1",
             "timePartitioning": null,
             "useLegacySql": false,
             "writeDisposition": "WRITE_TRUNCATE"

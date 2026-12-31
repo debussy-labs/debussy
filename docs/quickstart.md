@@ -44,6 +44,7 @@ debussy plan $PIPELINE --env environment.yaml                    # text (default
 debussy plan $PIPELINE --env environment.yaml --format tree      # the movements, phrases and motifs as a tree
 debussy plan $PIPELINE --env environment.yaml --format mermaid   # a graph for Mermaid (GitHub, VS Code, the wiki)
 debussy plan $PIPELINE --env environment.yaml --format dot | dot -Tsvg -o plan.svg   # a graph for Graphviz
+debussy plan $PIPELINE --env environment.yaml --format sql       # the queries that write tables from others in the warehouse, if it has any
 debussy plan $PIPELINE --env environment.yaml --format json      # the whole plan as data, for scripts (also --json)
 ```
 

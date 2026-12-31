@@ -24,7 +24,7 @@ debussy schema check pipelines/shop_orders/composition.yaml [--json]
 debussy init environment.yaml
 debussy env check [--json]
 debussy env create
-debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot]
+debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot|sql]
 debussy validate pipelines/sales.yaml [--json]
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
 debussy run pipelines/sales.yaml --local
@@ -35,7 +35,7 @@ debussy migrate dags/ [--write] [--check] [--diff]
 - `schema generate` and `schema check` keep an ingestion's table definitions in step with the source: see [Table definitions from the source](#table-definitions-from-the-source).
 - `init` writes a new environment file alone. It asks for the platform (`gcp`, `aws`, `azure`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
 - `env check` lists the buckets and warehouse schemas the environment names, and the Spark engine's job files, credentials folder and its expiry rule (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
-- `plan` prints the tasks in the order they run, with their actions and dependencies. `--format` picks another view: `json` (the plan as data, also `--json`), `tree` (the movements, phrases and motifs as a tree in the terminal, tasks numbered in run order; `after` shows only when a task does not simply follow the line above it), `mermaid` (a flowchart that GitHub, the wiki and VS Code draw: paste it in a ```` ```mermaid ```` block) or `dot` (for Graphviz: `debussy plan pipelines/sales.yaml --format dot | dot -Tsvg -o plan.svg`).
+- `plan` prints the tasks in the order they run, with their actions and dependencies. `--format` picks another view: `json` (the plan as data, also `--json`), `tree` (the movements, phrases and motifs as a tree in the terminal, tasks numbered in run order; `after` shows only when a task does not simply follow the line above it), `mermaid` (a flowchart that GitHub, the wiki and VS Code draw: paste it in a ```` ```mermaid ```` block) or `dot` (for Graphviz: `debussy plan pipelines/sales.yaml --format dot | dot -Tsvg -o plan.svg`), or `sql` (the query of each table that the pipeline writes from the warehouse, such as the ones Debussy writes for a [data vault](#data-vaults)).
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
 - `migrate` rewrites a Debussy 1.x project, or files of a 2.0 pre-release, for 2.0: pipeline YAML files (`composition_type` from their DAG file, `dag_parameters` to `pipeline`, Airflow 3 template names, `DEBUSSY__` variables, the movements key to `movements`, the engine keys (and `dataproc_config`) to `engine`, the source keys to `source`, the top-level `description` into `pipeline`), environment files in the flat layout, and the `airflow_easy_setup` DAG files, replaced by one `load_dags` file (`debussy_dags.py`). It edits the YAML as text, so comments stay. Without `--write` it changes nothing and prints what it would do, `--diff` adds a diff, and `--check` exits with 1 when something would change. It lists what is left by hand (custom code that imports `debussy_concert`, template names with no exact replacement). `--dags-folder` is the folder that `${DEBUSSY_CONCERT__DAGS_FOLDER}` stood for, by default the folder given. See the [migration guide](migration.md).
@@ -532,9 +532,65 @@ For a surrogate key, use a hash of the natural key: a sequential number may chan
 Two examples go from the raw tables to a dimensional model, with SQL written for DuckDB, BigQuery and Actian; CI runs them on DuckDB, on both orchestrators:
 
 - **One source**: [`retail_star_schema`](../examples/data_transformation/retail_star_schema) cleans the tables of a shop in the trusted dataset, and joins them into a star schema in the refined one.
-- **Several sources to reconcile**: [`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a data vault in the trusted dataset, and [`sakila_star_schema`](../examples/sakila_company/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history. Both are part of [`sakila_company`](../examples/sakila_company), which goes from the three databases to the star schema and back to the CRM.
+- **Several sources to reconcile**: [`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault) joins the stores in MySQL, the film catalog in PostgreSQL and the CRM and billing in SQL Server into a [data vault](#data-vaults) in the trusted dataset, with no SQL, and [`sakila_star_schema`](../examples/sakila_company/data_transformation/sakila_star_schema) reads only the vault. A vault is built again on every run from the raw tables, which keep the history. Both are part of [`sakila_company`](../examples/sakila_company), which goes from the three databases to the star schema and back to the CRM.
 
 [`debussy new pipeline --type sql_transformation`](#debussy-new-pipeline-id) writes a first version from the raw tables of an ingestion.
+
+## Data vaults
+
+A `data_vault` pipeline declares a data vault, and Debussy writes its SQL: which raw tables have which business keys, how the keys relate, and what each source says about them. It becomes the movements of a [`sql_transformation`](#sql-transformations), one for each table, so it runs on every warehouse, locally and on Airflow, with no dbt and nothing else to install ([ADR-0054](adr/0054-models-are-declared-and-debussy-writes-their-sql.md)). Its keys are provisional in 2.0: a minor release may change them.
+
+Use one when several systems know the same customers or products and have to be reconciled, or when you need the history of what each one said. For a single source, a star schema alone is simpler.
+
+```yaml
+composition_type: data_vault
+name: shop_data_vault
+pipeline: {id: shop_data_vault, schedule: "@daily", start_date: {year: 2026, month: 1, day: 1}}
+prefix: shop_
+updated_at: updated_at
+sources:
+  crm_customer: {keys: {customer: id, address: address_id}}
+  store_sale: {keys: {sale: sale_id, customer: client_code}}
+  store_country: {}
+links:
+  sale: {from: store_sale, keys: [sale, customer], driving: [sale]}
+  customer_address: {from: crm_customer, keys: [customer, address], driving: [customer]}
+satellites:
+  customer: {from: crm_customer, key: customer, columns: [name, email]}
+  sale: {from: store_sale, key: sale, columns: {total: amount, sold_at: created_at}}
+reference_tables:
+  country: {from: store_country, key: code, columns: [name]}
+```
+
+| Key | What it is |
+| --- | --- |
+| `sources` | The raw tables, by name. `keys` maps each business key to its column in that table. `updated_at` is the one of that table, or `null` for none |
+| `links` | Keys that relate, two or more, `from` a source that has them. `driving` names the keys that have one of the others at a time: a sale has one customer. Without it, all the combinations are valid, as between films and actors |
+| `satellites` | What a source says about a `key`, or about the keys of a `link`. `columns` is a list, or `{new name: column}` |
+| `reference_tables` | Codes and their descriptions, as they are now |
+| `updated_at` | Optional: the column with the source's time of each version of a row, in every source |
+| `table_definitions` | Optional: the folder of the raw tables' definitions, or a list of folders, relative to the pipeline's. `debussy validate` then refuses a column that a table does not have |
+| `prefix`, `dataset` | Optional: how the names of the tables begin, and their dataset (`DEBUSSY__TRUSTED_DATASET` by default) |
+
+Debussy writes these tables. The column of a key is its name with `_id`, such as `customer_id`:
+
+| Table | Rows | Columns besides the keys |
+| --- | --- | --- |
+| `hub_<key>` | One for each value of the key, from every source that has it | `load_date` and `record_source` of the first time it was seen |
+| `link_<name>` | One for each combination of its keys | `load_date` of the first time, `record_source` and, with `driving`, `is_current`: the combination that the driving keys have now |
+| `sat_<name>` | One for each change of its columns | The columns, `version_number` from 1, `load_date`, `source_updated_at` (with an `updated_at`) and `record_source` |
+| `ref_<name>` | One for each code | The columns |
+
+- **Hubs are not declared**: a key that a source has is a hub. The same key in two sources must be the same number or code for the same thing.
+- **A key has one column.** Keys made of several columns are not supported yet: join them in one with a `sql_transformation` first.
+- **The versions are ordered** by `updated_at` when there is one, then by when they were loaded, so loading an old day again does not make its rows the newest. A value that goes back to what it was is a new version. A row with no `updated_at` is older than the ones that have it.
+- **A row whose key is null is left out**, of a link too when one of its keys is null: a sale with no customer has no row in the link.
+- **A run builds everything again** from the raw tables, which have to keep the history (`_ts_ingestion` is their load time). It does not notice the rows that were deleted in the source.
+- **The keys are the ones of the sources, not hashes**, so the tables join with no function.
+- A mistake in the YAML, such as a link with a key that its source does not have, fails in `debussy validate`, and the message says where it is.
+- `debussy plan <pipeline> --format sql` prints the SQL. For a table that the model cannot describe, add a `sql_transformation` that reads the vault.
+
+[`sakila_data_vault`](../examples/sakila_company/data_transformation/sakila_data_vault) is a whole one, from three systems, with rows to try it on DuckDB.
 
 ## dbt transformations
 

@@ -8,63 +8,23 @@ SELECT
   i.store_id,
   CAST(s.payment_date AS DATE) AS payment_day,
   s.amount
-FROM (
-  SELECT payment_id, customer_id
-  FROM (
-    SELECT
-      payment_id, customer_id,
-      ROW_NUMBER() OVER (
-        PARTITION BY payment_id ORDER BY load_date DESC, customer_id
-      ) AS version_number
-    FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment
-  ) versions
-  WHERE version_number = 1
-) p
+FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment p
 JOIN (
   SELECT payment_id, amount, payment_date
   FROM (
     SELECT
       payment_id, amount, payment_date,
       ROW_NUMBER() OVER (
-        PARTITION BY payment_id ORDER BY load_date DESC, source_updated_at DESC
-      ) AS version_number
+        PARTITION BY payment_id ORDER BY version_number DESC
+      ) AS from_last
     FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_payment
   ) versions
-  WHERE version_number = 1
+  WHERE from_last = 1
 ) s ON s.payment_id = p.payment_id
-LEFT JOIN (
-  SELECT payment_id, rental_id
-  FROM (
-    SELECT
-      payment_id, rental_id,
-      ROW_NUMBER() OVER (
-        PARTITION BY payment_id ORDER BY load_date DESC, rental_id
-      ) AS version_number
-    FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment_rental
-  ) versions
-  WHERE version_number = 1
-) pr ON pr.payment_id = p.payment_id
-LEFT JOIN (
-  SELECT rental_id, inventory_id
-  FROM (
-    SELECT
-      rental_id, inventory_id,
-      ROW_NUMBER() OVER (
-        PARTITION BY rental_id ORDER BY load_date DESC, inventory_id
-      ) AS version_number
-    FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_link_rental
-  ) versions
-  WHERE version_number = 1
-) r ON r.rental_id = pr.rental_id
-LEFT JOIN (
-  SELECT inventory_id, film_id, store_id
-  FROM (
-    SELECT
-      inventory_id, film_id, store_id,
-      ROW_NUMBER() OVER (
-        PARTITION BY inventory_id ORDER BY load_date DESC, film_id, store_id
-      ) AS version_number
-    FROM ${DEBUSSY__TRUSTED_DATASET}.sakila_link_inventory
-  ) versions
-  WHERE version_number = 1
-) i ON i.inventory_id = r.inventory_id
+LEFT JOIN ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment_rental pr
+  ON pr.payment_id = p.payment_id AND pr.is_current = TRUE
+LEFT JOIN ${DEBUSSY__TRUSTED_DATASET}.sakila_link_rental r
+  ON r.rental_id = pr.rental_id AND r.is_current = TRUE
+LEFT JOIN ${DEBUSSY__TRUSTED_DATASET}.sakila_link_inventory i
+  ON i.inventory_id = r.inventory_id AND i.is_current = TRUE
+WHERE p.is_current = TRUE

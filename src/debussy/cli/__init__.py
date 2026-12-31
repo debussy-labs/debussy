@@ -1,7 +1,7 @@
 """The ``debussy`` command: validate, plan and run pipelines locally.
 
     debussy validate pipelines/sales.yaml [--json]
-    debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot]
+    debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot|sql]
     debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
     debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
     debussy run pipelines/sales.yaml --local
@@ -195,7 +195,8 @@ def make_parser() -> argparse.ArgumentParser:
         "  json     the plan as data\n"
         "  tree     the movements, phrases and tasks as a tree\n"
         "  mermaid  a graph for Mermaid (GitHub, VS Code)\n"
-        "  dot      a graph for Graphviz (dot -Tsvg)",
+        "  dot      a graph for Graphviz (dot -Tsvg)\n"
+        "  sql      the query of each task that has one",
     )
     plan.add_argument(
         "--json",

@@ -1,11 +1,10 @@
-# A data vault that reconciles three systems of one company, with SQL alone: the stores in
+# A data vault that reconciles three systems of one company, with no SQL: the stores in
 # MySQL, the film catalog in PostgreSQL, the CRM and the billing in SQL Server. The vault
-# joins them by their keys, in the trusted dataset, and sakila_star_schema reads only the
-# vault. README.md in this folder runs it, with no database:
+# joins them by their keys, in the trusted dataset, and ../sakila_star_schema reads only
+# the vault. See README.md in this folder:
 #
-#   cd examples/sakila_company
-#   debussy run data_transformation/sakila_data_vault/composition.yaml --local
-composition_type: sql_transformation
+#   debussy run examples/sakila_company/data_transformation/sakila_data_vault/composition.yaml --local
+composition_type: data_vault
 name: sakila_data_vault
 pipeline:
   id: sakila_data_vault
@@ -21,86 +20,74 @@ pipeline:
   airflow:
     catchup: false
     default_args: {owner: debussy}
-movements:
-  # Hubs: the keys, from every source that has them.
-  - name: hub_film
-    query_file: sql/hub_film.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_film
-  - name: hub_actor
-    query_file: sql/hub_actor.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_actor
-  - name: hub_category
-    query_file: sql/hub_category.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_category
-  - name: hub_store
-    query_file: sql/hub_store.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_store
-  - name: hub_inventory
-    query_file: sql/hub_inventory.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_inventory
-  - name: hub_address
-    query_file: sql/hub_address.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_address
-  - name: hub_customer
-    query_file: sql/hub_customer.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_customer
-  - name: hub_rental
-    query_file: sql/hub_rental.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_rental
-  - name: hub_payment
-    query_file: sql/hub_payment.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_hub_payment
-  # Links: how the keys relate.
-  - name: link_film_actor
-    query_file: sql/link_film_actor.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_film_actor
-  - name: link_film_category
-    query_file: sql/link_film_category.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_film_category
-  - name: link_inventory
-    query_file: sql/link_inventory.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_inventory
-  - name: link_store_address
-    query_file: sql/link_store_address.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_store_address
-  - name: link_customer_address
-    query_file: sql/link_customer_address.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_customer_address
-  - name: link_rental
-    query_file: sql/link_rental.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_rental
-  - name: link_payment
-    query_file: sql/link_payment.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment
-  - name: link_payment_rental
-    query_file: sql/link_payment_rental.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_link_payment_rental
-  # Satellites: what each source says about a key, with its history.
-  - name: sat_film
-    query_file: sql/sat_film.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_film
-  - name: sat_actor
-    query_file: sql/sat_actor.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_actor
-  - name: sat_category
-    query_file: sql/sat_category.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_category
-  - name: sat_address
-    query_file: sql/sat_address.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_address
-  - name: sat_customer_crm
-    query_file: sql/sat_customer_crm.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_customer_crm
-  - name: sat_customer_store
-    query_file: sql/sat_customer_store.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_customer_store
-  - name: sat_rental
-    query_file: sql/sat_rental.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_rental
-  - name: sat_payment
-    query_file: sql/sat_payment.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_sat_payment
-  # Reference tables: codes, as they are now.
-  - name: ref_city
-    query_file: sql/ref_city.sql
-    destination_table: ${DEBUSSY__TRUSTED_DATASET}.sakila_ref_city
+prefix: sakila_
+# The source's time of each version of a row, in every raw table.
+updated_at: last_update
+# The definitions of the raw tables: debussy validate checks every column against them.
+table_definitions:
+  - ../../data_ingestion/sakila_store_ingestion/table_schemas
+  - ../../data_ingestion/sakila_catalog_ingestion/table_schemas
+  - ../../data_ingestion/sakila_crm_ingestion/table_schemas
+
+# The raw tables, and the business keys that each one has. There is a hub for each key,
+# with its values from every table that has it.
+sources:
+  # The stores.
+  mysql_sakila_store: {keys: {store: store_id, address: address_id}}
+  mysql_sakila_inventory: {keys: {inventory: inventory_id, film: film_id, store: store_id}}
+  mysql_sakila_address: {keys: {address: address_id}}
+  mysql_sakila_customer: {keys: {customer: customer_id}}
+  mysql_sakila_rental:
+    keys: {rental: rental_id, inventory: inventory_id, customer: customer_id}
+  mysql_sakila_city: {}
+  mysql_sakila_country: {}
+  # The film catalog.
+  postgresql_sakila_film: {keys: {film: film_id}}
+  postgresql_sakila_actor: {keys: {actor: actor_id}}
+  postgresql_sakila_category: {keys: {category: category_id}}
+  postgresql_sakila_film_actor: {keys: {film: film_id, actor: actor_id}}
+  postgresql_sakila_film_category: {keys: {film: film_id, category: category_id}}
+  # The CRM and the billing.
+  mssql_sakila_customer: {keys: {customer: customer_id, address: address_id}}
+  mssql_sakila_payment:
+    keys: {payment: payment_id, customer: customer_id, rental: rental_id}
+
+# How the keys relate. The driving key has one of the others at a time: a payment is of one
+# customer. A film has many actors, so that link has none.
+links:
+  film_actor: {from: postgresql_sakila_film_actor, keys: [film, actor]}
+  film_category:
+    {from: postgresql_sakila_film_category, keys: [film, category], driving: [film]}
+  inventory:
+    {from: mysql_sakila_inventory, keys: [inventory, film, store], driving: [inventory]}
+  store_address: {from: mysql_sakila_store, keys: [store, address], driving: [store]}
+  customer_address:
+    {from: mssql_sakila_customer, keys: [customer, address], driving: [customer]}
+  rental: {from: mysql_sakila_rental, keys: [rental, inventory, customer], driving: [rental]}
+  payment: {from: mssql_sakila_payment, keys: [payment, customer], driving: [payment]}
+  # Joins the billing to the stores.
+  payment_rental: {from: mssql_sakila_payment, keys: [payment, rental], driving: [payment]}
+
+# What each source says about a key, with its history. The customer has two: the vault keeps
+# both, and the star schema chooses.
+satellites:
+  film:
+    {from: postgresql_sakila_film, key: film, columns: [title, rating, rental_rate]}
+  actor: {from: postgresql_sakila_actor, key: actor, columns: [first_name, last_name]}
+  category: {from: postgresql_sakila_category, key: category, columns: [name]}
+  address: {from: mysql_sakila_address, key: address, columns: [address, district, city_id]}
+  customer_crm:
+    from: mssql_sakila_customer
+    key: customer
+    columns: [first_name, last_name, email, active]
+  customer_store:
+    from: mysql_sakila_customer
+    key: customer
+    columns: [first_name, last_name, email, active]
+  rental: {from: mysql_sakila_rental, key: rental, columns: [rental_date, return_date]}
+  payment: {from: mssql_sakila_payment, key: payment, columns: [amount, payment_date]}
+
+# Codes, as they are now, with no history.
+reference_tables:
+  city: {from: mysql_sakila_city, key: city_id, columns: [city, country_id]}
+  country: {from: mysql_sakila_country, key: country_id, columns: [country]}

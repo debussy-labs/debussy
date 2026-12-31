@@ -22,4 +22,4 @@ GROUP BY f.category, s.country
 
 The actors are in the vault and not here: a vault keeps what the sources have, and each star schema takes what it needs.
 
-A satellite keeps every version, and these tables read the last one. For a dimension with its history, read every version of the satellite, and end each one where the next begins, with `LEAD(load_date) OVER (PARTITION BY film_id ORDER BY load_date)`.
+A satellite keeps every version, and these tables read the last one. For a dimension with its history, read every version of the satellite, and end each one where the next begins, with `LEAD(load_date) OVER (PARTITION BY film_id ORDER BY version_number)`.

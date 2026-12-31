@@ -1,6 +1,6 @@
 # A data vault from three systems, then a star schema
 
-Two `sql_transformation` pipelines of [`sakila_company`](../../README.md), for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
+A `data_vault` and a `sql_transformation` of [`sakila_company`](../../README.md), for a DVD rental company whose data is spread over three systems. Each one has its part of the [sakila](https://dev.mysql.com/doc/sakila/en/) sample database:
 
 | System | Database | Its tables | Ingestion |
 | --- | --- | --- | --- |
@@ -24,10 +24,19 @@ The revenue of a film in a store needs all three: the amount is in the billing, 
 
 ## The model
 
+[`composition.yaml`](composition.yaml) declares it, with no SQL: the keys that each raw table has, how they relate, and the columns to keep. Debussy writes the SQL of the 27 tables. To read it, from the root of the repository:
+
+```bash
+debussy plan examples/sakila_company/data_transformation/sakila_data_vault/composition.yaml \
+  --env examples/sakila_company/environment.yaml --format sql
+```
+
+[Data vaults](../../../../docs/local.md#data-vaults) explains each key of the YAML.
+
 - A **hub** has the keys of one thing, from every system that has them.
-- A **link** has the keys of things that relate. `link_payment_rental` joins the billing to the stores.
+- A **link** has the keys of things that relate. `link_payment_rental` joins the billing to the stores. `is_current` marks what a key has now, such as the address of a customer who moved.
 - A **satellite** has every version of what one system says about a key. The customer has two, `sat_customer_crm` and `sat_customer_store`: the vault keeps both, and the star schema chooses.
-- `ref_city` is a reference table: the cities as they are now, with no history.
+- `ref_city` and `ref_country` are reference tables: the cities and countries as they are now, with no history.
 
 ```mermaid
 erDiagram
@@ -58,6 +67,7 @@ erDiagram
   hub_rental ||--o{ sat_rental : "stores"
   hub_payment ||--o{ sat_payment : "billing"
   ref_city ||--o{ sat_address : ""
+  ref_country ||--o{ ref_city : ""
 ```
 
 In the warehouse, the names begin with `sakila_`, such as `sakila_hub_film`. The staff and the languages stay in the raw tables: add them the same way.
@@ -92,7 +102,7 @@ The rows show what a vault is for:
 
 ## How this vault is made
 
-- **It is built again on every run**, since a `sql_transformation` replaces its tables. The history comes from the raw tables, which keep every version of a row: keep them, or the vault loses it.
+- **It is built again on every run**, since a `data_vault` replaces its tables. The history comes from the raw tables, which keep every version of a row: keep them, or the vault loses it.
 - **The keys are the ones of the databases, not hashes of them**, so that the SQL suits every warehouse. This works because the three systems number a customer or a film alike. When yours do not, use the key that both know, such as a document or a code, or keep the key of each system and join them with a same-as link, a table that says which two are the same.
 - `load_date` is when the ingestion ran, and `record_source` the raw table.
 - **The two pipelines do not wait for each other**: schedule the vault for after the ingestions end, and the star for after the vault.
