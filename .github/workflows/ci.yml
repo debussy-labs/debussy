@@ -81,6 +81,7 @@ jobs:
   # and the highest Python the package supports. The spark extra is left out
   # (test-spark runs its tests, which need Maven) and so is airflow-mysql, whose
   # mysqlclient is built against the MySQL client headers.
+  # The airflow-tests group has the provider that some Airflow tests need.
   #
   # On Python 3.14, the job with every extra measures the coverage and uploads it
   # to Codecov (codecov.yml: informational only, it never fails a pull request).
@@ -108,7 +109,8 @@ jobs:
       - name: Install uv.lock
         run: |
           uv sync --locked --python "${{ matrix.python-version }}" \
-            --all-extras --no-extra airflow-mysql --no-extra spark
+            --all-extras --no-extra airflow-mysql --no-extra spark \
+            --group airflow-tests
 
       - name: Test
         env:
