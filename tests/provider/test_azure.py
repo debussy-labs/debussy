@@ -189,6 +189,7 @@ def test_spark_gets_hadoop_azure_and_secret_properties(monkeypatch):
 def test_an_azure_platform():
     environment = ConfigEnvironment.load_from_dict(
         {
+            "name": "test",
             "platform": AZURE,
             "warehouse": {"type": "actian", "connection_id": "actian_wh"},
             "layers": LAYERS,
@@ -201,5 +202,10 @@ def test_an_azure_platform():
     assert environment.platform.options == {"account": "acct"}
     with pytest.raises(EnvironmentConfigError, match="bigquery warehouse cannot read"):
         ConfigEnvironment.load_from_dict(
-            {"platform": AZURE, "warehouse": "bigquery", "layers": LAYERS}
+            {
+                "name": "test",
+                "platform": AZURE,
+                "warehouse": "bigquery",
+                "layers": LAYERS,
+            }
         )

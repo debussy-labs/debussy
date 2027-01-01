@@ -193,7 +193,7 @@ def test_create_missing_goes_on_after_a_failure():
         Resource("bucket", "c", [], None, lambda: created.append("c"), state=MISSING),
         Resource("bucket", "d", [], None, None, state=UNKNOWN),
     ]
-    check = EnvironmentCheck(Path("environment.yaml"), resources)
+    check = EnvironmentCheck(Path("environment.yaml"), "test", resources)
     assert not check.ok
     assert [(r.name, error) for r, error in create_missing(check)] == [
         ("a", "PermissionError: no access"),

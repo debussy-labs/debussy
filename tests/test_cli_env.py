@@ -38,6 +38,7 @@ def _create_schema(catalog, schema, connection_id=None, location=None):
 
 
 GCP_ENV = """\
+name: test
 platform: {type: gcp, connection_id: conn, project: proj, region: europe-west1}
 warehouse: {type: bigquery}
 layers:
@@ -80,7 +81,7 @@ def test_check_lists_each_bucket_once_with_its_keys(fake_gcp):
     SCHEMAS.add("proj.raw")
     code, out = env("check")
     assert code == cli.EXIT_FAILED
-    assert f"Environment: {fake_gcp.resolve()}" in out
+    assert f"Environment: test ({fake_gcp.resolve()})" in out
     assert "ok       bucket  gs://lake  (landing_bucket, raw_vault_bucket)" in out
     assert "missing  bucket  gs://out  (reverse_etl_bucket)" in out
     assert "ok       schema  proj.raw  (raw_dataset)" in out
@@ -95,6 +96,7 @@ def test_check_json(fake_gcp):
     result = json.loads(out)
     assert result["ok"] is False
     assert result["environment"] == str(fake_gcp.resolve())
+    assert result["name"] == "test"
     assert result["resources"][:2] == [
         {
             "state": "ok",
@@ -198,7 +200,7 @@ def test_the_environment_file_variable(tmp_path_factory, monkeypatch, fake_gcp, 
         in capsys.readouterr().err
     )
     monkeypatch.setenv("DEBUSSY_ENVIRONMENT_FILE", str(fake_gcp))
-    assert f"Environment: {fake_gcp.resolve()}" in env("check")[1]
+    assert f"Environment: test ({fake_gcp.resolve()})" in env("check")[1]
     assert environment_file_given(None) == fake_gcp
     assert environment_file_given("x.yaml").name == "x.yaml"  # --env wins
 
@@ -283,6 +285,7 @@ def test_the_local_spark_runner_needs_no_job_files(tmp_path, monkeypatch):
     monkeypatch.setenv("DEBUSSY__NOCLOUD__WAREHOUSE", str(tmp_path / "dw.duckdb"))
     (tmp_path / "environment.yaml").write_text(
         f"""\
+name: test
 warehouse: {{type: duckdb}}
 layers:
   raw: {{raw_vault_bucket: {tmp_path}/s/raw_vault, raw_dataset: raw}}

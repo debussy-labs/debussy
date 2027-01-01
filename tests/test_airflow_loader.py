@@ -25,6 +25,7 @@ from debussy.pipeline.data_ingestion.config.rdbms import (
 from tests.characterization.dag_snapshot import dag_to_snapshot, dump
 
 ENVIRONMENT = {
+    "name": "test",
     "platform": {
         "type": "gcp",
         "connection_id": "google_cloud_debussy",

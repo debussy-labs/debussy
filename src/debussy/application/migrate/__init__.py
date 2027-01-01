@@ -54,6 +54,7 @@ SKIPPED_FOLDERS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".deb
 ENV_HEADER = (
     "# Debussy environment, converted by `debussy migrate` from the flat layout of\n"
     "# earlier versions (the comments of the old file were not kept).\n"
+    "# Check the name: call it what you call this environment (dev, production...).\n"
 )
 
 

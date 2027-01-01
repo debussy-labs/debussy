@@ -1,6 +1,7 @@
 # Where each layer of data lives, with no cloud: files under .debussy/local in this folder,
 # and a DuckDB database as the warehouse. For a cloud, write another one with `debussy init`,
 # and give it to `debussy run` with --env.
+name: local
 warehouse:
   type: duckdb
 

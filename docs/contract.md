@@ -151,7 +151,7 @@ The pandas and Spark engines cast each column of an RDBMS extraction to its decl
 
 ## The environment file
 
-The sections `platform`, `providers`, `warehouse`, `layers` and `engines`, and the keys the [Environment and data layers](https://github.com/debussy-labs/debussy/wiki/Environment-and-data-layers#every-key) page lists. `DEBUSSY_ENVIRONMENT_FILE` names the file; otherwise Debussy uses the nearest `environment.yaml`. The flat layout of 1.x and of the first 2.0 pre-releases is not read: `debussy migrate` converts it.
+The required `name`, the sections `platform`, `providers`, `warehouse`, `layers` and `engines`, and the keys the [Environment and data layers](https://github.com/debussy-labs/debussy/wiki/Environment-and-data-layers#every-key) page lists. `DEBUSSY_ENVIRONMENT_FILE` names the file; otherwise Debussy uses the nearest `environment.yaml`. The flat layout of 1.x and of the first 2.0 pre-releases is not read: `debussy migrate` converts it.
 
 ## The debussy command
 
@@ -209,6 +209,7 @@ The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `
 {
   "ok": false,
   "environment": "/path/to/environment.yaml",
+  "name": "production",
   "resources": [
     {"state": "missing", "kind": "schema", "name": "my-gcp-project.debussy_raw", "keys": ["raw_dataset"], "error": null}
   ]
@@ -242,7 +243,7 @@ The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `
 | `DEBUSSY__ACTIAN__ODBC_DRIVER`, `DEBUSSY__ACTIAN__JDBC_JAR` | The Actian ODBC driver, or a JDBC jar of your own. |
 | `DEBUSSY__GCP__SPARK_CONNECTOR_JAR` | A Cloud Storage connector JAR of your own for local Spark. |
 
-Debussy also sets `DEBUSSY__*` variables itself while it loads an environment (`DEBUSSY__PROJECT`, `DEBUSSY__RAW_DATASET`...), so that pipeline files can name them. Their names are public; how they are set may change ([ADR-0032](adr/0032-environment-values-are-exported-as-debussy-variables.md), [#139](https://github.com/debussy-labs/debussy/issues/139)). Do not set them yourself.
+Debussy also sets `DEBUSSY__*` variables itself while it loads an environment (`DEBUSSY__ENVIRONMENT`, its name, `DEBUSSY__PROJECT`, `DEBUSSY__RAW_DATASET`...), so that pipeline files can name them. Their names are public; how they are set may change ([ADR-0032](adr/0032-environment-values-are-exported-as-debussy-variables.md), [#139](https://github.com/debussy-labs/debussy/issues/139)). Do not set them yourself.
 
 ## Python
 

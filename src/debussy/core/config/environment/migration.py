@@ -18,6 +18,9 @@ import yaml
 from debussy.core.config.environment.declarations import engine_declarations
 from debussy.core.config.environment.layers import BUCKET_KEYS, LAYER_TYPES
 
+#: The name of a converted environment that has no project: the old layouts had no name.
+DEFAULT_NAME = "default"
+
 #: Top-level keys of the flat layout of Debussy 1.x and the 2.0 pre-releases.
 FLAT_KEYS = frozenset(
     {
@@ -54,14 +57,15 @@ def _flat_layout() -> tuple[str, str]:
 def flat_to_layered(flat: dict) -> dict:
     """An environment in the flat layout of earlier versions, in the new layout.
 
-    ``raw_vault_dataset`` is dropped: nothing uses it anymore.
+    Its name is the project, since the flat layout has none. ``raw_vault_dataset`` is
+    dropped: nothing uses it anymore.
     """
     flat = dict(flat)
     if "data_lakehouse_connection_id" in flat:
         flat.setdefault(
             "warehouse_connection_id", flat.pop("data_lakehouse_connection_id")
         )
-    layered: dict = {}
+    layered: dict = {"name": flat.get("project") or DEFAULT_NAME}
     provider_type, flat_warehouse = _flat_layout()
     platform = {"type": provider_type}
     if flat.get("warehouse_connection_id") is not None:
@@ -164,9 +168,11 @@ def providers_to_platform(environment: dict) -> dict:
     names = [name for name in names if name]
     if not names and len(providers) == 1:
         names = list(providers)
-    converted: dict = {}
-    if names and names[0] in providers:
-        converted["platform"] = providers.pop(names[0])
+    platform = providers.pop(names[0], None) if names else None
+    project = (platform or {}).get("project")
+    converted: dict = {"name": environment.get("name") or project or DEFAULT_NAME}
+    if platform is not None:
+        converted["platform"] = platform
     if providers:
         converted["providers"] = providers
     if isinstance(warehouse, dict):

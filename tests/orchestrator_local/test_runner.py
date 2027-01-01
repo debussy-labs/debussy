@@ -248,12 +248,13 @@ def test_summary(build, tmp_path):
     assert second["result"].startswith("<object object")
 
 
-def test_logs(build, caplog):
+def test_logs(build, caplog, monkeypatch):
+    monkeypatch.setenv("DEBUSSY__ENVIRONMENT", "production")
     plan = build([("A", [TaskSpec(name="t", action=lambda: None)])])
     with caplog.at_level(logging.INFO, logger="debussy.run"):
         run_plan(plan, context(run_id="r1"))
 
-    assert "run started dag_id=pipe run_id=r1" in caplog.text
+    assert "run started environment=production dag_id=pipe run_id=r1" in caplog.text
     assert "task finished task_id=M.P.A.t state=success attempts=1" in caplog.text
     assert "run finished dag_id=pipe run_id=r1 state=success" in caplog.text
 

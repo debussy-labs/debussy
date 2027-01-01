@@ -5,6 +5,7 @@
 # The project and bucket names are placeholders: replace them with your own
 # before running on GCP, or write a new file with `debussy init`. Local DuckDB
 # runs (`--storage-root`, `--warehouse`) can use this file as it is.
+name: example  # shown by every run; replace with dev, production...
 platform:
   type: gcp
   connection_id: google_cloud_debussy

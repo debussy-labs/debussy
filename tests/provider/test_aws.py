@@ -220,6 +220,7 @@ def test_spark_gets_hadoop_aws_and_the_credentials_off_the_command_line(
 def test_an_aws_platform():
     environment = ConfigEnvironment.load_from_dict(
         {
+            "name": "test",
             "platform": AWS,
             "warehouse": {"type": "actian", "connection_id": "actian_wh"},
             "layers": LAYERS,
@@ -234,11 +235,12 @@ def test_an_aws_platform():
     assert os.environ["DEBUSSY__REGION"] == "eu-west-1"
     with pytest.raises(EnvironmentConfigError, match="bigquery warehouse cannot read"):
         ConfigEnvironment.load_from_dict(
-            {"platform": AWS, "warehouse": "bigquery", "layers": LAYERS}
+            {"name": "test", "platform": AWS, "warehouse": "bigquery", "layers": LAYERS}
         )
     with pytest.raises(EnvironmentConfigError, match="runs on a gcp platform"):
         ConfigEnvironment.load_from_dict(
             {
+                "name": "test",
                 "platform": AWS,
                 "layers": LAYERS,
                 "engines": {
@@ -251,6 +253,7 @@ def test_an_aws_platform():
 def test_an_aws_provider_next_to_a_gcp_platform():
     environment = ConfigEnvironment.load_from_dict(
         {
+            "name": "test",
             "platform": {"type": "gcp", "connection_id": "gcp", "project": "p"},
             "providers": {"partner": {**AWS, "connection_id": "aws_partner"}},
             "warehouse": "bigquery",
