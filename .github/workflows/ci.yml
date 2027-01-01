@@ -224,7 +224,11 @@ jobs:
           --extra gcp --extra aws --extra azure --extra sftp --extra dbt-duckdb
           --extra mysql --extra postgresql --extra mssql --extra synthetic
 
+      # The tests read and write UTF-8 files without saying so. The package says it
+      # (ruff's PLW1514), which the next step shows without this variable.
       - name: Test
+        env:
+          PYTHONUTF8: "1"
         run: uv run --no-sync pytest -q -rf --tb=short
 
       # What a new user does, in PowerShell.
@@ -242,6 +246,7 @@ jobs:
           $env:DEBUSSY__CONNECTION__SAKILA = '{"type": "sqlite", "path": "sakila.db"}'
           debussy new pipeline sakila --no-input --source sakila --start-date 2026-01-01
           debussy validate pipelines/sakila/composition.yaml
+          debussy env create
           debussy env check
           debussy run pipelines/sakila/composition.yaml --logical-date 2026-01-01 --data-interval-end 2026-01-02
           debussy new pipeline star --no-input --type dimensional_model --from-pipeline sakila --start-date 2026-01-01
