@@ -33,6 +33,7 @@ movements:
       destination_partition: ""
 """
 ENVIRONMENT = """\
+name: test
 warehouse: {type: duckdb}
 layers:
   raw: {raw_vault_bucket: ./lake/raw, raw_dataset: raw}

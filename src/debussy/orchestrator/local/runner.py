@@ -6,6 +6,7 @@ It runs one task after the other, stopping at the first failure.
 import inspect
 import json
 import logging
+import os
 import time
 import traceback
 from collections.abc import Iterable
@@ -15,6 +16,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from debussy.core.config.environment import NAME_VARIABLE
 from debussy.core.contracts.tasks import ActionRegistry, RunContext
 from debussy.orchestrator.local.actions import actions
 from debussy.orchestrator.local.plan import Plan, PlannedTask
@@ -221,7 +223,12 @@ def run_plan(
     results: dict[str, Any] = dict(context.results)
     failed = False
 
-    log.info("run started dag_id=%s run_id=%s", plan.dag_id, run_id)
+    log.info(
+        "run started environment=%s dag_id=%s run_id=%s",
+        os.environ.get(NAME_VARIABLE, "-"),
+        plan.dag_id,
+        run_id,
+    )
     for task in plan.topological_order():
         if task.id not in selected:
             kept = earlier.get(task.id) or TaskRun(task.id, TaskState.SKIPPED)

@@ -517,6 +517,7 @@ def test_the_environment_names_the_warehouse_and_storage_connections(tmp_path):
     path = tmp_path / "environment.yaml"
     path.write_text(
         """
+name: test
 platform: {type: gcp, connection_id: google_cloud_debussy, project: my-project}
 warehouse: {type: actian, connection_id: actian_warehouse, catalog: sakila}
 layers:

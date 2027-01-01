@@ -1,3 +1,4 @@
+name: test
 platform:
   type: gcp
   connection_id: warehouse_connection_id_test

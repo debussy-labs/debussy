@@ -56,6 +56,7 @@ Update the YAML files too: environment variables are read from them, for example
 The environment YAML groups its keys by platform, warehouse, layer and engine. Loading a file in the old flat layout fails with a message that prints the same values in the new layout, ready to paste (`debussy migrate` converts it too):
 
 ```yaml
+name: production                        # new: what you call this environment
 platform:
   type: gcp
   connection_id: google_cloud_debussy   # was data_lakehouse_connection_id
@@ -73,6 +74,7 @@ engines:
   spark: {staging_bucket: my-staging-bucket, artifact_bucket: my-artifact-bucket}
 ```
 
+- `name` is required. 1.x had none, so the converted file has the project's id, or `default` without a project: change it to what you call the environment.
 - `raw_vault_dataset` is gone, with the external table and MERGE phrase that used it (it had no MERGE implementation).
 - The Spark keys (`staging_bucket`, `artifact_bucket`) are needed only by pipelines that use the Spark engine (Dataproc).
 - `platform` is the cloud of the buckets (`gcp`, `aws` or `azure`). Buckets are written as in 1.x, `bucket/prefix` with no scheme: the platform gives it, and a value with a scheme is an error.
