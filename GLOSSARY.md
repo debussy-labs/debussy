@@ -121,7 +121,7 @@ The folder `debussy run` keeps its files in: `.debussy/local` in the root of the
 
 ### Environment
 
-The YAML file that says where pipelines run: the platform, the warehouse, the [layers](#layer) and the engines ([ADR-0015](docs/adr/0015-the-environment-file-is-the-platform.md)). One environment serves many pipelines, and a pipeline names no cloud or warehouse of its own. `debussy new project` and `debussy init` write one.
+The YAML file that says where pipelines run: its name (`dev`, `production`), the platform, the warehouse, the [layers](#layer) and the engines ([ADR-0015](docs/adr/0015-the-environment-file-is-the-platform.md)). One environment serves many pipelines, and a pipeline names no cloud or warehouse of its own. `debussy new project` and `debussy init` write one.
 
 _Avoid:_ "config" alone; say "environment" or "pipeline YAML".
 

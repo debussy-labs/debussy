@@ -8,6 +8,7 @@ outbound layer (Reverse ETL). The environment names every layer, also the
 ones that no shipped pipeline writes yet, so that template pipelines and your
 own pipelines share the same places::
 
+    name: production               # tells this environment from the others
     platform:                      # the cloud the platform runs on: gcp, aws or azure
       type: gcp
       connection_id: google_cloud_debussy
@@ -36,6 +37,10 @@ own pipelines share the same places::
       spark:
         staging_bucket: my-bucket/staging
         artifact_bucket: my-bucket/artifacts
+
+``name`` is required: runs, and what they leave behind, show it, so the development
+platform is never taken for the production one. Pipelines read it as
+``DEBUSSY__ENVIRONMENT``.
 
 ``platform`` is the cloud of the analytic data platform: every bucket of the
 file lives on it, the warehouse is hosted on it or reads from it, and the
@@ -88,10 +93,13 @@ from debussy.core.config.environment.parsing import (
     EnvironmentConfigError,
     build_section,
     check_keys,
+    check_name,
 )
 from debussy.core.config.environment.settings import EngineSettings
 from debussy.core.local import in_local_home
 
+#: The variable with the environment's ``name``.
+NAME_VARIABLE = "DEBUSSY__ENVIRONMENT"
 #: The provider type that stands for no platform: its ``STORAGE_SCHEMES``
 #: entry is the scheme of a bucket when the environment has no platform.
 NO_PROVIDER = "none"
@@ -153,11 +161,12 @@ class Engine:
     options: dict = field(default_factory=dict)
 
 
-SECTIONS = ("platform", "providers", "warehouse", "layers", "engines")
+SECTIONS = ("name", "platform", "providers", "warehouse", "layers", "engines")
 
 
 @dataclass(frozen=True)
 class ConfigEnvironment:
+    name: str
     layers: Layers
     platform: Provider | None = None
     providers: dict[str, Provider] = field(default_factory=dict)
@@ -165,6 +174,7 @@ class ConfigEnvironment:
     engines: dict[str, Engine] = field(default_factory=dict)
 
     def __post_init__(self):
+        check_name(self.name, "The environment")
         if isinstance(self.warehouse, str):
             object.__setattr__(self, "warehouse", Warehouse(type=self.warehouse))
         schemes = storage_schemes()
@@ -224,7 +234,7 @@ class ConfigEnvironment:
 
     def variables(self) -> dict[str, str]:
         """The values exported as ``DEBUSSY__<KEY>`` variables."""
-        values = {}
+        values = {"environment": self.name}
         for name in LAYER_NAMES:
             layer = getattr(self.layers, name)
             values.update({f.name: getattr(layer, f.name) for f in fields(layer)})
@@ -462,6 +472,7 @@ class ConfigEnvironment:
                 + providers_to_platform_yaml(env_config)
             )
         check_keys(env_config, SECTIONS, source)
+        check_name(env_config.get("name"), source)
         if "layers" not in env_config:
             raise EnvironmentConfigError(f"{source}: layers is required")
         platform = None
@@ -503,6 +514,7 @@ class ConfigEnvironment:
             if missing:
                 raise EnvironmentConfigError(f"{where}: missing {', '.join(missing)}")
         return cls(
+            name=env_config["name"],
             layers=Layers(**layers),
             platform=platform,
             providers=providers,

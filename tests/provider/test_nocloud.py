@@ -422,6 +422,7 @@ def test_warehouse_duckdb_in_the_environment_uses_the_default_file(
     monkeypatch.setenv(core_warehouse.WAREHOUSE_TYPE_VARIABLE, "")
     ConfigEnvironment.load_from_dict(
         {
+            "name": "test",
             "warehouse": "duckdb",
             "layers": {
                 "raw": {"raw_vault_bucket": "lake/raw_vault", "raw_dataset": "raw"},

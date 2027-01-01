@@ -8,6 +8,7 @@ from debussy.core import local
 from debussy.core.config.environment import ConfigEnvironment
 
 ENVIRONMENT = """\
+name: test
 warehouse: {type: duckdb}
 layers:
   raw: {raw_vault_bucket: .debussy/local/data/storage/raw_vault, raw_dataset: raw}

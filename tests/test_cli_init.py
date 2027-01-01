@@ -24,6 +24,7 @@ def test_the_defaults_give_a_gcp_environment_that_loads(tmp_path):
     assert code == 0
     assert "Wrote" in out
     environment = ConfigEnvironment.load_from_file(str(path))
+    assert environment.name == "dev"
     assert environment.project == "acme-dev"
     assert environment.warehouse.type == "bigquery"
     assert environment.raw_vault_bucket == "gs://acme-dev-debussy/raw_vault"
@@ -33,10 +34,24 @@ def test_the_defaults_give_a_gcp_environment_that_loads(tmp_path):
 
 def test_answers_replace_the_defaults_and_feed_the_next_ones(tmp_path):
     path = tmp_path / "environment.yaml"
-    answers = ["gcp", "acme", "europe-west1", "", "", "", "lake", "", "", "bronze"]
+    answers = [
+        "production",
+        "gcp",
+        "acme",
+        "europe-west1",
+        "",
+        "",
+        "",
+        "lake",
+        "",
+        "",
+        "bronze",
+    ]
     code, _ = init(tmp_path, str(path), answers=answers)
     assert code == 0
     written = yaml.safe_load(path.read_text())
+    assert next(iter(written)) == "name"
+    assert written["name"] == "production"
     assert written["platform"]["zone"] == "europe-west1-a"
     assert written["layers"]["raw"] == {
         "raw_vault_bucket": "lake/raw_vault",
@@ -185,7 +200,7 @@ def test_no_platform_asks_nothing_about_a_cloud():
         return default
 
     scaffold.ask_all(ask, {"platform": "none"})
-    assert asked[0] == "warehouse"
+    assert asked[:2] == ["name", "warehouse"]
     assert not {"project", "region", "zone", "connection_id"} & set(asked)
 
 

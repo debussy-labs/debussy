@@ -1,10 +1,27 @@
 """Checks of the keys of an environment file."""
 
+import re
 from dataclasses import MISSING, fields
+
+#: The name of an environment: it is read in logs, paths and variables.
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
 class EnvironmentConfigError(ValueError):
     """An environment that cannot be loaded."""
+
+
+def check_name(name, where: str) -> None:
+    """Refuse an environment with no ``name``, or one that is not a plain word."""
+    if name is None or name == "":
+        raise EnvironmentConfigError(
+            f"{where}: name is required, such as name: production"
+        )
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise EnvironmentConfigError(
+            f"{where}: name: {name!r} must be a text of letters, digits, '_', '-' "
+            "and '.', which starts with a letter or digit"
+        )
 
 
 def check_keys(values: dict, allowed, where: str) -> None:

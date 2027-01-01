@@ -167,6 +167,7 @@ classDiagram
   direction LR
   class ConfigEnvironment {
     <<dataclass>>
+    +name str
     +layers Layers
     +platform Provider
     +providers dict~str, Provider~

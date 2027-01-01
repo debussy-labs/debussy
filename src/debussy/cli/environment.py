@@ -49,8 +49,8 @@ def cmd_env(args, out, ask_input=input) -> int:
         checked = check_environment(path)
         print_json(checked.to_dict(), out)
         return EXIT_OK if checked.ok else EXIT_FAILED
-    print(f"Environment: {path}", file=out)
     checked = check_environment(path)
+    print(f"Environment: {checked.name} ({path})", file=out)
     _print_resources(checked.resources, out)
     missing = checked.missing
     if args.env_command == "check":
