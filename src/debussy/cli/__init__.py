@@ -48,6 +48,7 @@ from debussy.core.local import (
     ENVIRONMENT_FILE_NAMES,
     ENVIRONMENT_FILE_VARIABLE,
     LOCAL_HOME_VARIABLE,
+    WINDOWS,
 )
 from debussy.registry import providers
 
@@ -354,7 +355,15 @@ def _main(argv: Sequence[str] | None, out) -> int:
         return COMMANDS[args.command](args, out)
 
 
+def _write_utf_8() -> None:
+    """Write UTF-8 to a file or to another program, which Windows does not do alone."""
+    for stream in (sys.stdout, sys.stderr):
+        if WINDOWS and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
+
+
 def entry_point() -> None:  # pragma: no cover - console script
+    _write_utf_8()
     sys.exit(main())
 
 

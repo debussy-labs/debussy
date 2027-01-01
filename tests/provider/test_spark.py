@@ -3,8 +3,10 @@
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import sqlite3
+import sys
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,10 +14,12 @@ from types import SimpleNamespace
 import inject
 import pytest
 
+from debussy.core import local
 from debussy.core.config.loading import load_yaml_pipeline
 from debussy.core.contracts.actions import spark as spark_contract
 from debussy.core.contracts.tasks import RunContext
 from debussy.core.contracts.workflow import build_workflow
+from debussy.core.local import system_path
 from debussy.orchestrator.local import LocalWorkflowService, run_plan, validate_plan
 from debussy.orchestrator.local.actions import actions as local_actions
 from debussy.provider.cloud import nocloud
@@ -194,9 +198,74 @@ def test_local_command_maps_storage_uris_under_the_storage_root(tmp_path, monkey
         "spark.ui.enabled=false",
         "/pkg/rdbms_to_storage.py",
         "jdbc:mysql://{host}:{jdbc_port|port}/sakila{jdbc_options|}",
-        str(tmp_path / "staging/debussy/credentials/x.json"),
-        str(tmp_path / "raw/t/_ts_window_start=2006-02-15 00:00:00"),
+        _job_path(tmp_path / "staging/debussy/credentials/x.json"),
+        _job_path(tmp_path / "raw/t/_ts_window_start=2006-02-15 00:00:00"),
     ]
+
+
+def _job_path(path):
+    """``path`` as a job gets it."""
+    return Path(system_path(str(path))).as_posix()
+
+
+def _submitted(monkeypatch, **params):
+    """The command line and the environment of a job on Windows."""
+    seen = {}
+
+    def run(line, env, **options):
+        seen.update(line=line, env=env)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(local, "WINDOWS", True)
+    monkeypatch.setattr(local_runner, "WINDOWS", True)
+    monkeypatch.setattr(local_runner, "spark_submit", lambda: ["spark-submit"])
+    monkeypatch.setattr(local_runner.subprocess, "run", run)
+    monkeypatch.delenv(nocloud.STORAGE_ROOT_VARIABLE, raising=False)
+    monkeypatch.setenv("JAVA_TOOL_OPTIONS", "-Xmx1g")
+    local_runner.submit(name="job", main_file_uri="C:/pkg/job.py", **params)
+    return seen["line"], seen["env"]
+
+
+def test_on_windows_python_runs_the_job_and_starts_spark_submit(monkeypatch, tmp_path):
+    """``spark-submit.cmd`` cuts an argument with several lines."""
+    monkeypatch.delenv("HADOOP_HOME", raising=False)
+    monkeypatch.setenv(local.LOCAL_HOME_VARIABLE, str(tmp_path))
+    monkeypatch.setattr(local_runner, "cached_jar", lambda *known: "/jars/files.jar")
+    query = "/* at 10:30 */ SELECT *\nFROM t"
+    line, env = _submitted(
+        monkeypatch,
+        packages=["org.xerial:sqlite-jdbc:3.47.1.0"],
+        properties={"spark.driver.extraClassPath": "/own.jar"},
+        args=[query, "C:\\lake\\ts=10:30\\*.parquet", "jdbc:sqlite:{path}"],
+    )
+    assert line == [
+        *(sys.executable, "C:/pkg/job.py", query),
+        *("C:/lake/ts=10%3A30/*.parquet", "jdbc:sqlite:{path}"),
+    ]
+    files = str(Path("/jars/files.jar").resolve())
+    assert shlex.split(env["PYSPARK_SUBMIT_ARGS"]) == [
+        *("--master", "local[*]", "--name", "job"),
+        *("--packages", "org.xerial:sqlite-jdbc:3.47.1.0", "--conf"),
+        f"spark.hadoop.fs.file.impl={local_runner.WINDOWS_FILES_CLASS}",
+        *("--conf", f"spark.driver.extraClassPath={files}{os.pathsep}/own.jar"),
+        "pyspark-shell",
+    ]
+    assert (Path(env["HADOOP_HOME"]) / "bin/winutils.exe").read_bytes() == b""
+    assert env["JAVA_TOOL_OPTIONS"] == "-Xmx1g -Duser.timezone=UTC"
+
+
+def test_on_windows_a_hadoop_home_keeps_hadoops_own_files(monkeypatch):
+    monkeypatch.setenv("HADOOP_HOME", "C:/hadoop")
+    _, env = _submitted(monkeypatch)
+    assert env["HADOOP_HOME"] == "C:/hadoop"
+    assert "--conf" not in env["PYSPARK_SUBMIT_ARGS"]
+
+
+def test_on_windows_another_spark_submit_runs_the_job_itself(monkeypatch):
+    line, env = _submitted(monkeypatch, options={"spark_submit": "my-submit"})
+    assert line[0] == "my-submit"
+    assert "PYSPARK_SUBMIT_ARGS" not in env
+    assert env["JAVA_TOOL_OPTIONS"].endswith("-Duser.timezone=UTC")
 
 
 def test_local_errors_show_the_traceback_not_the_info_logs():
@@ -210,6 +279,11 @@ def test_local_errors_show_the_traceback_not_the_info_logs():
     assert local_runner.error_text(stderr).startswith("Traceback")
     assert "ValueError: boom" in local_runner.error_text(stderr)
     assert local_runner.error_text("a INFO b\nreal error") == "real error"
+    no_java = (
+        "JAVA_HOME is not set\nTraceback (most recent call last):\n"
+        "PySparkRuntimeError: [JAVA_GATEWAY_EXITED] Java gateway process exited"
+    )
+    assert local_runner.error_text(no_java) == "JAVA_HOME is not set"
 
 
 # ---------------------------------------------------------------------------
@@ -255,9 +329,8 @@ def test_a_runner_without_a_runtime_only_submits(monkeypatch):
     assert submit.action == "spark.submit"
     assert submit.params["runner"] == "local"
     # The local runner reads the job file of the installed package.
-    assert submit.params["main_file_uri"].endswith(
-        "debussy/engine/spark/rdbms_to_storage.py"
-    )
+    job = Path(submit.params["main_file_uri"]).as_posix()
+    assert job.endswith("debussy/engine/spark/rdbms_to_storage.py")
     assert Path(submit.params["main_file_uri"]).is_file()
     assert submit.params["packages"] == ["org.xerial:sqlite-jdbc:3.47.1.0"]
     assert submit.params["args"][:2] == ["org.sqlite.JDBC", "jdbc:sqlite:{path}"]

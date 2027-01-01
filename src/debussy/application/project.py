@@ -23,6 +23,6 @@ def use_root(folder: str | None = None) -> Path:
 def shown_path(path: Path) -> str:
     """``path`` from the current directory, when it is in it."""
     try:
-        return str(path.resolve().relative_to(Path.cwd().resolve()))
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
     except ValueError:
-        return str(path)
+        return path.as_posix()

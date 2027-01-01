@@ -96,7 +96,7 @@ from debussy.core.config.environment.parsing import (
     check_name,
 )
 from debussy.core.config.environment.settings import EngineSettings
-from debussy.core.local import in_local_home
+from debussy.core.local import has_drive, in_local_home
 
 #: The variable with the environment's ``name``.
 NAME_VARIABLE = "DEBUSSY__ENVIRONMENT"
@@ -307,10 +307,12 @@ class ConfigEnvironment:
 
         Examples: ``gs://bucket/path``, ``s3://bucket/path``,
         ``abfss://container@account.dfs.core.windows.net/path``. A local path
-        (``/data``, ``./data``, ``~/data``) and a URI are used as they are, except that
+        (``/data``, ``./data``, ``~/data``, ``C:/data``) and a URI are used as they are, except that
         ``.debussy/local`` is the local home (``debussy.core.local``).
         """
         value = in_local_home(value.rstrip("/"))
+        if has_drive(value):
+            return value.replace("\\", "/")
         if "://" in value or value.startswith(("/", ".", "~")):
             return value
         kind = self.platform.type if self.platform else NO_PROVIDER
@@ -452,7 +454,7 @@ class ConfigEnvironment:
     # -- loading ---------------------------------------------------------
     @classmethod
     def load_from_file(cls, file_path):
-        with open(file_path) as file:
+        with open(file_path, encoding="utf-8") as file:
             env_config = yaml_load(file)
         return cls.load_from_dict(env_config, source=file_path)
 

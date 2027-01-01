@@ -153,7 +153,7 @@ The [roadmap](https://github.com/orgs/debussy-labs/projects/1) and the [integrat
 - dbt on Actian is not supported: there is no dbt adapter for Actian. A `sql_transformation` pipeline runs there.
 - Reverse ETL into a table without a primary key appends: rerunning a date inserts its rows again. Give the destination table a primary key.
 - The DuckDB warehouse reads only local paths, so it suits runs with no cloud.
-- Linux and macOS only; on Windows, use WSL 2.
+- On Windows (64-bit Intel or AMD), everything but Airflow runs: use WSL 2 for it.
 
 ## Installation
 

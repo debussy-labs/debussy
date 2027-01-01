@@ -23,7 +23,7 @@ def base(answers: Answers) -> str:
     It is written as ``.debussy/local``, which the environment reads as the local home,
     wherever it is (``debussy.core.local.in_local_home``).
     """
-    return str(DEFAULT_LOCAL_HOME / "data" / "storage")
+    return (DEFAULT_LOCAL_HOME / "data" / "storage").as_posix()
 
 
 def provider(answers: Answers) -> None:

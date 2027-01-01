@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from debussy.core.contracts.actions import warehouse as actions
+from debussy.core.local import system_path
 from debussy.provider.cloud.nocloud import (
     STORAGE_ROOT_VARIABLE,
     default_warehouse_path,
@@ -92,7 +93,7 @@ def local_path(uri: str) -> str:
             f"{uri} is not local: set {STORAGE_ROOT_VARIABLE} (debussy run "
             "--storage-root) to read cloud storage URIs from a directory"
         )
-    return path
+    return system_path(path)
 
 
 def quote(name: str) -> str:

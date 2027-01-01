@@ -36,7 +36,7 @@ INTEGRATIONS = PACKAGE / "orchestrator" / "airflow" / "integrations"
 )
 def test_no_provider_package_is_imported(folder):
     offenders = [
-        str(path.relative_to(PACKAGE))
+        path.relative_to(PACKAGE).as_posix()
         for path in (PACKAGE / folder).rglob("*.py")
         if INTEGRATIONS not in path.parents
         and PROVIDER_IMPORT.search(path.read_text(encoding="utf-8"))
@@ -105,7 +105,7 @@ NAMES_A_PROVIDER = {
 def test_names_no_provider(folder):
     offenders = []
     for path in sorted((PACKAGE / folder).rglob("*.py")):
-        name = str(path.relative_to(PACKAGE))
+        name = path.relative_to(PACKAGE).as_posix()
         if name in NAMES_A_PROVIDER or INTEGRATIONS in path.parents:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -206,7 +206,7 @@ def test_the_core_names_no_engine():
     questions (``debussy.engine``), so the core reads them and names none."""
     offenders = []
     for path in sorted((PACKAGE / "core").rglob("*.py")):
-        name = str(path.relative_to(PACKAGE))
+        name = path.relative_to(PACKAGE).as_posix()
         if name in ENGINE_CONTRACTS:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))

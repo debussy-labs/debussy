@@ -4,6 +4,7 @@ the CLI picks (``--env``, ``$DEBUSSY_ENVIRONMENT_FILE``, the nearest file)."""
 import io
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -183,7 +184,7 @@ def test_local_paths_are_folders(tmp_path, monkeypatch):
     )
     code, out = env("check")
     assert code == cli.EXIT_FAILED
-    assert f"missing  folder  {tmp_path}/s/raw_vault" in out
+    assert f"missing  folder  {tmp_path / 's' / 'raw_vault'}" in out
     assert "missing  schema  debussy_raw  (raw_dataset)" in out
     assert not (tmp_path / ".debussy").exists()  # checking creates no DuckDB file
     assert env("create", "--yes")[0] == cli.EXIT_OK
@@ -206,10 +207,11 @@ def test_the_environment_file_variable(tmp_path_factory, monkeypatch, fake_gcp, 
 
 def test_validate_reads_the_environment_file_variable(monkeypatch, capsys):
     # The variable wins over examples/environment.yaml next to the pipeline.
-    monkeypatch.setenv("DEBUSSY_ENVIRONMENT_FILE", "/nonexistent/environment.yaml")
+    missing = Path("nonexistent", "environment.yaml")
+    monkeypatch.setenv("DEBUSSY_ENVIRONMENT_FILE", str(missing))
     pipeline = "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml"
     assert cli.main(["validate", pipeline]) == cli.EXIT_USAGE
-    assert "/nonexistent/environment.yaml" in capsys.readouterr().err
+    assert missing.parent.name in capsys.readouterr().err
 
 
 # Files and lifecycle rules of the fake provider.
@@ -299,5 +301,5 @@ engines:
     assert environment.engine("spark").runner == "local"
     found = resources.spark_resources(environment)
     assert [(r.kind, r.name) for r in found] == [
-        ("folder", f"{tmp_path}/s/staging/debussy/credentials")
+        ("folder", str(tmp_path / "s/staging/debussy/credentials"))
     ]

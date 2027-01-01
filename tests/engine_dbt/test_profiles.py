@@ -1,11 +1,14 @@
 """The profiles file of a local dbt run: the targets the providers fill, and the
 private copy."""
 
+import json
+import os
 import stat
 
 import pytest
 import yaml
 
+from debussy.core.local import WINDOWS
 from debussy.engine.dbt import profiles
 from debussy.provider.cloud.gcp.bigquery.dbt_profile import local_target as bigquery
 from debussy.provider.cloud.nocloud.duckdb.dbt_profile import local_target as duckdb
@@ -32,7 +35,7 @@ def clean_env(monkeypatch, tmp_path):
 
 def test_a_bigquery_key_file_becomes_a_service_account_target(monkeypatch, tmp_path):
     key = tmp_path / "key.json"
-    monkeypatch.setenv("DEBUSSY__GCP__WH", f'{{"key_path": "{key}"}}')
+    monkeypatch.setenv("DEBUSSY__GCP__WH", json.dumps({"key_path": str(key)}))
 
     assert bigquery(dict(SERVICE_ACCOUNT), "wh") == {
         "type": "bigquery",
@@ -97,8 +100,9 @@ def test_a_filled_profile_is_a_private_copy(tmp_path, monkeypatch):
 
     assert folder == str(work)
     assert copy == work / "profiles.yml"
-    assert stat.S_IMODE(work.stat().st_mode) == 0o700
-    assert stat.S_IMODE(copy.stat().st_mode) == 0o600
+    if not WINDOWS:  # no such modes there
+        assert stat.S_IMODE(work.stat().st_mode) == 0o700
+        assert stat.S_IMODE(copy.stat().st_mode) == 0o600
     content = yaml.safe_load(copy.read_text())
     assert content["wh"]["outputs"]["dev"]["path"] == str(tmp_path / "w.duckdb")
     assert content["config"] == {"use_colors": False}
@@ -122,3 +126,14 @@ def test_a_linked_folder_is_refused(tmp_path):
     with pytest.raises(PermissionError, match="not a directory of this user"):
         profiles.write_private(tmp_path / "link" / "profiles.yml", {})
     assert list(other.iterdir()) == []
+
+
+def test_windows_has_no_owner_or_mode_to_set(tmp_path, monkeypatch):
+    monkeypatch.setattr(profiles, "WINDOWS", True)
+    for name in ("getuid", "fchmod", "O_NOFOLLOW"):
+        monkeypatch.delattr(os, name, raising=False)
+    path = tmp_path / "work" / "profiles.yml"
+
+    profiles.write_private(path, {"name": "São Paulo"})
+
+    assert profiles.read(path) == {"name": "São Paulo"}

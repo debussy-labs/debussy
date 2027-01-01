@@ -3,6 +3,7 @@ filters, and the pipelines it writes, which must plan with the CLI. The
 script itself runs against real databases, by hand."""
 
 import io
+import json
 
 import pytest
 import yaml
@@ -15,7 +16,7 @@ from tests.e2e import matrix
 def settings(tmp_path):
     config = tmp_path / "e2e.toml"
     config.write_text(
-        f'home = "{tmp_path}/home"\nvenv_local = "{tmp_path}/venv"\n'
+        f"home = '{tmp_path}/home'\nvenv_local = '{tmp_path}/venv'\n"
         "[sources.ingres]\n"
         'connection_variable = "E2E_TEST_INGRES"\n'
         "[warehouses.duckdb]\n"
@@ -188,7 +189,8 @@ def test_a_data_generation_runs_its_first_day_twice(settings):
     assert len(steps) == 2
     assert "2026-01-01" in steps[0].command
     assert "2026-01-02" in steps[0].command
-    assert str(settings.retail(local)) in steps[0].variables[matrix.RETAIL_VARIABLE]
+    connection = json.loads(steps[0].variables[matrix.RETAIL_VARIABLE])
+    assert connection["path"] == str(settings.retail(local))
     airflow = matrix.Case("data_generation", "duckdb", "pandas", "airflow")
     assert matrix.steps(airflow, settings)[1].command[-1] == "2026-01-02"
     assert settings.retail(airflow) != settings.retail(local)
@@ -319,8 +321,8 @@ def test_spark_cases_need_a_spark_engine_in_the_environment(tmp_path, monkeypatc
     env.write_text("warehouse: {type: actian, connection_id: x, catalog: db}\n")
     config = tmp_path / "e2e.toml"
     config.write_text(
-        f'home = "{tmp_path}/home"\nvenv_local = "{tmp_path}/venv"\n'
-        f'[warehouses.actian]\nenv = "{env}"\n'
+        f"home = '{tmp_path}/home'\nvenv_local = '{tmp_path}/venv'\n"
+        f"[warehouses.actian]\nenv = '{env}'\n"
     )
     settings = matrix.Settings.load(config)
     monkeypatch.setattr(matrix.shutil, "which", lambda name: "/usr/bin/java")
