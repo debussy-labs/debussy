@@ -231,7 +231,24 @@ jobs:
           PYTHONUTF8: "1"
         run: uv run --no-sync pytest -q -rf --tb=short
 
-      # What a new user does, in PowerShell.
+      # The PowerShell steps of docs/quickstart.md.
+      - name: Follow the quickstart
+        if: always()
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          & .venv/Scripts/Activate.ps1
+          debussy init --set platform=none --no-input
+          mkdir .debussy/local/data/sources
+          python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2], encoding='utf-8').read())" .debussy/local/data/sources/sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
+          $env:SQLITE_SAKILA_CONNECTION = '{"path": ".debussy/local/data/sources/sakila.db"}'
+          $PIPELINE = "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml"
+          debussy validate $PIPELINE --env environment.yaml
+          debussy run $PIPELINE --env environment.yaml --local --logical-date 2006-02-15 --data-interval-end 2006-02-16
+          $env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
+          debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
+
+      # A project of its own, outside the repository.
       - name: Create a project and run an ingestion
         if: always()
         run: |
