@@ -246,7 +246,7 @@ jobs:
           $env:DEBUSSY__CONNECTION__SAKILA = '{"type": "sqlite", "path": "sakila.db"}'
           debussy new pipeline sakila --no-input --source sakila --start-date 2026-01-01
           debussy validate pipelines/sakila/composition.yaml
-          debussy env create
+          debussy env create --yes
           debussy env check
           debussy run pipelines/sakila/composition.yaml --logical-date 2026-01-01 --data-interval-end 2026-01-02
           debussy new pipeline star --no-input --type dimensional_model --from-pipeline sakila --start-date 2026-01-01
@@ -455,7 +455,7 @@ jobs:
   lint-and-test:
     name: Lint and test
     if: always()
-    needs: [lint, test, test-locked, test-spark, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e]
+    needs: [lint, test, test-locked, test-spark, core-without-airflow, minimal-install, dbt-no-cloud, no-cloud-e2e, windows]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -466,5 +466,6 @@ jobs:
           test "${{ needs.core-without-airflow.result }}" = "success"
           test "${{ needs.minimal-install.result }}" = "success"
           test "${{ needs.dbt-no-cloud.result }}" = "success"
+          test "${{ needs.windows.result }}" = "success"
           test "${{ needs.no-cloud-e2e.result }}" = "success"
           test "${{ needs.test-spark.result }}" = "success"

@@ -22,7 +22,7 @@ Debussy follows [semantic versioning](https://semver.org/) from 2.0.0:
 
 Pre-releases (`2.0.0rc3`, `2.1.0rc1`) may change anything still new in them; the changelog lists every change.
 
-Supported: Python 3.11.5 and later, Airflow 3.4 and later on the Airflow extras, Linux and macOS. On Windows, use WSL 2. Security fixes go to the latest 2.x release ([SECURITY.md](../SECURITY.md)). The 1.x line (`debussy_concert`) is frozen.
+Supported: Python 3.11.5 and later, Airflow 3.4 and later on the Airflow extras, Linux, macOS, and Windows on x64. On Windows, Airflow and Spark on your own machine need WSL 2. Security fixes go to the latest 2.x release ([SECURITY.md](../SECURITY.md)). The 1.x line (`debussy_concert`) is frozen.
 
 ## Pipeline files
 

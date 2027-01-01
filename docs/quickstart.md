@@ -13,6 +13,13 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[nocloud]"
 ```
 
+The commands on this page are for Linux and macOS. In PowerShell, on Windows, two of them change:
+
+```powershell
+python -m venv .venv; .venv\Scripts\Activate.ps1  # the virtual environment
+$env:NAME = 'value'                               # export NAME='value'
+```
+
 `nocloud` adds DuckDB. The repository gives you the examples; the package alone is `pip install "debussy[nocloud]"`.
 
 ## 2. Create a local environment

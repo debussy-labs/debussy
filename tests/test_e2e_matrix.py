@@ -15,7 +15,7 @@ from tests.e2e import matrix
 def settings(tmp_path):
     config = tmp_path / "e2e.toml"
     config.write_text(
-        f'home = "{tmp_path}/home"\nvenv_local = "{tmp_path}/venv"\n'
+        f"home = '{tmp_path}/home'\nvenv_local = '{tmp_path}/venv'\n"
         "[sources.ingres]\n"
         'connection_variable = "E2E_TEST_INGRES"\n'
         "[warehouses.duckdb]\n"
@@ -319,8 +319,8 @@ def test_spark_cases_need_a_spark_engine_in_the_environment(tmp_path, monkeypatc
     env.write_text("warehouse: {type: actian, connection_id: x, catalog: db}\n")
     config = tmp_path / "e2e.toml"
     config.write_text(
-        f'home = "{tmp_path}/home"\nvenv_local = "{tmp_path}/venv"\n'
-        f'[warehouses.actian]\nenv = "{env}"\n'
+        f"home = '{tmp_path}/home'\nvenv_local = '{tmp_path}/venv'\n"
+        f"[warehouses.actian]\nenv = '{env}'\n"
     )
     settings = matrix.Settings.load(config)
     monkeypatch.setattr(matrix.shutil, "which", lambda name: "/usr/bin/java")

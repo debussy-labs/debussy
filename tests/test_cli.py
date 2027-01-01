@@ -12,7 +12,8 @@ import pytest
 
 from debussy import cli
 from debussy.application.environment import find_environment_file
-from debussy.cli import main, parse_datetime, parse_param
+from debussy.application.new.dialog import unset_connection
+from debussy.cli import errors, main, parse_datetime, parse_param
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO = str(REPO_ROOT / "tests/resource/local_pipeline.py") + ":pipeline"
@@ -489,3 +490,26 @@ def test_graph_labels_escape_quotes():
     }
     assert 'digraph "say \\"hi\\""' in render_dot(data)
     assert "a#quot;b" in render_mermaid(data)
+
+
+@pytest.mark.parametrize(
+    ("windows", "command"),
+    [
+        (False, """  export DEBUSSY__CONNECTION__SHOP='{"type": "mysql"}'"""),
+        (True, """  $env:DEBUSSY__CONNECTION__SHOP = '{"type": "mysql"}'"""),
+    ],
+)
+def test_the_command_that_sets_a_connection(monkeypatch, windows, command):
+    monkeypatch.setattr(errors, "WINDOWS", windows)
+    unset = unset_connection("shop", '{"type": "mysql"}')
+    assert errors.set_command(unset) == command
+
+
+@pytest.mark.parametrize(("windows", "encoding"), [(True, "utf-8"), (False, "cp1252")])
+def test_the_output_to_a_file_is_utf_8_on_windows(monkeypatch, windows, encoding):
+    monkeypatch.setattr(cli, "WINDOWS", windows)
+    for name in ("stdout", "stderr"):
+        stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        monkeypatch.setattr(sys, name, stream)
+    cli._write_utf_8()
+    assert (sys.stdout.encoding, sys.stderr.encoding) == (encoding, encoding)

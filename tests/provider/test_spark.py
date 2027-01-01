@@ -255,9 +255,8 @@ def test_a_runner_without_a_runtime_only_submits(monkeypatch):
     assert submit.action == "spark.submit"
     assert submit.params["runner"] == "local"
     # The local runner reads the job file of the installed package.
-    assert submit.params["main_file_uri"].endswith(
-        "debussy/engine/spark/rdbms_to_storage.py"
-    )
+    job = Path(submit.params["main_file_uri"]).as_posix()
+    assert job.endswith("debussy/engine/spark/rdbms_to_storage.py")
     assert Path(submit.params["main_file_uri"]).is_file()
     assert submit.params["packages"] == ["org.xerial:sqlite-jdbc:3.47.1.0"]
     assert submit.params["args"][:2] == ["org.sqlite.JDBC", "jdbc:sqlite:{path}"]

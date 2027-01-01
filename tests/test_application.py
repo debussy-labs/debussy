@@ -279,7 +279,7 @@ def project(tmp_path, monkeypatch):
     form = Form(folder="shop")
     folder = choose_folder(form)
     written = create_project(folder, {"platform": "none"}, form)
-    assert [str(file) for file in written] == [
+    assert [file.as_posix() for file in written] == [
         "shop/environment.yaml",
         "shop/.gitignore",
         "shop/README.md",
@@ -323,7 +323,7 @@ def test_a_source_that_is_not_set(project):
     with pytest.raises(ConnectionNotSet) as error:
         create_pipeline(given, Form())
     assert str(error.value) == "The connection shop_db is not set"
-    assert "export DEBUSSY__CONNECTION__SHOP_DB='{" in message(error.value)
+    assert "DEBUSSY__CONNECTION__SHOP_DB" in message(error.value)
 
 
 def test_a_secret_uri_is_not_a_variable_to_set():

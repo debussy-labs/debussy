@@ -17,7 +17,7 @@ import shutil
 import signal
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import IO, Any, cast
 
 from debussy.core.contracts.tasks import RunContext
 from debussy.core.local import WINDOWS, local_home
@@ -151,8 +151,8 @@ def _run(cmd: list[str], cwd: Path, env: dict[str, str]) -> int:
         start_new_session=not WINDOWS,
     )
     try:
-        with process.stdout:
-            for line in iter(process.stdout.readline, b""):
+        with cast(IO[bytes], process.stdout) as output:
+            for line in iter(output.readline, b""):
                 log.info("%s", line.decode("utf-8", errors="replace").rstrip())
         return process.wait()
     except BaseException:

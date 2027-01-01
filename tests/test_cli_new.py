@@ -84,7 +84,7 @@ def test_a_new_project(folder):
     )
     assert code == 0
     root = folder / "shop"
-    files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    files = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     assert files == {
         "environment.yaml",
         "dags/debussy_dags.py",
@@ -185,7 +185,7 @@ def test_a_pipeline_from_the_answers(project):
         (("x", "--type", "nope"), "--type 'nope' is not one of"),
         (("x", "--schedule", "every day"), "is not a cron expression"),
         (("x",), "give it with --source"),
-        (("x", "--source", "other"), "export DEBUSSY__CONNECTION__OTHER="),
+        (("x", "--source", "other"), "DEBUSSY__CONNECTION__OTHER"),
         (
             ("x", "--source", "shop_db", "--tables", "nope"),
             "Cannot read the table nope",
@@ -314,7 +314,7 @@ def test_a_reverse_etl_to_a_storage_from_the_answers(project):
         ],
     )
     assert code == 0
-    assert "export DEBUSSY__CONNECTION__PARTNER_SFTP=" in out
+    assert "DEBUSSY__CONNECTION__PARTNER_SFTP" in out
     (movement,) = composition(project, "export")["movements"]
     assert movement["output_config"] == {
         "format": "CSV",
