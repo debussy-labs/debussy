@@ -210,6 +210,9 @@ jobs:
     name: Windows
     runs-on: windows-2025
     timeout-minutes: 20
+    env:
+      # As in no-cloud-e2e: Google's Maven Central mirror.
+      DEFAULT_ARTIFACT_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2/
     steps:
       - uses: actions/checkout@v7
 
@@ -218,18 +221,27 @@ jobs:
           version: "0.13.15"
           cache-suffix: windows
 
-      - name: Install uv.lock without Airflow and Spark
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # A zone that is not UTC shows a time that Spark shifts.
+      - name: Set the time zone
+        run: tzutil /s "E. South America Standard Time"
+
+      - name: Install uv.lock without Airflow
         run: >-
           uv sync --locked --python 3.13
           --extra gcp --extra aws --extra azure --extra sftp --extra dbt-duckdb
-          --extra mysql --extra postgresql --extra mssql --extra synthetic
+          --extra mysql --extra postgresql --extra mssql --extra synthetic --extra spark
 
       # The tests read and write UTF-8 files without saying so. The package says it
       # (ruff's PLW1514), which the next step shows without this variable.
       - name: Test
         env:
           PYTHONUTF8: "1"
-        run: uv run --no-sync pytest -q -rf --tb=short
+        run: uv run --no-sync pytest -q -rfs --tb=short --ignore tests/engine_spark
 
       # The PowerShell steps of docs/quickstart.md.
       - name: Follow the quickstart
@@ -247,6 +259,18 @@ jobs:
           debussy run $PIPELINE --env environment.yaml --local --logical-date 2006-02-15 --data-interval-end 2006-02-16
           $env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
           debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
+
+      # The same two pipelines with Spark, which write the same rows.
+      - name: Run the Spark examples
+        if: always()
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          & .venv/Scripts/Activate.ps1
+          $env:SQLITE_SAKILA_CONNECTION = '{"path": ".debussy/local/data/sources/sakila.db"}'
+          $env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
+          debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml --env environment.yaml --local --logical-date 2006-02-15 --data-interval-end 2006-02-16
+          debussy run examples/reverse_etl/duckdb_to_sqlite_spark/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
 
       # A project of its own, outside the repository.
       - name: Create a project and run an ingestion

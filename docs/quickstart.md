@@ -196,7 +196,7 @@ $env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".deb
 debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
 ```
 
-If Windows refuses to run `Activate.ps1`, allow scripts in this terminal first: `Set-ExecutionPolicy -Scope Process RemoteSigned`. In a connection, write a path with `/`, since JSON reads `\` as an escape. Airflow and Spark on your own machine need [WSL 2](https://learn.microsoft.com/windows/wsl/).
+If Windows refuses to run `Activate.ps1`, allow scripts in this terminal first: `Set-ExecutionPolicy -Scope Process RemoteSigned`. In a connection, write a path with `/`, since JSON reads `\` as an escape. Airflow needs [WSL 2](https://learn.microsoft.com/windows/wsl/).
 
 ## Next steps
 

@@ -14,7 +14,7 @@ Every pull request runs `.github/workflows/ci.yml`. Its jobs are:
 | Test Spark jobs | The tests of the Spark jobs (`tests/engine_spark`) on a local Spark session, with their coverage; the other test jobs skip them |
 | Core without Airflow | The core and the local orchestrator import and run without Airflow installed |
 | Minimal install | `debussy[nocloud]` alone, built and installed as a user does (the other jobs install it in editable mode), with no cloud SDK and no Airflow: `debussy validate` and `debussy run` of the no-cloud examples |
-| Windows | The test suite on Windows with every extra but Airflow and Spark, and a new project with an ingestion and a star schema, created and run in PowerShell, after the steps of the quickstart |
+| Windows | The test suite on Windows with every extra but Airflow, and a new project with an ingestion and a star schema, created and run in PowerShell, after the steps of the quickstart and the two Spark examples |
 | No cloud, end to end (3 shards) | The SQLite and DuckDB cases of the end-to-end script (section 5), locally and on Airflow, with pandas and Spark |
 | Types (ty, not blocking) | `ty check debussy`; its diagnostics do not fail the build yet |
 | Lint and test | Passes when every blocking job above passed: one check that sums them up |

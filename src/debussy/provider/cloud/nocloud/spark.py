@@ -15,17 +15,24 @@ params' ``connection_id``. The job files are the installed package's.
 The runner's ``options``: ``master`` (default ``local[*]``) and
 ``spark_submit`` (the command, default the one of the PySpark installed
 with Debussy).
+
+On Windows, the job file runs with Python, and PySpark starts ``spark-submit`` itself:
+``spark-submit.cmd`` cuts an argument with several lines, such as a query. Hadoop needs
+``winutils.exe`` there to use local files. Without a ``HADOOP_HOME``, which says where
+it is, the job gets a file system for Hadoop that does not need it.
 """
 
 import json
 import logging
 import os
 import re
+import shlex
 import subprocess
 import sys
 from importlib import import_module
 from pathlib import Path
 
+from debussy.core.local import WINDOWS, system_path
 from debussy.provider.cloud.nocloud import local_uri, storage_root
 from debussy.registry.providers import declared
 
@@ -34,6 +41,13 @@ log = logging.getLogger(__name__)
 #: The variable that passes secret Spark properties (storage credentials) to
 #: the job files (``debussy.engine.spark``), which read it.
 SECRET_PROPERTIES_VARIABLE = "DEBUSSY__SPARK__SECRET_PROPERTIES"  # noqa: S105 (a name)
+
+#: A file system for Hadoop that reads and writes local files without ``winutils.exe``,
+#: and the property that puts it in place of Hadoop's own.
+WINDOWS_FILES_PACKAGE = "com.globalmentor:hadoop-bare-naked-local-fs:0.1.0"
+WINDOWS_FILES = {
+    "spark.hadoop.fs.file.impl": "com.globalmentor.apache.hadoop.fs.BareLocalFileSystem"
+}
 
 
 def spark_submit() -> list[str]:
@@ -51,10 +65,15 @@ def spark_submit() -> list[str]:
 
 def command(params: dict) -> list[str]:
     """The ``spark-submit`` command line of the ``spark.submit`` ``params``."""
-    options = params.get("options") or {}
-    base = options.get("spark_submit")
+    base = (params.get("options") or {}).get("spark_submit")
     line = list(base.split() if isinstance(base, str) else base or spark_submit())
-    line += ["--master", options.get("master", "local[*]")]
+    return [*line, *_options(params), *_job(params)]
+
+
+def _options(params: dict) -> list[str]:
+    """The options of ``spark-submit``."""
+    options = params.get("options") or {}
+    line = ["--master", options.get("master", "local[*]")]
     line += ["--name", params["name"]]
     if params.get("packages"):
         line += ["--packages", ",".join(params["packages"])]
@@ -65,19 +84,32 @@ def command(params: dict) -> list[str]:
         line += ["--py-files", py_files]
     for key, value in (params.get("properties") or {}).items():
         line += ["--conf", f"{key}={value}"]
-    line.append(local_uri(params["main_file_uri"]))
-    line += [_local_arg(arg) for arg in params.get("args") or ()]
     return line
+
+
+def _job(params: dict) -> list[str]:
+    """The job file and its arguments."""
+    arguments = [_local_arg(arg) for arg in params.get("args") or ()]
+    return [local_uri(params["main_file_uri"]), *arguments]
 
 
 #: A storage URI (``gs://...``); ``jdbc:mysql://...`` is not one.
 _STORAGE_URI = re.compile(r"^[a-z][a-z0-9+.-]*://")
+#: The start of a local path: a query can start with a comment (``/*``).
+_LOCAL_PATH = re.compile(r"^([A-Za-z]:[\\/]|file://|\.|/(?!\*))")
 
 
 def _local_arg(arg) -> str:
-    """An argument with a storage URI mapped under the storage root."""
+    """An argument with a storage URI mapped under the storage root.
+
+    On Windows a local path also gets the names that the storage writes there.
+    """
     arg = str(arg)
-    return local_uri(arg) if _STORAGE_URI.match(arg) else arg
+    arg = local_uri(arg) if _STORAGE_URI.match(arg) else arg
+    if WINDOWS and _LOCAL_PATH.match(arg):
+        # Hadoop reads a backslash in a pattern as an escape.
+        return system_path(arg).replace("\\", "/")
+    return arg
 
 
 def _uris(params: dict) -> list[str]:
@@ -152,7 +184,28 @@ def error_text(stderr: str, lines: int = 20) -> str:
 def submit(**params) -> str:
     """Run the job with ``spark-submit`` and wait for it. Returns its name."""
     params = with_storage(params)
+    if WINDOWS and not (params.get("options") or {}).get("spark_submit"):
+        spark_submit()  # says what to install when there is no PySpark
+        params = _on_windows(params)
+        return _run(params, [sys.executable, *_job(params)])
     return _run(params, command(params))
+
+
+def _on_windows(params: dict) -> dict:
+    """``params`` with what the job needs to start ``spark-submit`` by itself."""
+    if not os.environ.get("HADOOP_HOME"):
+        params = {
+            **params,
+            "packages": [*(params.get("packages") or ()), WINDOWS_FILES_PACKAGE],
+            "properties": {**WINDOWS_FILES, **(params.get("properties") or {})},
+        }
+    return {
+        **params,
+        "environment": {
+            **(params.get("environment") or {}),
+            "PYSPARK_SUBMIT_ARGS": shlex.join([*_options(params), "pyspark-shell"]),
+        },
+    }
 
 
 def _run(params: dict, line: list[str]) -> str:
@@ -173,10 +226,17 @@ def _run(params: dict, line: list[str]) -> str:
         "PYSPARK_PYTHON": os.environ.get("PYSPARK_PYTHON", sys.executable),
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
     }
+    if WINDOWS:  # Java does not read TZ there
+        java = os.environ.get("JAVA_TOOL_OPTIONS", "")
+        environment["JAVA_TOOL_OPTIONS"] = f"{java} -Duser.timezone=UTC".strip()
     log.info("spark-submit %s", params["main_file_uri"])
     # ``line`` is spark-submit and the job's own arguments, without a shell.
     result = subprocess.run(  # noqa: S603
-        line, env=environment, capture_output=True, text=True
+        line,
+        env=environment,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if result.returncode != 0:
         raise RuntimeError(
