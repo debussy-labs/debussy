@@ -76,6 +76,22 @@ def _decimal(column: dict, kind: types.ColumnType) -> dict:
     )
 
 
+def iso_type(schema_field: dict) -> str:
+    """The ISO type of a field of a REST table schema."""
+    name = schema_field["type"].upper()
+    if name in ("RECORD", "STRUCT"):
+        fields = ", ".join(
+            f"{inner['name']} {iso_type(inner)}" for inner in schema_field["fields"]
+        )
+        kind = f"ROW({fields})"
+    elif name in _DECIMALS and schema_field.get("precision"):
+        kind = f"DECIMAL({schema_field['precision']}, {schema_field.get('scale') or 0})"
+    else:
+        # A type with no ISO one, such as GEOGRAPHY, keeps its name.
+        kind = ISO_TYPES.get(name, name)
+    return f"{kind} ARRAY" if schema_field.get("mode") == "REPEATED" else kind
+
+
 def field(column: dict) -> dict:
     """The REST table schema field of an ISO ``column``."""
     kind = types.parse(column["type"])

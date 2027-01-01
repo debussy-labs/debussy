@@ -10,7 +10,7 @@ import sys
 import pytest
 import yaml
 
-from debussy.application.new.ingestion import _granularity
+from debussy.application.new.ingestion import partition_granularity
 from debussy.core import local
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.interface import cli
@@ -181,7 +181,7 @@ def test_a_pipeline_from_the_answers(project):
     [
         (("1st",), "is not a pipeline id"),
         (("../x",), "is not a pipeline id"),
-        (("x", "--type", "dbt_transformation"), "comes in Debussy 2.1"),
+        (("x", "--type", "warehouse_ingestion"), "comes in a later release"),
         (("x", "--type", "nope"), "--type 'nope' is not one of"),
         (("x", "--schedule", "every day"), "is not a cron expression"),
         (("x",), "give it with --source"),
@@ -250,7 +250,7 @@ def test_a_pipeline_needs_a_project(folder, capsys):
 )
 def test_the_partitions_follow_the_schedule(schedule, expected, warns):
     warnings = []
-    assert _granularity(schedule, warnings.append) == expected
+    assert partition_granularity(schedule, warnings.append) == expected
     assert ("more than once an hour" in "".join(warnings)) is warns
 
 

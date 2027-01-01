@@ -91,7 +91,7 @@ shop/
 
 ### `debussy new pipeline <id>`
 
-It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `sql_transformation`, `data_vault`, `dimensional_model`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
+It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type` is `rdbms_ingestion`, `bigquery_ingestion`, `sql_transformation`, `dbt_transformation`, `data_vault`, `dimensional_model`, `reverse_etl_warehouse_to_rdbms`, `reverse_etl_warehouse_to_storage` or `synthetic_to_rdbms`; without it, it asks. `--schedule` (default `@daily`; `none` for no schedule) and `--start-date` (default today) fill the `pipeline` section. With `--no-input` it asks nothing, and an answer with no default fails with the option that gives it. Everything is asked and read before the first file is written.
 
 **An `rdbms_ingestion`** is written from the source, over its read-only connection:
 
@@ -99,6 +99,18 @@ It runs anywhere in a project and writes `pipelines/<id>/` in its root. `--type`
 - The tables: `--tables orders,sales.items`, or the ones you choose from the source's list. `--schema` names their schema. With `--no-input` and no `--tables`, every table.
 - Each table is loaded incrementally by a timestamp column: `updated_at`, `last_update`, `modified_at`, `last_modified` or `created_at`, else the first timestamp. It asks for another one, or `full`. A table without a timestamp gets a full load.
 - It writes a movement per table, with the extraction query and the partitions, and its [table definition](#table-definitions-from-the-source). A schedule that runs more than once a day gets partitions by hour, so that a run does not replace the one before it. One that runs more than once an hour gets a warning, since its runs share a partition.
+
+**A `bigquery_ingestion`** reads tables and queries of BigQuery into an environment whose warehouse is BigQuery:
+
+```bash
+debussy new pipeline sales --type bigquery_ingestion \
+  --movement orders --table other-project.shop.orders \
+  --movement totals --query-file totals.sql
+```
+
+- Each `--movement` has a `--table`, a `--query` or a `--query-file`. The columns for its table definition come from a dry run, which reads no row and costs nothing. `--columns "id bigint, name varchar(100)"` gives them instead, without connecting, such as for a query with a template in it.
+- A `--table` is loaded incrementally by a timestamp column, as the ones of an `rdbms_ingestion`. A query is loaded whole.
+- `--connection` is the connection that reads BigQuery, the same for every movement. The default is the one of the environment's platform.
 
 **A [`sql_transformation`](#sql-transformations)** is written from the raw tables of an ingestion, from your own SQL, or from both:
 
@@ -115,6 +127,16 @@ debussy new pipeline shop_trusted --type sql_transformation \
 - `--destination` is the table to write. The default is the movement's name in the trusted dataset, `${DEBUSSY__TRUSTED_DATASET}`.
 - Each `SELECT` is written to its own file, `sql/<movement>.sql`; a `--query-file` is copied there. The order of the movements is not asked: it comes from the SQL.
 - The two pipelines do not wait for each other: give this one a `--schedule` after the ingestion ends.
+
+**A [`dbt_transformation`](#dbt-transformations)** runs a dbt project that exists:
+
+```bash
+debussy new pipeline shop_marts --type dbt_transformation --dbt-project dbt/shop
+```
+
+- `--dbt-project` is the folder with its `dbt_project.yml`. The movement gets the name of the project. To run more than one, or one in parts, give each a `--movement NAME`, with its own options.
+- `--profiles-dir` is the folder with `profiles.yml`. The default is the project's folder when the file is there, else dbt's own, `~/.dbt`.
+- `--target` and `--select` are the ones of `dbt run`.
 
 **A [`data_vault`](#data-vaults) or a [`dimensional_model`](#dimensional-models)** is written from the keys of the source, with no language model involved:
 

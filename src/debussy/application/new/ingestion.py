@@ -1,4 +1,7 @@
-"""A new ``rdbms_ingestion``, from the tables of the source database."""
+"""A new ``rdbms_ingestion``, from the tables of the source database.
+
+What it shares with a ``bigquery_ingestion`` has public names.
+"""
 
 import re
 from collections.abc import Callable
@@ -55,6 +58,8 @@ class TableToIngest:
     #: The same one, as a name in a query.
     changed_name: str | None
     description: str | None
+    #: The user's own query, which replaces the one of ``from_``.
+    query: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,10 @@ class Ingestion:
 
     source_type: str
     database: str
-    connection: str
+    #: ``None`` when the movements read through ``extract_connection``.
+    connection: str | None
+    #: The connection that writes the raw vault.
+    extract_connection: str
     tables: list[TableToIngest]
     #: How the source's SQL writes a time, with ``{value}`` in place of its text.
     timestamp: str
@@ -94,13 +102,32 @@ def write(request: Request) -> dict[str, str]:
             f"More than one table is named {', '.join(repeated)}: ingest one of them in "
             "another pipeline"
         )
-    granularity = _granularity(request.schedule, dialog.warn)
-    ingestion = Ingestion(
-        source_type, database, connection, tables, timestamp, granularity
+    return files(
+        request,
+        Ingestion(
+            source_type,
+            database,
+            connection,
+            storage_connection(request),
+            tables,
+            timestamp,
+            partition_granularity(request.schedule, dialog.warn),
+        ),
     )
+
+
+def storage_connection(request: Request) -> str:
+    """The connection of the environment's storage."""
+    platform = request.environment.platform
+    return (platform.connection_id if platform else None) or "local"
+
+
+def files(request: Request, ingestion: Ingestion) -> dict[str, str]:
+    """The pipeline file, and a table definition for each table."""
+    dialog, granularity = request.dialog, ingestion.granularity
     files = {PIPELINE_FILE: _composition(request, ingestion)}
     keys = list(definition.PARTITION_COLUMNS)
-    for table in tables:
+    for table in ingestion.tables:
         for choice in type_choices(table.movement, table.columns):
             dialog.warn(choice)
         files[f"{DEFINITIONS_FOLDER}/{table.movement}.yaml"] = definition.render(
@@ -177,7 +204,7 @@ def _read_table(source: Source, name: str, request: Request) -> TableToIngest:
     columns = definition.source_columns(
         native, source.entry.iso_type, request.warehouse
     )
-    changed = _changed(name, columns, request)
+    changed = changed_column(name, columns, request)
     return TableToIngest(
         movement=identifier(table),
         from_=from_,
@@ -189,7 +216,9 @@ def _read_table(source: Source, name: str, request: Request) -> TableToIngest:
     )
 
 
-def _changed(name: str, columns: list[SourceColumn], request: Request) -> str | None:
+def changed_column(
+    name: str, columns: list[SourceColumn], request: Request
+) -> str | None:
     """The column of the incremental load, or ``None`` for a full one."""
     times = {
         column.name.lower(): column.name
@@ -213,7 +242,7 @@ def _is_timestamp(iso: str) -> bool:
     return kind.name.startswith("TIMESTAMP") and not kind.array
 
 
-def _granularity(schedule: str | None, warn: Callable[[str], None]) -> str:
+def partition_granularity(schedule: str | None, warn: Callable[[str], None]) -> str:
     """The partitions of the raw tables: one a run, down to the hour."""
     if schedule is None or schedule.startswith("@"):
         return "HOUR" if schedule == "@hourly" else "DAY"
@@ -247,6 +276,8 @@ def _partition_schema(request: Request, load: str, prefix: str) -> list[str]:
 
 
 def _query(table: TableToIngest, prefix: str, timestamp: str) -> str:
+    if table.query is not None:
+        return table.query
     lines = ["SELECT", *(f"  {name}," for name in table.names)]
     lines[-1] = lines[-1].removesuffix(",")
     lines.append(f"FROM {table.from_}")
@@ -263,8 +294,6 @@ def _query(table: TableToIngest, prefix: str, timestamp: str) -> str:
 def _composition(request: Request, ingestion: Ingestion) -> str:
     source_type, database = ingestion.source_type, ingestion.database
     prefix = request.name.upper()
-    platform = request.environment.platform
-    storage = platform.connection_id if platform else "local"
     partition = "%Y%m%d%H" if ingestion.granularity == "HOUR" else "%Y%m%d"
     lines = [
         "# An ingestion written by `debussy new pipeline` from the source's tables.",
@@ -275,7 +304,11 @@ def _composition(request: Request, ingestion: Ingestion) -> str:
         "source:",
         f"  type: {source_type}",
         f"  name: {yaml_scalar(database)}",
-        f"  connection: {yaml_scalar(ingestion.connection)}",
+        *(
+            [f"  connection: {yaml_scalar(ingestion.connection)}"]
+            if ingestion.connection
+            else []
+        ),
         *request.header(
             (f"source:{source_type}", "type:ingestion"),
             f"Ingestion of {database} ({source_type})",
@@ -291,7 +324,7 @@ def _composition(request: Request, ingestion: Ingestion) -> str:
             *yaml_block(
                 "extraction_query", _query(table, prefix, ingestion.timestamp), 4
             ),
-            f"    extract_connection_id: {yaml_scalar(storage or 'local')}",
+            f"    extract_connection_id: {yaml_scalar(ingestion.extract_connection)}",
             "    raw_table_definition: ${DEBUSSY__PIPELINE_FOLDER}/"
             f"{DEFINITIONS_FOLDER}/{table.movement}.yaml",
             "    data_partitioning:",

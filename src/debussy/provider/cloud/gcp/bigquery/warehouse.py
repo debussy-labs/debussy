@@ -19,7 +19,7 @@ from debussy.provider.cloud.gcp.bigquery.jobs import (
     BigQueryJobMixin,
     BigQueryTimePartitioning,
 )
-from debussy.provider.cloud.gcp.bigquery.types import field
+from debussy.provider.cloud.gcp.bigquery.types import field, iso_type
 from debussy.provider.cloud.gcp.credentials import DEFAULT_CONN_ID
 
 log = logging.getLogger(__name__)
@@ -316,6 +316,25 @@ def extract(**params) -> str:
 # ---------------------------------------------------------------------------
 # Schemas (debussy env check / create)
 # ---------------------------------------------------------------------------
+def describe(query: str, connection_id: str | None = None) -> list[types.NativeColumn]:
+    """The columns of ``query``, with ISO types. It is a dry run: it reads no row."""
+    client = bigquery.bigquery_client(connection_id)
+    job = client.create_job(
+        {"query": {"query": query, "useLegacySql": False}, "dryRun": True}
+    )
+    if not job.schema:
+        raise ValueError("The query returns no columns")
+    return [
+        types.NativeColumn(
+            name=column["name"],
+            type=iso_type(column),
+            nullable=column.get("mode") != "REQUIRED",
+            comment=column.get("description") or None,
+        )
+        for column in (item.to_api_repr() for item in job.schema)
+    ]
+
+
 def schema_exists(
     catalog: str, schema: str, connection_id: str | None = None, location=None
 ) -> bool:

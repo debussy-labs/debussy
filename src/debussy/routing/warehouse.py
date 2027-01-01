@@ -6,7 +6,8 @@ warehouse. Each provider package declares the warehouses it implements in
 (``create_table``, ``update_table``, ``load``, ``query``, ``extract``; one it
 cannot run raises ``NotImplementedError``), plus, optionally,
 ``column_type`` (the warehouse's type of an ISO SQL column, a ``ValueError`` when it has
-none: ``check_columns`` calls it before a run), and ``schema_exists`` and
+none: ``check_columns`` calls it before a run), ``describe`` (the columns of a query, with ISO
+types, for a pipeline that reads from the warehouse), and ``schema_exists`` and
 ``create_schema`` for ``debussy env check`` and
 ``debussy env create`` (``debussy.routing.resources``). This module collects them
 (``debussy.registry.providers.declared``), and the orchestrators run the configured one
