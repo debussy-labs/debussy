@@ -260,7 +260,7 @@ jobs:
           $env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
           debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
 
-      # The same two pipelines with Spark, which write the same rows.
+      # The same two pipelines with Spark, on the environment of the examples.
       - name: Run the Spark examples
         if: always()
         run: |
@@ -269,8 +269,8 @@ jobs:
           & .venv/Scripts/Activate.ps1
           $env:SQLITE_SAKILA_CONNECTION = '{"path": ".debussy/local/data/sources/sakila.db"}'
           $env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
-          debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml --env environment.yaml --local --logical-date 2006-02-15 --data-interval-end 2006-02-16
-          debussy run examples/reverse_etl/duckdb_to_sqlite_spark/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
+          debussy run examples/data_ingestion/sqlite_sakila_ingestion/composition_spark.yaml --local --logical-date 2006-02-15 --data-interval-end 2006-02-16
+          debussy run examples/reverse_etl/duckdb_to_sqlite_spark/composition.yaml --local --logical-date 2022-01-01
 
       # A project of its own, outside the repository.
       - name: Create a project and run an ingestion
