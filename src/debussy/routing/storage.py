@@ -22,6 +22,7 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
+from debussy.core.local import system_path
 from debussy.registry.providers import declared, local
 
 
@@ -48,9 +49,7 @@ def _file_system(uri: str) -> ModuleType | None:
 
 
 def _local_path(uri: str) -> Path:
-    if uri.startswith("file://"):
-        uri = uri[len("file://") :]
-    return Path(uri)
+    return Path(system_path(uri))
 
 
 def replace_directory(

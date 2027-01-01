@@ -204,6 +204,49 @@ jobs:
           # SQLite has no schemas: reverse_etl.films_per_actor lives in reverse_etl.db.
           python -c "import sqlite3, sys; rows = sqlite3.connect(sys.argv[1]).execute('SELECT count(*) FROM films_per_actor').fetchone()[0]; print(rows, 'rows'); sys.exit(rows == 0)" "$SLICE/reverse_etl.db"
 
+  # Windows itself, without WSL. Airflow does not run there, and local Spark is
+  # not supported.
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.15"
+          cache-suffix: windows
+
+      - name: Install uv.lock without Airflow and Spark
+        run: >-
+          uv sync --locked --python 3.13
+          --extra gcp --extra aws --extra azure --extra sftp --extra dbt-duckdb
+          --extra mysql --extra postgresql --extra mssql --extra synthetic
+
+      - name: Test
+        run: uv run --no-sync pytest -q -rf --tb=short
+
+      # What a new user does, in PowerShell.
+      - name: Create a project and run an ingestion
+        if: always()
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = $PWD.Path
+          & .venv/Scripts/Activate.ps1
+          cd $env:RUNNER_TEMP
+          debussy new project shop --no-input --set platform=none
+          cd shop
+          python -c "import sqlite3, sys; sqlite3.connect('sakila.db').executescript(open(sys.argv[1], encoding='utf-8').read())" "$repo/examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql"
+          $env:DEBUSSY__CONNECTION__SAKILA = '{"type": "sqlite", "path": "sakila.db"}'
+          debussy new pipeline sakila --no-input --source sakila --start-date 2026-01-01
+          debussy validate pipelines/sakila/composition.yaml
+          debussy env check
+          debussy run pipelines/sakila/composition.yaml --logical-date 2026-01-01 --data-interval-end 2026-01-02
+          debussy new pipeline star --no-input --type dimensional_model --from-pipeline sakila --start-date 2026-01-01
+          debussy run pipelines/star/composition.yaml --logical-date 2026-01-01 --data-interval-end 2026-01-02
+
   # dbt on the local orchestrator with no cloud: the SQLite ingestion loads the
   # raw tables into DuckDB, then the duckdb_sakila_transformation example runs
   # dbt-duckdb on them (debussy run starts dbt as a subprocess). The unit tests

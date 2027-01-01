@@ -34,7 +34,7 @@ def test_a_connection_id_reads_its_variable_outside_airflow(monkeypatch):
 
 @pytest.mark.parametrize(
     ("value", "message"),
-    [(None, "export DEBUSSY__CONNECTION__NOPE"), ("[1]", "must be a JSON object")],
+    [(None, "set DEBUSSY__CONNECTION__NOPE"), ("[1]", "must be a JSON object")],
 )
 def test_a_missing_or_invalid_variable_names_the_variable(monkeypatch, value, message):
     if value is None:

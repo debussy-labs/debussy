@@ -3,7 +3,8 @@
 The output of dbt goes to the run's log, a non-zero exit fails the task, and
 an interrupted run (Ctrl-C) stops dbt too: dbt runs in a process group of its
 own, which gets SIGINT (dbt cancels its queries), then SIGKILL if it has not
-ended after ``STOP_TIMEOUT`` seconds.
+ended after ``STOP_TIMEOUT`` seconds. On Windows dbt shares the console, which
+sends it the Ctrl-C.
 
 dbt's logs, compiled files and packages go to ``<local home>/dbt/<project>/``
 (``DBT_LOG_PATH``, ``DBT_TARGET_PATH`` and ``DBT_PACKAGES_INSTALL_PATH``, as on
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from debussy.core.contracts.tasks import RunContext
-from debussy.core.local import local_home
+from debussy.core.local import WINDOWS, local_home
 from debussy.engine.dbt import profiles
 from debussy.engine.dbt.command import command
 
@@ -147,7 +148,7 @@ def _run(cmd: list[str], cwd: Path, env: dict[str, str]) -> int:
         cwd=cwd,
         env=env,
         close_fds=True,
-        start_new_session=True,
+        start_new_session=not WINDOWS,
     )
     try:
         with process.stdout:
@@ -161,10 +162,13 @@ def _run(cmd: list[str], cwd: Path, env: dict[str, str]) -> int:
 
 
 def stop(process: subprocess.Popen) -> None:
-    """Stop the process group of ``process``: SIGINT, then SIGKILL."""
+    """Stop ``process`` and the ones it started: SIGINT, then SIGKILL."""
     if process.poll() is not None:
         return
     log.warning("Stopping dbt (process group %s)", process.pid)
+    if WINDOWS:
+        _stop_on_windows(process)
+        return
     try:
         os.killpg(process.pid, signal.SIGINT)
         process.wait(timeout=STOP_TIMEOUT)
@@ -173,3 +177,17 @@ def stop(process: subprocess.Popen) -> None:
         process.wait()
     except ProcessLookupError:
         pass
+
+
+def _stop_on_windows(process: subprocess.Popen) -> None:
+    """Wait for dbt, which got the Ctrl-C too, and end it if it does not stop."""
+    try:
+        process.wait(timeout=STOP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        # dbt.exe starts Python as another process: /T ends both.
+        subprocess.run(  # noqa: S603
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],  # noqa: S607
+            check=False,
+            capture_output=True,
+        )
+        process.wait()

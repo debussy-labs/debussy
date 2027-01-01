@@ -4,7 +4,7 @@ import sys
 
 from debussy.application import errors
 from debussy.application.new.dialog import ConnectionNotSet, UnsetConnection
-from debussy.core.local import ENVIRONMENT_FILE_VARIABLE
+from debussy.core.local import ENVIRONMENT_FILE_VARIABLE, WINDOWS
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 
@@ -34,7 +34,9 @@ def option(field: str) -> str:
 
 
 def set_command(unset: UnsetConnection) -> str:
-    """The shell command that sets a connection."""
+    """The command that sets a connection, in PowerShell on Windows."""
+    if WINDOWS:
+        return f"  $env:{unset.variable} = '{unset.example}'"
     return f"  export {unset.variable}='{unset.example}'"
 
 

@@ -85,7 +85,7 @@ class Migration:
             if file.delete:
                 file.path.unlink()
             else:
-                file.path.write_text(file.new)
+                file.path.write_text(file.new, encoding="utf-8")
 
 
 def _files(paths: list[Path]):
@@ -129,7 +129,7 @@ def plan_migration(paths: list[Path], dags_folder: Path | None = None) -> Migrat
     for path in files:
         if path.suffix in TEXT_SUFFIXES:
             try:
-                texts[path] = path.read_text()
+                texts[path] = path.read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
                 continue
     setups = {}
@@ -183,7 +183,7 @@ def plan_migration(paths: list[Path], dags_folder: Path | None = None) -> Migrat
     removed = [s for s in setups.values() if s.simple]
     if removed:
         loader = dags_folder / LOADER_FILE
-        existing = loader.read_text() if loader.exists() else ""
+        existing = loader.read_text(encoding="utf-8") if loader.exists() else ""
         if any(has_loader(t) for p, t in texts.items() if p.suffix == ".py"):
             notes.append(
                 "a load_dags file exists already: check that it covers the "

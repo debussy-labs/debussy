@@ -68,7 +68,7 @@ def resolve_connection(connection: str, storage_conn_id: str | None = None) -> d
     raw = os.environ.get(variable)
     if raw is None:
         raise ValueError(
-            f"Connection {connection!r} is not set: export {variable} as a JSON "
+            f"Connection {connection!r} is not set: set {variable} to a JSON "
             "object, or name the connection with a secret URI (env:, file: or "
             "a provider's secret store)"
         )

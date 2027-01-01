@@ -99,7 +99,7 @@ def check_can_write(path: Path, overwrite: bool = False) -> None:
 def write_environment(path: Path, environment: dict) -> None:
     """Write ``environment`` to ``path``, and load it to be sure of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(scaffold.render_environment(environment))
+    path.write_text(scaffold.render_environment(environment), encoding="utf-8")
     ConfigEnvironment.load_from_file(str(path))
 
 
