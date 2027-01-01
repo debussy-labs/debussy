@@ -226,9 +226,10 @@ def _submitted(monkeypatch, **params):
     return seen["line"], seen["env"]
 
 
-def test_on_windows_python_runs_the_job_and_starts_spark_submit(monkeypatch):
+def test_on_windows_python_runs_the_job_and_starts_spark_submit(monkeypatch, tmp_path):
     """``spark-submit.cmd`` cuts an argument with several lines."""
     monkeypatch.delenv("HADOOP_HOME", raising=False)
+    monkeypatch.setenv(local.LOCAL_HOME_VARIABLE, str(tmp_path))
     monkeypatch.setattr(local_runner, "cached_jar", lambda *known: "/jars/files.jar")
     query = "/* at 10:30 */ SELECT *\nFROM t"
     line, env = _submitted(
@@ -249,12 +250,14 @@ def test_on_windows_python_runs_the_job_and_starts_spark_submit(monkeypatch):
         *("--conf", f"spark.driver.extraClassPath={files}{os.pathsep}/own.jar"),
         "pyspark-shell",
     ]
+    assert (Path(env["HADOOP_HOME"]) / "bin/winutils.exe").read_bytes() == b""
     assert env["JAVA_TOOL_OPTIONS"] == "-Xmx1g -Duser.timezone=UTC"
 
 
 def test_on_windows_a_hadoop_home_keeps_hadoops_own_files(monkeypatch):
     monkeypatch.setenv("HADOOP_HOME", "C:/hadoop")
     _, env = _submitted(monkeypatch)
+    assert env["HADOOP_HOME"] == "C:/hadoop"
     assert "--conf" not in env["PYSPARK_SUBMIT_ARGS"]
 
 

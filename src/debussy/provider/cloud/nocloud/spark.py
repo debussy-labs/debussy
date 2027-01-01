@@ -33,7 +33,7 @@ from importlib import import_module
 from pathlib import Path
 
 from debussy.connections.jars import cached_jar
-from debussy.core.local import WINDOWS, system_path
+from debussy.core.local import WINDOWS, local_home, system_path
 from debussy.provider.cloud.nocloud import local_uri, storage_root
 from debussy.registry.providers import declared
 
@@ -199,9 +199,24 @@ def submit(**params) -> str:
     return _run(params, command(params))
 
 
+def _hadoop_home() -> str:
+    """A ``HADOOP_HOME`` whose ``winutils.exe`` is an empty file.
+
+    Spark sets the permissions of each JAR it gets. Hadoop fails when the program for it
+    does not exist, and goes on when it does not run: Windows needs no such permissions.
+    """
+    home = (local_home() / "cache" / "hadoop").resolve()
+    program = home / "bin" / "winutils.exe"
+    program.parent.mkdir(parents=True, exist_ok=True)
+    program.touch()
+    return str(home)
+
+
 def _on_windows(params: dict) -> dict:
     """``params`` with what the job needs to start ``spark-submit`` by itself."""
+    environment = dict(params.get("environment") or {})
     if not os.environ.get("HADOOP_HOME"):
+        environment["HADOOP_HOME"] = _hadoop_home()
         properties = params.get("properties") or {}
         # On the class path, and not in the packages: spark-submit reads local files
         # before it loads the packages.
@@ -217,13 +232,10 @@ def _on_windows(params: dict) -> dict:
                 CLASS_PATH: os.pathsep.join(filter(None, jars)),
             },
         }
-    return {
-        **params,
-        "environment": {
-            **(params.get("environment") or {}),
-            "PYSPARK_SUBMIT_ARGS": shlex.join([*_options(params), "pyspark-shell"]),
-        },
-    }
+    environment["PYSPARK_SUBMIT_ARGS"] = shlex.join(
+        [*_options(params), "pyspark-shell"]
+    )
+    return {**params, "environment": environment}
 
 
 def _run(params: dict, line: list[str]) -> str:
