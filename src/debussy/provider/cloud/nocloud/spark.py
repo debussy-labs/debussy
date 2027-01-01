@@ -32,6 +32,7 @@ import sys
 from importlib import import_module
 from pathlib import Path
 
+from debussy.connections.jars import cached_jar
 from debussy.core.local import WINDOWS, system_path
 from debussy.provider.cloud.nocloud import local_uri, storage_root
 from debussy.registry.providers import declared
@@ -43,11 +44,16 @@ log = logging.getLogger(__name__)
 SECRET_PROPERTIES_VARIABLE = "DEBUSSY__SPARK__SECRET_PROPERTIES"  # noqa: S105 (a name)
 
 #: A file system for Hadoop that reads and writes local files without ``winutils.exe``,
-#: and the property that puts it in place of Hadoop's own.
-WINDOWS_FILES_PACKAGE = "com.globalmentor:hadoop-bare-naked-local-fs:0.1.0"
-WINDOWS_FILES = {
-    "spark.hadoop.fs.file.impl": "com.globalmentor.apache.hadoop.fs.BareLocalFileSystem"
-}
+#: and the SHA-256 of its JAR.
+WINDOWS_FILES_URL = (
+    "https://repo1.maven.org/maven2/com/globalmentor/hadoop-bare-naked-local-fs/"
+    "0.1.0/hadoop-bare-naked-local-fs-0.1.0.jar"
+)
+WINDOWS_FILES_SHA256 = (
+    "e0cc30fb0531eb0b59468dc0abf5b257533d2365b5e9f45e795edd707aa78c62"
+)
+WINDOWS_FILES_CLASS = "com.globalmentor.apache.hadoop.fs.BareLocalFileSystem"
+CLASS_PATH = "spark.driver.extraClassPath"
 
 
 def spark_submit() -> list[str]:
@@ -172,10 +178,12 @@ def error_text(stderr: str, lines: int = 20) -> str:
     """The part of spark-submit's ``stderr`` that explains a failure.
 
     It is the last Python traceback, else the last ``lines`` lines that are not Spark's
-    own INFO logs.
+    own INFO logs. When Java did not start, the lines before the traceback say why.
     """
     text = stderr.strip()
-    if "Traceback (most recent call last)" in text:
+    if "[JAVA_GATEWAY_EXITED]" in text:
+        text = text.partition("Traceback (most recent call last)")[0].strip() or text
+    elif "Traceback (most recent call last)" in text:
         return text[text.rindex("Traceback (most recent call last)") :]
     kept = [line for line in text.splitlines() if " INFO " not in line]
     return "\n".join(kept[-lines:])
@@ -194,10 +202,20 @@ def submit(**params) -> str:
 def _on_windows(params: dict) -> dict:
     """``params`` with what the job needs to start ``spark-submit`` by itself."""
     if not os.environ.get("HADOOP_HOME"):
+        properties = params.get("properties") or {}
+        # On the class path, and not in the packages: spark-submit reads local files
+        # before it loads the packages.
+        jar = cached_jar(
+            WINDOWS_FILES_URL, WINDOWS_FILES_SHA256, "local files for Spark on Windows"
+        )
+        jars = [str(Path(jar).resolve()), properties.get(CLASS_PATH)]
         params = {
             **params,
-            "packages": [*(params.get("packages") or ()), WINDOWS_FILES_PACKAGE],
-            "properties": {**WINDOWS_FILES, **(params.get("properties") or {})},
+            "properties": {
+                "spark.hadoop.fs.file.impl": WINDOWS_FILES_CLASS,
+                **properties,
+                CLASS_PATH: os.pathsep.join(filter(None, jars)),
+            },
         }
     return {
         **params,

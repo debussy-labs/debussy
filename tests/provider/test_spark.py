@@ -229,22 +229,24 @@ def _submitted(monkeypatch, **params):
 def test_on_windows_python_runs_the_job_and_starts_spark_submit(monkeypatch):
     """``spark-submit.cmd`` cuts an argument with several lines."""
     monkeypatch.delenv("HADOOP_HOME", raising=False)
+    monkeypatch.setattr(local_runner, "cached_jar", lambda *known: "/jars/files.jar")
     query = "/* at 10:30 */ SELECT *\nFROM t"
     line, env = _submitted(
         monkeypatch,
         packages=["org.xerial:sqlite-jdbc:3.47.1.0"],
-        properties={"spark.ui.enabled": "false"},
+        properties={"spark.driver.extraClassPath": "/own.jar"},
         args=[query, "C:\\lake\\ts=10:30\\*.parquet", "jdbc:sqlite:{path}"],
     )
     assert line == [
         *(sys.executable, "C:/pkg/job.py", query),
         *("C:/lake/ts=10%3A30/*.parquet", "jdbc:sqlite:{path}"),
     ]
-    ((name, file_system),) = local_runner.WINDOWS_FILES.items()
+    files = str(Path("/jars/files.jar").resolve())
     assert shlex.split(env["PYSPARK_SUBMIT_ARGS"]) == [
-        *("--master", "local[*]", "--name", "job", "--packages"),
-        f"org.xerial:sqlite-jdbc:3.47.1.0,{local_runner.WINDOWS_FILES_PACKAGE}",
-        *("--conf", f"{name}={file_system}", "--conf", "spark.ui.enabled=false"),
+        *("--master", "local[*]", "--name", "job"),
+        *("--packages", "org.xerial:sqlite-jdbc:3.47.1.0", "--conf"),
+        f"spark.hadoop.fs.file.impl={local_runner.WINDOWS_FILES_CLASS}",
+        *("--conf", f"spark.driver.extraClassPath={files}{os.pathsep}/own.jar"),
         "pyspark-shell",
     ]
     assert env["JAVA_TOOL_OPTIONS"] == "-Xmx1g -Duser.timezone=UTC"
@@ -253,7 +255,7 @@ def test_on_windows_python_runs_the_job_and_starts_spark_submit(monkeypatch):
 def test_on_windows_a_hadoop_home_keeps_hadoops_own_files(monkeypatch):
     monkeypatch.setenv("HADOOP_HOME", "C:/hadoop")
     _, env = _submitted(monkeypatch)
-    assert "--packages" not in env["PYSPARK_SUBMIT_ARGS"]
+    assert "--conf" not in env["PYSPARK_SUBMIT_ARGS"]
 
 
 def test_on_windows_another_spark_submit_runs_the_job_itself(monkeypatch):
@@ -274,6 +276,11 @@ def test_local_errors_show_the_traceback_not_the_info_logs():
     assert local_runner.error_text(stderr).startswith("Traceback")
     assert "ValueError: boom" in local_runner.error_text(stderr)
     assert local_runner.error_text("a INFO b\nreal error") == "real error"
+    no_java = (
+        "JAVA_HOME is not set\nTraceback (most recent call last):\n"
+        "PySparkRuntimeError: [JAVA_GATEWAY_EXITED] Java gateway process exited"
+    )
+    assert local_runner.error_text(no_java) == "JAVA_HOME is not set"
 
 
 # ---------------------------------------------------------------------------
