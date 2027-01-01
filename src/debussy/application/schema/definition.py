@@ -51,6 +51,15 @@ class SourceColumn:
     is_known: bool = True
 
 
+def type_choices(name: str, columns: list[SourceColumn]) -> list[str]:
+    """What to say of each column of ``name`` whose type needs a choice."""
+    return [
+        f"{name}.{column.name} is written as {column.type} with a TODO: {column.reason}"
+        for column in columns
+        if column.reason
+    ]
+
+
 def source_columns(
     columns: list[NativeColumn], iso_type, warehouse: str | None
 ) -> list[SourceColumn]:

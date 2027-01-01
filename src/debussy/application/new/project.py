@@ -1,16 +1,16 @@
-"""``debussy new project``: a folder with everything a first pipeline needs."""
+"""A new project: a folder with everything a first pipeline needs."""
 
 from pathlib import Path
 
 from debussy.application.environment import new_environment
-from debussy.cli.errors import EXIT_OK, CliError
-from debussy.cli.questions import Questions
+from debussy.application.errors import ApplicationError, FolderInTheWay
+from debussy.application.new.dialog import Dialog
 from debussy.core.config.environment import ConfigEnvironment, scaffold
 from debussy.core.local import ENVIRONMENT_FILE_NAMES
 
 PIPELINES_FOLDER = "pipelines"
 DAGS_FILE = Path("dags/debussy_dags.py")
-#: The key of the question about the orchestrator, for ``--set``.
+#: The key of the question about the orchestrator.
 AIRFLOW_KEY = "airflow"
 _YES_NO = ("yes", "no")
 _IGNORED = ".debussy/"
@@ -76,13 +76,6 @@ debussy schema check pipelines/my_pipeline/composition.yaml
 _README_AIRFLOW = "- `dags/`: the file that gives Airflow one DAG per pipeline.\n"
 
 
-def _folder(args, questions: Questions) -> Path:
-    if args.folder:
-        return Path(args.folder)
-    name = questions.require("Project name", "the folder: debussy new project <folder>")
-    return Path(questions.answer("Folder", f"./{name}"))
-
-
 def _gitignore(file: Path) -> str:
     """The text of ``file``, with the local home ignored."""
     text = file.read_text(encoding="utf-8") if file.is_file() else ""
@@ -91,20 +84,34 @@ def _gitignore(file: Path) -> str:
     return f"{text.rstrip()}\n{_IGNORED}\n".lstrip()
 
 
-def cmd_new_project(args, out, ask_input=input) -> int:
-    questions = Questions(ask_input, args.no_input)
-    folder = _folder(args, questions)
+def choose_folder(dialog: Dialog) -> Path:
+    """The folder of a new project, from its name."""
+    name = dialog.require("Project name", "folder")
+    return Path(dialog.answer("Folder", f"./{name}"))
+
+
+def create_project(
+    folder: Path, given: scaffold.Answers, dialog: Dialog, overwrite: bool = False
+) -> list[Path]:
+    """Create the project ``folder``, and return the files written.
+
+    The ``given`` answers, by the keys of the questions, are not asked. A folder that has
+    files is refused, unless ``overwrite``.
+    """
     if folder.exists() and not folder.is_dir():
-        raise CliError(f"{folder} is not a folder")
-    if folder.is_dir() and any(folder.iterdir()) and not args.force:
-        raise CliError(f"{folder} is not empty: pass --force to write in it")
-    given = dict(args.values)
-    environment = new_environment(given, questions.ask, extra=(AIRFLOW_KEY,))
-    airflow = given.get(AIRFLOW_KEY) or questions.choose(
+        raise ApplicationError(f"{folder} is not a folder")
+    if folder.is_dir() and any(folder.iterdir()) and not overwrite:
+        raise FolderInTheWay(f"{folder} is not empty")
+
+    def ask(question: scaffold.Question, default: str) -> str:
+        return dialog.answer(question.text, default, question.choices)
+
+    environment = new_environment(given, ask, extra=(AIRFLOW_KEY,))
+    airflow = given.get(AIRFLOW_KEY) or dialog.choose(
         "Run the pipelines on Airflow", "no", _YES_NO
     )
     if airflow not in _YES_NO:
-        raise CliError(f"{AIRFLOW_KEY}: {airflow!r} is not one of yes, no")
+        raise ApplicationError(f"{AIRFLOW_KEY}: {airflow!r} is not one of yes, no")
 
     environment_file = folder / ENVIRONMENT_FILE_NAMES[0]
     files = {environment_file: scaffold.render_environment(environment)}
@@ -121,8 +128,5 @@ def cmd_new_project(args, out, ask_input=input) -> int:
     for file, text in files.items():
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
-        print(f"wrote    {file}", file=out)
     ConfigEnvironment.load_from_file(str(environment_file))
-    enter = "" if folder.resolve() == Path.cwd().resolve() else f"  cd {folder}\n"
-    print(f"\nNext:\n{enter}  debussy new pipeline <id>", file=out)
-    return EXIT_OK
+    return list(files)

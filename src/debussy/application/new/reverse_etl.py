@@ -7,20 +7,20 @@ that date's last rows back and sends them, so a run sends one version of its dat
 from dataclasses import dataclass
 from pathlib import Path
 
-from debussy.application.schema.definition import yaml_scalar
-from debussy.cli.errors import CliError
-from debussy.cli.new.pipeline import (
+from debussy.application.errors import ApplicationError, RequestError
+from debussy.application.new.dialog import unset_connection
+from debussy.application.new.pipeline import (
     PIPELINE_FILE,
     Request,
     check_options,
     clean_query,
-    connection_help,
     identifier,
     one_option,
     read_query_file,
     yaml_block,
     yaml_quoted,
 )
+from debussy.application.schema.definition import yaml_scalar
 from debussy.pipeline.reverse_etl.motif.storage_to_storage import FILE_DESTINATIONS
 from debussy.registry.providers import declared
 from debussy.routing import rdbms, storage
@@ -63,25 +63,24 @@ def write(request: Request) -> dict[str, str]:
     """The files of the pipeline."""
     sql = declared("WAREHOUSE_SQL").get(request.warehouse)
     if sql is None:
-        raise CliError(
+        raise ApplicationError(
             f"The environment's warehouse is {request.warehouse}: a reverse ETL is "
             f"written for {', '.join(sorted(declared('WAREHOUSE_SQL')))}"
         )
-    defaults = request.args.movement_defaults or {}
-    for options in (defaults, *(request.args.movements or [])):
+    defaults = request.given.movement_defaults
+    for options in (defaults, *request.given.movements):
         check_options(request.type, options, _OPTIONS)
-    given = request.args.movements or _asked(request)
+    given = request.given.movements or _asked(request)
     movements = [_movement(request, {**defaults, **options}) for options in given]
     names = [movement.name.lower() for movement in movements]
     repeated = sorted({name for name in names if names.count(name) > 1})
     if repeated:
-        raise CliError(f"More than one movement is named {', '.join(repeated)}")
+        raise ApplicationError(f"More than one movement is named {', '.join(repeated)}")
     for movement in {movement.connection: movement for movement in movements}.values():
         _explain_connection(movement, request)
-    print(
+    request.dialog.tell(
         "Review the queries: they are a template. The destination gets every column of "
         "extraction_query_from_temp.",
-        file=request.out,
     )
     return {PIPELINE_FILE: _composition(request, movements, sql)}
 
@@ -90,26 +89,22 @@ def _explain_connection(movement: Movement, request: Request) -> None:
     if movement.destination_type == _LOCAL:
         return
     example = _CONNECTION_EXAMPLE.format(type=movement.destination_type)
-    if help_ := connection_help(movement.connection, example):
-        print(
-            f"The connection {movement.connection} is not set. Before a local run:\n"
-            f"  {help_}",
-            file=request.out,
-        )
+    if unset := unset_connection(movement.connection, example):
+        request.dialog.connection_not_set(unset)
 
 
 def _asked(request: Request) -> list[dict]:
     """The movements, asked one by one until an empty name."""
-    if request.questions.no_input:
-        raise CliError("Name the movements with --movement NAME")
-    names = [request.questions.require("Movement name", "--movement")]
-    while name := request.questions.answer("Another movement (Enter: no more)", ""):
+    if request.dialog.no_input:
+        raise RequestError("Name the movements with {movements} NAME", "movements")
+    names = [request.dialog.require("Movement name", "movements")]
+    while name := request.dialog.answer("Another movement (Enter: no more)", ""):
         names.append(name)
     return [{"name": name} for name in names]
 
 
 def _movement(request: Request, options: dict) -> Movement:
-    questions = request.questions
+    dialog = request.dialog
     name = identifier(options["name"])
     query = _query(name, options, request)
     to_database = request.type == TO_DATABASE
@@ -118,38 +113,42 @@ def _movement(request: Request, options: dict) -> Movement:
         if to_database
         else storage.destination_types()
     )
-    kind = options.get("destination_type") or questions.require(
-        f"{name}: destination type ({'/'.join(kinds)})", "--destination-type"
+    kind = options.get("destination_type") or dialog.require(
+        f"{name}: destination type ({'/'.join(kinds)})", "destination_type"
     )
     if kind.lower() not in kinds:
-        raise CliError(f"{name}: {kind!r} is not one of {', '.join(kinds)}")
+        raise ApplicationError(f"{name}: {kind!r} is not one of {', '.join(kinds)}")
     kind = kind.lower()
-    destination = options.get("destination") or questions.require(
+    destination = options.get("destination") or dialog.require(
         f"{name}: destination ({_destination_form(kind, to_database)})",
-        "--destination",
+        "destination",
     )
     connection = options.get("connection")
     if not connection:
         connection = (
             _LOCAL
             if kind == _LOCAL
-            else questions.require(f"{name}: destination connection id", "--connection")
+            else dialog.require(f"{name}: destination connection id", "connection")
         )
     if to_database:
         for option in ("format", "delimiter"):
             if option in options:
-                raise CliError(f"--{option} is for a reverse ETL to a storage")
+                raise RequestError(
+                    f"{{{option}}} is for a reverse ETL to a storage", option
+                )
         kind = rdbms.destinations()[kind]
         return Movement(name, query, kind, destination, connection)
-    file_format = options.get("format") or questions.answer(
+    file_format = options.get("format") or dialog.answer(
         f"{name}: file format", _FORMATS[0], _FORMATS
     )
     if file_format.upper() not in _FORMATS:
-        raise CliError(f"{name}: {file_format!r} is not one of {', '.join(_FORMATS)}")
+        raise ApplicationError(
+            f"{name}: {file_format!r} is not one of {', '.join(_FORMATS)}"
+        )
     file_format = file_format.upper()
     delimiter = options.get("delimiter", ",")
     if file_format == "CSV" and "delimiter" not in options:
-        delimiter = questions.answer(f"{name}: field delimiter", ",")
+        delimiter = dialog.answer(f"{name}: field delimiter", ",")
     movement = Movement(
         name, query, kind, destination, connection, file_format, delimiter
     )
@@ -173,9 +172,9 @@ def _query(name: str, options: dict, request: Request) -> str:
     elif given == "table":
         text = _whole_table(options["table"])
     else:
-        text = options.get("query") or request.questions.require(
+        text = options.get("query") or request.dialog.require(
             f"{name}: warehouse query, or the table to send",
-            "--query, --query-file or --table",
+            *_QUERY_OPTIONS,
         )
         if len(text.split()) == 1:
             text = _whole_table(text)

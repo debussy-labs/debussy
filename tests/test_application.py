@@ -1,13 +1,19 @@
 """The use cases, called as an interface other than the CLI does."""
 
 import ast
+import datetime as dt
+import io
 import json
 import re
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from debussy import application
+from debussy import application, cli
 from debussy.application import pipelines
 from debussy.application.environment import (
     EnvironmentCheck,
@@ -20,15 +26,24 @@ from debussy.application.errors import (
     ApplicationError,
     EnvironmentNotFound,
     FileInTheWay,
+    FolderInTheWay,
     MovementNotChosen,
+    ProjectNotFound,
+    RequestError,
     error_message,
 )
 from debussy.application.migrate import plan_migration
+from debussy.application.new.dialog import ConnectionNotSet, unset_connection
+from debussy.application.new.ingestion import _database
+from debussy.application.new.pipeline import NewPipeline, create_pipeline
+from debussy.application.new.project import choose_folder, create_project
+from debussy.application.new.sql_transformation import raw_tables
 from debussy.application.pipelines import build_plan, build_plans, validate
 from debussy.application.runs import RunRequest, run
 from debussy.application.schema import read_movements
 from debussy.application.sources import DeclaredKeys, declared_keys
-from debussy.cli.errors import _HINTS, message
+from debussy.cli.errors import _HINTS, message, option
+from debussy.cli.questions import Questions
 from debussy.core.local import LOCAL_HOME_VARIABLE
 from debussy.registry import providers
 from debussy.routing.resources import MISSING, UNKNOWN, Resource
@@ -39,6 +54,15 @@ EXAMPLE = Path(__file__).parents[1] / "examples/data_ingestion/sqlite_sakila_ing
 ENVIRONMENT = str(EXAMPLE.parents[1] / "environment.yaml")
 SPLIT = str(EXAMPLE / "composition_split.yaml")
 WHOLE = str(EXAMPLE / "composition.yaml")
+
+
+#: Commands in the files that a use case writes: their reader has a terminal.
+IN_WRITTEN_FILES = (
+    "debussy plan <this file> --format sql.",
+    "debussy new pipeline my_pipeline --source my_source",
+    "debussy run pipelines/my_pipeline/composition.yaml --logical-date 2026-01-01 "
+    "--data-interval-end 2026-01-02",
+)
 
 
 def _of_a_terminal(tree: ast.Module):
@@ -54,7 +78,10 @@ def _of_a_terminal(tree: ast.Module):
             names = [alias.name for alias in node.names]
             yield from {"argparse", "getpass"} & {*names, getattr(node, "module", "")}
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            yield from re.findall(r"(?<![\w-])--[a-z][\w-]*", node.value)
+            text = node.value
+            for command in IN_WRITTEN_FILES:
+                text = text.replace(command, "")
+            yield from re.findall(r"(?<![\w-])--[a-z][\w-]*", text)
 
 
 @pytest.mark.parametrize("file", FILES, ids=lambda f: str(f.relative_to(PACKAGE)))
@@ -207,4 +234,195 @@ def test_every_error_with_a_name_has_a_hint():
         for error in ApplicationError.__subclasses__()
         if error.__module__ == ApplicationError.__module__
     }
-    assert set(_HINTS) == named
+    # Its message has the names of the options in it.
+    assert set(_HINTS) == named - {RequestError}
+
+
+class Form:
+    """A ``Dialog`` with the answers of a form: no terminal, and no options."""
+
+    no_input = False
+
+    def __init__(self, **answers):
+        self.answers = answers
+        self.shown = []
+        self.unset = []
+
+    def answer(self, text, default, choices=()):
+        return self.answers.get(text, default)
+
+    def choose(self, text, default, choices, shown=True):
+        return self.answers.get(text, default or choices[0])
+
+    def several(self, text, names):
+        return [name for name in names if name in self.answers.get(text, names)]
+
+    def require(self, text, *fields):
+        for field in fields:
+            if field in self.answers:
+                return self.answers[field]
+        raise RequestError(f"{text}: {{{fields[0]}}}", fields[0])
+
+    def tell(self, text):
+        self.shown.append(text)
+
+    warn = tell
+
+    def connection_not_set(self, unset):
+        self.unset.append(unset)
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEBUSSY_ENVIRONMENT_FILE", raising=False)
+    form = Form(folder="shop")
+    folder = choose_folder(form)
+    written = create_project(folder, {"platform": "none"}, form)
+    assert [str(file) for file in written] == [
+        "shop/environment.yaml",
+        "shop/.gitignore",
+        "shop/README.md",
+    ]
+    monkeypatch.chdir(folder)
+    return tmp_path / folder
+
+
+def test_another_interface_writes_a_project_and_a_pipeline(project, capsys):
+    form = Form(
+        movements="customers",
+        columns="name varchar(100)",
+        destination_type="mysql",
+        connection="shop_db",
+    )
+    day = dt.date(2026, 1, 1)
+    given = NewPipeline("seed", type="synthetic_to_rdbms", start_date=day)
+    created = create_pipeline(given, form)
+    assert created.files == [created.pipeline]
+    assert created.pipeline.parent.name == "seed"
+    assert created.start_date == day
+    assert [unset.variable for unset in form.unset] == ["DEBUSSY__CONNECTION__SHOP_DB"]
+    assert validate(build_plans(str(created.pipeline), None)).ok
+    assert capsys.readouterr() == ("", "")
+    with pytest.raises(FileInTheWay):
+        create_pipeline(given, form)
+    assert create_pipeline(replace(given, overwrite=True), form) == created
+
+
+def test_the_use_case_names_the_field_and_the_cli_its_option(project):
+    given = NewPipeline("x", type="rdbms_ingestion", from_pipeline=("raw",))
+    with pytest.raises(RequestError) as error:
+        create_pipeline(given, Form())
+    assert str(error.value) == "from_pipeline is not for rdbms_ingestion"
+    assert error.value.fields == ("from_pipeline",)
+    assert message(error.value) == "--from-pipeline is not for rdbms_ingestion"
+
+
+def test_a_source_that_is_not_set(project):
+    given = NewPipeline("x", type="rdbms_ingestion", source="shop_db")
+    with pytest.raises(ConnectionNotSet) as error:
+        create_pipeline(given, Form())
+    assert str(error.value) == "The connection shop_db is not set"
+    assert "export DEBUSSY__CONNECTION__SHOP_DB='{" in message(error.value)
+
+
+def test_a_secret_uri_is_not_a_variable_to_set():
+    assert unset_connection("env:SHOP_DB", "{}") is None
+
+
+def test_a_source_connection_with_no_database():
+    form = Form()
+    request = SimpleNamespace(dialog=form, name="x")
+    with pytest.raises(ApplicationError, match='"database" in the connection'):
+        _database("mysql", {}, request)
+    form.answers["Source database's name"] = "shop"
+    assert _database("mysql", {}, request) == "shop"
+
+
+def test_a_source_with_repeated_names_and_a_type_to_choose(project, monkeypatch):
+    file = project / "shop.db"
+    monkeypatch.setenv(
+        "DEBUSSY__CONNECTION__SHOP_DB",
+        json.dumps({"type": "sqlite", "path": str(file)}),
+    )
+    with closing(sqlite3.connect(file)) as connection:
+        connection.execute("CREATE TABLE places (id INTEGER, spot GEOMETRY)")
+    given = NewPipeline("x", type="rdbms_ingestion", source="shop_db")
+    with pytest.raises(ApplicationError, match="More than one table is named places"):
+        create_pipeline(replace(given, tables=("places", "main.places")), Form())
+    form = Form()
+    created = create_pipeline(replace(given, tables=("places",)), form)
+    assert len(created.files) == 2
+    assert "places.spot is written as" in form.shown[0]
+
+
+def test_a_reverse_etl_from_a_warehouse_with_no_sql(project, monkeypatch):
+    module = "debussy.application.new.reverse_etl.declared"
+    monkeypatch.setattr(module, lambda name: {"other": {}})
+    given = NewPipeline("x", type="reverse_etl_warehouse_to_rdbms")
+    with pytest.raises(ApplicationError, match="a reverse ETL is written for other"):
+        create_pipeline(given, Form())
+
+
+def test_a_raw_table_is_of_an_ingestion(project):
+    form = Form(movements="a", columns="b int", destination_type="mysql")
+    form.answers["connection"] = "shop_db"
+    seed = create_pipeline(NewPipeline("seed", type="synthetic_to_rdbms"), form)
+    request = SimpleNamespace(environment_file="environment.yaml")
+    with pytest.raises(ApplicationError, match="is not an ingestion"):
+        raw_tables(request, seed.pipeline)
+
+
+def test_a_project_in_the_place_of_a_file(tmp_path):
+    (tmp_path / "file").touch()
+    with pytest.raises(ApplicationError, match="is not a folder"):
+        create_project(tmp_path / "file", {}, Form())
+
+
+def test_no_project_and_a_folder_with_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEBUSSY_ENVIRONMENT_FILE", raising=False)
+    with pytest.raises(ProjectNotFound) as error:
+        create_pipeline(NewPipeline("x"), Form())
+    assert "debussy" not in str(error.value)
+    assert message(error.value).endswith(". debussy new project creates one")
+    (tmp_path / "notes.txt").touch()
+    with pytest.raises(FolderInTheWay) as error:
+        create_project(tmp_path, {}, Form())
+    assert message(error.value).endswith("is not empty: pass --force to write in it")
+
+
+def test_every_field_of_a_request_has_an_option():
+    parser = cli.make_parser()
+    command = ["new", "pipeline", "x", "--movement", "m"]
+    fields = set()
+    for file in (PACKAGE / "new").glob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and "RequestError" in ast.dump(node.func)
+                or isinstance(node, ast.Call)
+                and "'require'" in ast.dump(node.func)
+            ):
+                fields |= {
+                    a.value for a in node.args[1:] if isinstance(a, ast.Constant)
+                }
+    fields.remove("folder")  # an argument, of a new project
+    assert {"movements", "columns", "schema", "from_vault"} <= fields
+    for field in fields:
+        value = "1" if field in ("rows", "per_day") else "x"
+        parser.parse_args([*command, option(field), value])
+
+
+def test_a_choice_that_is_not_one_ends_a_command_that_asks_nothing(capsys):
+    questions = Questions(input, no_input=True)
+    with pytest.raises(ApplicationError, match="'c' is not one of a, b"):
+        questions.choose("Letter", "c", ("a", "b"))
+    assert questions.several("Tables", ["a", "b"]) == ["a", "b"]
+    questions.warn("careful")
+    assert capsys.readouterr().err == "debussy: warning: careful\n"
+
+
+def test_every_name_of_a_list_is_the_default():
+    questions = Questions(lambda text: "", out=io.StringIO())
+    assert questions.several("Tables", ["a", "b"]) == ["a", "b"]

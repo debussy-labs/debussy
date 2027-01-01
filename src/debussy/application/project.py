@@ -18,3 +18,11 @@ def use_root(folder: str | None = None) -> Path:
     if str(root) not in sys.path:
         sys.path.append(str(root))
     return root
+
+
+def shown_path(path: Path) -> str:
+    """``path`` from the current directory, when it is in it."""
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)

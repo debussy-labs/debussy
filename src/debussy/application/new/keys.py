@@ -13,18 +13,18 @@ from pathlib import Path
 
 import yaml
 
-from debussy.application.schema import DEFINITIONS_FOLDER
-from debussy.cli.errors import CliError
-from debussy.cli.new.ingestion import CHANGE_COLUMNS
-from debussy.cli.new.pipeline import PIPELINE_FILE, Request, identifier
-from debussy.cli.new.sql_transformation import (
+from debussy.application.errors import ApplicationError, RequestError
+from debussy.application.new.ingestion import CHANGE_COLUMNS
+from debussy.application.new.pipeline import PIPELINE_FILE, Request, identifier
+from debussy.application.new.sql_transformation import (
     RawTable,
     find_ingestion,
     ingestions,
     raw_tables,
     source_keys,
 )
-from debussy.cli.new.synthetic import singular
+from debussy.application.new.synthetic import singular
+from debussy.application.schema import DEFINITIONS_FOLDER
 from debussy.engine.source import TableKeys
 from debussy.routing.query import split_name
 
@@ -99,23 +99,26 @@ def flow(value) -> str:
 
 
 def refuse_movements(request: Request) -> None:
-    if request.args.movements or request.args.movement_defaults:
-        raise CliError(
-            f"--movement and its options are not for a {request.type}: its tables come "
-            "from the model"
+    if request.given.movements or request.given.movement_defaults:
+        raise RequestError(
+            f"{{movements}} and its options are not for a {request.type}: its tables "
+            "come from the model",
+            "movements",
         )
 
 
 def read_tables(request: Request) -> list[KeyedTable]:
     """The tables of every ingestion that the command names, or asks for."""
     found = ingestions(request)
-    given = request.args.from_pipeline
+    given = request.given.from_pipeline
     if not given:
         text = f"Ingestions to start from, of {', '.join(found) or 'none'} (A,B)"
-        answer = request.questions.answer(text, ",".join(found))
+        answer = request.dialog.answer(text, ",".join(found))
         given = [name for name in re.split(r"[,\s]+", answer) if name]
     if not given:
-        raise CliError("Name an ingestion of the project with --from-pipeline")
+        raise RequestError(
+            "Name an ingestion of the project with {from_pipeline}", "from_pipeline"
+        )
     read = [_read(request, find_ingestion(name, found)) for name in given]
     tables = [table for tables in read for table in tables]
     names = [table.name for table in tables]
@@ -217,23 +220,23 @@ def _asked(
     database declares a key of another one.
     """
     guesses = []
-    questions = request.questions
+    dialog = request.dialog
     if not table.keys.primary:
         guess = _guess_key(table)
         key = _ask_column(request, table, guess)
         table = replace(table, keys=TableKeys((key,) if key else ()))
-        if key and questions.no_input:
+        if key and dialog.no_input:
             guesses.append(f"the key {key}")
     declares = any(other.references for other in own)
     candidates = others if declares else [*others, *own]
     for column, name in _guess_references(table, candidates).items():
         text = f"{table.name}.{column} is of the table, or {_NONE}"
         choices = (*(other.name for other in candidates), _NONE)
-        answer = questions.choose(text, name, choices, shown=False)
+        answer = dialog.choose(text, name, choices, shown=False)
         if answer == _NONE:
             continue
         table = replace(table, references={**table.references, column: answer})
-        if questions.no_input:
+        if dialog.no_input:
             guesses.append(f"{column} of {answer}")
     return replace(table, guesses=tuple(guesses))
 
@@ -249,7 +252,7 @@ def _ask_column(request: Request, table: KeyedTable, guess: str | None) -> str |
     columns = {column.lower(): column for column in table.raw.columns}
     text = shown = f"{table.name}: the column of its key, or {_NONE}"
     while True:
-        answer = request.questions.answer(shown, guess or _NONE)
+        answer = request.dialog.answer(shown, guess or _NONE)
         if answer == _NONE:
             return None
         if answer.lower() in columns:
@@ -292,7 +295,7 @@ def definition_lines(request: Request, tables: Iterable[KeyedTable]) -> list[str
 
 
 def pipeline_folder(request: Request) -> Path:
-    return request.pipelines / request.args.id
+    return request.pipelines / request.given.id
 
 
 def updated_at_lines(tables: Iterable[KeyedTable]) -> tuple[str | None, list[str]]:
@@ -315,4 +318,4 @@ def find_model(request: Request, given: str, kind: str) -> Path:
     for candidate in (path, Path(given)):
         if candidate.is_file() and composition_type_of(candidate) == kind:
             return candidate.resolve()
-    raise CliError(f"{given!r} is not a {kind} of the project")
+    raise ApplicationError(f"{given!r} is not a {kind} of the project")

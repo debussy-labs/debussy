@@ -8,8 +8,8 @@ import re
 
 import yaml
 
-from debussy.cli.errors import CliError
-from debussy.cli.new.keys import (
+from debussy.application.errors import ApplicationError
+from debussy.application.new.keys import (
     KeyedTable,
     definition_lines,
     flow,
@@ -17,7 +17,7 @@ from debussy.cli.new.keys import (
     refuse_movements,
     updated_at_lines,
 )
-from debussy.cli.new.pipeline import PIPELINE_FILE, Request
+from debussy.application.new.pipeline import PIPELINE_FILE, Request
 from debussy.pipeline.data_transformation.modeling.vault import ADDED, DataVault
 
 _KEY_NAME = re.compile(r"[a-z_][a-z0-9_]*")
@@ -33,11 +33,12 @@ def write(request: Request) -> dict[str, str]:
         model = {**yaml.safe_load(text), "table_definitions": None}
         DataVault.load(model, request.pipelines)
     except ValueError as error:
-        raise CliError(f"No data vault comes from these tables: {error}") from None
-    print(
+        raise ApplicationError(
+            f"No data vault comes from these tables: {error}"
+        ) from None
+    request.dialog.tell(
         "The pipelines do not wait for each other: schedule this one for after the "
         "ingestions end.",
-        file=request.out,
     )
     return {PIPELINE_FILE: text}
 
@@ -71,7 +72,7 @@ class _Proposal:
             "that has it"
         )
         while True:
-            answer = self.request.questions.answer(shown, table.thing)
+            answer = self.request.dialog.answer(shown, table.thing)
             if _KEY_NAME.fullmatch(answer):
                 return answer
             shown = f"{answer!r} must be a name in lower case. {text}"

@@ -9,6 +9,4 @@
 
 **Consequences.** A new interface adds one package and repeats no rule. The use cases are tested without a terminal, and the JSON of a command cannot drift from what another interface gives. The CLI gains a layer to go through. `application` is internal: it is not in [docs/contract.md](../contract.md). A process still builds one pipeline at a time ([ADR-0031](0031-the-model-is-bound-to-a-build-context.md)) and loading one sets environment variables, so an interface that serves several requests at once runs each in a process of its own, until [#139](https://github.com/debussy-labs/debussy/issues/139).
 
-**Known gap.** The logic of `debussy new` is still in `cli/new/`; the second pull request of [#278](https://github.com/debussy-labs/debussy/issues/278) moves it.
-
 **References.** [#278](https://github.com/debussy-labs/debussy/issues/278), [ADR-0010](0010-a-local-orchestrator-and-a-cli-without-a-scheduler.md), [ADR-0042](0042-components-depend-in-one-direction-through-a-registry.md); `tests/test_dependencies.py`, `tests/test_application.py`.

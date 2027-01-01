@@ -1,37 +1,38 @@
-"""``debussy new pipeline``: what every pipeline type shares."""
+"""A new pipeline: what every pipeline type shares."""
 
-import argparse
 import datetime as dt
-import os
 import re
-import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
-from typing import TextIO
 
 from debussy.application.environment import environment_file_given
+from debussy.application.errors import (
+    ApplicationError,
+    FileInTheWay,
+    ProjectNotFound,
+    RequestError,
+)
+from debussy.application.new.dialog import Dialog
+from debussy.application.new.project import PIPELINES_FOLDER
+from debussy.application.project import shown_path
 from debussy.application.schema.definition import yaml_scalar
-from debussy.cli.errors import EXIT_OK, CliError
-from debussy.cli.new.project import PIPELINES_FOLDER
-from debussy.cli.questions import Questions
-from debussy.connections import is_secret_uri, variable_name
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.local import nearest_environment_file
 
 #: Pipeline type -> the module that writes it: ``write(request)`` returns its files.
 PIPELINE_TYPES = {
-    "rdbms_ingestion": "debussy.cli.new.ingestion",
-    "sql_transformation": "debussy.cli.new.sql_transformation",
-    "data_vault": "debussy.cli.new.data_vault",
-    "dimensional_model": "debussy.cli.new.dimensional_model",
-    "reverse_etl_warehouse_to_rdbms": "debussy.cli.new.reverse_etl",
-    "reverse_etl_warehouse_to_storage": "debussy.cli.new.reverse_etl",
-    "synthetic_to_rdbms": "debussy.cli.new.synthetic",
+    "rdbms_ingestion": "debussy.application.new.ingestion",
+    "sql_transformation": "debussy.application.new.sql_transformation",
+    "data_vault": "debussy.application.new.data_vault",
+    "dimensional_model": "debussy.application.new.dimensional_model",
+    "reverse_etl_warehouse_to_rdbms": "debussy.application.new.reverse_etl",
+    "reverse_etl_warehouse_to_storage": "debussy.application.new.reverse_etl",
+    "synthetic_to_rdbms": "debussy.application.new.synthetic",
 }
 #: The types that are written from another pipeline of the project.
 _FROM_PIPELINE = ("sql_transformation", "data_vault", "dimensional_model")
-#: The types this command writes in a later release.
+#: The types that are for a later release.
 LATER_TYPES = ("dbt_transformation", "warehouse_ingestion")
 PIPELINE_FILE = "composition.yaml"
 
@@ -41,15 +42,49 @@ _CRON_FIELDS = 5
 
 
 @dataclass(frozen=True)
-class Request:
-    """What the command was asked for, and how to ask for the rest."""
+class NewPipeline:
+    """What the user gives about a new pipeline. The rest is asked."""
 
-    args: argparse.Namespace
+    #: Its id, and the name of its folder.
+    id: str
+    type: str | None = None
+    #: A cron expression, a preset such as ``@hourly``, or ``none``.
+    schedule: str = "@daily"
+    #: Today, without one.
+    start_date: dt.date | None = None
+    #: Whether to write over a pipeline that exists.
+    overwrite: bool = False
+    #: The source of an ingestion, its tables, and their schema.
+    source: str | None = None
+    tables: tuple[str, ...] = ()
+    schema: str | None = None
+    #: The ingestions, or the data vault, that it reads: an id or a YAML file.
+    from_pipeline: tuple[str, ...] = ()
+    from_vault: str | None = None
+    #: The options of each movement, with its ``name``, and the ones of all.
+    movements: tuple[dict, ...] = ()
+    movement_defaults: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CreatedPipeline:
+    """The files of a new pipeline."""
+
+    files: list[Path]
+    #: The YAML file, which is one of them.
+    pipeline: Path
+    start_date: dt.date
+
+
+@dataclass(frozen=True)
+class Request:
+    """What a pipeline is written from, and how to ask for the rest."""
+
+    given: NewPipeline
     type: str
-    questions: Questions
+    dialog: Dialog
     environment: ConfigEnvironment
     environment_file: Path
-    out: TextIO
 
     @property
     def pipelines(self) -> Path:
@@ -59,7 +94,7 @@ class Request:
     @property
     def name(self) -> str:
         """The pipeline's ``name``: its id, as a part of a table's name."""
-        return identifier(self.args.id)
+        return identifier(self.given.id)
 
     @property
     def warehouse(self) -> str | None:
@@ -68,12 +103,12 @@ class Request:
 
     @property
     def schedule(self) -> str | None:
-        schedule = self.args.schedule
+        schedule = self.given.schedule
         return None if schedule.lower() in ("none", "null", "") else schedule
 
     @property
     def start_date(self) -> dt.date:
-        return self.args.start_date or dt.datetime.now(dt.UTC).date()
+        return self.given.start_date or dt.datetime.now(dt.UTC).date()
 
     def header(self, tags: tuple[str, ...], description: str) -> list[str]:
         """The ``pipeline`` section."""
@@ -81,7 +116,7 @@ class Request:
         schedule = yaml_quoted(self.schedule) if self.schedule else "null"
         return [
             "pipeline:",
-            f"  id: {yaml_scalar(self.args.id)}",
+            f"  id: {yaml_scalar(self.given.id)}",
             f"  description: {yaml_scalar(description)}",
             f"  schedule: {schedule}",
             "  max_active_runs: 1",
@@ -116,15 +151,15 @@ def check_options(kind: str, options: dict, allowed: tuple[str, ...]) -> None:
     """Refuse the options of a movement that are for another pipeline type."""
     for option in options:
         if option not in ("name", *allowed):
-            raise CliError(f"--{option.replace('_', '-')} is not for {kind}")
+            raise RequestError(f"{{{option}}} is not for {kind}", option)
 
 
 def one_option(name: str, options: dict, choices: tuple[str, ...]) -> str | None:
     """The one of ``choices`` that the movement ``name`` gives, if any."""
     given = [option for option in choices if options.get(option)]
     if len(given) > 1:
-        shown = ", ".join(f"--{option.replace('_', '-')}" for option in given)
-        raise CliError(f"{name}: give only one of {shown}")
+        shown = ", ".join(f"{{{option}}}" for option in given)
+        raise RequestError(f"{name}: give only one of {shown}", *given)
     return given[0] if given else None
 
 
@@ -136,87 +171,65 @@ def clean_query(name: str, text: str) -> str:
     """The query without the semicolon at its end."""
     text = text.strip().rstrip(";").rstrip()
     if not text:
-        raise CliError(f"{name}: the query is empty")
+        raise ApplicationError(f"{name}: the query is empty")
     return text
-
-
-def connection_help(connection: str, example: str) -> str | None:
-    """How to set the variable of ``connection``, when it is one that is not set."""
-    if is_secret_uri(connection):
-        return None
-    variable = variable_name(connection)
-    if variable in os.environ:
-        return None
-    return f"export {variable}='{example}'"
 
 
 def check_schedule(schedule: str | None) -> None:
     if schedule is None or _PRESET.fullmatch(schedule):
         return
     if schedule.startswith("@") or len(schedule.split()) != _CRON_FIELDS:
-        raise CliError(
-            f"--schedule {schedule!r} is not a cron expression with {_CRON_FIELDS} "
-            "fields, a preset such as @daily, or none"
+        raise RequestError(
+            f"{{schedule}} {schedule!r} is not a cron expression with {_CRON_FIELDS} "
+            "fields, a preset such as @daily, or none",
+            "schedule",
         )
 
 
-def _pipeline_type(args, questions: Questions) -> str:
+def _pipeline_type(given: str | None, dialog: Dialog) -> str:
     kinds = tuple(PIPELINE_TYPES)
-    kind = args.type or questions.choose("Pipeline type", kinds[0], kinds)
+    kind = given or dialog.choose("Pipeline type", kinds[0], kinds)
     if kind in LATER_TYPES:
-        raise CliError(f"debussy new pipeline --type {kind} comes in Debussy 2.1")
+        raise ApplicationError(f"A new {kind} comes in Debussy 2.1")
     if kind not in PIPELINE_TYPES:
-        raise CliError(f"--type {kind!r} is not one of {', '.join(kinds)}")
+        raise RequestError(
+            f"{{type}} {kind!r} is not one of {', '.join(kinds)}", "type"
+        )
     return kind
 
 
 def _project_environment() -> Path:
     found = environment_file_given(None) or nearest_environment_file(Path.cwd())
     if found is None:
-        raise CliError(
-            "Not in a project: no environment.yaml in this folder or its parents. "
-            "debussy new project creates one"
+        raise ProjectNotFound(
+            "Not in a project: no environment.yaml in this folder or its parents"
         )
     return found.resolve()
 
 
-def _relative(path: Path) -> Path:
-    cwd = Path.cwd().resolve()
-    return path.relative_to(cwd) if path.is_relative_to(cwd) else path
-
-
-def cmd_new_pipeline(args, out, ask_input=input) -> int:
-    if not _ID.fullmatch(args.id):
-        raise CliError(
-            f"{args.id!r} is not a pipeline id: use letters, digits, _, - and ., with "
+def create_pipeline(given: NewPipeline, dialog: Dialog) -> CreatedPipeline:
+    """Write a pipeline in the project that the current directory is in."""
+    if not _ID.fullmatch(given.id):
+        raise ApplicationError(
+            f"{given.id!r} is not a pipeline id: use letters, digits, _, - and ., with "
             "a letter first"
         )
     environment_file = _project_environment()
-    folder = environment_file.parent / PIPELINES_FOLDER / args.id
-    if folder.exists() and not args.force:
-        raise CliError(f"{_relative(folder)} exists: pass --force to overwrite it")
-    questions = Questions(ask_input, args.no_input)
-    kind = _pipeline_type(args, questions)
-    if args.from_pipeline and kind not in _FROM_PIPELINE:
-        raise CliError(f"--from-pipeline is not for {kind}")
-    if args.from_vault and kind != "dimensional_model":
-        raise CliError(f"--from-vault is not for {kind}")
+    folder = environment_file.parent / PIPELINES_FOLDER / given.id
+    if folder.exists() and not given.overwrite:
+        raise FileInTheWay(f"{shown_path(folder)} exists")
+    kind = _pipeline_type(given.type, dialog)
+    if given.from_pipeline and kind not in _FROM_PIPELINE:
+        raise RequestError(f"{{from_pipeline}} is not for {kind}", "from_pipeline")
+    if given.from_vault and kind != "dimensional_model":
+        raise RequestError(f"{{from_vault}} is not for {kind}", "from_vault")
     environment = ConfigEnvironment.load_from_file(environment_file)
-    request = Request(args, kind, questions, environment, environment_file, out)
+    request = Request(given, kind, dialog, environment, environment_file)
     check_schedule(request.schedule)
     # Everything is asked and read before the first file is written.
-    files = import_module(PIPELINE_TYPES[kind]).write(request)
-    for name, text in files.items():
-        file = folder / name
+    texts = import_module(PIPELINE_TYPES[kind]).write(request)
+    files = {folder / name: text for name, text in texts.items()}
+    for file, text in files.items():
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
-        print(f"wrote    {_relative(file)}", file=out)
-    pipeline = shlex.quote(str(_relative(folder / PIPELINE_FILE)))
-    start = request.start_date
-    print(
-        f"\nNext:\n  debussy validate {pipeline}\n"
-        f"  debussy run {pipeline} --logical-date {start} "
-        f"--data-interval-end {start + dt.timedelta(days=1)}",
-        file=out,
-    )
-    return EXIT_OK
+    return CreatedPipeline(list(files), folder / PIPELINE_FILE, request.start_date)

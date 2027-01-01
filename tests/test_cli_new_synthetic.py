@@ -6,8 +6,8 @@ import sqlite3
 import pytest
 import yaml
 
-from debussy.cli.new.generators import guess
-from debussy.cli.new.synthetic import read_columns, singular
+from debussy.application.new.generators import guess
+from debussy.application.new.synthetic import read_columns, singular
 from debussy.core.contracts import types
 from debussy.engine.synthetic.columns import read_column
 from debussy.engine.synthetic.convert import SUPPORTED

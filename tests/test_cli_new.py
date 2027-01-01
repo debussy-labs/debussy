@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from debussy import cli
-from debussy.cli.new.ingestion import _granularity
+from debussy.application.new.ingestion import _granularity
 from debussy.core import local
 from debussy.core.config.environment import ConfigEnvironment
 
@@ -248,9 +248,10 @@ def test_a_pipeline_needs_a_project(folder, capsys):
         ("*/15 * * * *", "HOUR", True),
     ],
 )
-def test_the_partitions_follow_the_schedule(schedule, expected, warns, capsys):
-    assert _granularity(schedule) == expected
-    assert ("more than once an hour" in capsys.readouterr().err) is warns
+def test_the_partitions_follow_the_schedule(schedule, expected, warns):
+    warnings = []
+    assert _granularity(schedule, warnings.append) == expected
+    assert ("more than once an hour" in "".join(warnings)) is warns
 
 
 def test_an_hourly_ingestion_has_hourly_partitions(project):
