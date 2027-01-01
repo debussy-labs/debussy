@@ -24,6 +24,7 @@ The top-level packages of `debussy` follow the Acyclic Dependencies Principle: i
 %%{init: {"flowchart": {"curve": "linear", "wrappingWidth": 340}}}%%
 flowchart TB
   cli["<b>cli</b><br/>new, schema, init, env, plan, validate, run, migrate"]
+  application["<b>application</b><br/>the use cases that every interface calls"]
   subgraph orchestrator
     integrations["<b>airflow.integrations</b><br/>clouds, sftp, rdbms"]
     airflow["<b>airflow</b><br/>DAGs, tasks, operators"]
@@ -38,7 +39,7 @@ flowchart TB
   registry["<b>registry</b><br/>names the installed packages"]
   pipeline --> engine & connections & routing
   engine --> connections --> routing --> core --> registry
-  cli --> local
+  cli --> application --> local
   integrations --> provider
   engine --> routing
   integrations --> airflow --> local --> engine
@@ -53,14 +54,15 @@ How to read it:
 
 - **An arrow** goes from the package that imports to the one it imports. From top to bottom, each package imports only the ones below it.
 - **A dashed border** marks what `registry` names. It is loaded by name at run time, not imported, so the imports have no arrow from `registry` back up.
-- **Left out:** the imports of `core` and `registry`, which most packages have, and those of `cli` and `orchestrator` that a longer path already implies.
+- **Left out:** the imports of `core` and `registry`, which most packages have, and those of `cli`, `application` and `orchestrator` that a longer path already implies.
 
-Two decisions keep the graph free of cycles:
+Three decisions keep the graph free of cycles:
 
 - **Packages are found through a registry.** The providers, engines, pipeline types and orchestrators are entry points, and `debussy.registry` reads them and imports none. The packages below read what the ones above declare without importing them ([Provider registry](#6-provider-registry), [ADR-0042](adr/0042-components-depend-in-one-direction-through-a-registry.md), [ADR-0044](adr/0044-packages-are-found-through-entry-points.md)).
 - **What only an orchestrator has lives with it.** The Airflow operators, hooks and connections of each provider are in `orchestrator/airflow/integrations/`, and a provider imports no orchestrator. When a provider needs a credential inside a task, it asks `debussy.connections.orchestrated`, which finds the orchestrator that runs the task and loads its reader by name. A new orchestrator adds one package and changes no provider ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
+- **Interfaces share the use cases, not each other.** What Debussy does for a user is in `application/`, which returns data and never prints or asks. `cli/` has the arguments, the questions, the text and the exit codes. Another interface would be a package next to `cli` that calls the same use cases ([ADR-0055](adr/0055-interfaces-share-a-layer-of-use-cases.md)). `debussy new` is still in `cli/new/` ([#278](https://github.com/debussy-labs/debussy/issues/278)).
 
-Tests enforce it: `tests/test_dependencies.py` fails on a cycle, between modules or between top-level packages, and on an import of a package above, even inside a function. `tests/test_provider_registry.py` fails when the core, a router, an engine, a pipeline, the CLI or an orchestrator imports a provider package, except in the Airflow integrations, when the core, a router, an engine or an orchestrator names one, and when anything but `orchestrator/airflow/` imports Airflow.
+Tests enforce it: `tests/test_dependencies.py` fails on a cycle, between modules or between top-level packages, and on an import of a package above, even inside a function. `tests/test_provider_registry.py` fails when the core, a router, an engine, a pipeline, a use case, the CLI or an orchestrator imports a provider package, except in the Airflow integrations, when the core, a router, an engine or an orchestrator names one, and when anything but `orchestrator/airflow/` imports Airflow. `tests/test_application.py` fails when a use case prints, asks or names an option.
 
 ## 2. Semantic model and task contract
 
@@ -252,26 +254,29 @@ The same model produces a local `Plan` or an Airflow DAG; only the workflow serv
 sequenceDiagram
   autonumber
   participant CLI as debussy run
+  participant APP as application.runs
   participant BW as build_workflow
   participant COMP as Composition
   participant MODEL as Movement, Phrase, Motif
   participant LS as LocalWorkflowService
   participant RP as run_plan
   participant REG as Local ActionRegistry
-  CLI->>BW: config, composition class, LocalWorkflowService
+  CLI->>APP: run(RunRequest)
+  APP->>BW: config, composition class, LocalWorkflowService
   BW->>BW: bind config and workflow service
   BW->>COMP: auto_play()
   COMP->>MODEL: play(movement_builder): build, or one workflow per movement
   MODEL->>LS: movement_group, phrase_group, motif_group, chain_tasks
   MODEL->>LS: build_tasks(specs)
-  LS-->>CLI: Plan
-  CLI->>RP: run_plan(plan, context, select, previous)
+  LS-->>APP: Plan
+  APP->>RP: run_plan(plan, context, select, previous)
   loop each task, in topological order
     RP->>REG: resolve_spec(spec)
     REG-->>RP: implementation
     RP->>RP: render params, call, retry on failure
   end
-  RP-->>CLI: RunResult
+  RP-->>APP: RunResult
+  APP-->>CLI: RunOutcome, one per workflow
 ```
 
 ## 5. Building a pipeline on Airflow

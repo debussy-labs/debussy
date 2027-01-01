@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from debussy.cli.migrate.pipelines import Migrated
+from debussy.application.migrate.pipelines import Migrated
 from debussy.core.contracts import types
 
 CHANGE = "column types in ISO SQL (type_system: iso)"

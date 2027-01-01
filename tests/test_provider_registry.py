@@ -31,7 +31,8 @@ INTEGRATIONS = PACKAGE / "orchestrator" / "airflow" / "integrations"
 
 
 @pytest.mark.parametrize(
-    "folder", ["core", "engine", "orchestrator", "pipeline", "cli", *NEUTRAL]
+    "folder",
+    ["core", "engine", "orchestrator", "pipeline", "application", "cli", *NEUTRAL],
 )
 def test_no_provider_package_is_imported(folder):
     offenders = [

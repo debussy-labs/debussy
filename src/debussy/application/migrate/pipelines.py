@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from debussy.cli.migrate.templates import (
+from debussy.application.migrate.templates import (
     removed_names,
     rewrite_jinja,
     rewrite_variables,

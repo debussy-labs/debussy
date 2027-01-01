@@ -10,6 +10,13 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from debussy.application.schema.definition import (
+    HASH_KEY,
+    PARTITION_COLUMNS,
+    partition_columns,
+    yaml_scalar,
+)
+from debussy.application.sources import declared_keys
 from debussy.cli.errors import CliError
 from debussy.cli.new.pipeline import (
     PIPELINE_FILE,
@@ -20,14 +27,7 @@ from debussy.cli.new.pipeline import (
     one_option,
     read_query_file,
 )
-from debussy.cli.new.source_keys import source_keys
 from debussy.cli.new.synthetic import singular
-from debussy.cli.schema.definition import (
-    HASH_KEY,
-    PARTITION_COLUMNS,
-    partition_columns,
-    yaml_scalar,
-)
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
 from debussy.engine.source import TableKeys
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
@@ -231,6 +231,23 @@ def _primary_keys(
         if primary and all(name.lower() in names for name in primary):
             found[table.name] = tuple(names[name.lower()] for name in primary)
     return found
+
+
+def source_keys(
+    request: Request, path: Path
+) -> tuple[dict[str, str | None], dict[str, TableKeys]]:
+    """Each raw table of the ingestion ``path`` -> its source table, and its keys."""
+    declared = declared_keys(path, request.environment_file)
+    if declared.error:
+        print(
+            f"The keys of {path.parent.name} are not the ones that its source declares, "
+            f"since it cannot be read: {declared.error}",
+            file=request.out,
+        )
+    return (
+        {identifier(name): table for name, table in declared.tables.items()},
+        {identifier(name): keys for name, keys in declared.keys.items()},
+    )
 
 
 def _key(

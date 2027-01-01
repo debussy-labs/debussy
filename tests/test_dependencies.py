@@ -27,7 +27,9 @@ PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 #: name covers; the ones that end in ``.__init__`` cover that module only.
 LAYERS = [
     ["debussy.__main__"],
+    # The interfaces. None imports another: what they share is in the use cases below.
     ["debussy.cli"],
+    ["debussy.application"],
     ["debussy.orchestrator.airflow.integrations"],
     ["debussy.orchestrator.airflow"],
     ["debussy.orchestrator.local"],

@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from debussy import cli
-from debussy.cli import find_environment_file, main, parse_datetime, parse_param
+from debussy.application.environment import find_environment_file
+from debussy.cli import main, parse_datetime, parse_param
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO = str(REPO_ROOT / "tests/resource/local_pipeline.py") + ":pipeline"
@@ -317,7 +318,7 @@ def test_only_and_from(tmp_path):
     assert states == ["skipped", "success", "success"]
 
 
-def test_resume_rejects_new_dates(tmp_path):
+def test_resume_rejects_what_belongs_to_the_earlier_run(tmp_path, capsys):
     first = tmp_path / "first.json"
     run_cli(
         "run",
@@ -335,6 +336,11 @@ def test_resume_rejects_new_dates(tmp_path):
         == 2
     )
     assert run_cli("run", DEMO, "--resume", str(tmp_path / "missing.json"))[0] == 2
+    assert run_cli("run", DEMO, "--resume", str(first), "--run-id", "other")[0] == 2
+    summary = json.loads(first.read_text())
+    first.write_text(json.dumps({**summary, "dag_id": "another"}))
+    assert run_cli("run", DEMO, "--resume", str(first))[0] == 2
+    assert "is a run of 'another', not" in capsys.readouterr().err
     assert run_cli("run", DEMO, "--only", "nothing-matches")[0] == 2
 
 

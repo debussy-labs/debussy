@@ -7,6 +7,7 @@ from contextlib import closing
 import pytest
 
 from debussy import cli
+from debussy.application.pipelines import build_plan
 from debussy.core.contracts.types import NativeColumn
 from debussy.routing import rdbms, warehouse
 
@@ -63,7 +64,7 @@ def project(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("mode", [None, "definition"])
 def test_no_catalog_task_by_default(project, mode):
-    plan = cli.build_plan(project(mode), None)
+    plan = build_plan(project(mode), None)
     assert not any(task.spec.name == "copy_source_descriptions" for task in plan)
 
 
@@ -78,7 +79,7 @@ def test_runtime_comments_and_definition_override(
     duckdb = pytest.importorskip("duckdb")
     # Planning reads neither the connection nor the catalog.
     pipeline = project("source")
-    plan = cli.build_plan(pipeline, None)
+    plan = build_plan(pipeline, None)
     [task] = [t for t in plan if t.spec.name == "copy_source_descriptions"]
     assert any(name.endswith(".load_raw_vault_to_raw_table") for name in task.upstream)
     db = tmp_path / "shop.db"
@@ -137,7 +138,7 @@ def test_runtime_comments_and_definition_override(
 def test_orchestrated_connection_and_missing_comments(project, monkeypatch):
     from debussy.pipeline.data_ingestion.motif import source_descriptions as motif
 
-    plan = cli.build_plan(project("source"), None)
+    plan = build_plan(project("source"), None)
     [task] = [t for t in plan if t.spec.name == "copy_source_descriptions"]
     reads = []
 
@@ -185,7 +186,7 @@ def test_failed_description_is_a_warning_without_private_text(
     monkeypatch.setattr(warehouse.implementation("duckdb"), "update_table", denied)
     [task] = [
         t
-        for t in cli.build_plan(project("source"), None)
+        for t in build_plan(project("source"), None)
         if t.spec.name == "copy_source_descriptions"
     ]
     task.spec.action(**task.spec.params)

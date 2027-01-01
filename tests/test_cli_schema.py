@@ -8,9 +8,9 @@ import pytest
 import yaml
 
 from debussy import cli
-from debussy.cli.errors import CliError
-from debussy.cli.schema import definition
-from debussy.cli.schema.definition import SourceColumn, holds
+from debussy.application.errors import ApplicationError
+from debussy.application.schema import definition
+from debussy.application.schema.definition import SourceColumn, holds
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
 from debussy.engine.source import Source, source_entry
@@ -219,7 +219,16 @@ def test_a_pipeline_without_a_source_fails_with_a_message(project, capsys):
         "composition_type: reverse_etl_warehouse_to_rdbms\n"
     )
     assert schema(project, "check")[0] == 2
-    assert "is for rdbms_ingestion" in capsys.readouterr().err
+    assert "rdbms_ingestion is the only one" in capsys.readouterr().err
+
+
+def test_an_extraction_query_with_a_broken_template(project, capsys):
+    path = project / "composition.yaml"
+    path.write_text(
+        path.read_text().replace("SELECT name FROM", "SELECT '{{ nope( }}' FROM")
+    )
+    assert schema(project, "check")[0] == 2
+    assert "clients: cannot render the extraction query" in capsys.readouterr().err
 
 
 def test_a_missing_database_file_is_not_created(project, capsys, monkeypatch):
@@ -331,7 +340,7 @@ def test_check_says_when_it_cannot_look_for_new_columns(project, monkeypatch):
     only = ("--strict", "--movement", "clients")
 
     def denied(source, table):
-        raise CliError(f"cannot describe {table}: denied")
+        raise ApplicationError(f"cannot describe {table}: denied")
 
     monkeypatch.setattr(Source, "describe_table", denied)
     assert schema(project, "check", *only) == (

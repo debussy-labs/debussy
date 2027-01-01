@@ -1,6 +1,8 @@
-"""``debussy migrate``: a Debussy 1.x or 2.0 pre-release project in the 2.0 form.
+"""A Debussy 1.x or 2.0 pre-release project in the 2.0 form.
 
-It works in place.
+``plan_migration`` reads the files and returns what would change, and what is left to do
+by hand. Nothing changes until ``Migration.apply``, which works in place. Migrating the
+result again changes nothing.
 
 * Pipeline YAML files (``pipelines``): ``composition_type`` from their DAG
   file, ``pipeline:`` instead of ``dag_parameters:``, Airflow 3 template
@@ -12,20 +14,17 @@ It works in place.
   (``table_types``).
 * Environment files in the flat layout: the layered layout
   (``debussy.core.config.environment.migration``).
-
-Without ``--write`` nothing changes: the command prints what it would do and
-what is left to do by hand. Running it again on its output changes nothing.
 """
 
-import difflib
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
-from debussy.cli.migrate.dag_files import (
+from debussy.application.errors import ApplicationError
+from debussy.application.migrate.dag_files import (
     LOADER_FILE,
     MOVED,
     debussy_concert_imports,
@@ -33,8 +32,12 @@ from debussy.cli.migrate.dag_files import (
     loader_text,
     read_easy_setup,
 )
-from debussy.cli.migrate.pipelines import Migrated, is_pipeline, migrate_pipeline
-from debussy.cli.migrate.table_types import (
+from debussy.application.migrate.pipelines import (
+    Migrated,
+    is_pipeline,
+    migrate_pipeline,
+)
+from debussy.application.migrate.table_types import (
     is_table_definition,
     migrate_table_types,
     python_definitions,
@@ -53,34 +56,35 @@ ENV_HEADER = (
 )
 
 
-def add_parser(commands) -> None:
-    migrate = commands.add_parser(
-        "migrate",
-        help="rewrite a 1.x project (pipelines, DAG files, environment) for 2.0",
-        description="Rewrite Debussy 1.x and 2.0 pre-release files for 2.0: "
-        "pipeline YAML files, table definitions, airflow_easy_setup DAG files and "
-        "environment files in the flat layout. Without --write it changes nothing and prints "
-        "what it would do.",
-    )
-    migrate.add_argument("paths", nargs="+", metavar="PATH", help="files or folders")
-    migrate.add_argument(
-        "--write", action="store_true", help="apply the changes (default: only show)"
-    )
-    migrate.add_argument(
-        "--check",
-        action="store_true",
-        help="exit with 1 when anything would change (for CI)",
-    )
-    migrate.add_argument(
-        "--diff", action="store_true", help="also print a unified diff of each file"
-    )
-    migrate.add_argument(
-        "--dags-folder",
-        metavar="DIR",
-        help="the folder ${DEBUSSY_CONCERT__DAGS_FOLDER} and the rel_path_* "
-        "arguments of airflow_easy_setup stood for (default: the folder given, "
-        "or the current directory)",
-    )
+@dataclass(frozen=True)
+class Migration:
+    """What changes in a project."""
+
+    #: The files that change, or have something left to do by hand.
+    files: list[Migrated]
+    #: What applies to the whole project.
+    notes: list[str]
+    dags_folder: Path
+    #: The pipelines that a DAG file names and that are not under ``dags_folder``.
+    not_found: list[str]
+
+    @property
+    def changed(self) -> list[Migrated]:
+        return [file for file in self.files if file.changed]
+
+    @property
+    def manual_steps(self) -> int:
+        """How many things are left to do by hand."""
+        steps = sum(len(file.manual) for file in self.files)
+        return steps + len(self.notes) + len(self.not_found)
+
+    def apply(self) -> None:
+        """Write the changes."""
+        for file in self.changed:
+            if file.delete:
+                file.path.unlink()
+            else:
+                file.path.write_text(file.new)
 
 
 def _files(paths: list[Path]):
@@ -106,13 +110,19 @@ def _is_flat_environment(text: str) -> bool:
     )
 
 
-def migrate_paths(
-    paths: list[Path], dags_folder: Path
-) -> tuple[list[Migrated], list[str]]:
-    """What ``debussy migrate`` changes in ``paths``.
+def plan_migration(paths: list[Path], dags_folder: Path | None = None) -> Migration:
+    """What changes in ``paths``, files or folders.
 
-    The migrated files and the notes that apply to the whole project.
+    ``dags_folder`` is what the paths in the DAG files are relative to. Without one, it is
+    the folder given, or the current directory.
     """
+    for path in paths:
+        if not path.exists():
+            raise ApplicationError(f"{path} does not exist")
+    if dags_folder is None:
+        only_a_folder = len(paths) == 1 and paths[0].is_dir()
+        dags_folder = paths[0] if only_a_folder else Path.cwd()
+    dags_folder = dags_folder.resolve()
     files = list(dict.fromkeys(_files(paths)))
     texts = {}
     for path in files:
@@ -152,7 +162,7 @@ def migrate_paths(
                 info = {
                     "composition_type": setup.composition_type,
                     "os_env_prefix": setup.os_env_prefix,
-                    "source": _shown(setup.path),
+                    "source": shown_path(setup.path),
                 }
             migrated = migrate_pipeline(path, text, info, dags_folder)
             results.append(migrate_table_types(migrated))
@@ -195,12 +205,9 @@ def migrate_paths(
         for s in setups.values()
         if not (dags_folder / s.composition_file).exists()
     ]
-    notes.extend(
-        f"{name} (named by an airflow_easy_setup call) is not under "
-        f"{_shown(dags_folder)}: pass --dags-folder"
-        for name in missing
+    return Migration(
+        [r for r in results if r.changed or r.manual], notes, dags_folder, missing
     )
-    return [r for r in results if r.changed or r.manual], notes
 
 
 def _migrate_python(path: Path, text: str, setup) -> Migrated:
@@ -220,55 +227,9 @@ def _migrate_python(path: Path, text: str, setup) -> Migrated:
     return migrated
 
 
-def _shown(path: Path) -> str:
+def shown_path(path: Path) -> str:
+    """``path`` from the current directory, when it is in it."""
     try:
         return str(path.resolve().relative_to(Path.cwd()))
     except ValueError:
         return str(path)
-
-
-def cmd_migrate(args, out) -> int:
-    paths = [Path(p) for p in args.paths]
-    for path in paths:
-        if not path.exists():
-            raise CliError(f"{path} does not exist")
-    if args.dags_folder:
-        dags_folder = Path(args.dags_folder)
-    elif len(paths) == 1 and paths[0].is_dir():
-        dags_folder = paths[0]
-    else:
-        dags_folder = Path.cwd()
-    results, notes = migrate_paths(paths, dags_folder.resolve())
-    changed = [r for r in results if r.changed]
-    manual = sum(len(r.manual) for r in results) + len(notes)
-    for result in results:
-        print(_shown(result.path), file=out)
-        for change in result.changes:
-            print(f"  - {change}", file=out)
-        for step in result.manual:
-            print(f"  ! {step}", file=out)
-        if args.diff and result.changed:
-            out.writelines(
-                difflib.unified_diff(
-                    result.old.splitlines(keepends=True),
-                    result.new.splitlines(keepends=True),
-                    fromfile=f"a/{_shown(result.path)}",
-                    tofile=f"b/{_shown(result.path)}",
-                )
-            )
-    for note in notes:
-        print(f"! {note}", file=out)
-    if args.write:
-        for result in changed:
-            if result.delete:
-                result.path.unlink()
-            else:
-                result.path.write_text(result.new)
-    verb = "Changed" if args.write else "Would change"
-    summary = f"{verb} {len(changed)} file(s); {manual} step(s) left to do by hand"
-    if changed and not args.write:
-        summary += ". Run with --write to apply"
-    print(summary + ".", file=out)
-    if args.check and changed and not args.write:
-        return EXIT_FAILED
-    return EXIT_OK

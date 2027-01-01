@@ -5,6 +5,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from debussy.application.schema import DEFINITIONS_FOLDER, definition
+from debussy.application.schema.definition import SourceColumn, yaml_scalar
 from debussy.cli.errors import CliError
 from debussy.cli.new.pipeline import (
     PIPELINE_FILE,
@@ -13,8 +15,7 @@ from debussy.cli.new.pipeline import (
     identifier,
     yaml_block,
 )
-from debussy.cli.schema import DEFINITIONS_FOLDER, definition, warn_of_choices
-from debussy.cli.schema.definition import SourceColumn, yaml_scalar
+from debussy.cli.schema import warn_of_choices
 from debussy.connections import resolve_connection
 from debussy.core.contracts import types
 from debussy.engine.source import Source, open_source

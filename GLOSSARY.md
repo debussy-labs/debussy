@@ -101,6 +101,14 @@ The JSON file `debussy run` writes for each run (under `.debussy/local/runs/` by
 
 A folder with one environment file and the pipelines that use it, as `debussy new project` creates it. Its root is the folder of the environment file.
 
+### Use case
+
+One thing Debussy does for a user, such as validating or running a pipeline: a function of `debussy.application` that takes values and returns data. An [interface](#interface) calls it ([ADR-0055](docs/adr/0055-interfaces-share-a-layer-of-use-cases.md)).
+
+### Interface
+
+How a user reaches the [use cases](#use-case): today the `debussy` command. It turns what the user asked into a call and shows the result. It has no rules of its own, and does not depend on another interface.
+
 ### Local home
 
 The folder `debussy run` keeps its files in: `.debussy/local` in the root of the [project](#project), or the folder `DEBUSSY__LOCAL__HOME` names. It holds the run summaries, downloaded JARs, and, with `--local`, the storage folders and the DuckDB warehouse.

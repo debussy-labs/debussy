@@ -1,113 +1,17 @@
-"""``debussy validate``, ``debussy plan`` and ``debussy run``.
-
-They load a pipeline, build its local plan, and check, show or run it.
-"""
+"""``debussy validate``, ``debussy plan`` and ``debussy run``."""
 
 import argparse
 import logging
-import os
-import re
-import runpy
 import sys
-from dataclasses import replace
+from collections import Counter
 from datetime import UTC, datetime
-from pathlib import Path
 
-from debussy.cli.environment import pipeline_environment_file
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK, CliError
+from debussy.application.pipelines import build_plans, plan_to_dict, validate
+from debussy.application.runs import RunOutcome, RunRequest, run
+from debussy.cli.errors import EXIT_FAILED, EXIT_OK
 from debussy.cli.graph import RENDERERS, render_graph
 from debussy.cli.output import print_json
-from debussy.core.config.loading import (
-    YAML_SUFFIXES,
-    import_object,
-    load_yaml_pipeline,
-    python_pipeline,
-)
-from debussy.core.contracts.tasks import RunContext
-from debussy.core.contracts.workflow import build_workflow
-from debussy.core.local import local_runs, local_storage
-from debussy.orchestrator.local import (
-    LocalWorkflowService,
-    Plan,
-    PlanNotRunnable,
-    RunResult,
-    TaskState,
-    run_plan,
-    validate_plan,
-)
-from debussy.registry import providers
-from debussy.routing import warehouse as warehouses
-
-
-def _is_yaml(target: str) -> bool:
-    return target.lower().endswith(YAML_SUFFIXES)
-
-
-def load_python_target(target: str):
-    """The object a ``file.py:name`` or ``module:name`` target names."""
-    location, _, name = target.rpartition(":")
-    if not location or not name:
-        raise CliError(f"Expected a YAML file, file.py:name or module:name: {target}")
-    if location.endswith(".py"):
-        path = Path(location)
-        if not path.is_file():
-            raise CliError(f"No such file: {location}")
-        namespace = runpy.run_path(str(path))
-        try:
-            return namespace[name]
-        except KeyError:
-            raise CliError(f"{location} defines no {name!r}") from None
-    return import_object(target)
-
-
-def build_plans(
-    target: str, environment_file: str | None, movement: str | None = None
-) -> list[Plan]:
-    """Load a pipeline and build its local plans.
-
-    One plan, or one per movement for a pipeline with
-    ``pipeline.split_by_movement: true``. ``movement`` keeps only the plan of
-    that movement (its name, or the plan's id ``<pipeline id>.<movement>``).
-    """
-    if _is_yaml(target):
-        path = Path(target)
-        environment = pipeline_environment_file(path, environment_file)
-        config, composition_cls = load_yaml_pipeline(path, environment)
-    else:
-        config, composition_cls = python_pipeline(load_python_target(target))
-    built = build_workflow(config, composition_cls, LocalWorkflowService())
-    plans = built if isinstance(built, list) else [built]
-    if not plans or not all(isinstance(plan, Plan) for plan in plans):
-        raise CliError(f"{target} did not build a pipeline")
-    if movement is None:
-        return plans
-    if not config.pipeline.split_by_movement:
-        raise CliError(
-            f"--movement applies to a pipeline built per movement "
-            f"(pipeline.split_by_movement: true); {config.pipeline.id} is one "
-            "workflow"
-        )
-    chosen = [
-        plan
-        for plan in plans
-        if plan.dag_id in (movement, f"{config.pipeline.id}.{movement}")
-    ]
-    if not chosen:
-        names = ", ".join(
-            plan.dag_id.removeprefix(f"{config.pipeline.id}.") for plan in plans
-        )
-        raise CliError(f"No movement {movement!r} in {target}; its movements: {names}")
-    return chosen
-
-
-def build_plan(target: str, environment_file: str | None) -> Plan:
-    """Load a pipeline and build its local plan: a pipeline built as one workflow."""
-    plans = build_plans(target, environment_file)
-    if len(plans) != 1:
-        raise CliError(
-            f"{target} builds one workflow per movement; pick one with --movement"
-        )
-    return plans[0]
+from debussy.orchestrator.local import Plan, validate_plan
 
 
 def parse_datetime(value: str) -> datetime:
@@ -190,51 +94,32 @@ def render_plan(plan: Plan) -> str:
 
 
 def cmd_validate(args, out) -> int:
-    plans = build_plans(args.pipeline, args.env, args.movement)
+    validation = validate(build_plans(args.pipeline, args.env, args.movement))
+    code = EXIT_OK if validation.ok else EXIT_FAILED
     if args.json:
-        workflows = [_validation_json(plan) for plan in plans]
-        ok = all(workflow["ok"] for workflow in workflows)
-        print_json({"ok": ok, "workflows": workflows}, out)
-        return EXIT_OK if ok else EXIT_FAILED
-    code = EXIT_OK
-    for plan in plans:
-        problems = validate_plan(plan)
-        if problems:
+        print_json(validation.to_dict(), out)
+        return code
+    for workflow in validation.workflows:
+        if workflow.ok:
             print(
-                f"{plan.dag_id}: {len(problems)} problem(s), it cannot run locally:",
+                f"{workflow.id}: valid, {workflow.tasks} tasks can run locally",
                 file=out,
             )
-            for problem in problems:
-                print(f"  {problem}", file=out)
-            code = EXIT_FAILED
             continue
         print(
-            f"{plan.dag_id}: valid, {len(plan.tasks)} tasks can run locally", file=out
+            f"{workflow.id}: {len(workflow.problems)} problem(s), it cannot run "
+            "locally:",
+            file=out,
         )
+        for problem in workflow.problems:
+            print(f"  {problem}", file=out)
     return code
-
-
-def _validation_json(plan: Plan) -> dict:
-    problems = _problems_json(plan)
-    return {
-        "id": plan.dag_id,
-        "ok": not problems,
-        "tasks": len(plan.tasks),
-        "problems": problems,
-    }
-
-
-def _problems_json(plan: Plan) -> list[dict]:
-    return [
-        {"task_id": problem.task_id, "message": problem.message}
-        for problem in validate_plan(plan)
-    ]
 
 
 def cmd_plan(args, out) -> int:
     plans = build_plans(args.pipeline, args.env, args.movement)
     if args.format == "json":
-        data = [_plan_json(plan) for plan in plans]
+        data = [plan_to_dict(plan) for plan in plans]
         print_json(data[0] if len(data) == 1 else data, out)
         return EXIT_OK
     for index, plan in enumerate(plans):
@@ -252,12 +137,6 @@ def cmd_plan(args, out) -> int:
     return EXIT_OK
 
 
-def _plan_json(plan: Plan) -> dict:
-    data = plan.to_dict()
-    data["problems"] = _problems_json(plan)
-    return data
-
-
 def _print_problems(plan: Plan, out) -> None:
     problems = validate_plan(plan)
     if problems:
@@ -266,121 +145,50 @@ def _print_problems(plan: Plan, out) -> None:
             print(f"  {problem}", file=out)
 
 
-def _summary_path(args, dag_id: str, run_id: str) -> Path:
-    if args.summary:
-        return Path(args.summary)
-    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]+", "-", run_id)
-    return local_runs() / dag_id / f"{safe_run_id}.json"
-
-
-def _selection(args, plan: Plan, previous) -> set | None:
-    """The task ids a partial run selects, or None for every task."""
-    if not (args.only or args.from_tasks):
-        if previous is None:
-            return None
-        succeeded = {
-            task.task_id for task in previous.tasks if task.state is TaskState.SUCCESS
-        }
-        return set(plan.tasks) - succeeded
-    selected = plan.select(args.only) if args.only else set()
-    if args.from_tasks:
-        selected |= plan.downstream_of(plan.select(args.from_tasks))
-    return selected
-
-
-def _run_context(args, plan: Plan, previous) -> RunContext:
-    if previous is None:
-        return RunContext(
-            logical_date=args.logical_date or datetime.now(UTC),
-            data_interval_start=args.data_interval_start,
-            data_interval_end=args.data_interval_end,
-            run_id=args.run_id or "",
-            dag_id=plan.dag_id,
-            params=dict(args.param),
-        )
-    if args.logical_date or args.data_interval_start or args.data_interval_end:
-        raise CliError("--resume reuses the earlier run's dates; drop the date options")
-    if args.run_id and args.run_id != previous.run_id:
-        raise CliError("--resume reuses the earlier run's run id; drop --run-id")
-    if previous.dag_id != plan.dag_id:
-        raise CliError(
-            f"{args.resume} is a run of {previous.dag_id!r}, not {plan.dag_id!r}"
-        )
-    context = previous.context
-    return replace(context, params={**context.params, **dict(args.param)})
-
-
 def cmd_run(args, out) -> int:
     logging.basicConfig(
         level=logging.WARNING if args.quiet else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         stream=sys.stderr,
     )
-    storage_root, warehouse = args.storage_root, args.warehouse
-    if args.local:
-        storage_root = storage_root or local_storage()
-        warehouse = warehouse or providers.local().default_warehouse_path()
-    if storage_root:
-        os.environ[providers.local().STORAGE_ROOT_VARIABLE] = str(
-            Path(storage_root).resolve()
-        )
-    if warehouse:
-        os.environ[providers.local().WAREHOUSE_VARIABLE] = str(
-            Path(warehouse).resolve()
-        )
-    plans = build_plans(args.pipeline, args.env, args.movement)
-    # Before any task writes a file: without a warehouse, the run uses DuckDB
-    # and, unless one is set, the local storage folder.
-    warehouses.use_local_defaults()
-    try:
-        previous = RunResult.read(args.resume) if args.resume else None
-    except (OSError, ValueError, KeyError) as error:
-        raise CliError(f"Cannot read the run summary {args.resume}: {error}") from None
-    if previous is not None and len(plans) > 1:
-        # A summary belongs to one movement's plan: resume that one.
-        plans = [plan for plan in plans if plan.dag_id == previous.dag_id] or plans
-    if len(plans) > 1 and (args.only or args.from_tasks or args.summary):
-        raise CliError(
-            "This pipeline builds one workflow per movement "
-            "(pipeline.split_by_movement: true): with --only, --from or --summary, "
-            "pick one with --movement NAME"
-        )
+    request = RunRequest(
+        pipeline=args.pipeline,
+        environment_file=args.env,
+        movement=args.movement,
+        logical_date=args.logical_date,
+        data_interval_start=args.data_interval_start,
+        data_interval_end=args.data_interval_end,
+        params=dict(args.param),
+        run_id=args.run_id,
+        summary=args.summary,
+        only=tuple(args.only),
+        from_tasks=tuple(args.from_tasks),
+        resume=args.resume,
+        retry_delay=args.retry_delay,
+        storage_root=args.storage_root,
+        warehouse=args.warehouse,
+        local=args.local,
+    )
     code = EXIT_OK
-    for plan in plans:
-        if _run_one(args, plan, previous, out) != EXIT_OK:
+    for outcome in run(request):
+        _print_outcome(outcome, out)
+        if not outcome.ok:
             code = EXIT_FAILED
     return code
 
 
-def _run_one(args, plan: Plan, previous, out) -> int:
-    """Run one plan: the whole pipeline, or one movement of a split one."""
-    context = _run_context(args, plan, previous)
-    selected = _selection(args, plan, previous)
-    if selected is not None and not selected:
-        print(f"{plan.dag_id}: nothing to run, every task already succeeded", file=out)
-        return EXIT_OK
-    try:
-        result = run_plan(
-            plan,
-            context,
-            retry_delay=args.retry_delay,
-            select=selected,
-            previous=previous,
-        )
-    except PlanNotRunnable as error:
-        print(str(error), file=out)
-        return EXIT_FAILED
-    if args.summary or not args.resume:
-        summary_path = _summary_path(args, plan.dag_id, result.run_id)
-    else:
-        summary_path = Path(args.resume)
-    path = result.write(summary_path)
-    counts = {}
-    for task in result.tasks:
-        counts[task.state.value] = counts.get(task.state.value, 0) + 1
+def _print_outcome(outcome: RunOutcome, out) -> None:
+    if outcome.not_runnable:
+        print(outcome.not_runnable, file=out)
+        return
+    if outcome.result is None:
+        print(f"{outcome.id}: nothing to run, every task already succeeded", file=out)
+        return
+    counts = Counter(task.state.value for task in outcome.result.tasks)
     detail = ", ".join(f"{count} {state}" for state, count in sorted(counts.items()))
-    print(f"{plan.dag_id}: {result.state} ({detail}). Summary: {path}", file=out)
-    for task in result.tasks:
-        if task.error and (selected is None or task.task_id in selected):
-            print(f"  {task.task_id}: {task.error}", file=out)
-    return EXIT_OK if result.succeeded else EXIT_FAILED
+    print(
+        f"{outcome.id}: {outcome.result.state} ({detail}). Summary: {outcome.summary}",
+        file=out,
+    )
+    for task in outcome.failed:
+        print(f"  {task.task_id}: {task.error}", file=out)
