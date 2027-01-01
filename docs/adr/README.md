@@ -98,4 +98,4 @@ A record may also have a **Known gap** paragraph, when the code does not yet fol
 | [0052](0052-table-descriptions-in-the-warehouse.md) | Table descriptions in the warehouse | Accepted | 2026-12-30 |
 | [0054](0054-models-are-declared-and-debussy-writes-their-sql.md) | Data vaults and star schemas are declared, and Debussy writes their SQL | Accepted | 2026-12-30 |
 | [0055](0055-interfaces-share-a-layer-of-use-cases.md) | Interfaces share a layer of use cases | Accepted | 2026-12-31 |
-| [0057](0057-a-desktop-app-in-qt.md) | A desktop app in Qt creates and runs pipelines | Proposed | 2026-12-31 |
+| [0057](0057-a-desktop-app-in-qt.md) | A desktop app in Qt creates and runs pipelines | Accepted | 2026-12-31 |

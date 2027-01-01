@@ -1,6 +1,6 @@
 # ADR-0057: A desktop app in Qt creates and runs pipelines
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-31
 
 **Context.** Creating a pipeline takes YAML and a terminal. Data people who use neither, and who know visual tools such as Pentaho or Airbyte, cannot start with Debussy. They need an app that they install and open, with no server to start and no Python to set up, on Windows, macOS and Linux. [ADR-0055](0055-interfaces-share-a-layer-of-use-cases.md) gives every interface the same use cases to call.
