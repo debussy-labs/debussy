@@ -8,6 +8,7 @@
 # DEBUSSY__CONNECTION__ACTIAN_WAREHOUSE (keys in
 # debussy.provider.platform.actian.connection), on Airflow an Airflow connection.
 # Replace the placeholders before running it.
+name: example
 platform:
   type: gcp
   connection_id: google_cloud_debussy

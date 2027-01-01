@@ -100,7 +100,7 @@ def test_a_new_project(folder):
 
 def test_a_new_project_asks_its_name_and_the_environment(folder):
     # The name, the folder and the platform; Enter to the rest.
-    run("new", "project", answers=["shop", "", "none"])
+    run("new", "project", answers=["shop", "", "", "none"])
     assert not (folder / "shop/dags").exists()
     environment = yaml.safe_load((folder / "shop/environment.yaml").read_text())
     assert environment["warehouse"] == {"type": "duckdb"}

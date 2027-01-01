@@ -108,6 +108,8 @@ class EnvironmentCheck:
     """The buckets, schemas and files an environment names, and which exist."""
 
     environment: Path
+    #: The environment's ``name``.
+    name: str
     resources: list[Resource]
 
     def _in(self, state: str) -> list[Resource]:
@@ -130,6 +132,7 @@ class EnvironmentCheck:
         return {
             "ok": self.ok,
             "environment": str(self.environment),
+            "name": self.name,
             "resources": [
                 {
                     "state": resource.state,
@@ -145,10 +148,11 @@ class EnvironmentCheck:
 
 def check_environment(path: Path) -> EnvironmentCheck:
     """Check what the environment file ``path`` names. It creates nothing."""
-    found = resources.environment_resources(ConfigEnvironment.load_from_file(str(path)))
+    environment = ConfigEnvironment.load_from_file(str(path))
+    found = resources.environment_resources(environment)
     for resource in found:
         resource.check()
-    return EnvironmentCheck(path, found)
+    return EnvironmentCheck(path, environment.name, found)
 
 
 def create_missing(check: EnvironmentCheck) -> Iterator[tuple[Resource, str | None]]:

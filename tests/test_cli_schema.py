@@ -38,6 +38,7 @@ movements:
     data_partitioning: {storage_partition_schema: _load_flag=full}
 """
 ENVIRONMENT = """\
+name: test
 warehouse: {type: duckdb}
 layers:
   raw: {raw_vault_bucket: ./lake/raw, raw_dataset: raw}

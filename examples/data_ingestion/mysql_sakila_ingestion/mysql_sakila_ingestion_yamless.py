@@ -25,6 +25,7 @@ from debussy.pipeline.data_ingestion.config.rdbms import (
 
 # Placeholder project and bucket names: replace them with your own.
 config_environment = ConfigEnvironment(
+    name="example",
     platform=Provider(
         type="gcp",
         connection_id="google_cloud_debussy",

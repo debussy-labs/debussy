@@ -1,5 +1,7 @@
 # Debussy environment, converted by `debussy migrate` from the flat layout of
 # earlier versions (the comments of the old file were not kept).
+# Check the name: call it what you call this environment (dev, production...).
+name: my-gcp-project
 platform:
   type: gcp
   connection_id: google_cloud_debussy

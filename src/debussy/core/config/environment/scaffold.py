@@ -165,7 +165,7 @@ LAYER_QUESTIONS = (
 def questions() -> tuple[Question, ...]:
     """Every question, in order.
 
-    The provider and its own questions, the warehouse, the base location, the layers,
+    The name, the provider and its own questions, the warehouse, the base location, the layers,
     then the engines'.
     """
     scaffolds = provider_scaffolds()
@@ -176,6 +176,11 @@ def questions() -> tuple[Question, ...]:
         for question in scaffold.QUESTIONS
     )
     return (
+        Question(
+            "name",
+            "Name of the environment, such as dev or production",
+            lambda answers: "dev",
+        ),
         Question(
             "platform",
             "Platform: the cloud of the data platform (none: no cloud)",
@@ -237,7 +242,7 @@ def ask_all(
 
 def build_environment(answers: Answers) -> dict:
     """The environment's dict, in the layout ``ConfigEnvironment`` loads."""
-    environment: dict = {}
+    environment: dict = {"name": answers["name"]}
     provider = chosen_provider(answers).provider(answers)
     if provider is not None:
         environment["platform"] = provider
