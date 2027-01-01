@@ -4,8 +4,8 @@ from collections.abc import Callable
 from typing import TextIO
 
 from debussy.application.new.dialog import UnsetConnection
-from debussy.cli.errors import CliError, option, set_command, warn
 from debussy.core.config.environment.scaffold import Question
+from debussy.interface.cli.errors import CliError, option, set_command, warn
 
 
 class Questions:

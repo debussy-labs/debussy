@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from debussy import cli
 from debussy.application.environment import find_environment_file
 from debussy.application.new.dialog import unset_connection
-from debussy.cli import errors, main, parse_datetime, parse_param
+from debussy.interface import cli
+from debussy.interface.cli import errors, main, parse_datetime, parse_param
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO = str(REPO_ROOT / "tests/resource/local_pipeline.py") + ":pipeline"
@@ -473,7 +473,7 @@ def test_plan_json_flag_is_the_json_format():
 
 
 def test_graph_labels_escape_quotes():
-    from debussy.cli.graph import render_dot, render_mermaid
+    from debussy.interface.cli.graph import render_dot, render_mermaid
 
     data = {
         "dag_id": 'say "hi"',

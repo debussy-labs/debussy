@@ -41,7 +41,7 @@ def test_core_modules_import_without_airflow_or_google_cloud():
     assert "debussy.pipeline.reverse_etl.config" in modules
     assert "debussy.core.contracts.tasks.context" in modules
     assert "debussy.core.config.loading" in modules
-    assert "debussy.cli" in modules
+    assert "debussy.interface.cli" in modules
     assert "debussy.application.runs" in modules
     assert "debussy.orchestrator.local.service" in modules
     assert "debussy.orchestrator.airflow.dag.service" not in modules

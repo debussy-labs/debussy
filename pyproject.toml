@@ -52,7 +52,7 @@ Issues = "https://github.com/debussy-labs/debussy/issues"
 Changelog = "https://github.com/debussy-labs/debussy/blob/main/CHANGELOG.md"
 
 [project.scripts]
-debussy = "debussy.cli:entry_point"
+debussy = "debussy.interface.cli:entry_point"
 
 # The packages Debussy finds by name (debussy.registry). Other distributions add theirs
 # to the same groups. They are read from the installed metadata: install the package

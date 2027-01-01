@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from debussy.cli import main
 from debussy.core.config.loading import load_yaml_pipeline, python_pipeline
 from debussy.core.contracts.workflow import build_workflow
 from debussy.core.deprecation import DebussyDeprecationWarning
+from debussy.interface.cli import main
 from debussy.orchestrator.local.service import LocalWorkflowService
 from debussy.pipeline.data_transformation import config as configs
 from debussy.pipeline.data_transformation.movement_parameters import (

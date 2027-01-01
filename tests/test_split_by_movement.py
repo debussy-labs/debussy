@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from debussy.cli import main
 from debussy.core.config.pipeline import ConfigPipeline
+from debussy.interface.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FOLDER = REPO_ROOT / "examples/data_ingestion/sqlite_sakila_ingestion"

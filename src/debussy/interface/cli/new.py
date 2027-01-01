@@ -12,8 +12,8 @@ from debussy.application.new.pipeline import (
 )
 from debussy.application.new.project import choose_folder, create_project
 from debussy.application.project import shown_path
-from debussy.cli.errors import EXIT_OK
-from debussy.cli.questions import Questions
+from debussy.interface.cli.errors import EXIT_OK
+from debussy.interface.cli.questions import Questions
 
 
 def _date(text: str) -> dt.date:

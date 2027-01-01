@@ -6,9 +6,9 @@ from contextlib import closing
 
 import pytest
 
-from debussy import cli
 from debussy.application.pipelines import build_plan
 from debussy.core.contracts.types import NativeColumn
+from debussy.interface import cli
 from debussy.routing import rdbms, warehouse
 
 COMPOSITION = """\

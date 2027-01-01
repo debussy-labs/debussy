@@ -10,10 +10,10 @@ import sys
 import pytest
 import yaml
 
-from debussy import cli
 from debussy.application.new.ingestion import _granularity
 from debussy.core import local
 from debussy.core.config.environment import ConfigEnvironment
+from debussy.interface import cli
 
 WAREHOUSE = ".debussy/local/data/warehouse.duckdb"
 DAY = ("--logical-date", "2026-01-01", "--data-interval-end", "2026-01-02")

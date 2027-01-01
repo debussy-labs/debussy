@@ -10,9 +10,9 @@ from shutil import copytree
 
 import pytest
 
-from debussy.cli import main
 from debussy.core.contracts.actions import warehouse as core_warehouse
 from debussy.core.local import system_path
+from debussy.interface.cli import main
 from debussy.orchestrator.local import actions
 from debussy.provider.cloud import nocloud
 from debussy.provider.cloud.gcp import bigquery
