@@ -109,6 +109,10 @@ One thing Debussy does for a user, such as validating or running a pipeline: a f
 
 How a user reaches the [use cases](#use-case): today the `debussy` command. It turns what the user asked into a call and shows the result. It has no rules of its own, and does not depend on another interface.
 
+### Dialog
+
+What a [use case](#use-case) asks and tells the user while it writes a project or a pipeline (`debussy.application.new.dialog`). Each [interface](#interface) answers it in its own way: the `debussy` command asks on the terminal, or takes the defaults with `--no-input`.
+
 ### Local home
 
 The folder `debussy run` keeps its files in: `.debussy/local` in the root of the [project](#project), or the folder `DEBUSSY__LOCAL__HOME` names. It holds the run summaries, downloaded JARs, and, with `--local`, the storage folders and the DuckDB warehouse.

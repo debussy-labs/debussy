@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from debussy.cli.errors import CliError
+from debussy.application.errors import ApplicationError
 from tests.test_cli_new import (  # noqa: F401
     WAREHOUSE,
     composition,
@@ -286,7 +286,7 @@ def test_definitions_in_another_folder(plain):
 
 def test_no_fact_and_no_dimension(plain):
     answers = ["plain", "", "none", "", "", "none", "none"]
-    with pytest.raises(CliError, match="No star schema comes from this"):
+    with pytest.raises(ApplicationError, match="No star schema comes from this"):
         _new("star", "dimensional_model", answers=answers)
     assert not (plain / "pipelines/star").exists()
 

@@ -9,8 +9,8 @@ from collections.abc import Callable, Iterable, Mapping
 from os.path import relpath
 from pathlib import Path
 
-from debussy.cli.errors import CliError
-from debussy.cli.new.keys import (
+from debussy.application.errors import ApplicationError, RequestError
+from debussy.application.new.keys import (
     KeyedTable,
     definition_lines,
     find_model,
@@ -20,7 +20,7 @@ from debussy.cli.new.keys import (
     refuse_movements,
     updated_at_lines,
 )
-from debussy.cli.new.pipeline import PIPELINE_FILE, Request
+from debussy.application.new.pipeline import PIPELINE_FILE, Request
 from debussy.pipeline.data_transformation.modeling.config import read_vault
 from debussy.pipeline.data_transformation.modeling.star import DimensionalModel
 from debussy.pipeline.data_transformation.modeling.star_sql import (
@@ -36,9 +36,13 @@ _NONE = "none"
 def write(request: Request) -> dict[str, str]:
     """The files of the pipeline."""
     refuse_movements(request)
-    given = request.args.from_vault
-    if given and request.args.from_pipeline:
-        raise CliError("Give --from-pipeline or --from-vault, not both")
+    given = request.given.from_vault
+    if given and request.given.from_pipeline:
+        raise RequestError(
+            "Give {from_pipeline} or {from_vault}, not both",
+            "from_pipeline",
+            "from_vault",
+        )
     lines = _over_vault(request, given) if given else _over_tables(request)
     text = "\n".join(
         [
@@ -52,10 +56,9 @@ def write(request: Request) -> dict[str, str]:
             *lines,
         ]
     )
-    print(
+    request.dialog.tell(
         "The pipelines do not wait for each other: schedule this one for after what it "
         "reads.",
-        file=request.out,
     )
     return {PIPELINE_FILE: f"{text}\n"}
 
@@ -67,7 +70,7 @@ def _choose(
     names = list(names)
     text = shown = f"{what}, of {', '.join(names)} (A,B or {_NONE})"
     while True:
-        answer = request.questions.answer(shown, ",".join(default) or _NONE)
+        answer = request.dialog.answer(shown, ",".join(default) or _NONE)
         chosen = [name for name in re.split(r"[,\s]+", answer) if name]
         if chosen == [_NONE]:
             return []
@@ -124,7 +127,7 @@ class _Star:
 
     def check(self, dimensions: dict, facts: dict) -> None:
         if error := self.error(dimensions, facts):
-            raise CliError(f"No star schema comes from this: {error}")
+            raise ApplicationError(f"No star schema comes from this: {error}")
 
 
 # -- over the raw tables --------------------------------------------------
@@ -132,7 +135,9 @@ def _over_tables(request: Request) -> list[str]:
     tables = {table.name: table for table in read_tables(request)}
     keyed = {name: table for name, table in tables.items() if table.key}
     if not keyed:
-        raise CliError("No table has a key of one column: a star schema needs them")
+        raise ApplicationError(
+            "No table has a key of one column: a star schema needs them"
+        )
     referred = {name for table in keyed.values() for name in table.references.values()}
     guess = [
         name
@@ -220,7 +225,7 @@ def _over_vault(request: Request, given: str) -> list[str]:
     try:
         vault, begin = read_vault(path, request.environment_file)
     except ValueError as error:
-        raise CliError(str(error)) from None
+        raise ApplicationError(str(error)) from None
     described = [
         key
         for key in vault.hubs

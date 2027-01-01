@@ -4,7 +4,8 @@ import sqlite3
 
 import pytest
 
-from debussy.cli.new.sql_transformation import RawTable, _last_versions
+from debussy.application.errors import ApplicationError
+from debussy.application.new.sql_transformation import RawTable, _last_versions
 from tests.test_cli_new import (  # noqa: F401
     WAREHOUSE,
     composition,
@@ -234,9 +235,7 @@ def test_a_pipeline_that_is_refused(shop, capsys, argv, message):
 
 
 def test_a_name_asked_twice(no_key):
-    from debussy.cli.errors import CliError
-
-    with pytest.raises(CliError, match="named orders"):
+    with pytest.raises(ApplicationError, match="named orders"):
         run(*NEW, *START, *RAW, answers=["id", "orders"])
 
 
@@ -258,7 +257,7 @@ def test_an_ingestion_with_no_table_definition(shop, capsys):
 
 
 def test_a_warehouse_that_debussy_writes_no_sql_for(shop, capsys, monkeypatch):
-    module = "debussy.cli.new.sql_transformation.declared"
+    module = "debussy.application.new.sql_transformation.declared"
     monkeypatch.setattr(module, lambda name: {"other": {}})
     assert run(*NEW, *START, *RAW, "--no-input")[0] == 2
     assert "a sql_transformation is written for other" in capsys.readouterr().err

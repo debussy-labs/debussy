@@ -1,21 +1,24 @@
 """A new ``rdbms_ingestion``, from the tables of the source database."""
 
 import re
-import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from debussy.application.schema import DEFINITIONS_FOLDER, definition
-from debussy.application.schema.definition import SourceColumn, yaml_scalar
-from debussy.cli.errors import CliError
-from debussy.cli.new.pipeline import (
+from debussy.application.errors import ApplicationError, RequestError
+from debussy.application.new.dialog import ConnectionNotSet, unset_connection
+from debussy.application.new.pipeline import (
     PIPELINE_FILE,
     Request,
-    connection_help,
     identifier,
     yaml_block,
 )
-from debussy.cli.schema import warn_of_choices
+from debussy.application.schema import DEFINITIONS_FOLDER, definition
+from debussy.application.schema.definition import (
+    SourceColumn,
+    type_choices,
+    yaml_scalar,
+)
 from debussy.connections import resolve_connection
 from debussy.core.contracts import types
 from debussy.engine.source import Source, open_source
@@ -69,15 +72,12 @@ class Ingestion:
 
 def write(request: Request) -> dict[str, str]:
     """The files of the pipeline."""
-    args, questions = request.args, request.questions
-    connection = args.source or questions.require(
-        "Source connection (an id, or a secret URI)", "--source"
+    dialog = request.dialog
+    connection = request.given.source or dialog.require(
+        "Source connection (an id, or a secret URI)", "source"
     )
-    if help_ := connection_help(connection, _CONNECTION_EXAMPLE):
-        raise CliError(
-            f"The connection {connection} is not set. Set it, then run this again:\n"
-            f"  {help_}"
-        )
+    if unset := unset_connection(connection, _CONNECTION_EXAMPLE):
+        raise ConnectionNotSet(unset)
     platform = request.environment.platform
     settings = resolve_connection(
         connection, storage_conn_id=platform.connection_id if platform else None
@@ -90,18 +90,19 @@ def write(request: Request) -> dict[str, str]:
         timestamp = getattr(source.entry, "TIMESTAMP_LITERAL", "'{value}'")
     repeated = _repeated(tables)
     if repeated:
-        raise CliError(
+        raise ApplicationError(
             f"More than one table is named {', '.join(repeated)}: ingest one of them in "
             "another pipeline"
         )
-    granularity = _granularity(request.schedule)
+    granularity = _granularity(request.schedule, dialog.warn)
     ingestion = Ingestion(
         source_type, database, connection, tables, timestamp, granularity
     )
     files = {PIPELINE_FILE: _composition(request, ingestion)}
     keys = list(definition.PARTITION_COLUMNS)
     for table in tables:
-        warn_of_choices(table.movement, table.columns)
+        for choice in type_choices(table.movement, table.columns):
+            dialog.warn(choice)
         files[f"{DEFINITIONS_FOLDER}/{table.movement}.yaml"] = definition.render(
             table.columns, keys, granularity, table.description
         )
@@ -120,16 +121,16 @@ def _source_type(settings: dict, request: Request) -> str:
         given = re.split(r"[:+]", settings["url"], maxsplit=1)[0]
     databases = rdbms.names()
     if not given:
-        if request.questions.no_input:
-            raise CliError(
+        if request.dialog.no_input:
+            raise ApplicationError(
                 'The source connection has no "type": add it, one of '
                 f"{', '.join(sorted(rdbms.registered()))}"
             )
-        return request.questions.choose(
+        return request.dialog.choose(
             "Source database", "", tuple(sorted(rdbms.registered()))
         )
     if given.lower() not in databases:
-        raise CliError(
+        raise ApplicationError(
             f"No database {given!r}: the source connection's type is one of "
             f"{', '.join(sorted(databases))}"
         )
@@ -148,39 +149,27 @@ def _database(source_type: str, settings: dict, request: Request) -> str:
         database = Path(path or database or request.name).stem
     if database:
         return database
-    return request.questions.require(
-        "Source database's name", '"database" in the connection'
-    )
+    text = "Source database's name"
+    if answer := request.dialog.answer(text, ""):
+        return answer
+    raise ApplicationError(f'{text}: give it with "database" in the connection')
 
 
 def _tables(source: Source, request: Request) -> list[str]:
     """The tables to ingest: the ones given, else chosen among the source's."""
-    if request.args.tables:
-        return [name.strip() for name in request.args.tables.split(",") if name.strip()]
-    found = source.tables(request.args.schema)
+    if request.given.tables:
+        return list(request.given.tables)
+    found = source.tables(request.given.schema)
     if not found:
-        raise CliError("The source has no table there: name a schema with --schema")
-    if request.questions.no_input:
-        return found
-    for number, name in enumerate(found, start=1):
-        print(f"  {number}. {name}", file=request.out)
-    text = "Tables to ingest (names or numbers, separated by commas)"
-    while True:
-        answer = request.questions.answer(text, "all")
-        if answer == "all":
-            return found
-        by_answer = {str(number): name for number, name in enumerate(found, start=1)}
-        by_answer.update({name: name for name in found})
-        words = [word.strip() for word in answer.split(",") if word.strip()]
-        unknown = [word for word in words if word not in by_answer]
-        if words and not unknown:
-            return list(dict.fromkeys(by_answer[word] for word in words))
-        print(f"No table {', '.join(unknown)}", file=request.out)
+        raise RequestError(
+            "The source has no table there: name a schema with {schema}", "schema"
+        )
+    return request.dialog.several("Tables to ingest", found)
 
 
 def _read_table(source: Source, name: str, request: Request) -> TableToIngest:
     schema, _, table = name.rpartition(".")
-    schema = schema or request.args.schema or ""
+    schema = schema or request.given.schema or ""
     parts = [*(part for part in schema.split(".") if part), table]
     from_ = ".".join(source.quote(part) for part in parts)
     # The query is a constant around quoted identifiers.
@@ -210,7 +199,7 @@ def _changed(name: str, columns: list[SourceColumn], request: Request) -> str | 
     if not times:
         return None
     best = next((c for c in CHANGE_COLUMNS if c in times), next(iter(times)))
-    answer = request.questions.choose(
+    answer = request.dialog.choose(
         f"{name}: the column that says when a row changed, for an incremental load, "
         f"or {FULL}",
         times[best],
@@ -224,17 +213,16 @@ def _is_timestamp(iso: str) -> bool:
     return kind.name.startswith("TIMESTAMP") and not kind.array
 
 
-def _granularity(schedule: str | None) -> str:
+def _granularity(schedule: str | None, warn: Callable[[str], None]) -> str:
     """The partitions of the raw tables: one a run, down to the hour."""
     if schedule is None or schedule.startswith("@"):
         return "HOUR" if schedule == "@hourly" else "DAY"
     minute, hour, *_ = schedule.split()
     if not minute.isdigit():
-        print(
-            f"debussy: warning: {schedule!r} runs more than once an hour, and the raw "
+        warn(
+            f"{schedule!r} runs more than once an hour, and the raw "
             "tables have a partition an hour: each run replaces the last one's. Change "
-            "destination_partition, or run once an hour",
-            file=sys.stderr,
+            "destination_partition, or run once an hour"
         )
         return "HOUR"
     return "DAY" if hour.isdigit() else "HOUR"

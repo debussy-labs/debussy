@@ -1,6 +1,5 @@
 """``debussy schema``: write an ingestion's table definitions, or compare them."""
 
-import sys
 from pathlib import Path
 
 from debussy.application.schema import (
@@ -11,8 +10,8 @@ from debussy.application.schema import (
     generate,
     read_movements,
 )
-from debussy.application.schema.definition import SourceColumn
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK
+from debussy.application.schema.definition import type_choices
+from debussy.cli.errors import EXIT_FAILED, EXIT_OK, warn
 from debussy.cli.output import add_json_argument, print_json
 
 
@@ -54,17 +53,6 @@ def add_parser(commands) -> None:
             add_json_argument(action)
 
 
-def warn_of_choices(name: str, columns: list[SourceColumn]) -> None:
-    """Print a warning for each column of ``name`` whose type needs a choice."""
-    for column in columns:
-        if column.reason:
-            print(
-                f"debussy: warning: {name}.{column.name} is written as {column.type} "
-                f"with a TODO: {column.reason}",
-                file=sys.stderr,
-            )
-
-
 def _print_generated(generated: Generated, out) -> None:
     movement, file = generated.movement, generated.file
     if file is None:
@@ -74,7 +62,8 @@ def _print_generated(generated: Generated, out) -> None:
             file=out,
         )
     elif generated.written:
-        warn_of_choices(movement.name, movement.columns)
+        for choice in type_choices(movement.name, movement.columns):
+            warn(choice)
         print(f"wrote    {file}", file=out)
     else:
         print(f"kept     {file} (--force overwrites it)", file=out)

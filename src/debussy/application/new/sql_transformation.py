@@ -10,15 +10,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from debussy.application.schema.definition import (
-    HASH_KEY,
-    PARTITION_COLUMNS,
-    partition_columns,
-    yaml_scalar,
-)
-from debussy.application.sources import declared_keys
-from debussy.cli.errors import CliError
-from debussy.cli.new.pipeline import (
+from debussy.application.errors import ApplicationError, RequestError
+from debussy.application.new.pipeline import (
     PIPELINE_FILE,
     Request,
     check_options,
@@ -27,7 +20,14 @@ from debussy.cli.new.pipeline import (
     one_option,
     read_query_file,
 )
-from debussy.cli.new.synthetic import singular
+from debussy.application.new.synthetic import singular
+from debussy.application.schema.definition import (
+    HASH_KEY,
+    PARTITION_COLUMNS,
+    partition_columns,
+    yaml_scalar,
+)
+from debussy.application.sources import declared_keys
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
 from debussy.engine.source import TableKeys
 from debussy.pipeline.data_ingestion.config.base import ConfigDataIngestionBase
@@ -81,12 +81,12 @@ def write(request: Request) -> dict[str, str]:
     """The files of the pipeline."""
     sql = declared("WAREHOUSE_SQL").get(request.warehouse)
     if sql is None:
-        raise CliError(
+        raise ApplicationError(
             f"The environment's warehouse is {request.warehouse}: a sql_transformation "
             f"is written for {', '.join(sorted(declared('WAREHOUSE_SQL')))}"
         )
     given = _given(request)
-    default_key = (request.args.movement_defaults or {}).get("key")
+    default_key = (request.given.movement_defaults or {}).get("key")
     source = _ingestion(request, asks=not given)
     tables = raw_tables(request, source) if source else []
     primary = _primary_keys(request, source, tables, given, default_key)
@@ -104,45 +104,45 @@ def write(request: Request) -> dict[str, str]:
         movements.append(_movement(table.name, query, options))
     for name, options in (given or _asked(request, movements)).items():
         if options.get("key"):
-            raise CliError(
-                f"{name}: --key is for a table of the ingestion of --from-pipeline"
+            raise RequestError(
+                f"{name}: {{key}} is for a table of the ingestion of {{from_pipeline}}",
+                "key",
+                "from_pipeline",
             )
         query = _own_query(name, options) or _answered_query(request, name)
         movements.append(_movement(name, query, options))
     _check(movements, request.environment.catalog)
     if source:
-        print(
+        request.dialog.tell(
             "The two pipelines do not wait for each other: schedule this one for after "
             "the ingestion ends.",
-            file=request.out,
         )
     if without_key:
-        print(
+        request.dialog.tell(
             f"These tables keep every version of a row, and have a TODO in their SQL: "
             f"{', '.join(without_key)}.",
-            file=request.out,
         )
     files = {_sql_file(movement): f"{movement.query}\n" for movement in movements}
     return {PIPELINE_FILE: _composition(request, movements), **files}
 
 
 def _given(request: Request) -> dict[str, dict]:
-    """The options of each ``--movement``."""
+    """The options of each movement that the request names."""
     check_options(
         "every movement of a sql_transformation", _defaults(request), ("key",)
     )
     given: dict[str, dict] = {}
-    for options in request.args.movements or []:
+    for options in request.given.movements:
         check_options(request.type, options, _OPTIONS)
         name = identifier(options["name"])
         if name in given:
-            raise CliError(f"More than one movement is named {name}")
+            raise ApplicationError(f"More than one movement is named {name}")
         given[name] = options
     return given
 
 
 def _defaults(request: Request) -> dict:
-    return request.args.movement_defaults or {}
+    return request.given.movement_defaults
 
 
 # -- the ingestion --------------------------------------------------------
@@ -157,13 +157,15 @@ def ingestions(request: Request) -> dict[str, Path]:
 
 def _ingestion(request: Request, asks: bool) -> Path | None:
     """The YAML file of the ingestion to start from, if any."""
-    given, *others = request.args.from_pipeline or [None]
+    given, *others = request.given.from_pipeline or (None,)
     if others:
-        raise CliError("A sql_transformation takes one --from-pipeline")
+        raise RequestError(
+            "A sql_transformation takes one {from_pipeline}", "from_pipeline"
+        )
     found = ingestions(request)
     if not given and asks and found:
         text = f"Ingestion to start from, of {', '.join(found)} (Enter: none)"
-        given = request.questions.answer(text, "")
+        given = request.dialog.answer(text, "")
     return find_ingestion(given, found) if given else None
 
 
@@ -173,7 +175,7 @@ def find_ingestion(given: str, found: dict[str, Path]) -> Path:
         return found[given]
     if composition_type_of(given) in _INGESTIONS:
         return Path(given)
-    raise CliError(
+    raise ApplicationError(
         f"{given!r} is not an ingestion of the project: "
         f"{', '.join(found) or 'it has none'}"
     )
@@ -182,12 +184,14 @@ def find_ingestion(given: str, found: dict[str, Path]) -> Path:
 def raw_tables(request: Request, path: Path) -> list[RawTable]:
     config, _ = load_yaml_pipeline(path, request.environment_file)
     if not isinstance(config, ConfigDataIngestionBase):
-        raise CliError(f"{path} is not an ingestion")
+        raise ApplicationError(f"{path} is not an ingestion")
     tables = []
     for movement in config.movements_parameters:
         definition = movement.raw_table_definition
         if definition is None:
-            raise CliError(f"{path}: {movement.name} has no raw_table_definition")
+            raise ApplicationError(
+                f"{path}: {movement.name} has no raw_table_definition"
+            )
         folders = movement.data_partitioning.storage_partition_schema
         loads = {*PARTITION_COLUMNS, *partition_columns(folders), HASH_KEY}
         names = [field.name for field in definition.schema.fields]
@@ -239,10 +243,9 @@ def source_keys(
     """Each raw table of the ingestion ``path`` -> its source table, and its keys."""
     declared = declared_keys(path, request.environment_file)
     if declared.error:
-        print(
+        request.dialog.tell(
             f"The keys of {path.parent.name} are not the ones that its source declares, "
             f"since it cannot be read: {declared.error}",
-            file=request.out,
         )
     return (
         {identifier(name): table for name, table in declared.tables.items()},
@@ -271,13 +274,13 @@ def _key(
         f"or {_NO_KEY}"
     )
     while True:
-        answer = request.questions.answer(shown, guess)
+        answer = request.dialog.answer(shown, guess)
         # A wrong key loses rows: a guess is only for the user to confirm.
-        if request.questions.no_input or answer == _NO_KEY:
+        if request.dialog.no_input or answer == _NO_KEY:
             return ()
         try:
             return _key_columns(table, answer)
-        except CliError as error:
+        except ApplicationError as error:
             shown = f"{error}.\n{text}"
 
 
@@ -286,7 +289,7 @@ def _key_columns(table: RawTable, text: str) -> tuple[str, ...]:
     key = tuple(dict.fromkeys(filter(None, re.split(r"[,\s]+", text.lower()))))
     unknown = [name for name in key if name not in names]
     if unknown or not key:
-        raise CliError(
+        raise ApplicationError(
             f"{table.name}: the key {text!r} is not of its columns: "
             f"{', '.join(table.columns)}"
         )
@@ -348,28 +351,31 @@ def _own_query(name: str, options: dict) -> str | None:
 
 def _asked(request: Request, movements: list) -> dict[str, dict]:
     """The names of the tables from the user's SQL, asked until an empty one."""
-    questions = request.questions
+    dialog = request.dialog
     asked: dict[str, dict] = {}
-    if request.args.movements:
+    if request.given.movements:
         return asked
     text = "Table to write from your own SQL"
     if not movements:
-        if questions.no_input:
-            raise CliError(
-                "Name an ingestion with --from-pipeline, or the tables with --movement"
+        if dialog.no_input:
+            raise RequestError(
+                "Name an ingestion with {from_pipeline}, or the tables with "
+                "{movements}",
+                "from_pipeline",
+                "movements",
             )
-        asked[identifier(questions.require(text, "--movement"))] = {}
+        asked[identifier(dialog.require(text, "movements"))] = {}
     taken = {movement.name for movement in movements}
-    while name := identifier(questions.answer(f"{text} (Enter: no more)", "")):
+    while name := identifier(dialog.answer(f"{text} (Enter: no more)", "")):
         if name in taken or name in asked:
-            raise CliError(f"More than one movement is named {name}")
+            raise ApplicationError(f"More than one movement is named {name}")
         asked[name] = {}
     return asked
 
 
 def _answered_query(request: Request, name: str) -> str:
-    text = request.questions.require(
-        f"{name}: its SELECT, or a .sql file with it", "--query or --query-file"
+    text = request.dialog.require(
+        f"{name}: its SELECT, or a .sql file with it", "query", "query_file"
     )
     is_file = len(text.split()) == 1 and text.lower().endswith(".sql")
     return clean_query(name, read_query_file(text) if is_file else text)
@@ -396,7 +402,7 @@ def _check(movements: list[SqlMovementParameters], catalog: str) -> None:
             catalog,
         )
     except ValueError as error:
-        raise CliError(str(error)) from None
+        raise ApplicationError(str(error)) from None
 
 
 def _sql_file(movement: SqlMovementParameters) -> str:

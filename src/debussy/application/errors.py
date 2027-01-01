@@ -4,6 +4,8 @@ The message says what is wrong, not what to type: each interface has its own way
 The classes with a name of their own are for an interface to add that.
 """
 
+from collections.abc import Callable
+
 from debussy.registry import providers
 
 
@@ -25,6 +27,34 @@ class MovementNotChosen(ApplicationError):
 
 class DefinitionNotFound(ApplicationError):
     """A movement names a table definition file that does not exist."""
+
+
+class ProjectNotFound(ApplicationError):
+    """The current directory is not in a project."""
+
+
+class FolderInTheWay(ApplicationError):
+    """The folder of a new project has files."""
+
+
+class RequestError(ApplicationError):
+    """Something in a request is wrong, or missing.
+
+    In ``text``, ``{field}`` stands for each of the ``fields`` of the request that it is
+    about, which an interface shows by the name that the user gives it by.
+    """
+
+    def __init__(self, text: str, *fields: str) -> None:
+        self._text = text
+        self.fields = fields
+        super().__init__(self.with_names(str))
+
+    def with_names(self, name: Callable[[str], str]) -> str:
+        """The message, with ``name(field)`` for each field."""
+        text = self._text
+        for field in self.fields:
+            text = text.replace(f"{{{field}}}", name(field))
+        return text
 
 
 #: What a use case raises when something the user gave is wrong. Anything else is a bug.

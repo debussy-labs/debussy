@@ -42,6 +42,7 @@ from debussy.application.migrate.table_types import (
     migrate_table_types,
     python_definitions,
 )
+from debussy.application.project import shown_path
 from debussy.core.config.environment.migration import FLAT_KEYS, flat_to_layered_yaml
 
 #: Files read: pipelines, environments, table schemas, dbt projects, DAGs.
@@ -225,11 +226,3 @@ def _migrate_python(path: Path, text: str, setup) -> Migrated:
         )
     migrated.manual.extend(python_definitions(path, text))
     return migrated
-
-
-def shown_path(path: Path) -> str:
-    """``path`` from the current directory, when it is in it."""
-    try:
-        return str(path.resolve().relative_to(Path.cwd()))
-    except ValueError:
-        return str(path)

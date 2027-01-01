@@ -1,20 +1,19 @@
-"""``debussy new``: a project, and the pipelines in it.
-
-``new project`` (``project``) writes the folder with its environment file. ``new
-pipeline`` writes a pipeline in it (``pipeline``): an RDBMS ingestion from the tables of
-the source (``ingestion``), SQL transformations from the raw tables of an ingestion or
-from the user's SQL (``sql_transformation``), a data vault or a star schema from the keys of
-the source (``data_vault``, ``dimensional_model``), a reverse ETL from a template
-(``reverse_etl``), or synthetic data from the tables the user names (``synthetic``).
-Nothing is written before every question has an answer and the source has been read.
-"""
+"""``debussy new``: a project, and the pipelines in it."""
 
 import argparse
 import datetime as dt
+import shlex
+from pathlib import Path
 
-from debussy.cli.errors import CliError
-from debussy.cli.new.pipeline import PIPELINE_TYPES, cmd_new_pipeline
-from debussy.cli.new.project import cmd_new_project
+from debussy.application.new.pipeline import (
+    PIPELINE_TYPES,
+    NewPipeline,
+    create_pipeline,
+)
+from debussy.application.new.project import choose_folder, create_project
+from debussy.application.project import shown_path
+from debussy.cli.errors import EXIT_OK
+from debussy.cli.questions import Questions
 
 
 def _date(text: str) -> dt.date:
@@ -210,9 +209,51 @@ def add_parser(commands, add_environment_arguments) -> None:
         )
 
 
+def cmd_new_project(args, out, ask_input=input) -> int:
+    questions = Questions(ask_input, args.no_input, out)
+    folder = Path(args.folder) if args.folder else choose_folder(questions)
+    for file in create_project(folder, dict(args.values), questions, args.force):
+        print(f"wrote    {file}", file=out)
+    enter = "" if folder.resolve() == Path.cwd().resolve() else f"  cd {folder}\n"
+    print(f"\nNext:\n{enter}  debussy new pipeline <id>", file=out)
+    return EXIT_OK
+
+
+def _given(args) -> NewPipeline:
+    """What the options say about the pipeline."""
+    tables = (name.strip() for name in (args.tables or "").split(","))
+    return NewPipeline(
+        id=args.id,
+        type=args.type,
+        schedule=args.schedule,
+        start_date=args.start_date,
+        overwrite=args.force,
+        source=args.source,
+        tables=tuple(filter(None, tables)),
+        schema=args.schema,
+        from_pipeline=tuple(args.from_pipeline or ()),
+        from_vault=args.from_vault,
+        movements=tuple(args.movements or ()),
+        movement_defaults=args.movement_defaults or {},
+    )
+
+
+def cmd_new_pipeline(args, out, ask_input=input) -> int:
+    created = create_pipeline(_given(args), Questions(ask_input, args.no_input, out))
+    for file in created.files:
+        print(f"wrote    {shown_path(file)}", file=out)
+    pipeline = shlex.quote(shown_path(created.pipeline))
+    start = created.start_date
+    print(
+        f"\nNext:\n  debussy validate {pipeline}\n"
+        f"  debussy run {pipeline} --logical-date {start} "
+        f"--data-interval-end {start + dt.timedelta(days=1)}",
+        file=out,
+    )
+    return EXIT_OK
+
+
 def cmd_new(args, out, ask_input=input) -> int:
     if args.new_command == "project":
         return cmd_new_project(args, out, ask_input)
-    if args.new_command == "pipeline":
-        return cmd_new_pipeline(args, out, ask_input)
-    raise CliError(f"debussy new has no {args.new_command!r}")
+    return cmd_new_pipeline(args, out, ask_input)

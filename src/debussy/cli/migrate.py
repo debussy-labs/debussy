@@ -6,8 +6,9 @@ Without ``--write`` it prints what it would do and what is left to do by hand.
 import difflib
 from pathlib import Path
 
-from debussy.application.migrate import plan_migration, shown_path
+from debussy.application.migrate import plan_migration
 from debussy.application.migrate.pipelines import Migrated
+from debussy.application.project import shown_path
 from debussy.cli.errors import EXIT_FAILED, EXIT_OK
 
 
