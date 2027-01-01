@@ -22,7 +22,7 @@ Alternatives:
 - **Tkinter:** comes with Python, but has no canvas with zoom and items, and looks dated.
 - **Flet, Kivy, wxPython, GTK:** free and on the three systems, but each lacks a mature canvas, native controls or simple packaging on all of them.
 
-**Consequences.** People who do not write YAML can build a pipeline, and a colleague can review it as text. The whole project stays in Python. The app needs tests without a screen on the three systems in CI, and each release gains installers to build, sign and keep updated. An installer takes more than 100 MB. Airflow and Spark on the user's machine stay out of the app on Windows, where they need WSL 2. The app is provisional in [docs/contract.md](../contract.md) until its installers are signed.
+**Consequences.** People who do not write YAML can build a pipeline, and a colleague can review it as text. The whole project stays in Python. The app needs tests without a screen on the three systems in CI, and each release gains installers to build, sign and keep updated. An installer takes more than 100 MB. The app is provisional in [docs/contract.md](../contract.md) until its installers are signed.
 
 Before the app is written, a prototype is tested with people who do not write YAML. If they cannot create and run an ingestion with it, this decision is reviewed.
 
