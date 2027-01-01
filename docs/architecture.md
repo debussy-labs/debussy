@@ -25,6 +25,7 @@ The top-level packages of `debussy` follow the Acyclic Dependencies Principle: i
 flowchart TB
   subgraph interface
     cli["<b>cli</b><br/>new, schema, init, env, plan, validate, run, migrate"]
+    gui["<b>gui</b><br/>the desktop app, an experiment"]
   end
   application["<b>application</b><br/>the use cases that every interface calls"]
   subgraph orchestrator
@@ -63,7 +64,7 @@ Three decisions keep the graph free of cycles:
 
 - **Packages are found through a registry.** The providers, engines, pipeline types and orchestrators are entry points, and `debussy.registry` reads them and imports none. The packages below read what the ones above declare without importing them ([Provider registry](#6-provider-registry), [ADR-0042](adr/0042-components-depend-in-one-direction-through-a-registry.md), [ADR-0044](adr/0044-packages-are-found-through-entry-points.md)).
 - **What only an orchestrator has lives with it.** The Airflow operators, hooks and connections of each provider are in `orchestrator/airflow/integrations/`, and a provider imports no orchestrator. When a provider needs a credential inside a task, it asks `debussy.connections.orchestrated`, which finds the orchestrator that runs the task and loads its reader by name. A new orchestrator adds one package and changes no provider ([ADR-0041](adr/0041-what-only-an-orchestrator-has-lives-with-it.md)).
-- **Interfaces share the use cases, not each other.** What Debussy does for a user is in `application/`, which returns data and never prints or asks. Each interface is a package of `interface/`: `cli/` has the arguments, the questions, the text and the exit codes, and another one goes next to it and calls the same use cases ([ADR-0055](adr/0055-interfaces-share-a-layer-of-use-cases.md)).
+- **Interfaces share the use cases, not each other.** What Debussy does for a user is in `application/`, which returns data and never prints or asks. Each interface is a package of `interface/`: `cli/` has the arguments, the questions, the text and the exit codes, and `gui/` the forms and the windows of the [desktop app](gui.md). Another one goes next to them and calls the same use cases ([ADR-0055](adr/0055-interfaces-share-a-layer-of-use-cases.md)).
 
 Tests enforce it: `tests/test_dependencies.py` fails on a cycle, between modules or between top-level packages, and on an import of a package above, even inside a function. `tests/test_provider_registry.py` fails when the core, a router, an engine, a pipeline, a use case, the CLI or an orchestrator imports a provider package, except in the Airflow integrations, when the core, a router, an engine or an orchestrator names one, and when anything but `orchestrator/airflow/` imports Airflow. `tests/test_application.py` fails when a use case prints, asks or names an option.
 

@@ -9,7 +9,7 @@ import logging
 import os
 import time
 import traceback
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -80,6 +80,10 @@ class TaskRun:
             "result": _json_safe(self.result),
             "error": self.error,
         }
+
+
+#: What a run tells of a task: its id, and ``None`` when it starts, else what happened.
+TaskListener = Callable[[str, TaskRun | None], None]
 
 
 @dataclass
@@ -184,6 +188,7 @@ def run_plan(
     retry_delay: float = 0.0,
     select: Iterable[str] | None = None,
     previous: RunResult | None = None,
+    on_task: TaskListener | None = None,
 ) -> RunResult:
     """Run every task of ``plan`` in topological order and return what happened.
 
@@ -201,6 +206,9 @@ def run_plan(
     earlier state and result, so the selected ones read the results they
     produced. Pass the earlier run's context too, so templates see the same
     dates, including ``dag_run.start_date``.
+
+    ``on_task`` is called when each task starts, with its id and ``None``, and when it
+    ends, with its id and its ``TaskRun``.
 
     Raises ``PlanNotRunnable`` before running anything if the local orchestrator
     cannot run some selected task (see ``validate_plan``).
@@ -229,11 +237,13 @@ def run_plan(
         plan.dag_id,
         run_id,
     )
+    report = on_task or (lambda task_id, task_run: None)
     for task in plan.topological_order():
         if task.id not in selected:
             kept = earlier.get(task.id) or TaskRun(task.id, TaskState.SKIPPED)
             states[task.id] = kept.state
             run.tasks.append(kept)
+            report(task.id, kept)
             if kept.state is TaskState.SUCCESS:
                 results[task.id] = kept.result
             continue
@@ -242,9 +252,11 @@ def run_plan(
             state = TaskState.UPSTREAM_FAILED if upstream_failed else TaskState.NOT_RUN
             states[task.id] = state
             run.tasks.append(TaskRun(task.id, state))
+            report(task.id, run.tasks[-1])
             log.info("task skipped task_id=%s state=%s", task.id, state.value)
             continue
 
+        report(task.id, None)
         task_run = _run_task(
             task,
             context,
@@ -255,6 +267,7 @@ def run_plan(
         )
         states[task.id] = task_run.state
         run.tasks.append(task_run)
+        report(task.id, task_run)
         if task_run.state is TaskState.SUCCESS:
             results[task.id] = task_run.result
         else:

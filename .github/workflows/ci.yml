@@ -112,6 +112,13 @@ jobs:
             --all-extras --no-extra airflow-mysql --no-extra spark \
             --group airflow-tests
 
+      # Qt needs it, also without a screen.
+      - name: Install the system library of Qt
+        run: sudo apt-get update -q && sudo apt-get install -qy libegl1
+
+      - name: Check that the desktop app can open
+        run: uv run --no-sync python -c "import PySide6.QtWidgets"
+
       - name: Test
         env:
           AIRFLOW_HOME: ${{ runner.temp }}/airflow
@@ -174,9 +181,10 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           uv pip install ".[nocloud]"
 
-      - name: Check that no cloud SDK or Airflow is installed
+      - name: Check that no cloud SDK, Airflow or Qt is installed
         run: |
-          python -c "import importlib.util, sys; sys.exit(any(importlib.util.find_spec(m) for m in ('airflow', 'google')))"
+          python -c "import importlib.util, sys; sys.exit(any(importlib.util.find_spec(m) for m in ('airflow', 'google', 'PySide6')))"
+          debussy-gui 2>&1 | grep 'debussy\[gui\]'
 
       # A smoke test of the minimal install: a SQLite source, Parquet files in
       # a local folder standing in for cloud storage and DuckDB as the
@@ -235,6 +243,7 @@ jobs:
           uv sync --locked --python 3.13
           --extra gcp --extra aws --extra azure --extra sftp --extra dbt-duckdb
           --extra mysql --extra postgresql --extra mssql --extra synthetic --extra spark
+          --extra gui
 
       # The tests read and write UTF-8 files without saying so. The package says it
       # (ruff's PLW1514), which the next step shows without this variable.
@@ -292,6 +301,28 @@ jobs:
           debussy run pipelines/sakila/composition.yaml --logical-date 2026-01-01 --data-interval-end 2026-01-02
           debussy new pipeline star --no-input --type dimensional_model --from-pipeline sakila --start-date 2026-01-01
           debussy run pipelines/star/composition.yaml --logical-date 2026-01-01 --data-interval-end 2026-01-02
+
+  # The desktop app on macOS. The Linux and Windows jobs run its tests with the others.
+  desktop-app-macos:
+    name: Desktop app (macOS)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.15"
+          cache-suffix: desktop-app-macos
+
+      - name: Install uv.lock
+        run: uv sync --locked --python 3.13 --extra gui --extra nocloud --extra synthetic
+
+      - name: Check that the desktop app can open
+        run: uv run --no-sync python -c "import PySide6.QtWidgets"
+
+      - name: Test
+        run: uv run --no-sync pytest -v tests/interface_gui
 
   # dbt on the local orchestrator with no cloud: the SQLite ingestion loads the
   # raw tables into DuckDB, then the duckdb_sakila_transformation example runs

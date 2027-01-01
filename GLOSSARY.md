@@ -107,7 +107,7 @@ One thing Debussy does for a user, such as validating or running a pipeline: a f
 
 ### Interface
 
-How a user reaches the [use cases](#use-case): today the `debussy` command. Each is a package of `debussy.interface`. It turns what the user asked into a call and shows the result. It has no rules of its own, and does not depend on another interface.
+How a user reaches the [use cases](#use-case): the `debussy` command or the [desktop app](docs/gui.md). Each is a package of `debussy.interface`. It turns what the user asked into a call and shows the result. It has no rules of its own, and does not depend on another interface.
 
 ### Dialog
 
