@@ -7,13 +7,13 @@ import sqlite3
 import pytest
 import yaml
 
-from debussy import cli
 from debussy.application.errors import ApplicationError
 from debussy.application.schema import definition
 from debussy.application.schema.definition import SourceColumn, holds
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn, parse
 from debussy.engine.source import Source, source_entry
+from debussy.interface import cli
 from debussy.routing.query import Query
 
 COMPOSITION = """\

@@ -8,8 +8,8 @@ from unittest import mock
 import pytest
 import yaml
 
-from debussy.cli import main
 from debussy.core.config.loading import load_yaml_pipeline
+from debussy.interface.cli import main
 from debussy.pipeline.data_transformation.modeling import config as configs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

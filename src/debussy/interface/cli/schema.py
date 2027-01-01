@@ -11,8 +11,8 @@ from debussy.application.schema import (
     read_movements,
 )
 from debussy.application.schema.definition import type_choices
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK, warn
-from debussy.cli.output import add_json_argument, print_json
+from debussy.interface.cli.errors import EXIT_FAILED, EXIT_OK, warn
+from debussy.interface.cli.output import add_json_argument, print_json
 
 
 def add_parser(commands) -> None:

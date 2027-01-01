@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from debussy import cli
 from debussy.application.environment import environment_file_given
+from debussy.interface import cli
 from debussy.routing import resources
 
 # A fake provider: buckets and schemas in memory.

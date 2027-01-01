@@ -9,7 +9,7 @@ from pathlib import Path
 from debussy.application.migrate import plan_migration
 from debussy.application.migrate.pipelines import Migrated
 from debussy.application.project import shown_path
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK
+from debussy.interface.cli.errors import EXIT_FAILED, EXIT_OK
 
 
 def add_parser(commands) -> None:

@@ -8,7 +8,7 @@ import json
 import pytest
 import yaml
 
-from debussy import cli
+from debussy.interface import cli
 from tests.e2e import matrix
 
 

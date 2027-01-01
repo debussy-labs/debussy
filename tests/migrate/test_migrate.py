@@ -22,10 +22,10 @@ from debussy.application.migrate.table_types import (
     python_definitions,
 )
 from debussy.application.migrate.templates import rewrite_jinja
-from debussy.cli import main
 from debussy.core.config.loading import composition_type_of, load_yaml_pipeline
 from debussy.core.config.pipeline import ConfigPipeline, pipeline_from_config
 from debussy.core.deprecation import DebussyDeprecationWarning
+from debussy.interface.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures"
 V1 = FIXTURES / "v1"

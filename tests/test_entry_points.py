@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from debussy import cli
+from debussy.interface import cli
 from debussy.registry import entry_points, orchestrators, providers
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"

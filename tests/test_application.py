@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from debussy import application, cli
+from debussy import application
 from debussy.application import pipelines
 from debussy.application.environment import (
     EnvironmentCheck,
@@ -42,9 +42,10 @@ from debussy.application.pipelines import build_plan, build_plans, validate
 from debussy.application.runs import RunRequest, run
 from debussy.application.schema import read_movements
 from debussy.application.sources import DeclaredKeys, declared_keys
-from debussy.cli.errors import _HINTS, message, option
-from debussy.cli.questions import Questions
 from debussy.core.local import LOCAL_HOME_VARIABLE
+from debussy.interface import cli
+from debussy.interface.cli.errors import _HINTS, message, option
+from debussy.interface.cli.questions import Questions
 from debussy.registry import providers
 from debussy.routing.resources import MISSING, UNKNOWN, Resource
 

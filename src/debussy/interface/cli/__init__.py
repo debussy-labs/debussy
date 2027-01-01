@@ -29,11 +29,24 @@ from collections.abc import Sequence
 from debussy import __version__
 from debussy.application.errors import USER_ERRORS
 from debussy.application.project import use_root
-from debussy.cli import migrate, new, schema
-from debussy.cli.environment import cmd_env, cmd_init
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK, EXIT_USAGE, CliError, message
-from debussy.cli.output import add_json_argument
-from debussy.cli.pipelines import (
+from debussy.core.deprecation import DebussyDeprecationWarning
+from debussy.core.local import (
+    ENVIRONMENT_FILE_NAMES,
+    ENVIRONMENT_FILE_VARIABLE,
+    LOCAL_HOME_VARIABLE,
+    WINDOWS,
+)
+from debussy.interface.cli import migrate, new, schema
+from debussy.interface.cli.environment import cmd_env, cmd_init
+from debussy.interface.cli.errors import (
+    EXIT_FAILED,
+    EXIT_OK,
+    EXIT_USAGE,
+    CliError,
+    message,
+)
+from debussy.interface.cli.output import add_json_argument
+from debussy.interface.cli.pipelines import (
     PLAN_FORMATS,
     cmd_plan,
     cmd_run,
@@ -42,13 +55,6 @@ from debussy.cli.pipelines import (
     parse_param,
     parse_setting,
     render_plan,
-)
-from debussy.core.deprecation import DebussyDeprecationWarning
-from debussy.core.local import (
-    ENVIRONMENT_FILE_NAMES,
-    ENVIRONMENT_FILE_VARIABLE,
-    LOCAL_HOME_VARIABLE,
-    WINDOWS,
 )
 from debussy.registry import providers
 

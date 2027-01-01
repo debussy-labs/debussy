@@ -10,9 +10,9 @@ from debussy.application.environment import (
     project_environment_file,
     write_environment,
 )
-from debussy.cli.errors import EXIT_FAILED, EXIT_OK
-from debussy.cli.output import print_json
-from debussy.cli.questions import Questions
+from debussy.interface.cli.errors import EXIT_FAILED, EXIT_OK
+from debussy.interface.cli.output import print_json
+from debussy.interface.cli.questions import Questions
 
 
 def cmd_init(args, out, ask_input=input) -> int:

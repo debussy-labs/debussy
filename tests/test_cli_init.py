@@ -5,9 +5,9 @@ import io
 import pytest
 import yaml
 
-from debussy import cli
 from debussy.application.errors import ApplicationError
 from debussy.core.config.environment import ConfigEnvironment
+from debussy.interface import cli
 
 
 def init(tmp_path, *argv, answers=()):

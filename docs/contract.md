@@ -227,7 +227,7 @@ The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `
 | `1` | The command ran and found a failure: a task failed, `validate` found a problem, `env check` found something missing or unknown, `schema check` found a table definition that differs from the source (with `--strict`, also a new column in the source table), `migrate --check` found files to change. |
 | `2` | The command could not run: a wrong option or argument, a missing or invalid file, a pipeline or environment that does not load, a source database that cannot be read, a missing extra. |
 
-`src/debussy/cli/errors.py` defines them.
+`src/debussy/interface/cli/errors.py` defines them.
 
 ## Environment variables
 
