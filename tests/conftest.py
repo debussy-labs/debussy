@@ -1,3 +1,5 @@
+import os
+
 import inject
 import pytest
 
@@ -5,6 +7,13 @@ from debussy.core.config.composition import ConfigComposition
 from debussy.core.contracts.workflow import PWorkflowService
 from debussy.pipeline.reverse_etl.config import ConfigReverseEtl
 from tests.resource.workflow_for_testing import WorkflowServiceForTesting
+
+
+@pytest.fixture(autouse=True)
+def _working_folder_variable(monkeypatch):
+    """Set ``$PWD``, which an example names and Windows does not set."""
+    if "PWD" not in os.environ:
+        monkeypatch.setenv("PWD", os.getcwd())
 
 
 @pytest.fixture(scope="session")

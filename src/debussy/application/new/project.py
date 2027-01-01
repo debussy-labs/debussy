@@ -60,6 +60,8 @@ export DEBUSSY__CONNECTION__MY_SOURCE='{{"type": "mysql", "host": "...", "user":
 debussy new pipeline my_pipeline --source my_source
 ```
 
+In PowerShell, on Windows, a variable is set with `$env:NAME = '...'`.
+
 Then check it and run it on this machine:
 
 ```bash

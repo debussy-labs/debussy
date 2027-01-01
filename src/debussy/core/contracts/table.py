@@ -183,7 +183,7 @@ class Table:
 
     @classmethod
     def load_from_file(cls, file_path: str):
-        with open(file_path) as file:
+        with open(file_path, encoding="utf-8") as file:
             table_dict = yaml_load(file)
         try:
             return cls.load_from_dict(table_dict, f"The table definition {file_path}")

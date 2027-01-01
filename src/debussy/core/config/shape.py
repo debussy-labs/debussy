@@ -219,7 +219,7 @@ def load_yaml(
     """
     # The environment first: it exports the DEBUSSY__ variables the YAML uses.
     environment = ConfigEnvironment.load_from_file(env_file_path)
-    with open(composition_config_file_path) as file:
+    with open(composition_config_file_path, encoding="utf-8") as file:
         config = yaml_load(file)
     drop_loader_keys(config)
     normalize(config, shape, str(composition_config_file_path))

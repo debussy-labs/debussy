@@ -15,6 +15,8 @@ pip install -e ".[nocloud]"
 
 `nocloud` adds DuckDB. The repository gives you the examples; the package alone is `pip install "debussy[nocloud]"`.
 
+**On Windows**, the commands of this page differ a little in PowerShell: see [the same steps in PowerShell](#the-same-steps-in-powershell).
+
 ## 2. Create a local environment
 
 ```bash
@@ -27,7 +29,7 @@ This writes `environment.yaml`: where each data layer lives (folders under `.deb
 
 ```bash
 mkdir -p .debussy/local/data/sources
-python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2]).read())" \
+python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2], encoding='utf-8').read())" \
   .debussy/local/data/sources/sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
 export SQLITE_SAKILA_CONNECTION='{"path": ".debussy/local/data/sources/sakila.db"}'
 ```
@@ -174,6 +176,27 @@ debussy run pipelines/sakila/composition.yaml --logical-date 2006-02-15 --data-i
 ```
 
 Without `--no-input`, both ask what to write: the platform and the warehouse, then the tables and how to load each one. `pipelines/sakila/` has the pipeline and a table definition per table, with the types read from the source; `debussy schema check pipelines/sakila/composition.yaml` says later whether the source changed. See [A new project and its pipelines](local.md#a-new-project-and-its-pipelines).
+
+## The same steps in PowerShell
+
+On Windows, from the folder of the repository:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[nocloud]"
+debussy init --set platform=none --no-input
+mkdir .debussy/local/data/sources
+python -c "import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(open(sys.argv[2], encoding='utf-8').read())" .debussy/local/data/sources/sakila.db examples/data_ingestion/sqlite_sakila_ingestion/sakila.sql
+$env:SQLITE_SAKILA_CONNECTION = '{"path": ".debussy/local/data/sources/sakila.db"}'
+$PIPELINE = "examples/data_ingestion/sqlite_sakila_ingestion/composition.yaml"
+debussy validate $PIPELINE --env environment.yaml
+debussy run $PIPELINE --env environment.yaml --local --logical-date 2006-02-15 --data-interval-end 2006-02-16
+$env:DEBUSSY__CONNECTION__SQLITE_REVERSE_ETL = '{"type": "sqlite", "path": ".debussy/local/data/sources/sakila.db"}'
+debussy run examples/reverse_etl/duckdb_to_sqlite/composition.yaml --env environment.yaml --local --logical-date 2022-01-01
+```
+
+If Windows refuses to run `Activate.ps1`, allow scripts in this terminal first: `Set-ExecutionPolicy -Scope Process RemoteSigned`. In a connection, write a path with `/`, since JSON reads `\` as an escape. Airflow needs [WSL 2](https://learn.microsoft.com/windows/wsl/).
 
 ## Next steps
 

@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import textwrap
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from debussy.core.contracts.tasks import RunContext
+from debussy.core.local import WINDOWS
 from debussy.engine.dbt import run as dbt_run
 from debussy.orchestrator.local.actions import actions
 
@@ -47,6 +49,10 @@ def fake_dbt(tmp_path, monkeypatch):
     script.parent.mkdir()
     script.write_text(FAKE_DBT.format(python=sys.executable))
     script.chmod(0o755)
+    if WINDOWS:  # it does not read the first line of a script
+        command = script.with_suffix(".cmd")
+        command.write_text(f'@"{sys.executable}" "{script}" %*\n')
+        script = command
     monkeypatch.setenv("FAKE_DBT_RECORD", str(tmp_path / "record.json"))
     monkeypatch.setenv("DEBUSSY__LOCAL__HOME", str(tmp_path / "home"))
     for name in ("FAKE_DBT_EXIT", "FAKE_DBT_SLEEP", "FAKE_DBT_IGNORE_INT"):
@@ -139,6 +145,13 @@ def test_the_removed_flags_are_refused_before_dbt_runs(fake_dbt):
 
 
 def _gone(pid: int) -> bool:
+    if WINDOWS:  # os.kill(pid, 0) is a Ctrl-C there
+        listed = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}"],  # noqa: S607
+            capture_output=True,
+            check=True,
+        )
+        return str(pid).encode() not in listed.stdout
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -198,7 +211,7 @@ def _real_dbt() -> str | None:
             return None
     except ModuleNotFoundError:  # no dbt at all
         return None
-    binary = Path(sys.executable).parent / "dbt"
+    binary = Path(sys.executable).with_name("dbt.exe" if WINDOWS else "dbt")
     return str(binary) if binary.exists() else None
 
 
@@ -242,3 +255,33 @@ def test_a_real_dbt_run_on_duckdb(tmp_path, monkeypatch):
         assert connection.execute("SELECT id, d FROM refined.m").fetchall() == [
             (1, datetime(2022, 1, 1))
         ]
+
+
+class FakeProcess:
+    """A process that ends by itself, or only when ``taskkill`` ends it."""
+
+    pid = 42
+
+    def __init__(self, ends):
+        self.ends = ends
+
+    def poll(self):
+        return None
+
+    def wait(self, timeout=None):
+        if not self.ends:
+            raise subprocess.TimeoutExpired("dbt", timeout)
+
+
+@pytest.mark.parametrize("ends", [True, False])
+def test_windows_waits_for_dbt_and_then_ends_it(monkeypatch, ends):
+    process, commands = FakeProcess(ends), []
+
+    def taskkill(command, **options):
+        commands.append(command)
+        process.ends = True
+
+    monkeypatch.setattr(dbt_run, "WINDOWS", True)
+    monkeypatch.setattr(dbt_run.subprocess, "run", taskkill)
+    dbt_run.stop(process)
+    assert commands == ([] if ends else [["taskkill", "/F", "/T", "/PID", "42"]])

@@ -15,10 +15,15 @@ the nearest ``environment.yaml`` in the current directory or a parent. The local
 Nothing here creates the folders: whoever writes a file creates its folder.
 """
 
+import ntpath
 import os
+import re
 from pathlib import Path
 
 LOCAL_HOME_VARIABLE = "DEBUSSY__LOCAL__HOME"
+#: Whether this is Windows itself (WSL is a Linux).
+WINDOWS = os.name == "nt"
+_DRIVE = re.compile(r"[A-Za-z]:[\\/]")
 DEFAULT_LOCAL_HOME = Path(".debussy/local")
 ENVIRONMENT_FILE_NAMES = ("environment.yaml", "environment.yml")
 #: The environment file of the project, wherever the command runs.
@@ -66,7 +71,28 @@ def in_local_home(path: str) -> str:
     """
     if not Path(path).is_relative_to(DEFAULT_LOCAL_HOME):
         return path
-    return str(local_home() / Path(path).relative_to(DEFAULT_LOCAL_HOME))
+    return (local_home() / Path(path).relative_to(DEFAULT_LOCAL_HOME)).as_posix()
+
+
+def has_drive(path: str) -> bool:
+    """Whether ``path`` starts with a Windows drive, such as ``C:/data``."""
+    return _DRIVE.match(path) is not None
+
+
+def system_path(path: str) -> str:
+    """``path``, or the path of a ``file://`` URI, with names that this system takes.
+
+    Windows does not allow ``:`` in a name, and the folders of a raw table have times in
+    theirs (``_ts_logical=2026-01-01 00:00:00``). There it is written ``%3A``, which
+    readers of Hive partitions turn back into ``:``.
+    """
+    path = path.removeprefix("file://")
+    if not WINDOWS:
+        return path
+    if has_drive(path[1:]):  # file:///C:/data
+        path = path[1:]
+    drive, rest = ntpath.splitdrive(path)
+    return drive + rest.replace(":", "%3A")
 
 
 def local_data() -> Path:

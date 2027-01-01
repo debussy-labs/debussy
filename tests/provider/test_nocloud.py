@@ -12,6 +12,7 @@ import pytest
 
 from debussy.cli import main
 from debussy.core.contracts.actions import warehouse as core_warehouse
+from debussy.core.local import system_path
 from debussy.orchestrator.local import actions
 from debussy.provider.cloud import nocloud
 from debussy.provider.cloud.gcp import bigquery
@@ -47,7 +48,8 @@ def query(sql):
 def write_parquet(root, relative, rows):
     import pandas as pd
 
-    path = root / "lake" / relative
+    # As the storage writes it: Windows has no colon in a name.
+    path = Path(system_path(str(root / "lake" / relative)))
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_parquet(path, index=False)
 
@@ -92,8 +94,8 @@ def test_a_local_run_without_a_warehouse_uses_duckdb(tmp_path, monkeypatch, capl
     (record,) = caplog.records  # once per process
     assert record.getMessage() == (
         "No warehouse configured: using the local DuckDB file "
-        ".debussy/local/data/warehouse.duckdb and the storage folder "
-        ".debussy/local/data/storage. Set the environment's warehouse to one of: "
+        f"{Path('.debussy/local/data/warehouse.duckdb')} and the storage folder "
+        f"{Path('.debussy/local/data/storage')}. Set the environment's warehouse to one of: "
         "actian, bigquery, duckdb."
     )
     assert nocloud.storage_root() == tmp_path / ".debussy/local/data/storage"
@@ -485,7 +487,7 @@ def test_run_the_sqlite_example_with_no_cloud(tmp_path, monkeypatch, capsys):
 
     files = sorted((tmp_path / "lake").rglob("*.parquet"))
     assert files
-    assert "_ts_window_start=2006-02-15 00:00:00" in str(files[0])
+    assert system_path("_ts_window_start=2006-02-15 00:00:00") in str(files[0])
     connection = duckdb.connect(str(tmp_path / "dw.duckdb"))
     connection.execute("SET TimeZone = 'UTC'")
     rows = connection.execute(

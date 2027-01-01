@@ -226,6 +226,9 @@ line-length = 88
 extend-exclude = ["build", "dist", "*.egg-info", "tests/migrate/fixtures"]
 
 [tool.ruff.lint]
+# Only the preview rules named here.
+preview = true
+explicit-preview-rules = true
 select = [
     "E4", "E7", "E9",  # pycodestyle errors
     "W",               # pycodestyle warnings
@@ -240,6 +243,7 @@ select = [
     "PT",              # flake8-pytest-style
     "S",               # flake8-bandit (security)
     "D",               # pydocstyle, Google convention (docstrings)
+    "PLW1514",         # a text file opened without its encoding (Windows)
 ]
 ignore = []
 
@@ -251,7 +255,7 @@ ignore = []
 # listed here as done (D1); the others are still to write. Remove this line
 # when they are.
 "!src/debussy/core/model/**" = ["D1"]
-"tests/**" = ["D", "S101", "S106", "S108", "S324", "S603", "S608"]
+"tests/**" = ["D", "PLW1514", "S101", "S106", "S108", "S324", "S603", "S608"]
 # These modules build SQL from the pipeline's own configuration: values go in as
 # bound parameters, identifiers are quoted (quote, table_name), and the queries
 # in the YAML are the pipeline author's own.
