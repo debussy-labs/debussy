@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from debussy.application.pipelines import build_plans, plan_to_dict, validate
-from debussy.application.runs import RunOutcome, RunRequest, run
+from debussy.application.runs import LOG_FORMAT, RunOutcome, RunRequest, run
 from debussy.interface.cli.errors import EXIT_FAILED, EXIT_OK
 from debussy.interface.cli.graph import RENDERERS, render_graph
 from debussy.interface.cli.output import print_json
@@ -146,11 +146,10 @@ def _print_problems(plan: Plan, out) -> None:
 
 
 def cmd_run(args, out) -> int:
-    logging.basicConfig(
-        level=logging.WARNING if args.quiet else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-        stream=sys.stderr,
-    )
+    shown = logging.StreamHandler(sys.stderr)
+    shown.setLevel(logging.WARNING if args.quiet else logging.INFO)
+    # The file of the log has it all.
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, handlers=[shown])
     request = RunRequest(
         pipeline=args.pipeline,
         environment_file=args.env,

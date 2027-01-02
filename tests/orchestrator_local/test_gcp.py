@@ -19,7 +19,7 @@ from debussy.orchestrator.local.actions import begin
 from debussy.provider.cloud.gcp import credentials as gcp_credentials
 from debussy.provider.cloud.gcp.bigquery import client as gcp_bigquery
 from debussy.provider.cloud.gcp.dataproc import client as gcp_dataproc
-from tests.fakes import FakeBigQuery
+from tests.fakes import FakeBigQuery, FakeJob
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -126,6 +126,18 @@ def test_insert_job(bigquery):
     assert job_id == "job_1"
     assert client.jobs == [{"query": {"query": "select 1"}}]
     assert (client.conn_id, client.location) == ("conn", "EU")
+
+
+def test_a_load_and_a_query_say_how_many_rows_they_wrote(bigquery, monkeypatch):
+    table = {"datasetId": "d", "tableId": "t"}
+    load = {"load": {"destinationTable": table}}
+    assert gcp_bigquery.write_rows(configuration=load) == "7"
+    query = {"query": {"query": "select 1", "destinationTable": table}}
+    assert gcp_bigquery.write_rows(configuration=query) == "5"
+    changes = {"query": {"query": "delete from t", "destinationTable": None}}
+    assert gcp_bigquery.write_rows(configuration=changes) == "0"
+    monkeypatch.setattr(FakeJob, "num_dml_affected_rows", 3)
+    assert gcp_bigquery.write_rows(configuration=changes) == "3"
 
 
 def test_create_table(bigquery):

@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +12,7 @@ from debussy.core.contracts.tasks import ActionRegistry, RunContext, TaskSpec, r
 from debussy.orchestrator.local import (
     LocalWorkflowService,
     PlanNotRunnable,
+    RunResult,
     TaskState,
     run_plan,
 )
@@ -343,3 +346,61 @@ def test_task_states_print_as_their_value():
 
     assert str(TaskState.UPSTREAM_FAILED) == "upstream_failed"
     assert f"{TaskState.SUCCESS}" == "success" == TaskState.SUCCESS
+
+
+def test_a_run_is_saved_as_it_goes(build, tmp_path):
+    path = tmp_path / "r1.json"
+    seen = []
+
+    def look():
+        run = RunResult.read(path)
+        seen.append((run.state, [task.state.value for task in run.tasks]))
+
+    plan = build(
+        [("A", [TaskSpec(name="a", action=look), TaskSpec(name="b", action=look)])]
+    )
+    run = run_plan(plan, context(), save=lambda so_far: so_far.write(path))
+    assert seen == [
+        ("running", ["running", "not_run"]),
+        ("running", ["success", "running"]),
+    ]
+    assert run.state == RunResult.read(path).state == "success"
+    assert [file.name for file in tmp_path.iterdir()] == ["r1.json"]
+
+
+def test_a_cancelled_run_is_saved_and_goes_on(build, tmp_path):
+    path = tmp_path / "r1.json"
+    actions = [lambda: "a", lambda: (_ for _ in ()).throw(KeyboardInterrupt())]
+
+    def plan():
+        names = zip("ab", actions, strict=True)
+        return build([("A", [TaskSpec(name=n, action=do) for n, do in names])])
+
+    with pytest.raises(KeyboardInterrupt):
+        run_plan(plan(), context(), save=lambda so_far: so_far.write(path))
+    saved = RunResult.read(path)
+    assert (saved.state, saved.succeeded) == ("cancelled", False)
+    first, second = saved.tasks
+    assert (first.state, second.state) == (TaskState.SUCCESS, TaskState.CANCELLED)
+    assert second.ended_at is not None
+
+    actions[:] = [pytest.fail, lambda: "b"]
+    resumed = run_plan(plan(), saved.context, select=[second.task_id], previous=saved)
+    assert resumed.state == "success"
+    assert [task.result for task in resumed.tasks] == ["a", "b"]
+
+
+def test_a_summary_goes_to_a_file_that_another_program_reads(
+    build, tmp_path, monkeypatch
+):
+    run = run_plan(build([("A", [TaskSpec(name="a", action=dict)])]), context())
+
+    def refuse(*_):
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    path = run.write(tmp_path / "r1.json")
+    assert RunResult.read(path).state == "success"
+    assert list(tmp_path.iterdir()) == [path]
+    if os.path.exists(os.devnull) and not Path(os.devnull).is_file():
+        run.write(os.devnull)

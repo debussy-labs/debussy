@@ -1,6 +1,7 @@
 """The window of the app: a project, its pipelines, and the one that is open."""
 
 import datetime as dt
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, QSize
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from debussy.application.environment import find_environment_file, uses_cloud
+from debussy.application.history import SavedRun, saved_runs
 from debussy.application.runs import RunRequest
 from debussy.application.sample import create_sample_database
 from debussy.core.local import DEFAULT_LOCAL_HOME, ENVIRONMENT_FILE_NAMES
@@ -156,6 +158,8 @@ class Window(QMainWindow):
             [self.actions_by_name[name] for name in ("Validate", "Run", "Cancel")]
         )
         self.work.model.saved.connect(self._model_saved)
+        self.work.runs.again.connect(self.run_again)
+        self.work.runs.resumed.connect(self.resume)
         self.pages = QStackedWidget()
         self.data = BrowserPage()
         self.data.asked.connect(self._explore)
@@ -188,6 +192,7 @@ class Window(QMainWindow):
             self.actions_by_name[name].setEnabled(enabled)
         self.home.enable(has)
         self.data.set_busy(busy)
+        self.work.runs.set_busy(busy or not self.plans)
         self.sidebar.setEnabled(not busy)
 
     def say(self, text: str) -> None:
@@ -247,11 +252,13 @@ class Window(QMainWindow):
     def show_home(self) -> None:
         """How to start, and what is done of it."""
         pipelines = project_pipelines(self.project) if self.project else {}
+        runs = saved_runs(self.project) if self.project else []
         self.home.show_progress(
             Progress(
                 self.project.name if self.project else "",
                 tuple(self.connections.names()),
                 len(pipelines),
+                next((run.result.dag_id for run in runs if run.result.succeeded), ""),
             )
         )
         self.pages.setCurrentWidget(self.home)
@@ -367,7 +374,6 @@ class Window(QMainWindow):
         project = self._opened()
         kind = project_pipelines(project).get(path, "")
         self.work.show_name(
-            path,
             pipeline_name(path, project),
             f"{self._titles.get(kind, kind)} · {path.relative_to(project).as_posix()}",
         )
@@ -389,7 +395,8 @@ class Window(QMainWindow):
     def _start(self, operation: jobs.Operation, done, text: str) -> None:
         """Do something with the pipeline that is open."""
         job = self._job(operation)
-        job.logged.connect(self.work.log.appendPlainText)
+        self.work.forget_problem()
+        job.logged.connect(self.work.add_log)
         job.task.connect(self.work.show_task)
         for signal, slot in (
             (job.done, done),
@@ -397,6 +404,7 @@ class Window(QMainWindow):
             (job.cancelled, self._cancelled),
         ):
             signal.connect(slot)
+            signal.connect(lambda *_: self.work.runs.ended())
         self._launch(job, text)
 
     def _ended(self, *_) -> None:
@@ -420,6 +428,9 @@ class Window(QMainWindow):
     def _read(self, reading: jobs.Reading) -> None:
         self.plans = reading.plans
         self.work.show_plans(reading.plans)
+        self.work.runs.show_runs(
+            self.project, [plan["dag_id"] for plan in reading.plans]
+        )
         self.work.show_model(reading.model)
         self.say("")
         self._enable()
@@ -480,6 +491,42 @@ class Window(QMainWindow):
             data_interval_end=start + dt.timedelta(days=1),
             local=local,
         )
+        self._run(request)
+
+    def run_again(self, run: SavedRun) -> None:
+        """Run the pipeline over the data of an earlier run."""
+        context = run.result.context
+        self._run_as(
+            run,
+            RunRequest(
+                str(self.pipeline),
+                logical_date=context.logical_date,
+                data_interval_start=context.data_interval_start,
+                data_interval_end=context.data_interval_end,
+                params=dict(context.params),
+            ),
+        )
+
+    def resume(self, run: SavedRun) -> None:
+        """Do what a run did not get to do, in the same run."""
+        self._run_as(run, RunRequest(str(self.pipeline), resume=str(run.summary)))
+
+    def _run_as(self, run: SavedRun, request: RunRequest) -> None:
+        """Run where ``run`` did: in the cloud, or without it."""
+        if self._has_unsaved_model():
+            return
+        local = run.result.local
+        environment = self.pipeline and find_environment_file(self.pipeline)
+        if local is None and (environment is None or uses_cloud(environment)):
+            self.warn(
+                "Where did it run?",
+                "This run is from an earlier version, and does not say if it used the "
+                "cloud. Use “Run”, which asks.",
+            )
+            return
+        self._run(replace(request, local=bool(local)))
+
+    def _run(self, request: RunRequest) -> None:
         self.work.start_again()
         self.pages.setCurrentWidget(self.work)
         self._start(jobs.RunPipeline(request), self._ran, "Running...")

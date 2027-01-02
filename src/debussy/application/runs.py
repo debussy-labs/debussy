@@ -1,8 +1,10 @@
 """Run a pipeline in this process, whole or in part, or continue an earlier run."""
 
+import logging
 import os
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,10 +20,14 @@ from debussy.orchestrator.local import (
     TaskListener,
     TaskRun,
     TaskState,
+    local_run_id,
     run_plan,
 )
 from debussy.registry import providers
 from debussy.routing import warehouse as warehouses
+
+#: A line of the log of a run.
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
 
 @dataclass(frozen=True)
@@ -66,6 +72,8 @@ class RunOutcome:
     #: Why the plan cannot run, or ``None``. Without a result and this, there was
     #: nothing to run.
     not_runnable: str | None = None
+    #: The file with the log.
+    log: Path | None = None
 
     @property
     def ok(self) -> bool:
@@ -131,18 +139,27 @@ def _run_one(
     on_task: TaskListener | None,
 ) -> RunOutcome:
     context = _run_context(request, plan, previous)
+    summary = _summary_path(request, context)
+    log_file = log_of(summary)
     selected = _selection(request, plan, previous)
     if selected is not None and not selected:
         return RunOutcome(plan.dag_id)
+
+    def save(so_far: RunResult) -> None:
+        so_far.local = request.local
+        so_far.write(summary)
+
     try:
-        result = run_plan(
-            plan,
-            context,
-            retry_delay=request.retry_delay,
-            select=selected,
-            previous=previous,
-            on_task=on_task,
-        )
+        with _log_to(log_file, again=previous is not None):
+            result = run_plan(
+                plan,
+                context,
+                retry_delay=request.retry_delay,
+                select=selected,
+                previous=previous,
+                on_task=on_task,
+                save=save,
+            )
     except PlanNotRunnable as error:
         return RunOutcome(plan.dag_id, not_runnable=str(error))
     failed = [
@@ -150,15 +167,37 @@ def _run_one(
         for task in result.tasks
         if task.error and (selected is None or task.task_id in selected)
     ]
-    summary = result.write(_summary_path(request, result))
-    return RunOutcome(plan.dag_id, result, summary, failed)
+    return RunOutcome(plan.dag_id, result, summary, failed, log=log_file)
+
+
+def log_of(summary: Path) -> Path:
+    """The file with the log of a run: beside its summary, with its name."""
+    return summary.with_name(f"{summary.name.removesuffix('.json')}.log")
+
+
+@contextmanager
+def _log_to(path: Path, again: bool) -> Generator[None]:
+    """Write the log to ``path`` too, after what it has when the run goes on ``again``."""
+    if path.exists() and not path.is_file():
+        yield
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(path, mode="a" if again else "w", encoding="utf-8")
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    logger = logging.getLogger()
+    logger.addHandler(handler)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
 
 
 def _run_context(
     request: RunRequest, plan: Plan, previous: RunResult | None
 ) -> RunContext:
     if previous is None:
-        return RunContext(
+        context = RunContext(
             logical_date=request.logical_date or datetime.now(UTC),
             data_interval_start=request.data_interval_start,
             data_interval_end=request.data_interval_end,
@@ -166,6 +205,7 @@ def _run_context(
             dag_id=plan.dag_id,
             params=dict(request.params),
         )
+        return replace(context, run_id=context.run_id or local_run_id(context))
     if request.logical_date or request.data_interval_start or request.data_interval_end:
         raise ApplicationError(
             "A resumed run keeps the dates of the earlier one: give no dates"
@@ -199,10 +239,10 @@ def _selection(
     return selected
 
 
-def _summary_path(request: RunRequest, result: RunResult) -> Path:
+def _summary_path(request: RunRequest, context: RunContext) -> Path:
     """A resumed run updates its own summary, unless another one is named."""
     given = request.summary or request.resume
     if given:
         return Path(given)
-    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]+", "-", result.run_id)
-    return local_runs() / result.dag_id / f"{safe_run_id}.json"
+    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]+", "-", context.run_id)
+    return local_runs() / context.dag_id / f"{safe_run_id}.json"

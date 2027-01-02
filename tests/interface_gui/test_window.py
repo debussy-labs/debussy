@@ -190,8 +190,15 @@ def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "The run succeeded"
     assert set(shown.work.states.values()) == {"success"}
-    assert shown.work.tasks.item(0, 2).text() == "Done"
-    assert "run finished" in shown.work.log.toPlainText()
+    runs = shown.work.runs
+    (row,) = runs.runs
+    assert runs.names.item(0).text().split("\n")[1].startswith("Worked · ")
+    tables = runs.summary.tables
+    assert [tables.topLevelItem(n).text(4) for n in (0, 1)] == ["Done", "Done"]
+    assert "run finished" in runs.log.text.toPlainText()
+    shown.show_home()
+    assert [mark.text() for mark in shown.home.marks] == ["✓"] * 4
+    assert shown.home.notes[3].text() == "It worked: sales"
 
     create(
         shown, monkeypatch, "dimensional_model", "star", {"from_pipeline": ("sales",)}
@@ -394,13 +401,31 @@ def test_a_form_with_movements(shown, monkeypatch):
             {"name": "b", "table": "nope.b", "destination": "main.b"},
         ],
     )
-    assert shown.work.tasks.rowCount() == 14
     shown.run_day(DAY)
     wait(lambda: shown.job is None)
     title, reason = shown.told[-1]
     assert title == "The run failed"
     assert "nope" in reason
     assert "failed" in shown.work.states.values()
+
+    runs = shown.work.runs
+    assert runs.problem.text().startswith("b: Query the warehouse. ")
+    assert runs.resume_button.text() == "Continue from the step that failed"
+    runs.log.go_to_error()
+    assert "task failed" in runs.log.text.textCursor().selectedText()
+    # In the same run, and over the same data.
+    runs.resume_button.click()
+    wait(lambda: shown.job is None)
+    (run,) = runs.runs
+    assert run.log().count("run started") == 2
+    runs.again_button.click()
+    assert not runs.again_button.isEnabled()
+    wait(lambda: len(runs.runs) == 2)
+    assert runs.names.item(0).text().split("\n")[1] == "Running"
+    assert runs.names.currentRow() == 0
+    assert not runs.resume_button.isVisibleTo(runs)
+    wait(lambda: shown.job is None)
+    assert runs.runs[0].result.context.logical_date.date() == DAY
 
 
 def test_a_pipeline_that_cannot_be_read(shown):
@@ -412,6 +437,25 @@ def test_a_pipeline_that_cannot_be_read(shown):
     assert shown.sidebar.currentItem().text(0).startswith("broken/nightly")
     assert shown.told[-1][0] == "It failed"
     assert not shown.actions_by_name["Run"].isEnabled()
+    tabs = shown.work.tabs
+    assert tabs.isTabVisible(tabs.indexOf(shown.work.problem))
+    assert shown.work.problem.toPlainText()
+
+
+def test_a_run_that_does_not_say_where_it_ran(shown, monkeypatch):
+    create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "shop_db"})
+    shown.run_day(DAY)
+    wait(lambda: shown.job is None)
+    (run,) = shown.work.runs.runs
+    assert run.result.local is False
+    run.result.local = None
+    monkeypatch.setattr(window, "uses_cloud", lambda _: True)
+    shown.run_again(run)
+    assert shown.told[-1][0] == "Where did it run?"
+    assert shown.job is None
+    monkeypatch.setattr(shown, "_has_unsaved_model", lambda: True)
+    shown.resume(run)
+    assert shown.job is None
 
 
 def test_a_folder_that_is_not_a_project(shown, tmp_path, monkeypatch):
@@ -449,7 +493,7 @@ class Dies:
 
 def test_cancel(shown):
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.work.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.problem.toPlainText())
     shown.work.states = {"a": "running"}
     shown.cancel()
     shown.cancel()  # once is enough
@@ -477,7 +521,7 @@ def test_cancel_asks_before_it_stops(shown, monkeypatch):
     monkeypatch.setattr(os, "kill", ignore_the_first)
     monkeypatch.setattr(process, "_GRACE_MS", 1)
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.work.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.problem.toPlainText())
     shown.cancel()
     wait(lambda: shown.job is None)
     assert sent == [signal.SIGINT, signal.SIGTERM]
@@ -487,7 +531,7 @@ def test_cancel_asks_before_it_stops(shown, monkeypatch):
 def test_on_windows_a_process_is_stopped_at_once(shown, monkeypatch):
     monkeypatch.setattr(process, "WINDOWS", True)
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.work.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.problem.toPlainText())
     shown.cancel()
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "Cancelled"
@@ -495,7 +539,7 @@ def test_on_windows_a_process_is_stopped_at_once(shown, monkeypatch):
 
 def test_closing_the_window_stops_the_run(shown):
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.work.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.problem.toPlainText())
     shown.close()
     wait(lambda: shown.job is None)
 
@@ -1179,12 +1223,12 @@ def test_the_log_is_of_the_pipeline_that_shows(shown, monkeypatch):
     first = shown.pipeline
     shown.run_day(DAY)
     wait(lambda: shown.job is None)
-    assert "run finished" in shown.work.log.toPlainText()
+    assert "run finished" in shown.work.runs.log.text.toPlainText()
 
     create(shown, monkeypatch, "data_vault", "vault", {"from_pipeline": ("sales",)})
     assert shown.pipeline != first
-    assert "run finished" not in shown.work.log.toPlainText()
+    assert "run finished" not in shown.work.runs.log.text.toPlainText()
 
     shown.sidebar.choose(Place(PlaceKind.PIPELINE, first, first))
     wait(lambda: shown.job is None)
-    assert "run finished" in shown.work.log.toPlainText()
+    assert "run finished" in shown.work.runs.log.text.toPlainText()

@@ -1,13 +1,19 @@
 """BigQuery fakes shared by the pandas and local orchestrator tests."""
 
+from types import SimpleNamespace
+
 
 class FakeJob:
+    output_rows = 7
+    num_dml_affected_rows = None
+
     def __init__(self, job_id):
         self.job_id = job_id
         self.waited = False
 
     def result(self):
         self.waited = True
+        return SimpleNamespace(total_rows=5)
 
 
 class FakeBigQuery:

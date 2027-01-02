@@ -55,6 +55,8 @@ class Progress:
     project: str = ""
     connections: tuple[str, ...] = ()
     pipelines: int = 0
+    #: The last pipeline that ran and worked.
+    ran: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,7 +93,7 @@ _STEPS = (
     _Step(
         "Run it",
         "Choose the pipeline at the left, and “Run” above its drawing. The steps "
-        "change color as they run, and the log says what happens.",
+        "change color as they run, and “Runs” keeps what each run did, and its log.",
         (),
     ),
 )
@@ -165,7 +167,7 @@ class HomePage(QWidget):
             f"Open: {progress.project}" if progress.project else "",
             f"Set: {connections}" if connections else "",
             f"The project has {progress.pipelines}" if progress.pipelines else "",
-            "",
+            f"It worked: {progress.ran}" if progress.ran else "",
         )
         for number, (mark, label, note) in enumerate(
             zip(self.marks, self.notes, notes, strict=True), start=1
