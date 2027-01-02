@@ -57,6 +57,7 @@ from debussy.interface.gui.sidebar import Kind as PlaceKind
 from debussy.interface.gui.sidebar import Place
 from debussy.interface.gui.theme import Theme
 from debussy.interface.gui.widgets import Choices, FieldWidget, Problem
+from debussy.provider.cloud import nocloud
 
 DAY = dt.date(2026, 1, 1)
 SECONDS = 90
@@ -737,7 +738,8 @@ def test_the_diagram_of_a_source(shown):
     shown.explore()
     wait(lambda: shown.job is None)
     page.tabs.setCurrentWidget(page.diagram)
-    assert "choose a connection" in page.diagram.tables._message
+    wait(lambda: shown.job is None)
+    assert page.diagram.tables._message == "There is no table to draw"
     page.databases.setCurrentText("shop_db")
     page.databases.activated.emit(1)  # it lists the tables, and then draws them
     wait(lambda: shown.job is None and page.diagram.tables.items_by_name)
@@ -755,6 +757,23 @@ def test_the_diagram_of_a_source(shown):
     assert page.diagram.tables._message == "There is no table to draw"
     page.show_problem("It was cancelled")
     assert page.diagram.tables._message == "It was cancelled"
+
+
+def test_the_diagram_of_the_warehouse(shown, tmp_path, monkeypatch):
+    """With no connection to choose: its file is the one of the project."""
+    duckdb = pytest.importorskip("duckdb")
+    file = tmp_path / "dw.duckdb"
+    monkeypatch.setenv(nocloud.WAREHOUSE_VARIABLE, str(file))
+    with closing(duckdb.connect(str(file))) as db:
+        db.execute("CREATE SCHEMA debussy_raw")
+        db.execute("CREATE TABLE debussy_raw.shop_orders (id BIGINT)")
+    page = shown.data
+    shown.explore()
+    wait(lambda: shown.job is None)
+    page.tabs.setCurrentWidget(page.diagram)
+    wait(lambda: shown.job is None and page.diagram.tables.items_by_name)
+    assert set(page.diagram.tables.items_by_name) == {"shop_orders"}
+    assert "the lines are the ones of the data vaults" in page.diagram.note.text()
 
 
 def test_the_sample_database_comes_with_its_project(shown, tmp_path):

@@ -1,5 +1,7 @@
 """What the warehouse file has, to read only."""
 
+from collections.abc import Iterable
+
 from debussy.core.contracts.rows import Rows, first_rows
 from debussy.provider.cloud.nocloud import default_warehouse_path, warehouse_path
 from debussy.provider.cloud.nocloud.duckdb.connection import (
@@ -32,6 +34,20 @@ def tables(catalog: str, schemas: list[str], connection_id=None) -> list[str]:
         for schema, table in found
         if f"{schema}.{table}" != METADATA_TABLE
     ]
+
+
+def columns(
+    tables: Iterable[str], connection_id=None
+) -> dict[str, list[tuple[str, str]]]:
+    """The names and the types of the columns of each of ``tables``."""
+    with connect(read_only=True) as connection:
+        return {
+            table: [
+                (name, kind.lower())
+                for name, kind, *_ in connection.execute(f"DESCRIBE {table}").fetchall()
+            ]
+            for table in tables
+        }
 
 
 def _name(name: str) -> str:

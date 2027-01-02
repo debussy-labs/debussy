@@ -23,6 +23,7 @@ from debussy.application.errors import (
 )
 from debussy.application.modeling.diagram import Diagram, source_diagram
 from debussy.application.modeling.draft import Draft, read_draft
+from debussy.application.modeling.warehouse import warehouse_diagram
 from debussy.application.new.dialog import ConnectionNotSet, UnsetConnection
 from debussy.application.new.pipeline import NewPipeline, create_pipeline
 from debussy.application.new.project import create_project
@@ -202,12 +203,14 @@ class ReadRows:
 
 @dataclass(frozen=True)
 class DrawSource:
-    """The diagram of the tables of a source whose names have ``containing``."""
+    """The diagram of the tables of a database whose names have ``containing``."""
 
     database: Database
     containing: str = ""
 
     def do(self, connection: Connection) -> Diagram:
+        if not self.database.connection:
+            return warehouse_diagram(self.containing)
         return source_diagram(self.database, self.containing)
 
 

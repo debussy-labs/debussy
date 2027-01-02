@@ -38,12 +38,14 @@ import logging
 import os
 import re
 import secrets
+from collections.abc import Iterable
 from urllib.parse import unquote
 
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
 from debussy.core.contracts.rows import Rows, first_rows
 from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
+from debussy.provider.platform.actian.catalog import describe
 from debussy.provider.platform.actian.catalog import tables as catalog_tables
 from debussy.provider.platform.actian.connection import READ_ONLY_SESSION
 from debussy.provider.platform.actian.data_platform import comments
@@ -132,6 +134,26 @@ def tables(catalog: str, schemas: list[str], connection_id=None) -> list[str]:
         elif name != db.PARTITIONING_TABLE:
             found.append(table_name(owner, name) if owner else quote(name))
     return sorted(found)
+
+
+def columns(
+    tables: Iterable[str], connection_id=None
+) -> dict[str, list[tuple[str, str]]]:
+    """The names and the types of the columns of each of ``tables``."""
+    owner = db.owner(connection_id)
+    connection = db.open_connection(connection_id)
+    try:
+        return {
+            table: [
+                (column.name, column.type.lower())
+                for column in describe(
+                    connection, db.rewrite(f"SELECT * FROM {table}", owner)
+                )
+            ]
+            for table in tables
+        }
+    finally:
+        connection.close()
 
 
 def read(query: str, limit: int, connection_id=None) -> Rows:
