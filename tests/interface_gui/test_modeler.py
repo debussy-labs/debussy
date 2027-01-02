@@ -70,7 +70,7 @@ def page(tmp_path):
     def show(text, name="shop"):
         path = tmp_path / f"pipelines/{name}/composition.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         raw = {table: RawColumns(columns) for table, columns in RAW.items()}
         found.show_draft(replace(read_draft(path), raw=raw))
         QApplication.processEvents()

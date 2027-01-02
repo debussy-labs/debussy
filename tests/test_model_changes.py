@@ -72,7 +72,7 @@ def draft(tmp_path):
         shutil.copy(EXAMPLES / "environment.yaml", tmp_path)
         path = tmp_path / "pipelines/shop/composition.yaml"
         path.parent.mkdir(parents=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         return read_draft(path)
 
     return write
