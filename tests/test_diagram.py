@@ -22,7 +22,7 @@ from debussy.connections import variable_name
 from debussy.core.contracts.table import Table
 from debussy.core.contracts.types import NativeColumn
 from debussy.engine.source import Source, SourceError
-from debussy.interface.gui.drawing.layout import place
+from debussy.interface.gui.drawing.layout import GAP_GROUP, place
 from debussy.pipeline.data_transformation.modeling.config import (
     ConfigDataVault,
     ConfigDimensionalModel,
@@ -233,3 +233,15 @@ def test_a_star_goes_beside_the_vault():
     places = place(Diagram(tables, relations), dict.fromkeys(roles, (100.0, 50.0)))
     in_order = sorted(roles, key=lambda name: places[name][0])
     assert in_order == ["hub_a", "sat_a", "dim_a", "fact_c", "dim_b"]
+
+
+def test_the_groups_go_from_left_to_right():
+    """A line between two of them moves no table to another one."""
+    names = {"a1": "a", "a2": "a", "b1": "b", "a3": "a", "b2": "b"}
+    tables = tuple(DiagramTable(n, Role.TABLE, (), g) for n, g in names.items())
+    relations = (Relation("b1", "x", "b2"), Relation("b1", "x", "a1"))
+    places = place(Diagram(tables, relations), dict.fromkeys(names, (100.0, 50.0)))
+    ends = [x + 100 for name, (x, _) in places.items() if names[name] == "a"]
+    assert places["b1"][0] == max(ends) + GAP_GROUP
+    assert places["b2"][0] > places["b1"][0]
+    assert len(set(places.values())) == len(names)

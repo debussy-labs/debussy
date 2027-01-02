@@ -73,7 +73,7 @@ def test_the_warehouse_has_the_lines_of_the_models(project):
         "shop_hub_customer": Role.HUB,
         "shop_sat_customer": Role.SATELLITE,
     }
-    assert tables["shop_sat_customer"].dataset == "debussy_trusted"
+    assert tables["shop_sat_customer"].group == "Clean · debussy_trusted"
     assert tables["shop_sat_customer"].columns == (
         Column("CUSTOMER_ID", "integer", is_key=True),
         Column("name", "varchar"),
@@ -89,6 +89,8 @@ def test_some_tables_of_the_warehouse(project, monkeypatch):
     found = warehouse_diagram("FACT")
     assert [table.name for table in found.tables] == ["fact_sale"]
     assert found.relations == ()
+    found = warehouse_diagram(without={"Raw", "Clean"})
+    assert [table.name for table in found.tables] == ["dim_customer", "fact_sale"]
     monkeypatch.setattr(warehouse, "MOST_TABLES", 2)
     assert warehouse_diagram().left_out == 4
 
@@ -96,16 +98,3 @@ def test_some_tables_of_the_warehouse(project, monkeypatch):
 def test_a_warehouse_with_no_data(project):
     (project / "dw.duckdb").unlink()
     assert warehouse_diagram() == Diagram(())
-
-
-@pytest.mark.parametrize(
-    ("name", "place"),
-    [
-        ("`my-project.raw.orders`", ("raw", "orders")),
-        ('"ana"."My.orders"', ("ana", "My.orders")),
-        ("cat.raw.orders", ("raw", "orders")),
-        ('"orders"', ("", "orders")),
-    ],
-)
-def test_where_a_table_is(name, place):
-    assert warehouse._place(name) == place

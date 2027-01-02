@@ -29,14 +29,20 @@ class Colors:
     background: str
     #: What is over the background, such as a lane or a table.
     panel: str
+    #: What is behind a group of tables.
+    area: str
     border: str
     line: str
     text: str
     muted: str
 
 
-_LIGHT = Colors("#f7f8fa", "#ffffff", "#dde2e8", "#9aa5b1", "#1d2733", "#5c6b7a")
-_DARK = Colors("#1b1d21", "#25282d", "#3d434b", "#7d8894", "#e6e8eb", "#b4bcc5")
+_LIGHT = Colors(
+    "#f7f8fa", "#ffffff", "#eef1f5", "#dde2e8", "#9aa5b1", "#1d2733", "#5c6b7a"
+)
+_DARK = Colors(
+    "#1b1d21", "#25282d", "#202328", "#3d434b", "#7d8894", "#e6e8eb", "#b4bcc5"
+)
 
 
 class View(QGraphicsView):

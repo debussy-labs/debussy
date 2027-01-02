@@ -62,8 +62,8 @@ class DiagramTable:
     name: str
     role: Role
     columns: tuple[Column, ...]
-    #: Of a table of the warehouse.
-    dataset: str = ""
+    #: What it is drawn with: the layer and the dataset of a table of the warehouse.
+    group: str = ""
 
 
 @dataclass(frozen=True)

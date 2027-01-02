@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSizeF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem
 
@@ -17,6 +17,8 @@ _MARK = 24
 _FOOT = 7
 #: The dot that a new line begins at, and how near to it a click is on it.
 _DOT, _NEAR = 5, 11
+#: The room in an area, around its tables and for its title.
+_EDGE, _TITLE = 18, 20
 #: Role -> the color of its tables, with light colors and with dark ones.
 _LIGHT = {
     Role.TABLE: "#dfe5ec",
@@ -55,7 +57,6 @@ class _Table(QGraphicsItem):
             for column in table.columns
             if not view.only_keys or column.is_key or column.name.lower() in self._names
         ]
-        self._about = " · ".join(filter(None, (table.role, table.dataset)))
         self._small = QFont(view.font().family(), 8)
         self._normal = QFont(view.font().family(), 9)
         self._title = QFont(view.font().family(), 10)
@@ -80,8 +81,7 @@ class _Table(QGraphicsItem):
         )
         if self._view.can_relate:
             title += 2 * _DOT + 6
-        about = small.horizontalAdvance(self._about)
-        width = max(title, about, widest) + 2 * _PAD + 2
+        width = max(title, widest) + 2 * _PAD + 2
         return min(max(width, _LEAST_WIDTH), _MOST_WIDTH)
 
     @property
@@ -134,7 +134,7 @@ class _Table(QGraphicsItem):
         self._write(painter, self._title, colors.text, (_PAD, 4, inside, 18))
         painter.setFont(self._small)
         painter.setPen(QColor(colors.muted))
-        painter.drawText(QRectF(_PAD, 21, inside, 15), 0, self._about)
+        painter.drawText(QRectF(_PAD, 21, inside, 15), 0, self.table.role)
         inside = self.width - 2 * _PAD
         for at, column in enumerate(self.columns):
             self._paint_column(painter, column, _HEADER + 4 + at * _ROW, inside)
@@ -223,6 +223,45 @@ class _Line(QGraphicsPathItem):
         self.setPath(path)
 
 
+class _Area(QGraphicsItem):
+    """What is behind the tables of a group, with its name."""
+
+    def __init__(self, view: "Tables", group: str) -> None:
+        super().__init__()
+        self._view = view
+        self.title = group
+        self._font = QFont(view.font().family(), 11)
+        self._font.setBold(True)
+        self._room = QRectF()
+        self.setZValue(-2)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.update_room()
+
+    def update_room(self) -> None:
+        """Go around the tables, where the user has them."""
+        room = QRectF()
+        for item in self._view.items_by_name.values():
+            if item.table.group == self.title:
+                room |= QRectF(item.pos(), QSizeF(item.width, item.height))
+        least = QFontMetricsF(self._font).horizontalAdvance(self.title)
+        room.setWidth(max(room.width(), least + 4))
+        self.prepareGeometryChange()
+        self._room = room.adjusted(-_EDGE, -_EDGE - _TITLE, _EDGE, _EDGE)
+
+    def boundingRect(self) -> QRectF:
+        return self._room.adjusted(-1, -1, 1, 1)
+
+    def paint(self, painter: QPainter, option, widget=None) -> None:
+        colors = self._view.colors
+        painter.setPen(QPen(QColor(colors.border), 1.4))
+        painter.setBrush(QColor(colors.area))
+        painter.drawRoundedRect(self._room, _ROUND, _ROUND)
+        painter.setFont(self._font)
+        painter.setPen(QColor(colors.muted))
+        line = self._room.adjusted(_EDGE, 8, -_EDGE, 0)
+        painter.drawText(line, 0, self.title)
+
+
 class Tables(View):
     """Draws a ``Diagram``, whose tables can be moved."""
 
@@ -241,6 +280,7 @@ class Tables(View):
         super().__init__()
         self.items_by_name: dict[str, _Table] = {}
         self._lines: list[_Line] = []
+        self.areas: list[_Area] = []
         self.chosen = ""
         #: Whether the user moved a table, which then stays there.
         self.is_arranged = False
@@ -272,7 +312,7 @@ class Tables(View):
         """Draw ``diagram``, with the tables in the ``places`` that they had."""
         chosen = self.chosen
         self.is_arranged = self.is_arranged and places is not None
-        self.items_by_name, self._lines = {}, []
+        self.items_by_name, self._lines, self.areas = {}, [], []
         self.diagram = diagram
         self.start(is_new=places is None)
         for table in diagram.tables:
@@ -286,6 +326,11 @@ class Tables(View):
             line = _Line(self, relation)
             self._lines.append(line)
             self.scene().addItem(line)
+        for group in dict.fromkeys(table.group for table in diagram.tables):
+            if group:
+                area = _Area(self, group)
+                self.areas.append(area)
+                self.scene().addItem(area)
         self._drawn = self.places()
         self.choose(chosen)
         self.fit()
@@ -309,6 +354,9 @@ class Tables(View):
         for line in self._lines:
             if item.table.name in (line.relation.start, line.relation.end):
                 line.update_path()
+        for area in self.areas:
+            if area.title == item.table.group:
+                area.update_room()
 
     # -- a new line -------------------------------------------------------
     def _table_at(self, place: QPoint) -> _Table | None:

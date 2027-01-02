@@ -15,7 +15,13 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 
-from debussy.application.browser import Database, TextRows, list_tables, read_rows
+from debussy.application.browser import (
+    Database,
+    TableName,
+    TextRows,
+    list_tables,
+    read_rows,
+)
 from debussy.application.errors import (
     USER_ERRORS,
     RequestError,
@@ -182,11 +188,11 @@ class RunPipeline:
 
 @dataclass(frozen=True)
 class ListTables:
-    """The tables of a database, as a query names them."""
+    """The tables of a database."""
 
     database: Database
 
-    def do(self, connection: Connection) -> list[str]:
+    def do(self, connection: Connection) -> list[TableName]:
         return list_tables(self.database)
 
 
@@ -207,10 +213,12 @@ class DrawSource:
 
     database: Database
     containing: str = ""
+    #: The layers of the warehouse to leave out.
+    without: frozenset[str] = frozenset()
 
     def do(self, connection: Connection) -> Diagram:
         if not self.database.connection:
-            return warehouse_diagram(self.containing)
+            return warehouse_diagram(self.containing, self.without)
         return source_diagram(self.database, self.containing)
 
 
