@@ -76,6 +76,24 @@ debussy validate pipelines/shop_orders/composition.yaml
 
 No command writes a secret, and none overwrites a file without `--force`. What they write is a starting point: review it, it is yours to change.
 
+### `debussy connection`
+
+Instead of a variable in each terminal, save a connection on the machine once, for every project and for the desktop app ([ADR-0058](adr/0058-connections-in-the-system-vault.md)):
+
+```bash
+pip install "debussy[vault]"
+debussy connection add shop_db --type mysql
+debussy connection test shop_db
+debussy connection list
+debussy connection remove shop_db
+```
+
+- `add` asks for what you do not give in an option. It asks for the password without showing it, and has no option for it, since the shell keeps what you type. `--ask KEY` asks for another setting, such as `driver` or `read_only`.
+- The password, and each setting given with `--ask`, go to the vault of the system: Keychain on macOS, Credential Locker on Windows, and Secret Service or KWallet on Linux. The id, type, host, port, user, database and path go to `connections.json`, in the [configuration folder of the user](contract.md#environment-variables).
+- `DEBUSSY__CONNECTION__<ID>` wins over a saved connection, so CI and containers do not change. `list` says which one a run finds, and never shows a secret.
+- On a machine with no vault, such as most servers, nothing is saved: set the variable.
+- The vault protects the password from other users, not from other programs of yours. On macOS, another Python, such as one of a new virtual environment, may make the system ask for your permission.
+
 ### `debussy new project [folder]`
 
 It asks the questions of `debussy init`, with the same `--set KEY=VALUE` and `--no-input`, and whether the pipelines run on Airflow (`--set airflow=yes`; default `no`). Without a folder it asks the project's name. When there is an `environment.yaml` in the folder of the project, or in the current one, it asks whether to use it, and then asks nothing else about the environment: an `init` before it is not lost. In another folder, the project gets a copy. `--no-input` uses it too, unless a `--set` says something of the environment. A folder that has other files needs `--force`, which keeps an existing README and adds to an existing `.gitignore`. It writes:
@@ -387,7 +405,7 @@ An `rdbms_ingestion` pipeline without Spark settings uses the pandas extraction 
 | `projects/<project>/secrets/<name>` | Secret Manager, latest version |
 | `env:<VARIABLE>` | an environment variable |
 | `file:<path>` | a file |
-| a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case); on Airflow, an Airflow connection |
+| a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), else a [saved connection](#debussy-connection); on Airflow, an Airflow connection |
 
 On Airflow, a secret becomes an Airflow connection for the duration of the task (an `AIRFLOW_CONN_<ID>` variable of the task's own process), so the provider's hook can read it; nothing is stored in Airflow.
 
@@ -468,7 +486,7 @@ The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`
 
 | Value | Read from |
 | --- | --- |
-| a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object; on Airflow, an Airflow connection |
+| a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object, else a [saved connection](#debussy-connection); on Airflow, an Airflow connection |
 | `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `source.connection`; on Airflow it becomes a connection for the duration of the task |
 
 The JSON object has the keys of the source secrets: `url`, or `type` (default: the `destination_type`), `host`, `port`, `user`, `password` and `database`. For example:

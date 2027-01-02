@@ -58,6 +58,14 @@ class Problem(QLabel):
         self.setVisible(bool(text))
 
 
+def wrapped(text: str) -> QLabel:
+    """A paragraph over the fields of a window."""
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
 def small_text(text: str = "") -> QLabel:
     """A help below a field, in the muted color of the system."""
     label = QLabel(text)

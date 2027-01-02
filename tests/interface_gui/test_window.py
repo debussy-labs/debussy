@@ -36,6 +36,8 @@ from PySide6.QtWidgets import (
 )
 
 from debussy.application.browser import TextRows
+from debussy.application.sample import create_sample_database
+from debussy.connections import resolve_connection
 from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
@@ -43,6 +45,7 @@ from debussy.interface.gui import app as gui_app
 from debussy.interface.gui import dialogs, jobs, process, project, theme, window
 from debussy.interface.gui import settings as app_settings
 from debussy.interface.gui.connections import Connections
+from debussy.interface.gui.connections.dialog import ConnectionDialog
 from debussy.interface.gui.drawing import flow
 from debussy.interface.gui.drawing.steps import Steps
 from debussy.interface.gui.forms import Field, Kind
@@ -328,7 +331,7 @@ def test_a_long_file_shows_its_start(app, tmp_path):
 def test_the_buttons_of_the_first_page(shown, monkeypatch):
     asked = []
     monkeypatch.setattr(
-        dialogs.ConnectionDialog, "exec", lambda dialog: asked.append("connection")
+        ConnectionDialog, "exec", lambda dialog: asked.append("connection")
     )
     shown.home.buttons["Connections"].click()
     assert asked == ["connection"]
@@ -568,7 +571,7 @@ def test_accept_the_rest_or_cancel(app, monkeypatch, accepts):
 
 def test_the_window_of_a_connection(app):
     connections = Connections()
-    dialog = dialogs.ConnectionDialog(connections, "crm")
+    dialog = ConnectionDialog(connections, "crm")
     dialog.type.setCurrentText("mysql")
     dialog.settings["port"].setText("x")
     dialog._set()
@@ -579,14 +582,87 @@ def test_the_window_of_a_connection(app):
     assert dialog.result()
     assert connections.settings("crm") == {"type": "mysql", "port": 3306, "ssl": True}
     # It shows again what was set.
-    again = dialogs.ConnectionDialog(connections, "crm")
+    again = ConnectionDialog(connections, "crm")
     assert again.type.currentText() == "mysql"
     assert again.settings["port"].text() == "3306"
     assert again.others.toPlainText() == '{"ssl": true}'
 
 
+def test_a_connection_is_saved_on_the_computer(app, vault):
+    connections = Connections()
+    dialog = ConnectionDialog(connections, "crm")
+    assert dialog.keep.isChecked()
+    assert not dialog.remove_button.isEnabled()
+    dialog.type.setCurrentText("mysql")
+    dialog.settings["password"].setText("pa55")
+    dialog._set()
+    assert dialog.result()
+    assert connections.variables == {}
+    assert connections.names() == ["crm"]
+
+    # It does not show the password, and keeps it when nobody writes another.
+    again = ConnectionDialog(Connections(), "crm")
+    assert again.settings["password"].text() == ""
+    assert again.settings["password"].placeholderText().startswith("In the vault")
+    again.settings["host"].setText("db")
+    again._set()
+    assert resolve_connection("crm") == {
+        "type": "mysql",
+        "host": "db",
+        "port": 3306,
+        "password": "pa55",
+    }
+
+    # Without the mark it is of this session, and stays so.
+    session = ConnectionDialog(connections, "crm")
+    session.keep.setChecked(False)
+    session._set()
+    assert "pa55" in connections.settings("crm").values()
+    last = ConnectionDialog(connections, "crm")
+    assert not last.keep.isChecked()
+    last.remove_button.click()
+    assert last.result()
+    assert (connections.names(), vault.kept) == ([], {})
+
+
+def test_a_vault_that_refuses_the_window(app, vault, monkeypatch):
+    def refuse(*_):
+        raise RuntimeError("the user said no")
+
+    connections = Connections()
+    connections.set("crm", {"type": "mysql", "password": "p"}, keep=True)
+    for name in ("get_password", "set_password"):
+        monkeypatch.setattr(vault, name, refuse)
+    dialog = ConnectionDialog(connections, "crm")
+    for press in (dialog._set, dialog.try_button.click, dialog.remove_button.click):
+        dialog.problem.say("")
+        press()
+        assert "the user said no" in dialog.problem.text()
+        assert not dialog.result()
+
+
+def test_try_a_connection(app, tmp_path):
+    dialog = ConnectionDialog(Connections())
+    assert not dialog.keep.isEnabled()  # there is no vault here
+    create_sample_database(tmp_path / "shop.db")
+    dialog.settings["path"].setText(str(tmp_path / "shop.db"))
+    dialog.try_button.click()
+    assert not dialog.try_button.isEnabled()
+    wait(dialog.try_button.isEnabled)
+    assert dialog.status.text().startswith("It works (tables: ")
+    dialog.settings["path"].setText(str(tmp_path / "no" / "shop.db"))
+    dialog.try_button.click()
+    wait(dialog.try_button.isEnabled)
+    assert dialog.problem.text()
+    assert dialog.status.text() == ""
+    # Closing the window stops it.
+    dialog.try_button.click()
+    dialog.reject()
+    wait(dialog.try_button.isEnabled)
+
+
 def test_a_new_connection_is_a_sqlite_file(app, monkeypatch):
-    dialog = dialogs.ConnectionDialog(Connections())
+    dialog = ConnectionDialog(Connections())
     assert dialog.type.currentText() == "sqlite"
 
     def shows(name):
@@ -649,7 +725,7 @@ def test_choose_a_theme(app):
 
 
 def test_create_the_file_of_a_connection(app, monkeypatch, tmp_path):
-    dialog = dialogs.ConnectionDialog(Connections())
+    dialog = ConnectionDialog(Connections())
     chosen = []
     monkeypatch.setattr(
         QFileDialog, "getSaveFileName", lambda *_, **__: (str(chosen[-1]), "")
@@ -890,7 +966,7 @@ def test_the_form_asks_for_the_connection_that_is_not_set(shown, monkeypatch, tm
         dialog._set()
         return dialog.result()
 
-    monkeypatch.setattr(dialogs.ConnectionDialog, "exec", set_it)
+    monkeypatch.setattr(ConnectionDialog, "exec", set_it)
     create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "other"})
     assert asked == ["other"]
     shown.set_connection()
@@ -1115,7 +1191,7 @@ def test_explore_the_data(shown, monkeypatch, tmp_path):
 
     # A new connection is there, and the chosen one stays.
     shown.connections.set("another", {"type": "sqlite", "path": "x.db"})
-    monkeypatch.setattr(dialogs.ConnectionDialog, "exec", lambda _: 1)
+    monkeypatch.setattr(ConnectionDialog, "exec", lambda _: 1)
     shown.set_connection()
     assert page.databases.currentText() == "shop_db"
     assert page.databases.count() == 3

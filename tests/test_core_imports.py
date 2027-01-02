@@ -33,6 +33,7 @@ QT_ONLY = {
         for name in ("file", "home", "opening", "pipeline", "tree")
     ),
     GUI_DIR / "schedule/editor.py",
+    GUI_DIR / "connections/dialog.py",
     *(GUI_DIR / f"drawing/{name}.py" for name in ("steps", "tables", "view")),
 }
 

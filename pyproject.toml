@@ -174,7 +174,10 @@ airflow-azure = [
 ]
 # The desktop app (debussy-gui), an experiment in 2.0. It uses only QtCore, QtGui and
 # QtWidgets, which are under the LGPL (tests/interface_gui checks it).
-gui = ["PySide6-Essentials>=6.8,<7"]
+gui = ["PySide6-Essentials>=6.8,<7", "debussy[vault]"]
+# The connections saved on the machine (debussy connection): keyring reaches the vault
+# of the system, for the passwords.
+vault = ["keyring>=25"]
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse). DuckDB 2.0.1 has the fix of the Brotli decoder it
 # bundles to read Parquet: CVE-2026-111497.

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from debussy.application.errors import ApplicationError
-from debussy.connections import is_secret_uri, variable_name
+from debussy.connections import is_secret_uri, saved, saved_name, variable_name
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ def unset_connection(connection: str, example: str) -> UnsetConnection | None:
     if is_secret_uri(connection):
         return None
     variable = variable_name(connection)
-    if variable in os.environ:
+    if variable in os.environ or saved_name(connection) in saved.saved():
         return None
     return UnsetConnection(connection, variable, example)
 

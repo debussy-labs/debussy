@@ -16,6 +16,42 @@ def _working_folder_variable(monkeypatch):
         monkeypatch.setenv("PWD", os.getcwd())
 
 
+@pytest.fixture(autouse=True)
+def _no_connection_of_the_user(monkeypatch, tmp_path_factory):
+    """Keep the tests away from what who runs them saved, and from their vault."""
+    home = tmp_path_factory.getbasetemp() / "no-config"
+    monkeypatch.setenv("DEBUSSY__CONFIG_HOME", str(home))
+    monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.fail.Keyring")
+
+
+@pytest.fixture
+def vault(monkeypatch, tmp_path):
+    """A machine with a vault, in memory, and a folder for the user's settings."""
+    keyring = pytest.importorskip("keyring")
+    from keyring.backend import KeyringBackend
+
+    class Vault(KeyringBackend):
+        priority = 5
+
+        def __init__(self):
+            super().__init__()
+            self.kept = {}
+
+        def get_password(self, service, username):
+            return self.kept.get((service, username))
+
+        def set_password(self, service, username, password):
+            self.kept[service, username] = password
+
+        def delete_password(self, service, username):
+            del self.kept[service, username]
+
+    monkeypatch.setenv("DEBUSSY__CONFIG_HOME", str(tmp_path / "config"))
+    vault = Vault()
+    monkeypatch.setattr(keyring, "get_keyring", lambda: vault)
+    return vault
+
+
 @pytest.fixture(scope="session")
 def workflow_service():
     return WorkflowServiceForTesting()
