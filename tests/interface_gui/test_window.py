@@ -14,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 pytest.importorskip("duckdb")
 
-from PySide6.QtCore import QPoint, QPointF, QSettings, Qt, QTime
+from PySide6.QtCore import QPoint, QPointF, QProcess, QSettings, Qt, QTime
 from PySide6.QtGui import QDesktopServices, QPalette, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -24,16 +24,21 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMessageBox,
-    QPushButton,
+    QToolButton,
 )
 
 from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
 from debussy.interface.gui import app as gui_app
-from debussy.interface.gui import dialogs, jobs, pages, process, project, theme, window
+from debussy.interface.gui import dialogs, jobs, process, project, theme, window
+from debussy.interface.gui import settings as app_settings
 from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.forms import Field, Kind
+from debussy.interface.gui.pages import editors, opening
+from debussy.interface.gui.pages import file as file_page
+from debussy.interface.gui.pages.environment import EnvironmentPage
+from debussy.interface.gui.pages.home import SAMPLE
 from debussy.interface.gui.schedule.cron import Every
 from debussy.interface.gui.schedule.editor import ScheduleEditor
 from debussy.interface.gui.sidebar import Kind as PlaceKind
@@ -50,17 +55,14 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-#: The one of the app, which ``settings`` replaces. Nothing is written with it here.
-_REAL_SETTINGS = theme._settings
-
-
 @pytest.fixture(autouse=True)
 def settings(tmp_path, monkeypatch):
     """The settings of the app, in a file of the test."""
     path = str(tmp_path / "settings.ini")
-    monkeypatch.setattr(
-        theme, "_settings", lambda: QSettings(path, QSettings.Format.IniFormat)
-    )
+    for module in (theme, opening):
+        monkeypatch.setattr(
+            module, "settings", lambda: QSettings(path, QSettings.Format.IniFormat)
+        )
     yield
     theme.apply(Theme.SYSTEM)
 
@@ -154,8 +156,8 @@ def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "shop_db"})
     assert asked[-1].choices == ("customers", "orders")
     assert shown.sidebar.currentItem().text(0) == "sales\nFrom a database"
-    assert shown.pages.currentWidget() is shown.tabs
-    assert shown.canvas.scene().items()
+    assert shown.pages.currentWidget() is shown.work
+    assert shown.work.canvas.scene().items()
 
     shown.validate()
     wait(lambda: shown.job is None)
@@ -166,9 +168,9 @@ def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     assert not shown.actions_by_name["Run"].isEnabled()
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "The run succeeded"
-    assert set(shown.states.values()) == {"success"}
-    assert shown.tasks.item(0, 2).text() == "Done"
-    assert "run finished" in shown.log.toPlainText()
+    assert set(shown.work.states.values()) == {"success"}
+    assert shown.work.tasks.item(0, 2).text() == "Done"
+    assert "run finished" in shown.work.log.toPlainText()
 
     create(
         shown, monkeypatch, "dimensional_model", "star", {"from_pipeline": ("sales",)}
@@ -201,25 +203,94 @@ def test_the_side_bar_shows_the_files_of_the_project(shown, monkeypatch):
     assert shown.sidebar.place() is None
 
     composition = shown.project / "pipelines/sales/composition.yaml"
-    opened = []
-    monkeypatch.setattr(QDesktopServices, "openUrl", opened.append)
     shown.sidebar.choose(Place(PlaceKind.FILE, composition, composition))
     assert shown.pages.currentWidget() is shown.file
     assert "composition_type: rdbms_ingestion" in shown.file.text.toPlainText()
-    shown.file.findChild(QPushButton).click()
-    assert Path(opened[0].toLocalFile()) == composition
+    assert shown.work.name.text() == "sales"
+    assert shown.work.about.text() == (
+        "From a database · pipelines/sales/composition.yaml"
+    )
 
     # The pipeline that is open is not read again, and keeps what its run left.
-    shown.states = {"a": "success"}
+    shown.work.states = {"a": "success"}
     shown.sidebar.choose(Place(PlaceKind.PIPELINE, composition, composition))
     shown.sidebar.choose(Place(PlaceKind.PIPELINE, composition, composition))
     assert shown.job is None
-    assert shown.states == {"a": "success"}
+    assert shown.work.states == {"a": "success"}
+
+
+def test_the_actions_on_a_pipeline_are_in_its_page(shown):
+    assert [action.text() for action in shown.bar.actions() if action.text()] == [
+        *("Home", "New project", "Open project", "New pipeline", "Connections")
+    ]
+    buttons = {button.text() for button in shown.work.findChildren(QToolButton)}
+    assert {"Validate", "Run", "Cancel"} <= buttons
+
+
+def test_open_a_file_in_the_editor_that_the_user_chooses(app, tmp_path, monkeypatch):
+    files, programs, told = [], [], []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: files.append(url) or 1)
+    monkeypatch.setattr(
+        QProcess,
+        "startDetached",
+        lambda program, arguments: (programs.append((program, arguments)) or True, 1),
+    )
+    monkeypatch.setattr(QMessageBox, "warning", lambda _, *text: told.append(text))
+    code, other = tmp_path / "code", tmp_path / "other"
+    for program in (code, other):
+        program.touch()
+    known = [editors.Editor("Visual Studio Code", code)]
+    for module in (opening, editors):
+        monkeypatch.setattr(module, "installed_editors", lambda: list(known))
+    page = file_page.FilePage()
+    file = tmp_path / "a.yaml"
+    file.write_text("a: 1")
+    page.show_file(file, "a.yaml")
+    button = page.findChild(opening.OpenButton)
+    page.show()
+
+    def choices():
+        button.choices.aboutToShow.emit()
+        return {act.text(): act for act in button.choices.actions() if act.text()}
+
+    # The first click shows the menu.
+    assert button.popupMode() is QToolButton.ToolButtonPopupMode.InstantPopup
+    system = "The app of the system for the file"
+    assert list(choices()) == ["Visual Studio Code", system, "Another app..."]
+    choices()["Visual Studio Code"].trigger()
+    assert programs == [(str(code), [str(file)])]
+    # The next one opens the file, and the arrow has the others.
+    assert button.popupMode() is QToolButton.ToolButtonPopupMode.MenuButtonPopup
+    assert button.text() == "Open in Visual Studio Code"
+    assert choices()["Visual Studio Code"].isChecked()
+    button.click()
+    assert len(programs) == 2
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: ("", ""))
+    choices()["Another app..."].trigger()
+    assert len(programs) == 2
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: (str(other), ""))
+    choices()["Another app..."].trigger()
+    assert programs[-1] == (str(other), [str(file)])
+    assert choices()["other"].isChecked()
+
+    choices()[system].trigger()
+    assert Path(files[0].toLocalFile()) == file
+    assert button.text() == "Open in an editor"
+
+    monkeypatch.setattr(QProcess, "startDetached", lambda *_: (False, 0))
+    choices()["Visual Studio Code"].trigger()
+    assert "Visual Studio Code did not open" in told[0][1]
+    # An editor that is not there any more is not a choice.
+    code.unlink()
+    page.hide()
+    page.show()
+    assert button.popupMode() is QToolButton.ToolButtonPopupMode.InstantPopup
 
 
 def test_a_long_file_shows_its_start(app, tmp_path):
-    (tmp_path / "data.csv").write_text("x" * (pages._MOST_TEXT + 1))
-    page = pages.FilePage()
+    (tmp_path / "data.csv").write_text("x" * (file_page._MOST_TEXT + 1))
+    page = file_page.FilePage()
     page.show_file(tmp_path / "data.csv", "data.csv")
     assert page.text.toPlainText().endswith("The file goes on: open it in an editor.")
     (tmp_path / "shop.db").write_bytes(b"SQLite\0")
@@ -275,7 +346,7 @@ def test_change_the_environment(shown):
 
 
 def test_an_environment_that_is_broken(app, tmp_path):
-    page = pages.EnvironmentPage()
+    page = EnvironmentPage()
     (tmp_path / "environment.yaml").write_text("a: [")
     page.show_environment(tmp_path / "environment.yaml")
     assert "not valid YAML" in page.problem.text()
@@ -294,13 +365,13 @@ def test_a_form_with_movements(shown, monkeypatch):
             {"name": "b", "table": "nope.b", "destination": "main.b"},
         ],
     )
-    assert shown.tasks.rowCount() == 14
+    assert shown.work.tasks.rowCount() == 14
     shown.run_day(DAY)
     wait(lambda: shown.job is None)
     title, reason = shown.told[-1]
     assert title == "The run failed"
     assert "nope" in reason
-    assert "failed" in shown.states.values()
+    assert "failed" in shown.work.states.values()
 
 
 def test_a_pipeline_that_cannot_be_read(shown):
@@ -349,13 +420,13 @@ class Dies:
 
 def test_cancel(shown):
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.log.toPlainText())
-    shown.states = {"a": "running"}
+    wait(lambda: "asleep" in shown.work.log.toPlainText())
+    shown.work.states = {"a": "running"}
     shown.cancel()
     shown.cancel()  # once is enough
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "Cancelled"
-    assert shown.states == {"a": "not_run"}
+    assert shown.work.states == {"a": "not_run"}
 
 
 def test_a_process_that_dies(shown):
@@ -377,7 +448,7 @@ def test_cancel_asks_before_it_stops(shown, monkeypatch):
     monkeypatch.setattr(os, "kill", ignore_the_first)
     monkeypatch.setattr(process, "_GRACE_MS", 1)
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.log.toPlainText())
     shown.cancel()
     wait(lambda: shown.job is None)
     assert sent == [signal.SIGINT, signal.SIGTERM]
@@ -387,7 +458,7 @@ def test_cancel_asks_before_it_stops(shown, monkeypatch):
 def test_on_windows_a_process_is_stopped_at_once(shown, monkeypatch):
     monkeypatch.setattr(process, "WINDOWS", True)
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.log.toPlainText())
     shown.cancel()
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "Cancelled"
@@ -395,7 +466,7 @@ def test_on_windows_a_process_is_stopped_at_once(shown, monkeypatch):
 
 def test_closing_the_window_stops_the_run(shown):
     shown._start(Sleeps(), lambda _: None, "Working...")
-    wait(lambda: "asleep" in shown.log.toPlainText())
+    wait(lambda: "asleep" in shown.work.log.toPlainText())
     shown.close()
     wait(lambda: shown.job is None)
 
@@ -405,7 +476,7 @@ def test_nothing_is_open(app):
     enabled = {name for name, act in empty.actions_by_name.items() if act.isEnabled()}
     assert enabled == {"Home", "New project", "Open project", "Connections"}
     empty.validate()
-    empty._list_tasks()
+    empty.work.start_again()
     assert empty.job is None
     with pytest.raises(ValueError, match="No project is open"):
         empty.new_pipeline()
@@ -513,7 +584,7 @@ def test_a_new_connection_is_a_sqlite_file(app, monkeypatch):
 
 
 def test_the_settings_are_of_the_app():
-    assert _REAL_SETTINGS().applicationName() == "debussy-gui"
+    assert app_settings.settings().applicationName() == "debussy-gui"
 
 
 def test_choose_a_theme(app):
@@ -521,13 +592,13 @@ def test_choose_a_theme(app):
     shown.show()
     system, light, dark = shown.themes.actions()
     assert system.isChecked()
-    shown.canvas.show_text("Nothing yet")
+    shown.work.canvas.show_text("Nothing yet")
     before = app.palette()
 
     dark.trigger()
     QApplication.processEvents()
     assert theme.is_dark(shown.palette())
-    assert shown.canvas.backgroundBrush().color().lightness() < 50
+    assert shown.work.canvas.backgroundBrush().color().lightness() < 50
     problem = Problem()
     problem.say("Wrong")
     assert "#ff9a92" in problem.styleSheet()
@@ -544,7 +615,7 @@ def test_choose_a_theme(app):
     light.trigger()
     QApplication.processEvents()
     assert not theme.is_dark(shown.palette())
-    assert shown.canvas.backgroundBrush().color().lightness() > 200
+    assert shown.work.canvas.backgroundBrush().color().lightness() > 200
 
     # The next time, the app opens with it.
     assert theme.saved() is Theme.LIGHT
@@ -584,8 +655,8 @@ def test_create_the_file_of_a_connection(app, monkeypatch, tmp_path):
 
 
 def test_try_debussy_with_the_sample_database(shown, monkeypatch):
-    shown.home.buttons[pages.SAMPLE].click()
-    shown.home.buttons[pages.SAMPLE].click()  # it is there already
+    shown.home.buttons[SAMPLE].click()
+    shown.home.buttons[SAMPLE].click()  # it is there already
     assert shown.told[-1][0] == "The sample database is ready"
     assert shown.home.marks[1].text() == "✓"
     assert "README.md" in texts(shown)
@@ -755,7 +826,7 @@ def test_the_list_of_pipelines_to_choose(app):
 
 
 def test_the_wheel_zooms_the_drawing(shown):
-    canvas = shown.canvas
+    canvas = shown.work.canvas
     canvas.show_text("nothing")
     before = canvas.transform().m11()
     for turn in (120, 120, -120):

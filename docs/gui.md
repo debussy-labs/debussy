@@ -40,8 +40,8 @@ debussy-gui
    **Schedule** writes the cron expression from how often, the days and the time, or takes an expression that you write, and shows its next runs in UTC.
 
    What the form does not have, such as the tables to copy or the key of a table, is asked next, with what the source says as the proposal. **Accept this and the rest** takes the proposals for the questions that follow.
-4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in the app that your system has for it. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`.
-5. **Flow** draws the pipeline: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest. **Cancel** stops the run.
+4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in another app. The first time, it asks in which one: an editor that it finds on your machine, or another app. The arrow of the button changes the choice. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`.
+5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest. **Cancel** stops the run.
 
 Each operation runs in a process of its own, so the window does not freeze.
 

@@ -24,12 +24,11 @@ AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "orchestrator" / "airflow"
 # Modules that need Qt (the extra `gui`).
 GUI_DIR = PACKAGE_ROOT / "interface" / "gui"
 QT_ONLY = {
-    GUI_DIR / f"{name}.py"
-    for name in (
-        "app",
-        *("canvas", "dialogs", "pages", "process", "schedule/editor", "sidebar"),
-        *("theme", "widgets", "window"),
-    )
+    *(GUI_DIR / f"{name}.py" for name in ("app", "dialogs", "process", "settings")),
+    *(GUI_DIR / f"{name}.py" for name in ("sidebar", "theme", "widgets", "window")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("canvas", "environment", "file")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("home", "opening", "pipeline")),
+    GUI_DIR / "schedule/editor.py",
 }
 
 

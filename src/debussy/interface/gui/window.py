@@ -4,20 +4,16 @@ import datetime as dt
 from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, QSize
-from PySide6.QtGui import QAction, QActionGroup, QFontDatabase
+from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
-    QPlainTextEdit,
     QSizePolicy,
     QSplitter,
     QStackedWidget,
-    QTableWidget,
-    QTableWidgetItem,
-    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -27,7 +23,6 @@ from debussy.application.runs import RunRequest
 from debussy.application.sample import create_sample_database
 from debussy.core.local import DEFAULT_LOCAL_HOME, ENVIRONMENT_FILE_NAMES
 from debussy.interface.gui import jobs, theme
-from debussy.interface.gui.canvas import SAYS, Canvas
 from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.dialogs import (
     ConnectionDialog,
@@ -35,16 +30,11 @@ from debussy.interface.gui.dialogs import (
     NewProjectDialog,
     RunDialog,
 )
-from debussy.interface.gui.flow import Flow, flow
 from debussy.interface.gui.forms import forms
-from debussy.interface.gui.pages import (
-    SAMPLE,
-    EnvironmentPage,
-    FilePage,
-    HomePage,
-    Progress,
-    icon,
-)
+from debussy.interface.gui.pages.environment import EnvironmentPage
+from debussy.interface.gui.pages.file import FilePage
+from debussy.interface.gui.pages.home import SAMPLE, HomePage, Progress, icon
+from debussy.interface.gui.pages.pipeline import PipelinePage
 from debussy.interface.gui.process import Job
 from debussy.interface.gui.project import (
     environment_file,
@@ -54,8 +44,6 @@ from debussy.interface.gui.project import (
 from debussy.interface.gui.sidebar import Kind, Place, Sidebar
 from debussy.interface.gui.theme import Theme
 from debussy.interface.gui.widgets import Choices
-
-_COLUMNS = ("Movement", "Step", "State", "Seconds", "Error")
 
 
 class Window(QMainWindow):
@@ -71,16 +59,12 @@ class Window(QMainWindow):
         self.job: Job | None = None
         #: The plans of the pipeline that shows, as data.
         self.plans: list[dict] = []
-        self._flow: Flow | None = None
-        #: Task -> its row in the steps.
-        self._rows: dict[str, int] = {}
-        self.states: dict[str, str] = {}
         self._add_actions()
         self._add_parts()
         self._show_none()
 
     def _add_actions(self) -> None:
-        bar = self.addToolBar("Actions")
+        bar = self.bar = self.addToolBar("Actions")
         bar.setMovable(False)
         bar.setIconSize(QSize(0, 0))
         self.actions_by_name = {}
@@ -98,15 +82,8 @@ class Window(QMainWindow):
                 lambda: self.set_connection(),
                 "Say how to reach a database. It is kept until you close the app",
             ),
-            (
-                "Validate",
-                self.validate,
-                "Check that the pipeline can run on this machine, without running it",
-            ),
-            ("Run", self.run, "Run the pipeline on this machine, for a day of data"),
-            ("Cancel", self.cancel, "Stop what is running"),
         ):
-            if name in ("New project", "New pipeline", "Validate"):
+            if name in ("New project", "New pipeline"):
                 bar.addSeparator()
             action = bar.addAction(name, slot)
             action.setToolTip(tip)
@@ -115,10 +92,21 @@ class Window(QMainWindow):
         space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(space)
         bar.addWidget(self._theme_button())
-        # Only the first page has it.
-        sample = QAction(SAMPLE, self)
-        sample.triggered.connect(self.use_sample)
-        self.actions_by_name[SAMPLE] = sample
+        # The bar is about the project. These are in a page.
+        for name, slot, tip in (
+            (SAMPLE, self.use_sample, "Create a shop to try Debussy with"),
+            (
+                "Validate",
+                self.validate,
+                "Check that the pipeline can run on this machine, without running it",
+            ),
+            ("Run", self.run, "Run the pipeline on this machine, for a day of data"),
+            ("Cancel", self.cancel, "Stop what is running"),
+        ):
+            action = QAction(name, self)
+            action.triggered.connect(lambda _=False, slot=slot: slot())
+            action.setToolTip(tip)
+            self.actions_by_name[name] = action
 
     def _theme_button(self) -> QToolButton:
         self.themes = QActionGroup(self)  # only one is checked
@@ -142,35 +130,21 @@ class Window(QMainWindow):
         column.setContentsMargins(6, 6, 0, 6)
         self.project_label = QLabel()
         self.project_label.setWordWrap(True)
-        self.sidebar = Sidebar({form.type: form.title for form in forms()})
+        self._titles = {form.type: form.title for form in forms()}
+        self.sidebar = Sidebar(self._titles)
         self.sidebar.opened.connect(self._open)
         column.addWidget(self.project_label)
         column.addWidget(self.sidebar)
-        self.canvas = Canvas()
-        self.tasks = QTableWidget(0, len(_COLUMNS))
-        self.tasks.setHorizontalHeaderLabels(list(_COLUMNS))
-        self.tasks.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.tasks.verticalHeader().hide()
-        self.tasks.verticalHeader().setDefaultSectionSize(24)
-        self.tasks.horizontalHeader().setStretchLastSection(True)
-        for position, width in enumerate((180, 360, 80, 70)):
-            self.tasks.setColumnWidth(position, width)
-        self.log = QPlainTextEdit(readOnly=True)
-        self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.tabs = QTabWidget()
-        for widget, title in (
-            (self.canvas, "Flow"),
-            (self.tasks, "Steps"),
-            (self.log, "Log"),
-        ):
-            self.tabs.addTab(widget, title)
         self.home = HomePage()
         self.home.asked.connect(lambda name: self.actions_by_name[name].trigger())
         self.environment = EnvironmentPage()
         self.environment.saved.connect(self._environment_saved)
         self.file = FilePage()
+        self.work = PipelinePage(
+            [self.actions_by_name[name] for name in ("Validate", "Run", "Cancel")]
+        )
         self.pages = QStackedWidget()
-        for page in (self.home, self.environment, self.file, self.tabs):
+        for page in (self.home, self.environment, self.file, self.work):
             self.pages.addWidget(page)
         split = QSplitter()
         split.addWidget(left)
@@ -270,7 +244,7 @@ class Window(QMainWindow):
             )
             self.pages.setCurrentWidget(self.file)
         else:
-            self.pages.setCurrentWidget(self.tabs)
+            self.pages.setCurrentWidget(self.work)
             # The one that is open keeps the states of its last run.
             if place.path != self.pipeline:
                 self._open_pipeline(place.path)
@@ -321,20 +295,25 @@ class Window(QMainWindow):
     # -- the pipeline -----------------------------------------------------
     def _show_none(self) -> None:
         self.pipeline = None
-        self.plans, self._flow, self.states = [], None, {}
-        self.tasks.setRowCount(0)
+        self.plans = []
+        self.work.clear()
         self._enable()
 
     def _open_pipeline(self, path: Path) -> None:
         self._show_none()
         self.pipeline = path
-        self.canvas.show_text("Reading the pipeline...")
+        project = self._opened()
+        kind = project_pipelines(project).get(path, "")
+        self.work.show_name(
+            pipeline_name(path, project),
+            f"{self._titles.get(kind, kind)} · {path.relative_to(project).as_posix()}",
+        )
         self._start(jobs.ReadPipeline(path), self._read, "Reading...")
 
     def _start(self, operation: jobs.Operation, done, text: str) -> None:
         job = Job(operation, self.project, self.connections.variables, self)
-        job.logged.connect(self.log.appendPlainText)
-        job.task.connect(self._task)
+        job.logged.connect(self.work.log.appendPlainText)
+        job.task.connect(self.work.show_task)
         for signal, slot in (
             (job.done, done),
             (job.failed, self._failed),
@@ -353,17 +332,12 @@ class Window(QMainWindow):
 
     def _failed(self, failure: jobs.Failure) -> None:
         self.say("Failed")
-        self.log.appendPlainText(failure.message)
-        if not self.plans:
-            self.canvas.show_text("This pipeline cannot be read. The log says why.")
+        self.work.show_problem(failure.message)
         self.warn("It failed", failure.message)
 
     def _cancelled(self) -> None:
         self.say("Cancelled")
-        for task, state in self.states.items():
-            if state == "running":
-                self.states[task] = "not_run"
-        self._draw()
+        self.work.show_cancelled()
 
     def cancel(self) -> None:
         if self.job is not None:
@@ -372,42 +346,9 @@ class Window(QMainWindow):
 
     def _read(self, plans: list[dict]) -> None:
         self.plans = plans
-        lanes, arrows = [], []
-        for plan in plans:
-            drawn = flow(plan)
-            lanes += drawn.lanes
-            arrows += drawn.arrows
-        self._flow = Flow(lanes, arrows)
-        self._list_tasks()
-        self._draw()
+        self.work.show_plans(plans)
         self.say("")
         self._enable()
-
-    def _draw(self) -> None:
-        if self._flow is not None:
-            self.canvas.draw(self._flow, self.states)
-
-    def _list_tasks(self) -> None:
-        self._rows = {}
-        if self._flow is None:
-            return
-        boxes = [(lane, box) for lane in self._flow.lanes for box in lane.boxes]
-        self.tasks.setRowCount(sum(len(box.tasks) for _, box in boxes))
-        for lane, box in boxes:
-            for task in box.tasks:
-                row = self._rows[task] = len(self._rows)
-                step = f"{box.title}: {task.rpartition('.')[2]}"
-                for column, text in enumerate((lane.title, step, "", "", "")):
-                    self.tasks.setItem(row, column, QTableWidgetItem(text))
-
-    def _task(self, told: tuple) -> None:
-        task, state, seconds, error = told
-        self.states[task] = state
-        row = self._rows[task]
-        shown = (SAYS[state], "" if seconds is None else f"{seconds:.1f}", error)
-        for column, text in enumerate(shown, start=2):
-            self.tasks.setItem(row, column, QTableWidgetItem(text or ""))
-        self._draw()
 
     def validate(self) -> None:
         if self.pipeline is None:
@@ -442,10 +383,8 @@ class Window(QMainWindow):
             data_interval_end=start + dt.timedelta(days=1),
             local=local,
         )
-        self.states = {}
-        self._list_tasks()
-        self._draw()
-        self.pages.setCurrentWidget(self.tabs)
+        self.work.start_again()
+        self.pages.setCurrentWidget(self.work)
         self._start(jobs.RunPipeline(request), self._ran, "Running...")
 
     def _ran(self, outcomes: dict[str, str | None]) -> None:

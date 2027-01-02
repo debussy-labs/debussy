@@ -2,9 +2,11 @@
 
 from enum import StrEnum
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
+
+from debussy.interface.gui.settings import settings
 
 _KEY = "theme"
 _MIDDLE = 128
@@ -81,19 +83,15 @@ def apply(theme: Theme) -> None:
     QApplication.setPalette(_palette(theme))
 
 
-def _settings() -> QSettings:
-    return QSettings("debussy-labs", "debussy-gui")
-
-
 def saved() -> Theme:
     """The theme that the user chose, in this session or in one before."""
-    found = _settings().value(_KEY)
+    found = settings().value(_KEY)
     return Theme[found] if found in Theme.__members__ else Theme.SYSTEM
 
 
 def choose(theme: Theme) -> None:
     """Show ``theme``, now and the next times."""
-    _settings().setValue(_KEY, theme.name)
+    settings().setValue(_KEY, theme.name)
     apply(theme)
 
 
