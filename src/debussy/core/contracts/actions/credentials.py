@@ -7,7 +7,7 @@ job), then remove them.
     Resolve ``connection`` (a secret URI or a connection id) and write it,
     with ``database``, as one file under ``folder_uri``, replacing the files
     of earlier tries. Returns the file's URI. ``storage_conn_id`` writes
-    the file and reads the secrets kept in Google Cloud.
+    the file and reads the secrets kept in a cloud.
 ``credentials.delete``
     Delete the files under ``folder_uri`` (``storage_conn_id``). Motifs run
     it whatever the job's outcome (``always_run``).

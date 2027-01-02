@@ -384,12 +384,15 @@ An `rdbms_ingestion` pipeline without Spark settings uses the pandas extraction 
 
 | Value | Read from |
 | --- | --- |
-| `projects/<project>/secrets/<name>` | Secret Manager, latest version |
+| `projects/<project>/secrets/<name>` | Google Cloud Secret Manager, latest version |
+| `aws-sm:<name>` | AWS Secrets Manager, current version; the name may be the secret's ARN |
 | `env:<VARIABLE>` | an environment variable |
 | `file:<path>` | a file |
 | a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case); on Airflow, an Airflow connection |
 
 On Airflow, a secret becomes an Airflow connection for the duration of the task (an `AIRFLOW_CONN_<ID>` variable of the task's own process), so the provider's hook can read it; nothing is stored in Airflow.
+
+A secret kept in a cloud is read with the credentials of the storage's connection, the platform's `connection_id`. For AWS Secrets Manager, install `debussy[aws]`, give those credentials `secretsmanager:GetSecretValue` on the secret, and name its region in the connection's `region_name` or in `AWS_DEFAULT_REGION`. The connection's `endpoint_url` is for S3 only.
 
 The object has `url` (a SQLAlchemy URL), or `host`, `port`, `user`, `password` and optionally `database` (default: `source.name`) and `driver`. The default drivers are `mysql+pymysql`, `postgresql+psycopg`, `mssql+pymssql`, and `sqlite` (with `{"path": "file.db"}`). The whole query result is held in memory.
 
@@ -452,7 +455,7 @@ engine:
 
 **The job files.** `debussy env create` uploads the job files to `{artifact_bucket}/debussy/<version>/spark/`, and pipelines run the copy of the installed version. The local runner needs no copy (its `artifact_bucket` is optional).
 
-**The source credentials.** The job never calls Secret Manager or any other service: a `stage_credentials` task reads `source.connection` (Secret Manager, `env:`, `file:` or a connection id, as for pandas) and writes the connection to a temporary file, `{staging_bucket}/debussy/credentials/<pipeline id>/<run id>/<movement>/<token>.json`; the job reads it, and `delete_credentials` deletes it after the job, even when the job failed. `debussy env create` also adds a lifecycle rule to the staging bucket that deletes files under `debussy/credentials/` after one day, in case a deletion did not run, keeping the bucket's other rules; `debussy env check` checks the folder and the rule.
+**The source credentials.** The job never calls a secret manager or any other service: a `stage_credentials` task reads `source.connection` (a secret manager, `env:`, `file:` or a connection id, as for pandas) and writes the connection to a temporary file, `{staging_bucket}/debussy/credentials/<pipeline id>/<run id>/<movement>/<token>.json`; the job reads it, and `delete_credentials` deletes it after the job, even when the job failed. `debussy env create` also adds a lifecycle rule to the staging bucket that deletes files under `debussy/credentials/` after one day, in case a deletion did not run, keeping the bucket's other rules; `debussy env check` checks the folder and the rule.
 
 The old keys still work, with a deprecation warning, until 3.0: `extraction_engine` and `spark_config` are `engine`, `extraction_engine: dataproc` is `spark`, and `dataproc_config` (or `dataproc_serverless_config`) is the `dataproc` (or `dataproc_serverless`, with `type: serverless`) runner's options, with `pyspark_script` as `main_file_uri`.
 
@@ -469,7 +472,7 @@ The last task of a `reverse_etl_warehouse_to_rdbms` pipeline (`storage.to_rdbms`
 | Value | Read from |
 | --- | --- |
 | a connection id | locally `DEBUSSY__CONNECTION__<ID>` (the id in upper case), a JSON object; on Airflow, an Airflow connection |
-| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>` | a secret, as for `source.connection`; on Airflow it becomes a connection for the duration of the task |
+| `env:<VARIABLE>`, `file:<path>`, `projects/<project>/secrets/<name>`, `aws-sm:<name>` | a secret, as for `source.connection`; on Airflow it becomes a connection for the duration of the task |
 
 The JSON object has the keys of the source secrets: `url`, or `type` (default: the `destination_type`), `host`, `port`, `user`, `password` and `database`. For example:
 

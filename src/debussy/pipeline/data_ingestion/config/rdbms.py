@@ -36,8 +36,9 @@ class ConfigRdbmsDataIngestion(ConfigDataIngestionBase):
 
     #: The source database's connection: an Airflow connection id (locally
     #: ``DEBUSSY__CONNECTION__<ID>``), ``env:<VARIABLE>``, ``file:<path>`` or
-    #: a Secret Manager secret (``projects/<project>/secrets/<name>``). See
-    #: ``debussy.connections``.
+    #: a secret of Google Cloud Secret Manager
+    #: (``projects/<project>/secrets/<name>``) or AWS Secrets Manager
+    #: (``aws-sm:<name>``). See ``debussy.connections``.
     source_connection: str | None = None
     #: The old name of ``source_connection``.
     secret_manager_uri: str | None = None
