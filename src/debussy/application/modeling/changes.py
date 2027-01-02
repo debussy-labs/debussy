@@ -157,8 +157,15 @@ def _new_link(draft: Draft, one: str, other: str) -> tuple[Draft, str]:
             f"No source has the keys {one} and {other}, so nothing says how they relate: "
             f"choose hub_{other} to say which column of a source of {one} has the key"
         )
+    links = draft.section("links").items()
+    related = {i["from"]: name for name, i in links if set(i["keys"]) == {one, other}}
+    source = next((table for table in both if table not in related), None)
+    if source is None:
+        raise ApplicationError(
+            f"The link {related[both[0]]} relates {one} and {other} already"
+        )
     name = free_name(draft, "links", f"{one}_{other}")
-    item = {"from": both[0], "keys": [one, other], "driving": [one]}
+    item = {"from": source, "keys": [one, other], "driving": [one]}
     return set_item(draft, "links", name, item), f"link_{name}"
 
 

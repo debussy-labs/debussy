@@ -269,11 +269,15 @@ def test_a_line_makes_a_relation(draft):
         ("link_lives", "hub_sale", "crm, which the link lives is from, has no key"),
         ("sat_sale", "ref_zone", "sat_sale has no column zone_id"),
         ("sat_sale", "hub_sale", "A line goes between two hubs"),
+        ("hub_zip", "hub_sale", "The link zips relates zip and sale already"),
         ("hub_sale", "hub_other", "No source has the keys sale and other"),
     ],
 )
 def test_a_line_that_means_nothing(draft, start, end, says):
     found = set_hub(draft(VAULT), "other", {"cities": "id"})
+    found = set_hub(found, "zip", {"sales": "zip"})
+    zips = {"from": "sales", "keys": ["sale", "zip"], "driving": ["sale"]}
+    found = set_item(found, "links", "zips", zips)
     with pytest.raises(ApplicationError, match=says):
         relate(found, start, end)
 
