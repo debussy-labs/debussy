@@ -1,9 +1,9 @@
 """The databases of the project: their tables, and the rows of a query."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFontDatabase, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QPlainTextEdit,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -23,7 +22,10 @@ from PySide6.QtWidgets import (
 
 from debussy.application.browser import MOST_ROWS, Database, TableName, TextRows
 from debussy.application.modeling.diagram import Diagram
-from debussy.interface.gui.jobs import DrawSource, ListTables, ReadRows
+from debussy.interface.gui.jobs import DrawSource, ListTables, ReadColumns, ReadRows
+from debussy.interface.gui.pages.files.code import CodeEditor
+from debussy.interface.gui.pages.files.colors import color
+from debussy.interface.gui.pages.files.completion import SqlNames, Suggestions
 from debussy.interface.gui.pages.model import DiagramPanel
 from debussy.interface.gui.pages.tree import TableTree
 from debussy.interface.gui.widgets import Problem, plain_text, small_text, title_label
@@ -83,6 +85,9 @@ class BrowserPage(QWidget):
     #: The operation to do. The answer comes in ``show_tables``, ``show_rows`` or
     #: ``show_diagram``.
     asked = Signal(object)
+    #: The ``ReadColumns`` of the tables in the query, to propose. The answer comes in
+    #: ``show_columns``, and nobody waits for it.
+    wanted = Signal(object)
     #: Stop the query.
     stopped = Signal()
 
@@ -146,10 +151,11 @@ class BrowserPage(QWidget):
         top = QWidget()
         column = QVBoxLayout(top)
         column.setContentsMargins(0, 0, 0, 0)
-        self.sql = QPlainTextEdit(
-            placeholderText="Choose a table, or write a query: SELECT ..."
-        )
-        self.sql.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.names = SqlNames()
+        self._asked: set[str] = set()
+        self.sql = CodeEditor(self._suggest)
+        self.sql.setPlaceholderText("Choose a table, or write a query: SELECT ...")
+        self._colors = color(self.sql.document(), "query.sql")
         column.addWidget(self.sql)
         self.run_button = QPushButton("Run the query")
         keys = QKeySequence("Ctrl+Return")
@@ -242,6 +248,8 @@ class BrowserPage(QWidget):
 
     def _clear(self) -> None:
         self.tables.show_tables([])
+        self.names = SqlNames()
+        self._asked = set()
         self.rows.setRowCount(0)
         self.rows.setColumnCount(0)
         self._show_layers([])
@@ -271,6 +279,9 @@ class BrowserPage(QWidget):
 
     def show_tables(self, tables: Sequence[TableName]) -> None:
         self.tables.show_tables(tables)
+        # A column may be new: they are read again when a query names their table.
+        self.names = SqlNames({table.sql: table.name for table in tables})
+        self._asked = set()
         layers = list(dict.fromkeys(t.layer for t in tables if t.layer))
         self._show_layers(layers if len(layers) > 1 else [])
         self._filter()
@@ -286,6 +297,24 @@ class BrowserPage(QWidget):
         else:
             text = f"{shown} of {count} tables" if wanted else f"{count} tables"
         self.tables_note.setText(text)
+
+    def _suggest(self, text: str, position: int) -> Suggestions | None:
+        """What fits in the query. It asks for the columns that it does not know yet."""
+        new = [t for t in self.names.unknown(text) if t not in self._asked]
+        if new:
+            self._asked.update(new)
+            self.wanted.emit(ReadColumns(self.database, tuple(new)))
+        return self.names.suggestions(text, position)
+
+    def show_columns(
+        self, read: ReadColumns, found: Mapping[str, list[tuple[str, str]]]
+    ) -> None:
+        """Propose the columns from now on, unless there is another database now."""
+        if read.database != self.database:
+            return
+        self.names.columns.update(found)
+        if self.sql.hasFocus():
+            self.sql.complete()
 
     def write_query(self, table: str) -> None:
         """Write the query of the rows of ``table``. An undo brings the last one back."""

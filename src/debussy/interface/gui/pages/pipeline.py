@@ -1,6 +1,7 @@
 """The pipeline that is open: what the user can do with it, its drawing and its runs."""
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from PySide6.QtGui import QAction, QFontDatabase
 from PySide6.QtWidgets import (
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
 from debussy.application.modeling.draft import Draft
 from debussy.interface.gui.drawing.flow import Flow, flow
 from debussy.interface.gui.drawing.steps import Steps
+from debussy.interface.gui.pages.files.panel import TextPanel
 from debussy.interface.gui.pages.modeler import ModelPage
 from debussy.interface.gui.pages.runs.page import RunsPage
 from debussy.interface.gui.widgets import small_text, title_label
@@ -23,7 +25,7 @@ from debussy.interface.gui.widgets import small_text, title_label
 class PipelinePage(QWidget):
     """A pipeline, with the ``actions`` on it next to its name."""
 
-    def __init__(self, actions: Sequence[QAction]) -> None:
+    def __init__(self, actions: Sequence[QAction], text: TextPanel) -> None:
         super().__init__()
         self._flow: Flow | None = None
         self.states: dict[str, str] = {}
@@ -47,10 +49,12 @@ class PipelinePage(QWidget):
             QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         )
         self.model = ModelPage()
+        self.text = text
         self.tabs = QTabWidget()
         for widget, title in (
             (self.canvas, "Flow"),
             (self.model, "Model"),
+            (self.text, "YAML"),
             (self.runs, "Runs"),
             (self.problem, "Problem"),
         ):
@@ -62,11 +66,12 @@ class PipelinePage(QWidget):
         layout.addLayout(header)
         layout.addWidget(self.tabs, stretch=1)
 
-    def show_name(self, name: str, about: str) -> None:
-        """Start to show a pipeline."""
+    def show_name(self, name: str, about: str, files: Sequence[Path]) -> None:
+        """Start to show a pipeline, which is the first of its ``files``."""
         self.name.setText(name)
         self.about.setText(about)
         self.canvas.show_text("Reading the pipeline...")
+        self.text.show_files(files, files[0].parent)
 
     def clear(self) -> None:
         self._flow, self.states = None, {}

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from debussy.interface.gui.pages import editors
-from debussy.interface.gui.pages.editors import Editor
+from debussy.interface.gui.pages.files import editors
+from debussy.interface.gui.pages.files.editors import Editor
 
 
 @pytest.fixture

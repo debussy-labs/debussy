@@ -21,6 +21,7 @@ from PySide6.QtGui import (
     QNativeGestureEvent,
     QPalette,
     QPointingDevice,
+    QTextCursor,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -35,7 +36,7 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
-from debussy.application.browser import TextRows
+from debussy.application.browser import Database, TextRows
 from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
@@ -46,10 +47,13 @@ from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.drawing import flow
 from debussy.interface.gui.drawing.steps import Steps
 from debussy.interface.gui.forms import Field, Kind
-from debussy.interface.gui.pages import editors, opening
-from debussy.interface.gui.pages import file as file_page
 from debussy.interface.gui.pages.browser import RowsTable
 from debussy.interface.gui.pages.environment import EnvironmentPage
+from debussy.interface.gui.pages.files import editors, opening
+from debussy.interface.gui.pages.files import texts as file_texts
+from debussy.interface.gui.pages.files.page import FilePage
+from debussy.interface.gui.pages.files.panel import TextPanel
+from debussy.interface.gui.pages.files.texts import Texts
 from debussy.interface.gui.pages.home import SAMPLE
 from debussy.interface.gui.schedule.cron import Every
 from debussy.interface.gui.schedule.editor import ScheduleEditor
@@ -238,7 +242,7 @@ def test_the_side_bar_shows_the_files_of_the_project(shown, monkeypatch):
     composition = shown.project / "pipelines/sales/composition.yaml"
     shown.sidebar.choose(Place(PlaceKind.FILE, composition, composition))
     assert shown.pages.currentWidget() is shown.file
-    assert "composition_type: rdbms_ingestion" in shown.file.text.toPlainText()
+    assert "composition_type: rdbms_ingestion" in shown.file.text.editor.toPlainText()
     assert shown.work.name.text() == "sales"
     assert shown.work.about.text() == (
         "From a database · pipelines/sales/composition.yaml"
@@ -276,7 +280,7 @@ def test_open_a_file_in_the_editor_that_the_user_chooses(app, tmp_path, monkeypa
     known = [editors.Editor("Visual Studio Code", code)]
     for module in (opening, editors):
         monkeypatch.setattr(module, "installed_editors", lambda: list(known))
-    page = file_page.FilePage()
+    page = FilePage(TextPanel(Texts()))
     file = tmp_path / "a.yaml"
     file.write_text("a: 1")
     page.show_file(file, "a.yaml")
@@ -323,13 +327,15 @@ def test_open_a_file_in_the_editor_that_the_user_chooses(app, tmp_path, monkeypa
 
 
 def test_a_long_file_shows_its_start(app, tmp_path):
-    (tmp_path / "data.csv").write_text("x" * (file_page._MOST_TEXT + 1))
-    page = file_page.FilePage()
+    (tmp_path / "data.csv").write_text("x" * (file_texts._MOST_TEXT + 1))
+    page = FilePage(TextPanel(Texts()))
     page.show_file(tmp_path / "data.csv", "data.csv")
-    assert page.text.toPlainText().endswith("The file goes on: open it in an editor.")
+    assert page.text.editor.toPlainText().endswith(
+        "The file goes on: open it in an editor."
+    )
     (tmp_path / "shop.db").write_bytes(b"SQLite\0")
     page.show_file(tmp_path / "shop.db", "shop.db")
-    assert page.text.toPlainText() == "This file is not a text."
+    assert page.text.editor.toPlainText() == "This file is not a text."
 
 
 def test_the_buttons_of_the_first_page(shown, monkeypatch):
@@ -378,11 +384,11 @@ def test_change_the_environment(shown):
     assert path.read_text(encoding="utf-8") == before.replace("debussy_raw", "raw_data")
     assert shown.statusBar().currentMessage() == "The environment was saved"
     page.tabs.setCurrentWidget(page.text)
-    assert page.text.toPlainText() == path.read_text(encoding="utf-8")
+    assert page.text.editor.toPlainText() == path.read_text(encoding="utf-8")
 
 
 def test_an_environment_that_is_broken(app, tmp_path):
-    page = EnvironmentPage()
+    page = EnvironmentPage(TextPanel(Texts()))
     (tmp_path / "environment.yaml").write_text("a: [")
     page.show_environment(tmp_path / "environment.yaml")
     assert "not valid YAML" in page.problem.text()
@@ -453,7 +459,7 @@ def test_a_run_that_does_not_say_where_it_ran(shown, monkeypatch):
     shown.run_again(run)
     assert shown.told[-1][0] == "Where did it run?"
     assert shown.job is None
-    monkeypatch.setattr(shown, "_has_unsaved_model", lambda: True)
+    monkeypatch.setattr(shown, "_has_unsaved", lambda: True)
     shown.resume(run)
     assert shown.job is None
 
@@ -764,7 +770,7 @@ def test_change_a_model(shown, monkeypatch):
         QMessageBox, "question", lambda _, *text: asked.append(text) or answers.pop(0)
     )
     assert not shown.close()
-    assert "The model of vault/composition.yaml has changes" in asked[0][1]
+    assert "vault/composition.yaml has changes" in asked[0][1]
     page.save_button.click()
     wait(lambda: shown.job is None)
     assert "sat_person" in page.panel.tables.items_by_name
@@ -1232,3 +1238,80 @@ def test_the_log_is_of_the_pipeline_that_shows(shown, monkeypatch):
     shown.sidebar.choose(Place(PlaceKind.PIPELINE, first, first))
     wait(lambda: shown.job is None)
     assert "run finished" in shown.work.runs.log.text.toPlainText()
+
+
+def test_change_a_pipeline_in_yaml(shown, monkeypatch):
+    create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "shop_db"})
+    text = shown.work.text
+    shown.work.tabs.setCurrentWidget(text)
+    assert text.path == shown.pipeline
+    before = text.editor.toPlainText()
+    wrong = before.replace("schedule:", "scheduel:")
+    assert wrong != before
+    text.editor.setPlainText(wrong)
+    text.editor.document().setModified(True)
+
+    # A run, and closing the window, would not see what is not saved.
+    shown.told.clear()
+    shown.validate()
+    shown.run()
+    assert [title for title, _ in shown.told] == ["The text is not saved"] * 2
+    questions = []
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda _, *words: questions.append(words)
+    )
+    shown.close()
+    assert shown.isVisible()
+    assert "sales/composition.yaml has changes" in questions[0][1]
+
+    text.save()
+    assert not text.save_button.isEnabled()  # it is busy
+    wait(lambda: shown.job is None)
+    assert "unknown key 'scheduel'" in shown.work.problem.toPlainText()
+    text.editor.setPlainText(before.replace("sales", "sold"))
+    text.editor.document().setModified(True)
+    text.save()
+    wait(lambda: shown.job is None)
+    assert shown.plans[0]["dag_id"] == "sold"
+
+
+def test_change_the_text_of_the_environment_and_of_a_file(shown):
+    path = shown.project / "environment.yaml"
+    shown.sidebar.choose(Place(PlaceKind.ENVIRONMENT, path))
+    page = shown.environment
+    name = page.editors[("name",)].text()
+    editor = page.text.editor
+    editor.setPlainText(editor.toPlainText().replace(f"name: {name}", "name: mine"))
+    editor.document().setModified(True)
+    page.text.save()
+    assert page.editors[("name",)].text() == "mine"
+    assert shown.statusBar().currentMessage() == "The environment was saved"
+    readme = shown.project / "README.md"
+    shown.sidebar.choose(Place(PlaceKind.FILE, readme))
+    shown.file.text.editor.insertPlainText("Ours. ")
+    shown.file.text.save()
+    assert readme.read_text(encoding="utf-8").startswith("Ours. ")
+    assert shown.statusBar().currentMessage() == "README.md was saved"
+
+
+def test_the_columns_of_a_query_are_proposed(shown):
+    page = shown.data
+    shown.explore()
+    wait(lambda: shown.job is None)
+    page.databases.setCurrentText("shop_db")
+    page._changed()
+    wait(lambda: shown.job is None)
+    page.sql.setPlainText("SELECT * FROM orders o WHERE o.")
+    page.sql.moveCursor(QTextCursor.MoveOperation.End)
+    page.sql.setFocus()
+    page.sql.complete()
+    assert shown.job is None  # the window goes on
+    wait(lambda: page.names.columns)
+    assert page.names.columns["orders"][0] == ("id", "integer")
+    page.sql.complete()
+    assert page.sql.popup.isVisible()
+    page.sql.accept_word()
+    assert page.sql.toPlainText().endswith("o.id")
+    # The answer about another database is not of use.
+    page.show_columns(jobs.ReadColumns(Database("other"), ()), {"x": []})
+    assert "x" not in page.names.columns
