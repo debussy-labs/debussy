@@ -31,6 +31,7 @@ from debussy.interface.gui.dialogs import (
     RunDialog,
 )
 from debussy.interface.gui.forms import forms
+from debussy.interface.gui.pages.browser import BrowserPage
 from debussy.interface.gui.pages.environment import EnvironmentPage
 from debussy.interface.gui.pages.file import FilePage
 from debussy.interface.gui.pages.home import SAMPLE, HomePage, Progress, icon
@@ -91,6 +92,7 @@ class Window(QMainWindow):
                 lambda: self.set_connection(),
                 "Say how to reach a database. It is kept until you close the app",
             ),
+            ("Data", self.explore, "See the tables of a source or of the warehouse"),
         ):
             if name in ("New project", "New pipeline"):
                 bar.addSeparator()
@@ -153,7 +155,10 @@ class Window(QMainWindow):
             [self.actions_by_name[name] for name in ("Validate", "Run", "Cancel")]
         )
         self.pages = QStackedWidget()
-        for page in (self.home, self.environment, self.file, self.work):
+        self.data = BrowserPage()
+        self.data.asked.connect(self._explore)
+        self.data.stopped.connect(self.cancel)
+        for page in (self.home, self.environment, self.file, self.work, self.data):
             self.pages.addWidget(page)
         split = QSplitter()
         split.addWidget(left)
@@ -171,6 +176,7 @@ class Window(QMainWindow):
             "Open project": not busy,
             "New pipeline": self.project is not None and not busy,
             "Connections": not busy,
+            "Data": self.project is not None and not busy,
             SAMPLE: self.project is not None and not busy,
             "Validate": self.pipeline is not None and not busy,
             "Run": bool(self.plans) and not busy,
@@ -179,6 +185,7 @@ class Window(QMainWindow):
         for name, enabled in has.items():
             self.actions_by_name[name].setEnabled(enabled)
         self.home.enable(has)
+        self.data.set_busy(busy)
         self.sidebar.setEnabled(not busy)
 
     def say(self, text: str) -> None:
@@ -214,6 +221,7 @@ class Window(QMainWindow):
             return
         self._change_sample(folder)
         self.project = folder
+        self.data.reset()
         self.project_label.setText(folder.name)
         self.project_label.setToolTip(str(folder))
         self._list_files()
@@ -286,6 +294,8 @@ class Window(QMainWindow):
         ConnectionDialog(self.connections, name, self).exec()
         if self.pages.currentWidget() is self.home:
             self.show_home()
+        elif self.pages.currentWidget() is self.data:
+            self.data.show_databases(self.connections.names())
 
     def _change_sample(self, folder: Path) -> None:
         """Set the connection to the sample database of ``folder``, when it has one.
@@ -314,6 +324,23 @@ class Window(QMainWindow):
             f"“sample” as its source.\n\n{path}",
         )
 
+    # -- the data ---------------------------------------------------------
+    def explore(self) -> None:
+        """Show the databases of the project."""
+        self.pages.setCurrentWidget(self.data)
+        self.sidebar.setCurrentIndex(QModelIndex())
+        self.data.show_databases(self.connections.names())
+
+    def _explore(self, operation: jobs.ListTables | jobs.ReadRows) -> None:
+        job = self._job(operation)
+        for signal in (job.done, job.failed, job.cancelled):
+            signal.connect(lambda *_: self.say(""))
+        reads = isinstance(operation, jobs.ReadRows)
+        job.done.connect(self.data.show_rows if reads else self.data.show_tables)
+        job.failed.connect(lambda failure: self.data.show_problem(failure.message))
+        job.cancelled.connect(lambda: self.data.show_problem("It was cancelled"))
+        self._launch(job, "Reading the data...")
+
     # -- the pipeline -----------------------------------------------------
     def _show_none(self) -> None:
         self.pipeline = None
@@ -333,8 +360,22 @@ class Window(QMainWindow):
         )
         self._start(jobs.ReadPipeline(path), self._read, "Reading...")
 
-    def _start(self, operation: jobs.Operation, done, text: str) -> None:
+    def _job(self, operation: jobs.Operation) -> Job:
+        """The only job until it ends, which the window knows before its other slots."""
         job = Job(operation, self.project, self.connections.variables, self)
+        for signal in (job.done, job.failed, job.cancelled):
+            signal.connect(self._ended)
+        return job
+
+    def _launch(self, job: Job, text: str) -> None:
+        self.job = job
+        self.say(text)
+        self._enable()
+        job.start()
+
+    def _start(self, operation: jobs.Operation, done, text: str) -> None:
+        """Do something with the pipeline that is open."""
+        job = self._job(operation)
         job.logged.connect(self.work.log.appendPlainText)
         job.task.connect(self.work.show_task)
         for signal, slot in (
@@ -342,12 +383,8 @@ class Window(QMainWindow):
             (job.failed, self._failed),
             (job.cancelled, self._cancelled),
         ):
-            signal.connect(self._ended)
             signal.connect(slot)
-        self.job = job
-        self.say(text)
-        self._enable()
-        job.start()
+        self._launch(job, text)
 
     def _ended(self, *_) -> None:
         self.job = None

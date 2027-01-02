@@ -14,9 +14,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 pytest.importorskip("duckdb")
 
-from PySide6.QtCore import QPoint, QPointF, QProcess, QSettings, Qt, QTime
+from PySide6.QtCore import QEvent, QPoint, QPointF, QProcess, QSettings, Qt, QTime
 from PySide6.QtGui import (
     QDesktopServices,
+    QKeyEvent,
     QNativeGestureEvent,
     QPalette,
     QPointingDevice,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
+from debussy.application.browser import TextRows
 from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
@@ -43,6 +45,7 @@ from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.forms import Field, Kind
 from debussy.interface.gui.pages import editors, opening
 from debussy.interface.gui.pages import file as file_page
+from debussy.interface.gui.pages.browser import RowsTable
 from debussy.interface.gui.pages.canvas import Canvas
 from debussy.interface.gui.pages.environment import EnvironmentPage
 from debussy.interface.gui.pages.home import SAMPLE
@@ -55,6 +58,7 @@ from debussy.interface.gui.widgets import Choices, FieldWidget, Problem
 
 DAY = dt.date(2026, 1, 1)
 SECONDS = 90
+CONTROL = Qt.KeyboardModifier.ControlModifier
 
 
 @pytest.fixture(scope="module")
@@ -228,7 +232,8 @@ def test_the_side_bar_shows_the_files_of_the_project(shown, monkeypatch):
 
 def test_the_actions_on_a_pipeline_are_in_its_page(shown):
     assert [action.text() for action in shown.bar.actions() if action.text()] == [
-        *("Home", "New project", "Open project", "New pipeline", "Connections")
+        *("Home", "New project", "Open project", "New pipeline", "Connections"),
+        "Data",
     ]
     buttons = {button.text() for button in shown.work.findChildren(QToolButton)}
     assert {"Validate", "Run", "Cancel"} <= buttons
@@ -953,6 +958,78 @@ def test_a_pinch_zooms(canvas):
         )
         canvas.viewportEvent(event)
     assert size(canvas) == pytest.approx(before * 1.2)
+
+
+def test_explore_the_data(shown, monkeypatch, tmp_path):
+    shown.actions_by_name["Data"].trigger()
+    wait(lambda: shown.job is None)
+    page = shown.data
+    assert shown.pages.currentWidget() is page
+    assert "yet: run a pipeline" in page.tables_note.text()
+    assert page.schema.isHidden()
+    page.sql.setPlainText("SELECT 1")
+    page.run_button.click()
+    wait(lambda: shown.job is None)
+    assert "no data yet" in page.problem.text()
+    assert page.note.text() == ""
+
+    page.databases.setCurrentText("shop_db")
+    page.databases.activated.emit(1)
+    wait(lambda: shown.job is None)
+    assert not page.schema.isHidden()
+    names = [page.tables.item(row).text() for row in range(page.tables.count())]
+    assert names == ["customers", "orders"]
+    page.filter.setText("ord")
+    assert page.tables.item(0).isHidden()
+    assert page.tables_note.text() == "1 of 2 tables"
+    page.filter.clear()
+
+    page.sql.setPlainText("mine")
+    page.tables.itemClicked.emit(page.tables.item(0))
+    assert page.sql.toPlainText() == "SELECT *\nFROM customers"
+    page.tables.itemDoubleClicked.emit(page.tables.item(0))
+    assert page.stop_button.isEnabled()
+    page.run()  # one at a time
+    wait(lambda: shown.job is None)
+    assert page.note.text() == "1 row"
+    assert page.rows.horizontalHeaderItem(1).text() == "name"
+    assert page.rows.item(0, 1).text() == "ana"
+    page.sql.undo()
+    assert page.sql.toPlainText() == "mine"
+
+    # A new connection is there, and the chosen one stays.
+    shown.connections.set("another", {"type": "sqlite", "path": "x.db"})
+    monkeypatch.setattr(dialogs.ConnectionDialog, "exec", lambda _: 1)
+    shown.set_connection()
+    assert page.databases.currentText() == "shop_db"
+    assert page.databases.count() == 3
+    shown.show_home()
+    shown.explore()  # nothing to read again
+    assert shown.job is None
+
+    page.run()
+    page.stop_button.click()
+    wait(lambda: shown.job is None)
+    assert page.problem.text() in {
+        "It was cancelled",
+        "Write one query, which starts with SELECT or WITH",
+    }
+    shown.open_project(shown.project)
+    assert page.databases.count() == 0
+
+
+def test_copy_the_rows(app):
+    table = RowsTable()
+    table.show_rows(TextRows(["a", "b"], [["x\ty", None], ["2", "z"]], False))
+    table.selectAll()
+    event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_C, CONTROL)
+    table.keyPressEvent(event)
+    assert app.clipboard().text() == "x y\tNULL\n2\tz"
+    table.setCurrentCell(0, 0)
+    table.keyPressEvent(
+        QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier(0))
+    )
+    assert table.currentRow() == 1
 
 
 def test_the_command_opens_a_project(shown, monkeypatch):

@@ -16,6 +16,7 @@ JDBC = (
 )
 JDBC_ARTIFACT = "com.mysql:mysql-connector-j"
 READ_ONLY_SESSION = "SET TRANSACTION READ ONLY"
+LIMIT_ROWS = "SET SESSION SQL_SELECT_LIMIT = {limit}"
 
 
 def upsert_statement(table, columns: list[str], source=None):

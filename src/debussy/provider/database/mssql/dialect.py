@@ -26,6 +26,7 @@ JDBC = (
 JDBC_ARTIFACT = "com.microsoft.sqlserver:mssql-jdbc"
 #: SQL Server has no read-only session: grant the user only ``SELECT``.
 READ_ONLY_SESSION = None
+LIMIT_ROWS = "SET ROWCOUNT {limit}"
 #: A ``DATETIME`` reads a plain text as the login's language orders the day and the month.
 TIMESTAMP_LITERAL = "CAST('{value}' AS DATETIME2)"
 

@@ -15,6 +15,7 @@ the ``nocloud`` extra: ``pip install "debussy[nocloud]"``.
 """
 
 from debussy.provider.cloud.nocloud import default_warehouse_path, warehouse_path
+from debussy.provider.cloud.nocloud.duckdb.browse import read, tables
 from debussy.provider.cloud.nocloud.duckdb.connection import (
     attached_catalog,
     connect,
@@ -36,7 +37,9 @@ __all__ = [
     "extract",
     "load",
     "query",
+    "read",
     "schema_exists",
+    "tables",
     "update_table",
 ]
 
