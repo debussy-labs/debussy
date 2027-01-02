@@ -66,9 +66,11 @@ def add_parser(commands, add_environment_arguments) -> None:
         help="create a pipeline in the project, from the source's tables, another "
         "pipeline, a template or the tables you name",
         description="Create pipelines/<id>/ in the project. An rdbms_ingestion is "
-        "written from the tables of the source database, with their table definitions; "
+        "written from the tables of the source database, with their table definitions, "
+        "and a bigquery_ingestion from BigQuery tables and queries; "
         "a sql_transformation from the raw tables of an ingestion, and from your SQL; "
         "a data_vault and a dimensional_model from the keys of an ingestion's source; "
+        "a dbt_transformation from a dbt project; "
         "a reverse ETL from a template, to review; and synthetic_to_rdbms from the "
         "tables you name.",
     )
@@ -121,6 +123,28 @@ def add_parser(commands, add_environment_arguments) -> None:
         "from each of its raw tables. A data_vault and a dimensional_model take it too, "
         "once for each ingestion, and read the keys of its source",
     )
+    dbt = pipeline.add_argument_group(
+        "dbt_transformation",
+        "One project needs no --movement: its name is the project's.",
+    )
+    for option, metavar, text in (
+        ("--dbt-project", "DIR", "the folder with the project's dbt_project.yml"),
+        (
+            "--profiles-dir",
+            "DIR",
+            "the folder with profiles.yml (default: the project's, when it is there, "
+            "else dbt's own)",
+        ),
+        ("--target", "NAME", "the target of the profile (default: the profile's)"),
+        ("--select", "MODELS", "the models to run (default: all)"),
+    ):
+        dbt.add_argument(
+            option,
+            action=_MovementOption,
+            metavar=metavar,
+            default=argparse.SUPPRESS,
+            help=text,
+        )
     model = pipeline.add_argument_group("dimensional_model")
     model.add_argument(
         "--from-vault",
@@ -132,6 +156,8 @@ def add_parser(commands, add_environment_arguments) -> None:
     reverse = pipeline.add_argument_group(
         "reverse ETL, and the other types with a --movement",
         "synthetic_to_rdbms takes --movement, --destination-type and --connection; "
+        "bigquery_ingestion takes --movement, --query, --query-file, --table, "
+        "--connection and --columns, to not read them from BigQuery; "
         "sql_transformation takes --movement, --query, --query-file and "
         "--destination. The options after a --movement are of that one, and the ones before the first "
         "are of all.",
