@@ -82,12 +82,12 @@ class Diagram:
 
 
 # -- of a pipeline --------------------------------------------------------
-_MODELS = {"data_vault": ConfigDataVault, "dimensional_model": ConfigDimensionalModel}
+MODELS = {"data_vault": ConfigDataVault, "dimensional_model": ConfigDimensionalModel}
 
 
 def pipeline_diagram(path: Path, environment_file: str | None = None) -> Diagram | None:
     """The tables of the model of the pipeline in ``path``, or ``None`` without one."""
-    config = _MODELS.get(composition_type_of(path) or "")
+    config = MODELS.get(composition_type_of(path) or "")
     if config is None:
         return None
     return model_diagram(

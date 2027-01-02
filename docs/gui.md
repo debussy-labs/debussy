@@ -41,17 +41,31 @@ debussy-gui
 
    What the form does not have, such as the tables to copy or the key of a table, is asked next, with what the source says as the proposal. **Accept this and the rest** takes the proposals for the questions that follow.
 4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in another app. The first time, it asks in which one: an editor that it finds on your machine, or another app. The arrow of the button changes the choice. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`, and **File** shows its text.
-5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. When the environment is in a cloud, it asks if this run uses DuckDB and local folders in its place. The wheel and the buttons in its corner zoom and move over it, and **Fit** shows it all again. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest, of this pipeline only. A data vault and a star schema also have **Model**, the diagram of the tables that they write: hubs, links and satellites, or dimensions and facts. A click on a table marks its lines, and a drag moves it, until the pipeline opens again. **Cancel** stops the run.
+5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. When the environment is in a cloud, it asks if this run uses DuckDB and local folders in its place. The wheel and the buttons in its corner zoom and move over it, and **Fit** shows it all again. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest, of this pipeline only. A data vault and a star schema also have **Model**, the diagram of the tables that they write: hubs, links and satellites, or dimensions and facts. A click on a table marks its lines and opens its form, and a drag moves it, until the pipeline opens again. See [Change a model](#change-a-model). **Cancel** stops the run.
 6. **Data** shows the tables of the warehouse, or of a connection, and the first 500 rows of a query. A click on a table writes its query, and two clicks run it. It only reads: a query is one `SELECT`, in a read-only session. SQL Server has no such session, so grant its user only `SELECT`. On BigQuery, which charges by the bytes that a query reads, one that reads more than 10 GB does not run. **Diagram** draws the tables of a connection, with their columns, their primary keys (PK) and the foreign keys (FK) that the database declares. It has 60 tables at most: write a part of their names in **Find a table** to draw some of them.
 
 Each operation runs in a process of its own, so the window does not freeze.
 
 **Theme**, at the right of the bar, shows the app with light or dark colors, or with the ones of the system, as it starts. The app keeps your choice.
 
+## Change a model
+
+The tab **Model** of a data vault and of a star schema also changes them, with no YAML to write:
+
+- **A click on a table** opens its form at the right: its source, its keys, its columns and, in a star schema, the dimensions and the links to follow. **Apply** draws the model again.
+- **Add** has a new hub, link, satellite, reference table, dimension, fact or source. With no table chosen, the sources are at the right.
+- **A line from the dot of a table to another one** relates them: two hubs get a link, a link gets one more hub, a fact gets a dimension, and a satellite gets a reference table for the column with its key.
+- **Remove** takes a table out, with what has no meaning without it, and says what went out. Another name changes everywhere.
+- **Undo** and **Redo** go over the changes, and **Save** writes them to the file of the pipeline.
+
+The model is checked at each change, and one that Debussy cannot build stays out, with the reason. The YAML stays the source of truth: **Save** writes only what changed, and the comments, the order and the other keys stay. It refuses to write over a file that another program changed since the app read it. **Validate** and **Run** use the file, so they ask you to save first.
+
+A column of a dimension or of a fact comes from `table.column`, from the first that is not null of several ones (`crm.name, sales.name`), or from SQL (`sales.price * sales.quantity`).
+
 ## What it does not do yet
 
 - Change the type of the platform or of the warehouse, or add a section to the environment: edit `environment.yaml`.
-- Change a pipeline that exists: edit its YAML, which the app then shows ([#289](https://github.com/debussy-labs/debussy/issues/289)).
+- Change a pipeline of another type, or what a model has besides its tables, such as its schedule: edit its YAML, which the app then shows ([#289](https://github.com/debussy-labs/debussy/issues/289)).
 - Show the files before they are written ([#288](https://github.com/debussy-labs/debussy/issues/288)).
 - Create the buckets and the schemas of a cloud: use `debussy env create`.
 - Installers that bring their own Python ([#293](https://github.com/debussy-labs/debussy/issues/293)).

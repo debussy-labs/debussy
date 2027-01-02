@@ -255,7 +255,7 @@ def _over_vault(request: Request, given: str) -> list[str]:
     dims = {key: {"key": key, **_said(vault, key, f"{key}_id")} for key in dimensions}
     found, notes = {}, {}
     for key in facts:
-        through, note = _through(vault, key, dimensions)
+        through, note = links_to(vault, key, dimensions)
         found[key] = {
             "key": key,
             "through": through,
@@ -287,7 +287,7 @@ def _said(vault: DataVault, key: str, taken: str) -> dict:
     }
 
 
-def _through(
+def links_to(
     vault: DataVault, start: str, wanted: Iterable[str]
 ) -> tuple[list[str], list[str]]:
     """The links from ``start`` to the keys that are ``wanted``, the nearest first.

@@ -155,6 +155,7 @@ class Window(QMainWindow):
         self.work = PipelinePage(
             [self.actions_by_name[name] for name in ("Validate", "Run", "Cancel")]
         )
+        self.work.model.saved.connect(self._model_saved)
         self.pages = QStackedWidget()
         self.data = BrowserPage()
         self.data.asked.connect(self._explore)
@@ -196,6 +197,10 @@ class Window(QMainWindow):
     def inform(self, title: str, text: str) -> None:
         """Something to read before going on."""
         QMessageBox.information(self, title, text)
+
+    def confirm(self, title: str, text: str) -> bool:
+        found = QMessageBox.question(self, title, text)
+        return found is QMessageBox.StandardButton.Yes
 
     def warn(self, title: str, text: str) -> None:
         QMessageBox.warning(self, title, text)
@@ -419,8 +424,24 @@ class Window(QMainWindow):
         self.say("")
         self._enable()
 
+    def _model_saved(self) -> None:
+        """Draw the steps of the new tables."""
+        if self.pipeline is not None:
+            self._start(jobs.ReadPipeline(self.pipeline), self._read, "Reading...")
+
+    def _has_unsaved_model(self) -> bool:
+        """Whether the model has changes, which a run would not see."""
+        if self.pipeline not in self.work.model.unsaved():
+            return False
+        self.warn(
+            "The model is not saved",
+            "The pipeline still has the model of its file. Save the changes of the "
+            "model, or undo them, and try again.",
+        )
+        return True
+
     def validate(self) -> None:
-        if self.pipeline is None:
+        if self.pipeline is None or self._has_unsaved_model():
             return
         self._start(jobs.ReadPipeline(self.pipeline), self._validated, "Validating...")
 
@@ -436,6 +457,8 @@ class Window(QMainWindow):
             self.say(f"Valid: its {count} tasks can run on this machine")
 
     def run(self) -> None:
+        if self._has_unsaved_model():
+            return
         start = next((plan["start_date"] for plan in self.plans), None)
         first = start or dt.datetime.now(dt.UTC) - dt.timedelta(days=1)
         environment = self.pipeline and find_environment_file(self.pipeline)
@@ -470,7 +493,14 @@ class Window(QMainWindow):
             self.say("The run succeeded")
 
     def closeEvent(self, event) -> None:
-        """Stop the run that the window started."""
+        """Stop the run that the window started, unless a model is not saved."""
+        unsaved = [f"{p.parent.name}/{p.name}" for p in self.work.model.unsaved()]
+        if unsaved and not self.confirm(
+            "Close without saving?",
+            f"The model of {', '.join(unsaved)} has changes that are not saved.",
+        ):
+            event.ignore()
+            return
         if self.job is not None:
             self.job.cancel()
         super().closeEvent(event)

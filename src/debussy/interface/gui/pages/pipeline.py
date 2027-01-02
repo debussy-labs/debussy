@@ -15,10 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from debussy.application.modeling.diagram import Diagram
+from debussy.application.modeling.draft import Draft
 from debussy.interface.gui.drawing.flow import Flow, flow
 from debussy.interface.gui.drawing.steps import SAYS, Steps
-from debussy.interface.gui.pages.model import DiagramPanel
+from debussy.interface.gui.pages.modeler import ModelPage
 from debussy.interface.gui.widgets import small_text, title_label
 
 _COLUMNS = ("Movement", "Step", "State", "Seconds", "Error")
@@ -59,7 +59,7 @@ class PipelinePage(QWidget):
             self.tasks.setColumnWidth(position, width)
         self.log = QPlainTextEdit(readOnly=True)
         self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.model = DiagramPanel()
+        self.model = ModelPage()
         self.tabs = QTabWidget()
         for widget, title in (
             (self.canvas, "Flow"),
@@ -99,11 +99,11 @@ class PipelinePage(QWidget):
         self._list_tasks()
         self._draw()
 
-    def show_model(self, model: Diagram | None) -> None:
+    def show_model(self, model: Draft | None) -> None:
         """Draw the tables that the pipeline writes, when it declares a model."""
         self.tabs.setTabVisible(self.tabs.indexOf(self.model), model is not None)
         if model is not None:
-            self.model.show_diagram(model)
+            self.model.show_draft(model)
 
     def show_problem(self, text: str) -> None:
         self.log.appendPlainText(text)

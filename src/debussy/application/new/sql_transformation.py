@@ -148,9 +148,13 @@ def _defaults(request: Request) -> dict:
 # -- the ingestion --------------------------------------------------------
 def ingestions(request: Request) -> dict[str, Path]:
     """The ingestions of the project, by their names."""
+    return ingestions_in(request.pipelines)
+
+
+def ingestions_in(folder: Path) -> dict[str, Path]:
     return {
         path.parent.name if path.name == PIPELINE_FILE else path.stem: path
-        for path in sorted(request.pipelines.rglob("*"))
+        for path in sorted(folder.rglob("*"))
         if composition_type_of(path) in _INGESTIONS
     }
 
@@ -182,7 +186,12 @@ def find_ingestion(given: str, found: dict[str, Path]) -> Path:
 
 
 def raw_tables(request: Request, path: Path) -> list[RawTable]:
-    config, _ = load_yaml_pipeline(path, request.environment_file)
+    return read_raw_tables(path, request.environment_file)
+
+
+def read_raw_tables(path: Path, environment_file: Path) -> list[RawTable]:
+    """The raw tables that the ingestion ``path`` writes."""
+    config, _ = load_yaml_pipeline(path, environment_file)
     if not isinstance(config, ConfigDataIngestionBase):
         raise ApplicationError(f"{path} is not an ingestion")
     tables = []

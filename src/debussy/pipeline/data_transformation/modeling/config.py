@@ -68,14 +68,21 @@ class _ConfigModel(ConfigSqlTransformation):
             raise ValueError(f"{composition_config_file_path}: {error}") from None
 
     @classmethod
-    def read_model(cls, path: Path, env_file_path) -> SqlWriter:
-        """The model of the pipeline in ``path``, in what writes the SQL of its tables."""
-        return cls._read(path, env_file_path)[2]
+    def read_model(
+        cls, path: Path, env_file_path, text: str | None = None
+    ) -> SqlWriter:
+        """The model of the pipeline in ``path``, in what writes the SQL of its tables.
+
+        ``text`` is read in place of the file, when it is not saved yet.
+        """
+        return cls._read(path, env_file_path, text)[2]
 
     @classmethod
-    def _read(cls, path: Path, env_file_path) -> tuple[dict, str, SqlWriter]:
+    def _read(
+        cls, path: Path, env_file_path, text: str | None = None
+    ) -> tuple[dict, str, SqlWriter]:
         """The fields of the pipeline, how its tables' names begin, and its model."""
-        config, _ = load_yaml(path, env_file_path, cls.yaml_shape)
+        config, _ = load_yaml(path, env_file_path, cls.yaml_shape, text)
         try:
             declaration.fields(config, "The pipeline", (), (*_SHARED, *cls._keys()))
             model = {key: config.pop(key, None) for key in cls._keys()}

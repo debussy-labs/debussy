@@ -697,8 +697,39 @@ def test_try_debussy_with_the_sample_database(shown, monkeypatch):
         assert shown.statusBar().currentMessage() == "The run succeeded"
         has_model = shown.work.tabs.isTabVisible(1)
         assert has_model is (name == "star")
-    drawn = shown.work.model.tables.items_by_name
+    drawn = shown.work.model.panel.tables.items_by_name
     assert {name.partition("_")[0] for name in drawn} == {"dim", "fact"}
+
+
+def test_change_a_model(shown, monkeypatch):
+    create(shown, monkeypatch, "rdbms_ingestion", "shop", {"source": "shop_db"})
+    create(shown, monkeypatch, "data_vault", "vault", {"from_pipeline": ("shop",)})
+    page = shown.work.model
+    page.panel.tables.choose("sat_customer")
+    page.form.name.setText("person")
+    page.form.apply_button.click()
+    for action in (shown.validate, shown.run):
+        action()
+        assert shown.told.pop()[0] == "The model is not saved"
+        assert shown.job is None
+
+    answers = [QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes]
+    asked = []
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda _, *text: asked.append(text) or answers.pop(0)
+    )
+    assert not shown.close()
+    assert "The model of vault/composition.yaml has changes" in asked[0][1]
+    page.save_button.click()
+    wait(lambda: shown.job is None)
+    assert "sat_person" in page.panel.tables.items_by_name
+    assert page.undo_button.isEnabled()
+    shown.validate()
+    wait(lambda: shown.job is None)
+    assert "person" in page.draft.path.read_text(encoding="utf-8")
+    page.undo()
+    assert shown.close()  # the answer is yes
+    page.redo()
 
 
 def test_the_diagram_of_a_source(shown):

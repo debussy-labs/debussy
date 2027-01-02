@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem
 
@@ -15,6 +15,8 @@ _LEAST_WIDTH, _MOST_WIDTH = 150, 320
 #: The room for PK or FK, before the name of a column.
 _MARK = 24
 _FOOT = 7
+#: The dot that a new line begins at, and how near to it a click is on it.
+_DOT, _NEAR = 5, 11
 #: Role -> the color of its tables, with light colors and with dark ones.
 _LIGHT = {
     Role.TABLE: "#dfe5ec",
@@ -75,6 +77,8 @@ class _Table(QGraphicsItem):
             ),
             default=0.0,
         )
+        if self._view.can_relate:
+            title += 2 * _DOT + 6
         width = max(title, widest) + 2 * _PAD + 2
         return min(max(width, _LEAST_WIDTH), _MOST_WIDTH)
 
@@ -93,6 +97,10 @@ class _Table(QGraphicsItem):
         if column.lower() in names:
             y = _HEADER + 4 + (names.index(column.lower()) + 0.5) * _ROW
         return self.pos() + QPointF(self.width if right else 0, y)
+
+    @property
+    def dot(self) -> QPointF:
+        return QPointF(self.width - _PAD - _DOT, _HEADER / 2)
 
     @property
     def first_key(self) -> str:
@@ -116,10 +124,16 @@ class _Table(QGraphicsItem):
         painter.setPen(line)
         painter.drawPath(path)
         inside = self.width - 2 * _PAD
+        if self._view.can_relate:
+            painter.setBrush(QColor(colors.panel))
+            painter.drawEllipse(self.dot, _DOT, _DOT)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            inside -= 2 * _DOT + 4
         self._write(painter, self._title, colors.text, (_PAD, 4, inside, 18))
         painter.setFont(self._small)
         painter.setPen(QColor(colors.muted))
         painter.drawText(QRectF(_PAD, 21, inside, 15), 0, str(self.table.role))
+        inside = self.width - 2 * _PAD
         for at, column in enumerate(self.columns):
             self._paint_column(painter, column, _HEADER + 4 + at * _ROW, inside)
 
@@ -212,16 +226,26 @@ class Tables(View):
 
     #: The name of the table that the user chose, or nothing.
     selected = Signal(str)
+    #: The user drew a line from a table to another one.
+    related = Signal(str, str)
 
     # Here, since Qt calls ``draw_again`` while it makes the widget.
     diagram = Diagram(())
     only_keys = False
+    #: Whether the user can draw lines, from the dot of a table.
+    can_relate = False
 
     def __init__(self) -> None:
         super().__init__()
         self.items_by_name: dict[str, _Table] = {}
         self._lines: list[_Line] = []
         self.chosen = ""
+        #: Whether the user moved a table, which then stays there.
+        self.is_arranged = False
+        #: Where the tables were drawn.
+        self._drawn: dict[str, QPointF] = {}
+        self._from: _Table | None = None
+        self._new_line: QGraphicsPathItem | None = None
         self.scene().selectionChanged.connect(self._selection)
 
     def color_of(self, role: Role) -> QColor:
@@ -229,9 +253,9 @@ class Tables(View):
 
     def draw_again(self) -> None:
         if self.diagram.tables:
-            self.draw(self.diagram, self._places())
+            self.draw(self.diagram, self.places())
 
-    def _places(self) -> dict[str, QPointF]:
+    def places(self) -> dict[str, QPointF]:
         return {name: item.pos() for name, item in self.items_by_name.items()}
 
     def show_columns(self, only_keys: bool) -> None:
@@ -245,6 +269,7 @@ class Tables(View):
     ) -> None:
         """Draw ``diagram``, with the tables in the ``places`` that they had."""
         chosen = self.chosen
+        self.is_arranged = self.is_arranged and places is not None
         self.items_by_name, self._lines = {}, []
         self.diagram = diagram
         self.start(is_new=places is None)
@@ -259,6 +284,7 @@ class Tables(View):
             line = _Line(self, relation)
             self._lines.append(line)
             self.scene().addItem(line)
+        self._drawn = self.places()
         self.choose(chosen)
         self.fit()
 
@@ -281,3 +307,40 @@ class Tables(View):
         for line in self._lines:
             if item.table.name in (line.relation.start, line.relation.end):
                 line.update_path()
+
+    # -- a new line -------------------------------------------------------
+    def _table_at(self, place: QPoint) -> _Table | None:
+        return next((i for i in self.items(place) if isinstance(i, _Table)), None)
+
+    def mousePressEvent(self, event) -> None:
+        place = event.position().toPoint()
+        table = self._table_at(place) if self.can_relate else None
+        if table and event.button() is Qt.MouseButton.LeftButton:
+            away = table.mapFromScene(self.mapToScene(place)) - table.dot
+            if away.manhattanLength() <= _NEAR:
+                self._from = table
+                color = self.palette().highlight().color()
+                self._new_line = self.scene().addPath(QPainterPath(), QPen(color, 2))
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._from is None or self._new_line is None:
+            super().mouseMoveEvent(event)
+            return
+        path = QPainterPath(self._from.pos() + self._from.dot)
+        path.lineTo(self.mapToScene(event.position().toPoint()))
+        self._new_line.setPath(path)
+
+    def mouseReleaseEvent(self, event) -> None:
+        start, self._from = self._from, None
+        if start is None:
+            super().mouseReleaseEvent(event)
+            self.is_arranged = self.is_arranged or self.places() != self._drawn
+            return
+        if self._new_line is not None:
+            self.scene().removeItem(self._new_line)
+            self._new_line = None
+        end = self._table_at(event.position().toPoint())
+        if end is not None and end is not start:
+            self.related.emit(start.table.name, end.table.name)

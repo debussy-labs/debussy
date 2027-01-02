@@ -21,11 +21,8 @@ from debussy.application.errors import (
     RequestError,
     error_message,
 )
-from debussy.application.modeling.diagram import (
-    Diagram,
-    pipeline_diagram,
-    source_diagram,
-)
+from debussy.application.modeling.diagram import Diagram, source_diagram
+from debussy.application.modeling.draft import Draft, read_draft
 from debussy.application.new.dialog import ConnectionNotSet, UnsetConnection
 from debussy.application.new.pipeline import NewPipeline, create_pipeline
 from debussy.application.new.project import create_project
@@ -141,13 +138,13 @@ class Reading:
 
     #: Its plans, as data.
     plans: list[dict]
-    #: The tables that it writes, when it declares a model.
-    model: Diagram | None = None
+    #: The model that it declares, when it does.
+    model: Draft | None = None
 
 
 @dataclass(frozen=True)
 class ReadPipeline:
-    """Build the plans of a pipeline, and the diagram of its model."""
+    """Build the plans of a pipeline, and read its model."""
 
     pipeline: Path
 
@@ -156,7 +153,7 @@ class ReadPipeline:
             {**plan_to_dict(plan), "start_date": plan.dag_kwargs.get("start_date")}
             for plan in build_plans(str(self.pipeline), None)
         ]
-        return Reading(plans, pipeline_diagram(self.pipeline))
+        return Reading(plans, read_draft(self.pipeline))
 
 
 @dataclass(frozen=True)

@@ -27,6 +27,7 @@ QT_ONLY = {
     *(GUI_DIR / f"{name}.py" for name in ("app", "dialogs", "process", "settings")),
     *(GUI_DIR / f"{name}.py" for name in ("sidebar", "theme", "widgets", "window")),
     *(GUI_DIR / f"pages/{name}.py" for name in ("browser", "environment", "model")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("columns", "modeler", "parts")),
     *(GUI_DIR / f"pages/{name}.py" for name in ("file", "home", "opening", "pipeline")),
     GUI_DIR / "schedule/editor.py",
     *(GUI_DIR / f"drawing/{name}.py" for name in ("steps", "tables", "view")),

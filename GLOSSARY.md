@@ -177,6 +177,10 @@ A star schema: facts, such as sales, that point to dimensions, such as customers
 
 The tables of a [data vault](#data-vault), of a [dimensional model](#dimensional-model) or of a source database, with their columns and the lines between their keys (`debussy.application.modeling.diagram`). An [interface](#interface) draws it.
 
+### Draft
+
+The text of a `data_vault` or `dimensional_model` pipeline while an [interface](#interface) changes it (`debussy.application.modeling.draft`). Each change gives another draft, whose model is valid, and the file changes only when one is saved.
+
 ### Raw vault
 
 The raw layer's files: every extraction kept as Parquet, partitioned by the run, so the history can be reloaded.
