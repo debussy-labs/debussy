@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from debussy.application.errors import ApplicationError
+from debussy.application.new.headers import headers
 from tests.test_cli_new import (  # noqa: F401
     WAREHOUSE,
     composition,
@@ -343,3 +344,119 @@ def test_no_ingestion_and_no_key(project, monkeypatch, capsys):  # noqa: F811
     assert "No table has a key of one column" in capsys.readouterr().err
     assert _new("vault", "data_vault")[0] != 0
     assert "at least one table needs keys" in capsys.readouterr().err
+
+
+#: An order is the header of its items. Its payments name it too, as details of it.
+ORDERS = """
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE customer_addresses (id INTEGER PRIMARY KEY, street TEXT,
+  customer_id INTEGER REFERENCES customers);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT, ordered_at TIMESTAMP,
+  customer_id INTEGER REFERENCES customers);
+CREATE TABLE order_items (id INTEGER PRIMARY KEY, quantity INTEGER, order_status TEXT,
+  order_id INTEGER REFERENCES orders);
+CREATE TABLE order_payments (id INTEGER PRIMARY KEY, amount INTEGER,
+  order_id INTEGER REFERENCES orders, item_id INTEGER REFERENCES order_items);
+INSERT INTO customers VALUES (1, 'ana');
+INSERT INTO orders VALUES (7, 'paid', '2026-01-01 08:00:00', 1);
+INSERT INTO order_items VALUES (1, 2, 'sent', 7), (2, 3, 'sent', 7);
+"""
+NOTE = "# The columns of the order repeat in each of its rows: do not add them up."
+
+
+@pytest.fixture
+def orders(project, monkeypatch):  # noqa: F811
+    _ingest(project, monkeypatch, "store", ORDERS)
+    return project
+
+
+def test_the_header_of_a_fact_is_a_degenerate_dimension(orders):
+    pytest.importorskip("duckdb")
+    code, out = _new("star", "dimensional_model", "--from-pipeline", "store")
+    assert code == 0, out
+    star = composition(orders, "star")
+    assert set(star["dimensions"]) == {"customer"}
+    assert star["facts"]["order_item"] == {
+        "from": "order_items",
+        "dimensions": ["customer"],
+        "columns": {
+            "order_id": "order_items.order_id",
+            "quantity": "order_items.quantity",
+            "order_status": "order_items.order_status",
+            "order_order_status": "orders.status",
+            "ordered_at": "orders.ordered_at",
+        },
+    }
+    assert NOTE in _text(orders, "star")
+    # It reaches the order in two ways, so it has only the key.
+    payment = star["facts"]["order_payment"]
+    assert payment["columns"] == {
+        "order_id": "order_payments.order_id",
+        "amount": "order_payments.amount",
+    }
+    for name in ("store", "star"):
+        _run(name)
+    assert _rows(
+        "SELECT quantity, order_id, customer_id, order_order_status "
+        "FROM debussy_refined.fact_order_item ORDER BY 1"
+    ) == [(2, 7, 1, "paid"), (3, 7, 1, "paid")]
+
+
+def test_the_header_of_a_fact_over_a_vault(orders):
+    assert _new("vault", "data_vault", "--from-pipeline", "store")[0] == 0
+    code, out = _new("star", "dimensional_model", "--from-vault", "vault")
+    assert code == 0, out
+    star = composition(orders, "star")
+    assert "order" not in star["dimensions"]
+    (payment,) = [f for name, f in star["facts"].items() if name == "order_payment"]
+    assert payment["keys"] == ["order"]
+    assert payment["columns"]["order_status"] == "order.status"
+    assert NOTE in _text(orders, "star")
+
+
+def test_the_user_wants_a_dimension_of_the_header(orders):
+    answers = ["order_item", "customer,order"]
+    options = ("--from-vault", "vault")
+    assert _new("vault", "data_vault", "--from-pipeline", "store")[0] == 0
+    code, out = _new("star", "dimensional_model", *options, answers=answers)
+    assert code == 0, out
+    star = composition(orders, "star")
+    assert star["facts"]["order_item"]["dimensions"] == ["customer", "order"]
+    assert "keys" not in star["facts"]["order_item"]
+    answers = ["store", "order_items", "customers,orders"]
+    code, out = _new("tables", "dimensional_model", answers=answers)
+    assert code == 0, out
+    star = composition(orders, "tables")
+    assert star["facts"]["order_item"]["dimensions"] == ["customer", "order"]
+    assert NOTE not in _text(orders, "tables")
+
+
+def test_a_header_that_is_a_fact_too(orders):
+    answers = ["store", "orders,order_items", "customers"]
+    code, out = _new("tables", "dimensional_model", answers=answers)
+    assert code == 0, out
+    item = composition(orders, "tables")["facts"]["order_item"]
+    assert set(item["columns"]) == {"order_id", "quantity", "order_status"}
+
+
+@pytest.mark.parametrize(
+    ("references", "found"),
+    [
+        ({"order_item": ["order"], "order": ["customer"]}, {"order_item": "order"}),
+        ({"order_item": ["order"], "order": []}, {}),
+        # A dimension, whom the orders refer to.
+        (
+            {
+                "customer_address": ["customer"],
+                "customer": ["city"],
+                "order": ["customer"],
+            },
+            {},
+        ),
+        ({"payment": ["rental"], "rental": ["customer"]}, {}),
+        ({"invoiceline": ["invoice"], "invoice": ["invoice", "client"]},
+         {"invoiceline": "invoice"}),
+    ],
+)  # fmt: skip
+def test_what_is_a_header(references, found):
+    assert headers(references) == found
