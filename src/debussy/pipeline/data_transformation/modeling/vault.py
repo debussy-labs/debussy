@@ -70,7 +70,7 @@ class Link:
 
 @dataclass(frozen=True)
 class Satellite:
-    """What a source says of a key, or of the keys of a link, with its history.
+    """What a source says of a key, or of the keys of ``link``, with its history.
 
     ``references`` has the columns that are the key of a reference table -> its name.
     """
@@ -80,6 +80,7 @@ class Satellite:
     keys: tuple[str, ...]
     columns: Mapping[str, str]
     references: Mapping[str, str]
+    link: str | None = None
 
 
 @dataclass(frozen=True)
@@ -295,7 +296,8 @@ def _satellite(
     taken = (*ADDED, *map(key_column, keys))
     columns = _columns(values["columns"], source, taken, f"{where}.columns")
     references = _references(values, columns, codes, where)
-    return Satellite(name, source, keys, columns, references)
+    link = values.get("link")
+    return Satellite(name, source, keys, columns, references, link)
 
 
 def _references(

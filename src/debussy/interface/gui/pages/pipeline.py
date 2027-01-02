@@ -15,8 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from debussy.interface.gui.flow import Flow, flow
-from debussy.interface.gui.pages.canvas import SAYS, Canvas
+from debussy.application.modeling.diagram import Diagram
+from debussy.interface.gui.drawing.flow import Flow, flow
+from debussy.interface.gui.drawing.steps import SAYS, Steps
+from debussy.interface.gui.pages.model import DiagramPanel
 from debussy.interface.gui.widgets import small_text, title_label
 
 _COLUMNS = ("Movement", "Step", "State", "Seconds", "Error")
@@ -46,7 +48,7 @@ class PipelinePage(QWidget):
             button = QToolButton()
             button.setDefaultAction(action)
             header.addWidget(button)
-        self.canvas = Canvas()
+        self.canvas = Steps()
         self.tasks = QTableWidget(0, len(_COLUMNS))
         self.tasks.setHorizontalHeaderLabels(list(_COLUMNS))
         self.tasks.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -57,13 +59,16 @@ class PipelinePage(QWidget):
             self.tasks.setColumnWidth(position, width)
         self.log = QPlainTextEdit(readOnly=True)
         self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.model = DiagramPanel()
         self.tabs = QTabWidget()
         for widget, title in (
             (self.canvas, "Flow"),
+            (self.model, "Model"),
             (self.tasks, "Steps"),
             (self.log, "Log"),
         ):
             self.tabs.addTab(widget, title)
+        self.show_model(None)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(header)
@@ -80,6 +85,7 @@ class PipelinePage(QWidget):
 
     def clear(self) -> None:
         self._flow, self.states = None, {}
+        self.show_model(None)
         self.tasks.setRowCount(0)
 
     def show_plans(self, plans: Sequence[dict]) -> None:
@@ -92,6 +98,12 @@ class PipelinePage(QWidget):
         self._flow = Flow(lanes, arrows)
         self._list_tasks()
         self._draw()
+
+    def show_model(self, model: Diagram | None) -> None:
+        """Draw the tables that the pipeline writes, when it declares a model."""
+        self.tabs.setTabVisible(self.tabs.indexOf(self.model), model is not None)
+        if model is not None:
+            self.model.show_diagram(model)
 
     def show_problem(self, text: str) -> None:
         self.log.appendPlainText(text)

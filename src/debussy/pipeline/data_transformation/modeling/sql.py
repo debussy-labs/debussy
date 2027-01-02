@@ -5,6 +5,7 @@ between them.
 """
 
 import re
+from abc import abstractmethod
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -34,6 +35,10 @@ class SqlWriter:
 
     raw: str
     quote: str
+
+    @abstractmethod
+    def tables(self) -> dict[str, str]:
+        """The name of each table of the model -> its ``SELECT``."""
 
     def name(self, name: str) -> str:
         quote = self.quote

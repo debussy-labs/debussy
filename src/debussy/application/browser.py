@@ -53,7 +53,7 @@ def list_tables(database: Database, environment_file: str | None = None) -> list
                 connection_id=environment.warehouse_connection_id,
             )
         )
-    with _source(database) as source:
+    with open_database(database) as source:
         schema = database.schema or None
         prefix = f"{source.quote(schema)}." if schema else ""
         return [f"{prefix}{source.quote(table)}" for table in source.tables(schema)]
@@ -70,7 +70,7 @@ def read_rows(
     if not is_select(sql):
         raise ApplicationError("Write one query, which starts with SELECT or WITH")
     if database.connection:
-        with _source(database) as source:
+        with open_database(database) as source:
             found: Rows = source.read(sql, limit)
     else:
         environment, warehouse = _warehouse(environment_file, "read")
@@ -107,7 +107,8 @@ def _ask(work: Callable[[], Any]) -> Any:
 
 
 @contextmanager
-def _source(database: Database) -> Generator[Source]:
+def open_database(database: Database) -> Generator[Source]:
+    """The source that the connection of ``database`` goes to, open."""
     settings = resolve_connection(database.connection)
     kind = settings.get("type")
     if not kind:

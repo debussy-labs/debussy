@@ -16,16 +16,23 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from debussy.application.browser import MOST_ROWS, Database, TextRows
-from debussy.interface.gui.jobs import ListTables, ReadRows
+from debussy.application.modeling.diagram import Diagram
+from debussy.interface.gui.jobs import DrawSource, ListTables, ReadRows
+from debussy.interface.gui.pages.model import DiagramPanel
 from debussy.interface.gui.widgets import Problem, plain_text, small_text, title_label
 
 _WAREHOUSE = "The warehouse of the project"
 _WIDEST = 320
+_NOT_A_SOURCE = (
+    "The diagram shows the keys that a source declares: choose a connection.\n"
+    "The one of a data vault or of a star schema is in its pipeline, in Model."
+)
 
 
 class RowsTable(QTableWidget):
@@ -71,7 +78,8 @@ class RowsTable(QTableWidget):
 class BrowserPage(QWidget):
     """Chooses a database, lists its tables, and shows the first rows of a query."""
 
-    #: The operation to do. The answer comes in ``show_tables`` or ``show_rows``.
+    #: The operation to do. The answer comes in ``show_tables``, ``show_rows`` or
+    #: ``show_diagram``.
     asked = Signal(object)
     #: Stop the query.
     stopped = Signal()
@@ -95,7 +103,11 @@ class BrowserPage(QWidget):
         header.addStretch()
         split = QSplitter()
         split.addWidget(self._tables_part())
-        split.addWidget(self._query_part())
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._query_part(), "Query")
+        self.tabs.addTab(self._diagram_part(), "Diagram")
+        self.tabs.currentChanged.connect(self._draw_once)
+        split.addWidget(self.tabs)
         split.setStretchFactor(1, 1)
         split.setSizes([260, 680])
         layout = QVBoxLayout(self)
@@ -159,6 +171,37 @@ class BrowserPage(QWidget):
         part.setSizes([180, 420])
         return part
 
+    def _diagram_part(self) -> QWidget:
+        self.diagram = DiagramPanel()
+        #: Whether the diagram is the one of the database that is chosen.
+        self._is_drawn = False
+        self.draw_button = QPushButton("Draw the tables")
+        self.draw_button.setToolTip(
+            "The ones in the list: write in “Find a table” to draw only some"
+        )
+        self.draw_button.clicked.connect(self.draw)
+        self.diagram.header.addWidget(self.draw_button)
+        return self.diagram
+
+    def _draw_once(self, *_) -> None:
+        """Draw the source when its diagram shows for the first time."""
+        shows = self.tabs.currentWidget() is self.diagram
+        if shows and not self._is_drawn and self.draw_button.isEnabled():
+            self.draw()
+
+    def draw(self) -> None:
+        if not self.database.connection:
+            self.diagram.show_text(_NOT_A_SOURCE)
+            return
+        self._is_drawn = True
+        self.diagram.show_text("Reading the tables and their keys...")
+        self.asked.emit(DrawSource(self.database, self.filter.text().strip()))
+
+    def show_diagram(self, diagram: Diagram) -> None:
+        self.diagram.show_diagram(
+            diagram, "The database declares no foreign key between these tables"
+        )
+
     def show_databases(self, connections: Sequence[str]) -> None:
         """Offer the warehouse and the ``connections``, and keep the chosen one."""
         names = [_WAREHOUSE, *connections]
@@ -182,6 +225,8 @@ class BrowserPage(QWidget):
         self.tables.clear()
         self.rows.setRowCount(0)
         self.rows.setColumnCount(0)
+        self._is_drawn = False
+        self.diagram.show_text("")
         for label in (self.note, self.tables_note, self.problem):
             label.setText("")
 
@@ -208,6 +253,7 @@ class BrowserPage(QWidget):
         self.tables.clear()
         self.tables.addItems(names)
         self._filter()
+        self._draw_once()
 
     def _filter(self, *_) -> None:
         wanted, shown = self.filter.text().strip().lower(), 0
@@ -254,9 +300,13 @@ class BrowserPage(QWidget):
             if label.text().endswith("..."):
                 label.setText("")
         self.problem.say(text)
+        if self.tabs.currentWidget() is self.diagram:
+            self._is_drawn = False
+            self.diagram.show_text(text)
 
     def set_busy(self, busy: bool) -> None:
         for widget in (self.databases, self.schema, self.refresh_button, self.tables):
             widget.setEnabled(not busy)
+        self.draw_button.setEnabled(not busy)
         self.run_button.setEnabled(not busy)
         self.stop_button.setEnabled(busy)
