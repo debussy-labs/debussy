@@ -25,6 +25,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -174,8 +175,15 @@ def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     wait(lambda: shown.job is None)
     assert "Valid: its 16 tasks" in shown.statusBar().currentMessage()
 
-    monkeypatch.setattr(dialogs.RunDialog, "exec", lambda dialog: True)
+    offers = []
+
+    def accept(dialog):
+        offers.append(bool(dialog.findChildren(QCheckBox)))
+        return True
+
+    monkeypatch.setattr(dialogs.RunDialog, "exec", accept)
     shown.run()
+    assert offers == [False]  # this environment has no cloud to leave out
     assert not shown.actions_by_name["Run"].isEnabled()
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "The run succeeded"
@@ -190,6 +198,11 @@ def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     shown.run_day(DAY)
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "The run succeeded"
+
+
+def test_a_run_may_leave_the_cloud_out(app):
+    dialog = dialogs.RunDialog(DAY, in_cloud=True)
+    assert dialog.findChildren(QCheckBox)[0].isEnabled()
 
 
 def texts(shown):

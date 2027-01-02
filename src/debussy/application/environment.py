@@ -105,6 +105,20 @@ def write_environment(path: Path, environment: dict) -> None:
     ConfigEnvironment.load_from_file(str(path))
 
 
+def uses_cloud(path: Path) -> bool:
+    """Whether the environment file ``path`` has a platform: a cloud with the buckets.
+
+    Every warehouse but the one of this machine needs one. A file that cannot be read
+    counts as one that has it.
+    """
+    try:
+        values = yaml.safe_load(_read(path))
+        environment = ConfigEnvironment.load_from_dict(values, source=str(path))
+    except (OSError, ValueError, yaml.YAMLError):
+        return True
+    return environment.platform is not None
+
+
 #: Where a value is in the file: the keys that lead to it, and the positions in a list.
 SettingPath = tuple[str | int, ...]
 _STRING = "tag:yaml.org,2002:str"

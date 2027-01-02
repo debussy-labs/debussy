@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from debussy.application.environment import find_environment_file, uses_cloud
 from debussy.application.runs import RunRequest
 from debussy.application.sample import create_sample_database
 from debussy.core.local import DEFAULT_LOCAL_HOME, ENVIRONMENT_FILE_NAMES
@@ -429,7 +430,12 @@ class Window(QMainWindow):
     def run(self) -> None:
         start = next((plan["start_date"] for plan in self.plans), None)
         first = start or dt.datetime.now(dt.UTC) - dt.timedelta(days=1)
-        dialog = RunDialog(dt.date(first.year, first.month, first.day), self)
+        environment = self.pipeline and find_environment_file(self.pipeline)
+        dialog = RunDialog(
+            dt.date(first.year, first.month, first.day),
+            in_cloud=environment is None or uses_cloud(environment),
+            parent=self,
+        )
         if dialog.exec():
             self.run_day(dialog.date, dialog.local)
 
