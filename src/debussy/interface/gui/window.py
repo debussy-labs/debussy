@@ -4,7 +4,7 @@ import datetime as dt
 from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, QSize
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtGui import QAction, QFontDatabase
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from debussy.application.runs import RunRequest
-from debussy.core.local import ENVIRONMENT_FILE_NAMES
+from debussy.application.sample import create_sample_database
+from debussy.core.local import DEFAULT_LOCAL_HOME, ENVIRONMENT_FILE_NAMES
 from debussy.interface.gui import jobs
 from debussy.interface.gui.canvas import STATES, Canvas
 from debussy.interface.gui.connections import Connections
@@ -34,6 +35,7 @@ from debussy.interface.gui.dialogs import (
 from debussy.interface.gui.flow import Flow, flow
 from debussy.interface.gui.forms import forms
 from debussy.interface.gui.pages import (
+    SAMPLE,
     EnvironmentPage,
     FilePage,
     HomePage,
@@ -105,6 +107,10 @@ class Window(QMainWindow):
             action = bar.addAction(name, slot)
             action.setToolTip(tip)
             self.actions_by_name[name] = action
+        # Only the first page has it.
+        sample = QAction(SAMPLE, self)
+        sample.triggered.connect(self.use_sample)
+        self.actions_by_name[SAMPLE] = sample
 
     def _add_parts(self) -> None:
         left = QWidget()
@@ -158,6 +164,7 @@ class Window(QMainWindow):
             "Open project": not busy,
             "New pipeline": self.project is not None and not busy,
             "Connections": not busy,
+            SAMPLE: self.project is not None and not busy,
             "Validate": self.pipeline is not None and not busy,
             "Run": bool(self.plans) and not busy,
             "Cancel": busy,
@@ -271,6 +278,21 @@ class Window(QMainWindow):
         ConnectionDialog(self.connections, name, self).exec()
         if self.pages.currentWidget() is self.home:
             self.show_home()
+
+    def use_sample(self) -> None:
+        """Create a database to try Debussy with, and set the connection to it."""
+        # With the other data of local runs, which git ignores.
+        path = self._opened() / DEFAULT_LOCAL_HOME / "data/sources/sample.db"
+        if not path.exists():
+            create_sample_database(path)
+        self.connections.set("sample", {"type": "sqlite", "path": str(path)})
+        self.show_home()
+        self.inform(
+            "The sample database is ready",
+            "It has the customers, products and orders of a shop, and the connection "
+            "“sample” goes to it.\n\nNow create a pipeline “From a database”, with "
+            f"“sample” as its source.\n\n{path}",
+        )
 
     # -- the pipeline -----------------------------------------------------
     def _show_none(self) -> None:

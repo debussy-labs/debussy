@@ -19,10 +19,10 @@ debussy-gui
 
 ## What it does
 
-**Home** has these steps too, with a mark on the ones that are done.
+**Home** has these steps too, with a mark on the ones that are done. To try Debussy with no database of your own, **Sample database** there creates a small shop in the project, with orders for each day from a month ago to a month from now, and sets the connection `sample` to it.
 
 1. **New project** creates a project folder: on this machine with no cloud, or on Google Cloud, AWS or Azure. **Open project** opens one that exists, also one made with `debussy new project`.
-2. **Connections** sets the connection to a database. The app keeps it in memory until you close it, and never writes it to a file ([ADR-0016](adr/0016-secrets-never-in-files-credentials-staged-per-run.md)). Each type of database proposes its port. It also finds the connections in the variables of the system, `DEBUSSY__CONNECTION__<ID>`.
+2. **Connections** sets the connection to a database. The app keeps it in memory until you close it, and never writes it to a file ([ADR-0016](adr/0016-secrets-never-in-files-credentials-staged-per-run.md)). Each type of database proposes its port. For SQLite, it can create the file, empty or with sample data. It also finds the connections in the variables of the system, `DEBUSSY__CONNECTION__<ID>`.
 3. **New pipeline** has a form for each type of pipeline that [`debussy new pipeline`](local.md#debussy-new-pipeline-id) writes:
 
 | In the app | Type |

@@ -118,6 +118,9 @@ class _Step:
     actions: tuple[str, ...]
 
 
+#: The action that creates a database to try Debussy with.
+SAMPLE = "Sample database"
+
 _STEPS = (
     _Step(
         "Create a project",
@@ -128,8 +131,9 @@ _STEPS = (
     _Step(
         "Set the connection to your database",
         "What Debussy reads or writes: a SQLite file, MySQL, PostgreSQL, SQL Server... "
-        "It stays in memory, and no file gets the password.",
-        ("Connections",),
+        "It stays in memory, and no file gets the password. To try Debussy, use the "
+        "sample one.",
+        (SAMPLE, "Connections"),
     ),
     _Step(
         "Create a pipeline",
@@ -199,7 +203,8 @@ class HomePage(QWidget):
         words.addWidget(note)
         row.addLayout(words, stretch=1)
         for name in step.actions:
-            button = QPushButton(f"{name}...")
+            # The others open a window.
+            button = QPushButton(name if name == SAMPLE else f"{name}...")
             button.clicked.connect(lambda _=False, name=name: self.asked.emit(name))
             row.addWidget(button)
             self.buttons[name] = button
@@ -274,6 +279,8 @@ class FilePage(QWidget):
             text = file.read(_MOST_TEXT + 1)
         if len(text) > _MOST_TEXT:
             text = f"{text[:_MOST_TEXT]}\n\n... The file goes on: open it in an editor."
+        if "\0" in text:
+            text = "This file is not a text."
         self.text.setPlainText(text)
 
 

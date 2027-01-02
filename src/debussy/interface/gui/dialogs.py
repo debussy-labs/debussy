@@ -2,6 +2,8 @@
 
 import datetime as dt
 import json
+import re
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
@@ -13,6 +15,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -28,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from debussy.application.errors import ApplicationError
+from debussy.application.sample import create_sample_database
 from debussy.core.config.environment.scaffold import provider_scaffolds
 from debussy.interface.gui import jobs
 from debussy.interface.gui.connections import SETTINGS, Connections
@@ -151,7 +155,7 @@ class ConnectionDialog(QDialog):
         super().__init__(parent)
         self._connections = connections
         self.setWindowTitle("Connection")
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(580)
         layout = QVBoxLayout(self)
         layout.addWidget(
             _wrapped(
@@ -175,10 +179,24 @@ class ConnectionDialog(QDialog):
         self._proposed = ""
         for key, editor in self.settings.items():
             form.addRow(key.capitalize(), editor)
-        browse = QPushButton("Browse...", autoDefault=False)
-        browse.clicked.connect(self._browse)
+        self.file_buttons = {}
+        row = QHBoxLayout()
+        for text, tip, slot in (
+            ("Browse...", "Choose the file of a database", self._browse),
+            ("New, empty...", "For a pipeline to write in", self._create_empty),
+            (
+                "New, with sample data...",
+                "The customers, products and orders of a shop, to try Debussy",
+                self._create_sample,
+            ),
+        ):
+            button = QPushButton(text, autoDefault=False)
+            button.setToolTip(tip)
+            button.clicked.connect(slot)
+            row.addWidget(button)
+            self.file_buttons[text] = button
         self._browse_row = form.rowCount()
-        form.addRow("", browse)
+        form.addRow("", row)
         self._form = form
         self.others = QPlainTextEdit(placeholderText='{"schema": "sales"}')
         self.others.setMaximumHeight(60)
@@ -222,14 +240,43 @@ class ConnectionDialog(QDialog):
         self.adjustSize()
 
     def _browse(self) -> None:
-        # A file that does not exist yet is a new database.
-        path, _ = QFileDialog.getSaveFileName(
+        path, _ = QFileDialog.getOpenFileName(self, "The file of the database")
+        if path:
+            self._use_file(Path(path))
+
+    def _use_file(self, path: Path) -> None:
+        """Fill the path, and a name for the connection when it has none."""
+        self.settings["path"].setText(str(path))
+        if not self.name.currentText().strip():
+            self.name.setCurrentText(re.sub(r"\W+", "_", path.stem).lower())
+
+    def _create_empty(self) -> None:
+        # An empty file is a SQLite database without tables.
+        self._create(lambda path: path.touch(exist_ok=False))
+
+    def _create_sample(self) -> None:
+        self._create(create_sample_database)
+
+    def _create(self, create: Callable[[Path], None]) -> None:
+        """Ask for a file that does not exist, and ``create`` a database in it."""
+        found, _ = QFileDialog.getSaveFileName(
             self,
-            "The file of the database",
+            "The file of the new database",
+            str(Path.home() / "sample.db"),
             options=QFileDialog.Option.DontConfirmOverwrite,
         )
-        if path:
-            self.settings["path"].setText(path)
+        if not found:
+            return
+        path = Path(found)
+        try:
+            create(path)
+        except FileExistsError:
+            self.problem.say(f"{path} exists: give another name to the database")
+        except (ApplicationError, OSError) as error:
+            self.problem.say(str(error))
+        else:
+            self.problem.say("")
+            self._use_file(path)
 
     def _set(self) -> None:
         settings = {"type": self.type.currentText().strip()}

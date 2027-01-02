@@ -206,6 +206,9 @@ def test_a_long_file_shows_its_start(app, tmp_path):
     page = pages.FilePage()
     page.show_file(tmp_path / "data.csv", "data.csv")
     assert page.text.toPlainText().endswith("The file goes on: open it in an editor.")
+    (tmp_path / "shop.db").write_bytes(b"SQLite\0")
+    page.show_file(tmp_path / "shop.db", "shop.db")
+    assert page.text.toPlainText() == "This file is not a text."
 
 
 def test_the_buttons_of_the_first_page(shown, monkeypatch):
@@ -474,9 +477,10 @@ def test_a_new_connection_is_a_sqlite_file(app, monkeypatch):
         return dialog._form.isRowVisible(dialog.settings[name])
 
     assert (shows("path"), shows("host")) == (True, False)
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_, **__: ("a.db", ""))
-    dialog._browse()
-    assert dialog.settings["path"].text() == "a.db"
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: ("My shop.db", ""))
+    dialog.file_buttons["Browse..."].click()
+    assert dialog.settings["path"].text() == "My shop.db"
+    assert dialog.name.currentText() == "my_shop"
 
     # Each type proposes its port, until the user writes another.
     for kind, port in (("mysql", "3306"), ("postgresql", "5432"), ("mssql", "1433")):
@@ -490,6 +494,56 @@ def test_a_new_connection_is_a_sqlite_file(app, monkeypatch):
     dialog.name.setCurrentText("crm")
     dialog._set()
     assert dialog._connections.settings("crm") == {"type": "mysql", "port": 5433}
+
+
+def test_create_the_file_of_a_connection(app, monkeypatch, tmp_path):
+    dialog = dialogs.ConnectionDialog(Connections())
+    chosen = []
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *_, **__: (str(chosen[-1]), "")
+    )
+    empty, sample = dialog.file_buttons["New, empty..."], tmp_path / "sample.db"
+    chosen.append("")
+    empty.click()
+    assert dialog.settings["path"].text() == ""
+    chosen.append(tmp_path / "empty.db")
+    empty.click()
+    assert chosen[-1].read_bytes() == b""
+    assert dialog.name.currentText() == "empty"
+
+    # What exists is not touched.
+    for button in dialog.file_buttons.values():
+        if button.text() != "Browse...":
+            button.click()
+            assert "give another name" in dialog.problem.text()
+    chosen.append(sample)
+    dialog.file_buttons["New, with sample data..."].click()
+    assert dialog.problem.text() == ""
+    assert dialog.settings["path"].text() == str(sample)
+    with closing(sqlite3.connect(sample)) as connection:
+        assert connection.execute("SELECT count(*) FROM customers").fetchone() == (8,)
+
+
+def test_try_debussy_with_the_sample_database(shown, monkeypatch):
+    shown.home.buttons[pages.SAMPLE].click()
+    shown.home.buttons[pages.SAMPLE].click()  # it is there already
+    assert shown.told[-1][0] == "The sample database is ready"
+    assert shown.home.marks[1].text() == "✓"
+    assert "README.md" in texts(shown)
+    assert not any("sample" in text for text in texts(shown))
+
+    create(shown, monkeypatch, "rdbms_ingestion", "shop", {"source": "sample"})
+    create(
+        shown, monkeypatch, "dimensional_model", "star", {"from_pipeline": ("shop",)}
+    )
+    today = dt.datetime.now(dt.UTC).date()
+    for name in ("shop", "star"):
+        path = shown.project / f"pipelines/{name}/composition.yaml"
+        shown.sidebar.choose(Place(PlaceKind.PIPELINE, path, path))
+        wait(lambda: shown.job is None)
+        shown.run_day(today)
+        wait(lambda: shown.job is None)
+        assert shown.statusBar().currentMessage() == "The run succeeded"
 
 
 def test_the_parts_of_a_schedule_write_its_expression(app):
