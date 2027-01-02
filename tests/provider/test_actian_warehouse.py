@@ -11,6 +11,7 @@ import pytest
 
 from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.contracts.rows import Rows
+from debussy.core.contracts.types import NativeColumn
 from debussy.provider.platform.actian.data_platform import comments, warehouse
 from debussy.provider.platform.actian.data_platform import sql as db
 
@@ -834,6 +835,24 @@ def test_the_tables_have_the_names_of_the_datasets(
     names = ["raw__film", "sales__total__day", "mine", db.PARTITIONING_TABLE]
     database.answer = lambda statement, parameters: ([(name,) for name in names], -1)
     assert warehouse.tables("my-db", ["debussy_raw", "sales"]) == expected
+
+
+def test_the_columns_of_the_tables(database, monkeypatch):
+    monkeypatch.setattr(db, "owner", lambda connection_id: "ana")
+    asked = []
+
+    def describe(connection, query):
+        asked.append(query)
+        return [NativeColumn("id", "INTEGER")]
+
+    monkeypatch.setattr(warehouse, "describe", describe)
+    found = warehouse.columns(["debussy_raw.film", '"ana"."mine"'])
+    column = [("id", "integer")]
+    assert found == {"debussy_raw.film": column, '"ana"."mine"': column}
+    assert asked == [
+        'SELECT * FROM "ana"."raw__film"',
+        'SELECT * FROM "ana"."mine"',
+    ]
 
 
 def test_the_first_rows_of_a_query(database, monkeypatch):

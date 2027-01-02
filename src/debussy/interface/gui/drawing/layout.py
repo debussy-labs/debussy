@@ -50,13 +50,23 @@ def _ranks(diagram: Diagram) -> dict[str, float]:
     """The column of each table, which the kind of model decides."""
     roles = {table.name: table.role for table in diagram.tables}
     if Role.HUB in roles.values():
-        return _vault_ranks(diagram, roles)
+        # A warehouse can have both models: the star goes on the right of the vault.
+        ranks = _vault_ranks(diagram, roles)
+        right = max(ranks.values()) + 2
+        star = _star_ranks(roles)
+        return ranks | {name: right + rank for name, rank in star.items()}
     if Role.FACT in roles.values():
-        # The facts in the middle, and the dimensions on both sides.
-        dimensions = [name for name, role in roles.items() if role is Role.DIMENSION]
-        sides = {name: (-1, 1)[at % 2] for at, name in enumerate(dimensions)}
-        return {name: sides.get(name, 0) for name in roles}
+        return dict.fromkeys(roles, 0) | _star_ranks(roles)
     return _depths(roles, diagram)
+
+
+def _star_ranks(roles: Mapping[str, Role]) -> dict[str, float]:
+    """The facts in the middle, and the dimensions on both sides."""
+    dimensions = [name for name, role in roles.items() if role is Role.DIMENSION]
+    ranks: dict[str, float] = {
+        name: (-1, 1)[at % 2] for at, name in enumerate(dimensions)
+    }
+    return ranks | {name: 0 for name, role in roles.items() if role is Role.FACT}
 
 
 def _vault_ranks(diagram: Diagram, roles: Mapping[str, Role]) -> dict[str, float]:

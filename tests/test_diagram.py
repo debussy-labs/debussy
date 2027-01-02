@@ -216,3 +216,20 @@ def test_the_tables_do_not_cover_each_other():
             assert apart or one[3] <= other[1] or other[3] <= one[1]
     assert places["e"][0] < places["b"][0]
     assert place(Diagram(()), {}) == {}
+
+
+def test_a_star_goes_beside_the_vault():
+    """In the diagram of a warehouse, which has the tables of both."""
+    roles = {
+        "hub_a": Role.HUB,
+        "sat_a": Role.SATELLITE,
+        "dim_a": Role.DIMENSION,
+        "dim_b": Role.DIMENSION,
+        "fact_c": Role.FACT,
+    }
+    tables = tuple(DiagramTable(name, role, ()) for name, role in roles.items())
+    pairs = [("sat_a", "hub_a"), ("fact_c", "dim_a"), ("fact_c", "dim_b")]
+    relations = tuple(Relation(start, "x", end) for start, end in pairs)
+    places = place(Diagram(tables, relations), dict.fromkeys(roles, (100.0, 50.0)))
+    in_order = sorted(roles, key=lambda name: places[name][0])
+    assert in_order == ["hub_a", "sat_a", "dim_a", "fact_c", "dim_b"]

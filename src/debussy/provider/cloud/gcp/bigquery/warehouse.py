@@ -10,6 +10,7 @@ from it; the functions below run it locally with the client libraries
 """
 
 import logging
+from collections.abc import Iterable
 
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse
@@ -357,6 +358,20 @@ def tables(
             continue
         found += [f"`{catalog}.{schema}.{name}`" for name in sorted(names)]
     return found
+
+
+def columns(
+    tables: Iterable[str], connection_id: str | None = None
+) -> dict[str, list[tuple[str, str]]]:
+    """The names and the ISO types of the columns of each of ``tables``."""
+    client = bigquery.bigquery_client(connection_id)
+    return {
+        table: [
+            (column.name, iso_type(column.to_api_repr()).lower())
+            for column in client.get_table(table.strip("`")).schema
+        ]
+        for table in tables
+    }
 
 
 def read(query: str, limit: int, connection_id: str | None = None) -> Rows:

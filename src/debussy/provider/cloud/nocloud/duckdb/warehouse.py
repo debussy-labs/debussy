@@ -15,7 +15,7 @@ the ``nocloud`` extra: ``pip install "debussy[nocloud]"``.
 """
 
 from debussy.provider.cloud.nocloud import default_warehouse_path, warehouse_path
-from debussy.provider.cloud.nocloud.duckdb.browse import read, tables
+from debussy.provider.cloud.nocloud.duckdb.browse import columns, read, tables
 from debussy.provider.cloud.nocloud.duckdb.connection import (
     attached_catalog,
     connect,
@@ -31,6 +31,7 @@ from debussy.provider.cloud.nocloud.duckdb.types import column_type
 __all__ = [
     "attached_catalog",
     "column_type",
+    "columns",
     "connect",
     "create_schema",
     "create_table",

@@ -78,6 +78,11 @@ class _ConfigModel(ConfigSqlTransformation):
         return cls._read(path, env_file_path, text)[2]
 
     @classmethod
+    def read_named_model(cls, path: Path, env_file_path) -> tuple[str, SqlWriter]:
+        """How the names of the tables of the pipeline begin, and its model."""
+        return cls._read(path, env_file_path)[1:]
+
+    @classmethod
     def _read(
         cls, path: Path, env_file_path, text: str | None = None
     ) -> tuple[dict, str, SqlWriter]:

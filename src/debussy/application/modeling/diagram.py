@@ -1,7 +1,7 @@
 """The diagram of a model, as data: its tables, their columns and the lines between them.
 
 A pipeline that declares a model gives the tables that it writes, and a source the ones
-that it has, with the keys that the database declares.
+that it has, with the keys that the database declares. The warehouse is in ``warehouse``.
 """
 
 from collections.abc import Iterable, Mapping
@@ -30,7 +30,7 @@ from debussy.pipeline.data_transformation.modeling.vault import (
 )
 from debussy.pipeline.data_transformation.modeling.vault_sql import VaultSql
 
-#: The most tables of a source in one diagram: each one is asked to the database.
+#: The most tables of a database in one diagram: each one is asked to the database.
 MOST_TABLES = 60
 
 
@@ -62,6 +62,8 @@ class DiagramTable:
     name: str
     role: Role
     columns: tuple[Column, ...]
+    #: Of a table of the warehouse.
+    dataset: str = ""
 
 
 @dataclass(frozen=True)

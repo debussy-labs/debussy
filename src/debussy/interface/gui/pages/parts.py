@@ -355,7 +355,11 @@ class PartForm(QWidget):
                 "dimensions", "Dimensions", list(self._draft.section("dimensions"))
             )
             if vault:
-                self._checks("keys", "Other keys to have", list(vault.hubs))
+                self._checks(
+                    "keys",
+                    "Degenerate dimensions: their key, and no table",
+                    list(vault.hubs),
+                )
             where = self.where = QLineEdit(str(self._item.get("where") or ""))
             where.setPlaceholderText("orders.status <> 'cancelled'")
             self._form.addRow("Only the rows where", where)

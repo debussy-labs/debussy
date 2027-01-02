@@ -29,9 +29,10 @@ from debussy.interface.gui.widgets import Problem, plain_text, small_text, title
 
 _WAREHOUSE = "The warehouse of the project"
 _WIDEST = 320
-_NOT_A_SOURCE = (
-    "The diagram shows the keys that a source declares: choose a connection.\n"
-    "The one of a data vault or of a star schema is in its pipeline, in Model."
+_NO_LINES = "The database declares no foreign key between these tables"
+_NO_MODEL = (
+    "A warehouse declares no key: the lines are the ones of the data vaults and of the "
+    "star schemas of the project"
 )
 
 
@@ -184,22 +185,19 @@ class BrowserPage(QWidget):
         return self.diagram
 
     def _draw_once(self, *_) -> None:
-        """Draw the source when its diagram shows for the first time."""
+        """Draw the database when its diagram shows for the first time."""
         shows = self.tabs.currentWidget() is self.diagram
         if shows and not self._is_drawn and self.draw_button.isEnabled():
             self.draw()
 
     def draw(self) -> None:
-        if not self.database.connection:
-            self.diagram.show_text(_NOT_A_SOURCE)
-            return
         self._is_drawn = True
         self.diagram.show_text("Reading the tables and their keys...")
         self.asked.emit(DrawSource(self.database, self.filter.text().strip()))
 
     def show_diagram(self, diagram: Diagram) -> None:
         self.diagram.show_diagram(
-            diagram, "The database declares no foreign key between these tables"
+            diagram, _NO_LINES if self.database.connection else _NO_MODEL
         )
 
     def show_databases(self, connections: Sequence[str]) -> None:
