@@ -1,17 +1,17 @@
-"""The ``debussy`` command: validate, plan and run pipelines locally.
+"""The ``debussy`` command: start a project, then plan, validate and run its pipelines.
 
-    debussy validate pipelines/sales.yaml [--json]
-    debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot|sql]
-    debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
-    debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
-    debussy run pipelines/sales.yaml --local
-    debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
+    debussy init [environment.yaml] [--no-input] [--set project=my-project]
+    debussy env check [--json] | debussy env create [--yes]
     debussy new project shop [--no-input] [--set platform=none]
     debussy new pipeline shop_orders [--source shop_db] [--tables orders,items]
     debussy schema generate pipelines/shop_orders/composition.yaml
     debussy schema check pipelines/shop_orders/composition.yaml [--strict] [--json]
-    debussy init [environment.yaml] [--no-input] [--set project=my-project]
-    debussy env check [--json] | debussy env create [--yes]
+    debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot|sql]
+    debussy validate pipelines/sales.yaml [--json]
+    debussy run pipelines/sales.yaml --logical-date 2026-11-26 --param table=film
+    debussy run pipelines/sales.yaml --resume .debussy/local/runs/sales/<run id>.json
+    debussy run pipelines/sales.yaml --local
+    debussy run pipelines/sales.yaml --storage-root lake --warehouse dw.duckdb
 
 A pipeline is a YAML file with a ``composition_type`` key, or a pipeline
 defined in Python, given as ``path/to/file.py:name`` or ``package.module:name``
@@ -136,6 +136,7 @@ def make_parser() -> argparse.ArgumentParser:
         version=f"debussy {__version__}",
         help="show the version and exit",
     )
+    # The help shows them in this order, the one of the work on a project.
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     init = commands.add_parser(
@@ -180,6 +181,9 @@ def make_parser() -> argparse.ArgumentParser:
             )
         else:
             add_json_argument(action)
+
+    new.add_parser(commands, add_environment_arguments)
+    schema.add_parser(commands)
 
     plan = commands.add_parser(
         "plan",
@@ -306,20 +310,18 @@ def make_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "-q", "--quiet", action="store_true", help="log only warnings and errors"
     )
-    new.add_parser(commands, add_environment_arguments)
-    schema.add_parser(commands)
     migrate.add_parser(commands)
     return parser
 
 
 COMMANDS = {
-    "validate": cmd_validate,
-    "plan": cmd_plan,
-    "run": cmd_run,
     "init": cmd_init,
     "env": cmd_env,
     "new": new.cmd_new,
     "schema": schema.cmd_schema,
+    "plan": cmd_plan,
+    "validate": cmd_validate,
+    "run": cmd_run,
     "migrate": migrate.cmd_migrate,
 }
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from debussy.application.environment import new_environment
 from debussy.application.errors import ApplicationError, FolderInTheWay
 from debussy.application.new.dialog import Dialog
+from debussy.application.project import shown_path
 from debussy.core.config.environment import ConfigEnvironment, scaffold
 from debussy.core.local import ENVIRONMENT_FILE_NAMES
 
@@ -30,7 +31,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 load_dags(
     globals(),
     pipelines_dir=str(PROJECT / "pipelines"),
-    environment_file=str(PROJECT / "environment.yaml"),
+    environment_file=str(PROJECT / "{environment}"),
 )
 '''
 
@@ -39,7 +40,7 @@ _README = """\
 
 A [Debussy](https://github.com/debussy-labs/debussy) project.
 
-- `environment.yaml`: where each layer of data lives, on which warehouse and cloud.
+- `{environment}`: where each layer of data lives, on which warehouse and cloud.
 - `pipelines/`: one folder per pipeline.
 {airflow}- `.debussy/`: what local runs write. It is not versioned.
 
@@ -86,10 +87,37 @@ def _gitignore(file: Path) -> str:
     return f"{text.rstrip()}\n{_IGNORED}\n".lstrip()
 
 
+def _environment_file(folder: Path) -> Path | None:
+    """The environment file in ``folder``, as ``debussy init`` leaves it."""
+    files = (folder / name for name in ENVIRONMENT_FILE_NAMES)
+    return next((file for file in files if file.is_file()), None)
+
+
+def _has_other_files(folder: Path) -> bool:
+    """Whether ``folder`` has more than an environment file."""
+    return any(item.name not in ENVIRONMENT_FILE_NAMES for item in folder.iterdir())
+
+
 def choose_folder(dialog: Dialog) -> Path:
-    """The folder of a new project, from its name."""
+    """The folder of a new project, from its name.
+
+    Where there is only an environment file, the project is for that folder.
+    """
+    here = Path()
+    if _environment_file(here) and not _has_other_files(here):
+        return Path(dialog.answer("Folder", "."))
     name = dialog.require("Project name", "folder")
     return Path(dialog.answer("Folder", f"./{name}"))
+
+
+def _environment_to_use(folder: Path, dialog: Dialog) -> Path | None:
+    """The environment file that the user has, in ``folder`` or here, if they want it."""
+    found = _environment_file(folder) or _environment_file(Path())
+    if found is None:
+        return None
+    name = ConfigEnvironment.load_from_file(str(found)).name
+    text = f"Use the environment {name} of {shown_path(found)}"
+    return found if dialog.choose(text, "yes", _YES_NO) == "yes" else None
 
 
 def create_project(
@@ -97,33 +125,50 @@ def create_project(
 ) -> list[Path]:
     """Create the project ``folder``, and return the files written.
 
-    The ``given`` answers, by the keys of the questions, are not asked. A folder that has
-    files is refused, unless ``overwrite``.
+    The ``given`` answers, by the keys of the questions, are not asked. Without an answer
+    about the environment, it may be the one that the user has already, which is copied
+    when it is in another folder. A folder that has other files is refused, unless
+    ``overwrite``.
     """
     if folder.exists() and not folder.is_dir():
         raise ApplicationError(f"{folder} is not a folder")
-    if folder.is_dir() and any(folder.iterdir()) and not overwrite:
+    if folder.is_dir() and _has_other_files(folder) and not overwrite:
         raise FolderInTheWay(f"{folder} is not empty")
+    only_airflow = set(given) <= {AIRFLOW_KEY}
+    existing = _environment_to_use(folder, dialog) if only_airflow else None
+    in_the_way = _environment_file(folder)
+    if in_the_way and in_the_way != existing and not overwrite:
+        raise FolderInTheWay(f"{folder} has an {in_the_way.name}")
 
     def ask(question: scaffold.Question, default: str) -> str:
         return dialog.answer(question.text, default, question.choices)
 
-    environment = new_environment(given, ask, extra=(AIRFLOW_KEY,))
+    if existing is None:
+        environment = scaffold.render_environment(
+            new_environment(given, ask, extra=(AIRFLOW_KEY,))
+        )
+    else:
+        environment = existing.read_text(encoding="utf-8")
     airflow = given.get(AIRFLOW_KEY) or dialog.choose(
         "Run the pipelines on Airflow", "no", _YES_NO
     )
     if airflow not in _YES_NO:
         raise ApplicationError(f"{AIRFLOW_KEY}: {airflow!r} is not one of yes, no")
 
-    environment_file = folder / ENVIRONMENT_FILE_NAMES[0]
-    files = {environment_file: scaffold.render_environment(environment)}
+    files = {}
+    if existing is not None and existing == in_the_way:
+        environment_file = existing
+    else:
+        environment_file = folder / ENVIRONMENT_FILE_NAMES[0]
+        files[environment_file] = environment
     if airflow == "yes":
-        files[folder / DAGS_FILE] = _DAGS
+        files[folder / DAGS_FILE] = _DAGS.format(environment=environment_file.name)
     files[folder / ".gitignore"] = _gitignore(folder / ".gitignore")
     readme = folder / "README.md"
     if not readme.exists():
         files[readme] = _README.format(
             name=folder.resolve().name,
+            environment=environment_file.name,
             airflow=_README_AIRFLOW if airflow == "yes" else "",
         )
     (folder / PIPELINES_FOLDER).mkdir(parents=True, exist_ok=True)
