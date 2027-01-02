@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import re
 import sqlite3
 import sys
 from datetime import UTC, datetime
@@ -351,7 +352,11 @@ def test_help_flags_show_the_commands(flag, capsys):
         cli.main([flag])
     assert exit_info.value.code == 0
     out = capsys.readouterr().out
-    assert all(name in out for name in ("init", "env", "validate", "plan", "run"))
+    commands = re.findall(r"^    ([a-z]+) ", out, re.MULTILINE)
+    assert commands == [
+        *("init", "env", "new", "schema"),
+        *("plan", "validate", "run", "migrate"),
+    ]
 
 
 @pytest.mark.parametrize("flag", ["-v", "--version"])

@@ -18,12 +18,12 @@ Add `mysql`, `postgresql` or `mssql` for the database drivers of RDBMS ingestion
 ## Commands
 
 ```bash
-debussy new project shop
-debussy new pipeline shop_orders --source shop_db
-debussy schema check pipelines/shop_orders/composition.yaml [--json]
 debussy init environment.yaml
 debussy env check [--json]
 debussy env create
+debussy new project shop
+debussy new pipeline shop_orders --source shop_db
+debussy schema check pipelines/shop_orders/composition.yaml [--json]
 debussy plan pipelines/sales.yaml [--format text|json|tree|mermaid|dot|sql]
 debussy validate pipelines/sales.yaml [--json]
 debussy run pipelines/sales.yaml --logical-date 2026-11-26
@@ -31,11 +31,11 @@ debussy run pipelines/sales.yaml --local
 debussy migrate dags/ [--write] [--check] [--diff]
 ```
 
-- `new project` creates a project folder, and `new pipeline` a pipeline in it: see [A new project and its pipelines](#a-new-project-and-its-pipelines).
-- `schema generate` and `schema check` keep an ingestion's table definitions in step with the source: see [Table definitions from the source](#table-definitions-from-the-source).
-- `init` writes a new environment file alone. It asks for the environment's name (`dev` by default), the platform (`gcp`, `aws`, `azure`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
+- `init` writes a new environment file alone. It is optional for a new project, since `new project` asks the same questions, or uses the file that `init` wrote. It asks for the environment's name (`dev` by default), the platform (`gcp`, `aws`, `azure`, or `none` for local paths and DuckDB), the project, the warehouse and where each layer lives, and, when pipelines use Spark, the Spark runner and its buckets; press Enter to take the default shown. `--set KEY=VALUE` answers a question ahead (`--set project=my-project`), `--no-input` asks nothing, and `--force` overwrites an existing file.
 - The environment's `name` is required. It tells one environment from another (`dev`, `production`): `env check` shows it, the log of `debussy run` starts with it, and pipelines read it as `DEBUSSY__ENVIRONMENT`.
 - `env check` lists the buckets and warehouse schemas the environment names, and the Spark engine's job files, credentials folder and its expiry rule (each bucket once, with the keys that use it; a prefix inside a bucket is a folder and needs nothing) and says which exist. `env create` lists the missing ones, asks before creating them in the provider's project and region (`--yes` skips the question), and never changes or deletes what exists. A local path is a folder; on DuckDB a schema is created in the warehouse file. A resource that cannot be checked (no credentials, no permission) shows as `unknown` with the reason. Both exit with 1 while something is missing or unknown.
+- `new project` creates a project folder, and `new pipeline` a pipeline in it: see [A new project and its pipelines](#a-new-project-and-its-pipelines).
+- `schema generate` and `schema check` keep an ingestion's table definitions in step with the source: see [Table definitions from the source](#table-definitions-from-the-source).
 - `plan` prints the tasks in the order they run, with their actions and dependencies. `--format` picks another view: `json` (the plan as data, also `--json`), `tree` (the movements, phrases and motifs as a tree in the terminal, tasks numbered in run order; `after` shows only when a task does not simply follow the line above it), `mermaid` (a flowchart that GitHub, the wiki and VS Code draw: paste it in a ```` ```mermaid ```` block) or `dot` (for Graphviz: `debussy plan pipelines/sales.yaml --format dot | dot -Tsvg -o plan.svg`), or `sql` (the query of each table that the pipeline writes from the warehouse, such as the ones Debussy writes for a [data vault](#data-vaults)).
 - `validate` loads the pipeline and checks that every task can run locally. It reports the tasks that cannot, with the reason.
 - `run` validates, then runs the tasks. Run `debussy run --help` for every option.
@@ -78,11 +78,11 @@ No command writes a secret, and none overwrites a file without `--force`. What t
 
 ### `debussy new project [folder]`
 
-It asks the questions of `debussy init`, with the same `--set KEY=VALUE` and `--no-input`, and whether the pipelines run on Airflow (`--set airflow=yes`; default `no`). Without a folder it asks the project's name. A folder that is not empty needs `--force`, which keeps an existing README and adds to an existing `.gitignore`. It writes:
+It asks the questions of `debussy init`, with the same `--set KEY=VALUE` and `--no-input`, and whether the pipelines run on Airflow (`--set airflow=yes`; default `no`). Without a folder it asks the project's name. When there is an `environment.yaml` in the folder of the project, or in the current one, it asks whether to use it, and then asks nothing else about the environment: an `init` before it is not lost. In another folder, the project gets a copy. `--no-input` uses it too, unless a `--set` says something of the environment. A folder that has other files needs `--force`, which keeps an existing README and adds to an existing `.gitignore`. It writes:
 
 ```
 shop/
-├── environment.yaml       # as debussy init writes it
+├── environment.yaml       # as debussy init writes it, or yours
 ├── pipelines/
 ├── dags/debussy_dags.py   # with airflow=yes: one DAG per pipeline (load_dags)
 ├── .gitignore             # .debussy/

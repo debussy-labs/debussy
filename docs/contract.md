@@ -155,7 +155,7 @@ The required `name`, the sections `platform`, `providers`, `warehouse`, `layers`
 
 ## The debussy command
 
-The commands `new project`, `new pipeline`, `schema generate`, `schema check`, `init`, `env check`, `env create`, `plan`, `validate`, `run` and `migrate`, their options as `debussy <command> --help` shows them, and these outputs:
+The commands `init`, `env check`, `env create`, `new project`, `new pipeline`, `schema generate`, `schema check`, `plan`, `validate`, `run` and `migrate`, their options as `debussy <command> --help` shows them, and these outputs:
 
 - `debussy plan --format json`, the [JSON output](#json-output) of the checks, and the JSON run summary that `debussy run` writes: a minor release may add fields, but does not remove or rename one.
 - `debussy plan` in the `text`, `tree`, `mermaid` and `dot` formats is for people: its layout may change.

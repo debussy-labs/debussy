@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import sys
 import pytest
 import yaml
 
+from debussy.application.errors import FolderInTheWay
 from debussy.application.new.ingestion import partition_granularity
 from debussy.core import local
 from debussy.core.config.environment import ConfigEnvironment
@@ -115,6 +117,67 @@ def test_a_folder_with_files_needs_force_and_keeps_them(folder, capsys):
     assert run("new", "project", ".", "--no-input", "--force")[0] == 0
     assert (folder / "README.md").read_text() == "mine"
     assert (folder / ".gitignore").read_text() == "*.pyc\n.debussy/\n"
+
+
+def environment_named(folder, name="environment.yaml", value="staging"):
+    """An environment file, as ``debussy init`` writes it."""
+    file = folder / name
+    assert run("init", str(file), "--no-input", "--set", "platform=none")[0] == 0
+    file.write_text(re.sub("(?m)^name: .*", f"name: {value}", file.read_text()))
+    return file
+
+
+def test_a_new_project_uses_the_environment_that_is_there(folder):
+    """After ``debussy init``, in the same folder."""
+    file = environment_named(folder, "environment.yml")
+    before = file.read_text()
+    questions = []
+
+    def ask(text):
+        questions.append(text)
+        return "yes" if "Airflow" in text else ""
+
+    args = cli.make_parser().parse_args(["new", "project"])
+    assert cli.new.cmd_new(args, io.StringIO(), ask) == 0
+    assert questions == [
+        "Folder [.]: ",
+        "Use the environment staging of environment.yml (yes/no) [yes]: ",
+        "Run the pipelines on Airflow (yes/no) [no]: ",
+    ]
+    assert file.read_text() == before
+    assert not (folder / "environment.yaml").exists()
+    assert (folder / "pipelines").is_dir()
+    assert '"environment.yml"' in (folder / "dags/debussy_dags.py").read_text()
+    assert "`environment.yml`" in (folder / "README.md").read_text()
+
+
+def test_a_project_in_another_folder_gets_a_copy_of_the_environment(folder):
+    file = environment_named(folder)
+    assert run("new", "project", "shop", "--no-input")[0] == 0
+    assert (folder / "shop/environment.yaml").read_text() == file.read_text()
+
+
+@pytest.mark.parametrize(
+    ("argv", "answers"),
+    [
+        (("shop",), ["no", "", "none"]),
+        (("shop", "--no-input", "--set", "platform=none"), None),
+    ],
+)
+def test_a_new_project_with_an_environment_of_its_own(folder, argv, answers):
+    environment_named(folder)
+    assert run("new", "project", *argv, answers=answers)[0] == 0
+    written = yaml.safe_load((folder / "shop/environment.yaml").read_text())
+    assert written["name"] != "staging"
+
+
+def test_an_environment_that_is_not_used_is_not_lost(folder):
+    file = environment_named(folder)
+    before = file.read_text()
+    with pytest.raises(FolderInTheWay, match=r"has an environment\.yaml"):
+        run("new", "project", ".", answers=["no"])
+    assert file.read_text() == before
+    assert not (folder / "pipelines").exists()
 
 
 @pytest.mark.parametrize(
