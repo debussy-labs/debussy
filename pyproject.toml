@@ -219,6 +219,8 @@ namespaces = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test that hangs shows where, before CI stops the job.
+faulthandler_timeout = 300
 filterwarnings = [
     "ignore::FutureWarning",
     "ignore::DeprecationWarning",

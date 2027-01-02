@@ -7,6 +7,7 @@ import multiprocessing
 import os
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -40,13 +41,21 @@ def work(operation, folder=None, variables=None, answers=()):
     ours, theirs = multiprocessing.Pipe()
     for answer in answers:  # they wait in the pipe until they are asked
         ours.send(answer)
-    jobs.work(theirs, operation, folder, variables or {})
     told = {kind: [] for kind in (jobs.ASK, jobs.TOLD, jobs.LOG, jobs.TASK)}
-    while True:
-        kind, value = ours.recv()
-        if kind not in told:
-            return told, kind, value
-        told[kind].append(value)
+
+    def read():
+        while True:
+            kind, value = ours.recv()
+            if kind not in told:
+                return kind, value
+            told[kind].append(value)
+
+    # A pipe holds only a few messages on Windows: read while the operation writes.
+    with ThreadPoolExecutor(1) as reader:
+        last = reader.submit(read)
+        jobs.work(theirs, operation, folder, variables or {})
+        kind, value = last.result()
+    return told, kind, value
 
 
 @pytest.fixture
