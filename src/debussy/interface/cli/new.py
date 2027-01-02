@@ -44,14 +44,16 @@ class _MovementOption(argparse.Action):
 
 
 def add_parser(commands, add_environment_arguments) -> None:
-    new = commands.add_parser("new", help="start a project, or a pipeline in one")
+    new = commands.add_parser(
+        "new", help="start a project, with its environment, or a pipeline in one"
+    )
     kinds = new.add_subparsers(dest="new_command", required=True, metavar="WHAT")
 
     project = kinds.add_parser(
         "project",
         help="create a project folder with its environment file",
         description="Create a project folder: its environment file, as debussy init "
-        "writes it, the pipelines folder, a README and, for Airflow, the DAGs file.",
+        "writes it or the one that is there, the pipelines folder, a README and, for Airflow, the DAGs file.",
     )
     project.add_argument(
         "folder", nargs="?", help="the folder to create (default: it asks)"

@@ -141,8 +141,11 @@ def make_parser() -> argparse.ArgumentParser:
 
     init = commands.add_parser(
         "init",
-        help="write a new environment file, asking for its values",
-        description="Write a new environment file. Asks for the platform (the cloud), the "
+        help="write only an environment file, asking for its values (optional: "
+        "`new project` writes one too)",
+        description="Write a new environment file, and nothing else. It is optional for "
+        "a new project: `debussy new project` asks the same, or uses the file that "
+        "this command wrote. Asks for the platform (the cloud), the "
         "warehouse and where each layer lives, with defaults: press Enter to "
         "accept one.",
     )
