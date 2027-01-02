@@ -173,6 +173,10 @@ _Avoid:_ "vault" alone where it may be read as the [raw vault](#raw-vault), whic
 
 A star schema: facts, such as sales, that point to dimensions, such as customers and products, for reports. A `dimensional_model` pipeline declares it in YAML, over raw tables or over a [data vault](#data-vault), and Debussy writes its SQL.
 
+### Diagram
+
+The tables of a [data vault](#data-vault), of a [dimensional model](#dimensional-model) or of a source database, with their columns and the lines between their keys (`debussy.application.modeling.diagram`). An [interface](#interface) draws it.
+
 ### Raw vault
 
 The raw layer's files: every extraction kept as Parquet, partitioned by the run, so the history can be reloaded.

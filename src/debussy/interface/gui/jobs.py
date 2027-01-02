@@ -8,6 +8,7 @@ and gets the answers to the ones of kind ``ASK``.
 import logging
 import os
 import re
+import signal
 from collections.abc import Mapping
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
@@ -19,6 +20,11 @@ from debussy.application.errors import (
     USER_ERRORS,
     RequestError,
     error_message,
+)
+from debussy.application.modeling.diagram import (
+    Diagram,
+    pipeline_diagram,
+    source_diagram,
 )
 from debussy.application.new.dialog import ConnectionNotSet, UnsetConnection
 from debussy.application.new.pipeline import NewPipeline, create_pipeline
@@ -130,16 +136,27 @@ class CreatePipeline:
 
 
 @dataclass(frozen=True)
+class Reading:
+    """What a pipeline is."""
+
+    #: Its plans, as data.
+    plans: list[dict]
+    #: The tables that it writes, when it declares a model.
+    model: Diagram | None = None
+
+
+@dataclass(frozen=True)
 class ReadPipeline:
-    """Build the plans of a pipeline, as data."""
+    """Build the plans of a pipeline, and the diagram of its model."""
 
     pipeline: Path
 
-    def do(self, connection: Connection) -> list[dict]:
-        return [
+    def do(self, connection: Connection) -> Reading:
+        plans = [
             {**plan_to_dict(plan), "start_date": plan.dag_kwargs.get("start_date")}
             for plan in build_plans(str(self.pipeline), None)
         ]
+        return Reading(plans, pipeline_diagram(self.pipeline))
 
 
 @dataclass(frozen=True)
@@ -186,8 +203,25 @@ class ReadRows:
         return read_rows(self.database, self.sql)
 
 
+@dataclass(frozen=True)
+class DrawSource:
+    """The diagram of the tables of a source whose names have ``containing``."""
+
+    database: Database
+    containing: str = ""
+
+    def do(self, connection: Connection) -> Diagram:
+        return source_diagram(self.database, self.containing)
+
+
 Operation = (
-    CreateProject | CreatePipeline | ReadPipeline | RunPipeline | ListTables | ReadRows
+    CreateProject
+    | CreatePipeline
+    | ReadPipeline
+    | RunPipeline
+    | ListTables
+    | ReadRows
+    | DrawSource
 )
 
 
@@ -222,6 +256,8 @@ def work(
     variables: Mapping[str, str],
 ) -> None:
     """Do ``operation`` in the project ``folder``, with the connections of the window."""
+    # An app that a script starts in the background ignores Ctrl-C, and so would this.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     handler = _LogHandler(connection)
     logger = logging.getLogger()
     logger.addHandler(handler)

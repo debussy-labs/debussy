@@ -40,14 +40,15 @@ from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
 from debussy.interface.gui import app as gui_app
-from debussy.interface.gui import dialogs, flow, jobs, process, project, theme, window
+from debussy.interface.gui import dialogs, jobs, process, project, theme, window
 from debussy.interface.gui import settings as app_settings
 from debussy.interface.gui.connections import Connections
+from debussy.interface.gui.drawing import flow
+from debussy.interface.gui.drawing.steps import Steps
 from debussy.interface.gui.forms import Field, Kind
 from debussy.interface.gui.pages import editors, opening
 from debussy.interface.gui.pages import file as file_page
 from debussy.interface.gui.pages.browser import RowsTable
-from debussy.interface.gui.pages.canvas import Canvas
 from debussy.interface.gui.pages.environment import EnvironmentPage
 from debussy.interface.gui.pages.home import SAMPLE
 from debussy.interface.gui.schedule.cron import Every
@@ -428,7 +429,7 @@ def test_a_validation_says_the_problems(shown):
         "tasks": [],
         "problems": [{"message": "no driver"}],
     }
-    shown._validated([plan])
+    shown._validated(jobs.Reading([plan]))
     assert shown.told[-1] == ("The pipeline cannot run here", "no driver")
 
 
@@ -630,15 +631,8 @@ def test_choose_a_theme(app):
     problem.say("Wrong")
     assert "#ff9a92" in problem.styleSheet()
     # A drawing changes with the theme too.
-    shown._read(
-        [
-            {
-                "dag_id": "x",
-                "groups": {},
-                "tasks": [{"id": "a", "group": None, "upstream": []}],
-            }
-        ]
-    )
+    task = {"id": "a", "group": None, "upstream": []}
+    shown._read(jobs.Reading([{"dag_id": "x", "groups": {}, "tasks": [task]}]))
     light.trigger()
     QApplication.processEvents()
     assert not theme.is_dark(shown.palette())
@@ -701,6 +695,35 @@ def test_try_debussy_with_the_sample_database(shown, monkeypatch):
         shown.run_day(today)
         wait(lambda: shown.job is None)
         assert shown.statusBar().currentMessage() == "The run succeeded"
+        has_model = shown.work.tabs.isTabVisible(1)
+        assert has_model is (name == "star")
+    drawn = shown.work.model.tables.items_by_name
+    assert {name.partition("_")[0] for name in drawn} == {"dim", "fact"}
+
+
+def test_the_diagram_of_a_source(shown):
+    page = shown.data
+    shown.explore()
+    wait(lambda: shown.job is None)
+    page.tabs.setCurrentWidget(page.diagram)
+    assert "choose a connection" in page.diagram.tables._message
+    page.databases.setCurrentText("shop_db")
+    page.databases.activated.emit(1)  # it lists the tables, and then draws them
+    wait(lambda: shown.job is None and page.diagram.tables.items_by_name)
+    assert set(page.diagram.tables.items_by_name) == {"customers", "orders"}
+    assert page.diagram.note.text() == ""
+
+    page.filter.setText("orders")
+    page.draw_button.click()
+    wait(lambda: shown.job is None)
+    assert set(page.diagram.tables.items_by_name) == {"orders"}
+    assert "no foreign key" in page.diagram.note.text()
+    page.filter.setText("nope")
+    page.draw_button.click()
+    wait(lambda: shown.job is None)
+    assert page.diagram.tables._message == "There is no table to draw"
+    page.show_problem("It was cancelled")
+    assert page.diagram.tables._message == "It was cancelled"
 
 
 def test_the_sample_database_comes_with_its_project(shown, tmp_path):
@@ -889,7 +912,7 @@ def canvas(app):
         flow.Lane(f"t{n}", "T", [flow.Box(f"{n}{c}", "A", [], c) for c in range(5)])
         for n in range(6)
     ]
-    found = Canvas()
+    found = Steps()
     found.resize(500, 300)
     found.show()
     found.draw(flow.Flow(lanes, []), {})

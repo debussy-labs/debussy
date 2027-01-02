@@ -91,7 +91,9 @@ def test_create_read_and_run(project, variables):
         jobs.DONE,
         [jobs.Question("Tables to ingest", choices=("countries",), several=True)],
     )
-    _, kind, (plan,) = work(jobs.ReadPipeline(pipeline), project, variables)
+    _, kind, reading = work(jobs.ReadPipeline(pipeline), project, variables)
+    (plan,) = reading.plans
+    assert reading.model is None
     assert plan["problems"] == []
     assert plan["start_date"]
 

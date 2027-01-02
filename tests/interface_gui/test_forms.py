@@ -10,7 +10,7 @@ import pytest
 from debussy.application.new.pipeline import PIPELINE_TYPES
 from debussy.interface import gui
 from debussy.interface.gui.connections import Connections
-from debussy.interface.gui.flow import Box, flow
+from debussy.interface.gui.drawing.flow import Box, flow
 from debussy.interface.gui.forms import FormError, forms, labels, read
 
 DAY = dt.date(2026, 1, 1)

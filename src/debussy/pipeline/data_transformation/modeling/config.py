@@ -9,6 +9,7 @@ from debussy.core.config.environment import ConfigEnvironment
 from debussy.core.config.shape import YamlShape, load_yaml
 from debussy.pipeline.data_transformation.config import ConfigSqlTransformation
 from debussy.pipeline.data_transformation.modeling import declaration, star, vault
+from debussy.pipeline.data_transformation.modeling.sql import SqlWriter
 from debussy.pipeline.data_transformation.modeling.star_sql import (
     StarOverTables,
     StarOverVault,
@@ -52,23 +53,36 @@ class _ConfigModel(ConfigSqlTransformation):
 
     @classmethod
     def load_from_file(cls, composition_config_file_path, env_file_path):
-        path = Path(composition_config_file_path)
-        config, _ = load_yaml(path, env_file_path, cls.yaml_shape)
+        config, begin, sql = cls._read(
+            Path(composition_config_file_path), env_file_path
+        )
         try:
-            declaration.fields(config, "The pipeline", (), (*_SHARED, *cls._keys()))
-            model = {key: config.pop(key, None) for key in cls._keys()}
-            begin, tables = cls._tables(
-                model, config["environment"], path, env_file_path
-            )
             config["movements_parameters"] = [
                 SqlMovementParameters(
                     name=name, query=query, destination_table=f"{begin}{name}"
                 )
-                for name, query in tables.items()
+                for name, query in sql.tables().items()
             ]
             return cls(**config)
         except ValueError as error:
             raise ValueError(f"{composition_config_file_path}: {error}") from None
+
+    @classmethod
+    def read_model(cls, path: Path, env_file_path) -> SqlWriter:
+        """The model of the pipeline in ``path``, in what writes the SQL of its tables."""
+        return cls._read(path, env_file_path)[2]
+
+    @classmethod
+    def _read(cls, path: Path, env_file_path) -> tuple[dict, str, SqlWriter]:
+        """The fields of the pipeline, how its tables' names begin, and its model."""
+        config, _ = load_yaml(path, env_file_path, cls.yaml_shape)
+        try:
+            declaration.fields(config, "The pipeline", (), (*_SHARED, *cls._keys()))
+            model = {key: config.pop(key, None) for key in cls._keys()}
+            begin, sql = cls._sql(model, config["environment"], path, env_file_path)
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from None
+        return config, begin, sql
 
     @classmethod
     @abstractmethod
@@ -77,10 +91,10 @@ class _ConfigModel(ConfigSqlTransformation):
 
     @classmethod
     @abstractmethod
-    def _tables(
+    def _sql(
         cls, model: dict, environment: ConfigEnvironment, path: Path, env_file_path
-    ) -> tuple[str, dict[str, str]]:
-        """How the names of the tables begin, and the rest of each one -> its SQL."""
+    ) -> tuple[str, SqlWriter]:
+        """How the names of the tables begin, and what writes the SQL of each one."""
 
 
 @dataclass(frozen=True)
@@ -92,10 +106,10 @@ class ConfigDataVault(_ConfigModel):
         return vault.KEYS
 
     @classmethod
-    def _tables(cls, model, environment, path, env_file_path):
+    def _sql(cls, model, environment, path, env_file_path):
         loaded = vault.DataVault.load(model, path.parent)
         sql = VaultSql(environment.raw_dataset, _quote(), loaded)
-        return _begin(model, environment.trusted_dataset), sql.tables()
+        return _begin(model, environment.trusted_dataset), sql
 
 
 @dataclass(frozen=True)
@@ -107,16 +121,15 @@ class ConfigDimensionalModel(_ConfigModel):
         return star.KEYS
 
     @classmethod
-    def _tables(cls, model, environment, path, env_file_path):
+    def _sql(cls, model, environment, path, env_file_path):
         raw = environment.raw_dataset
         loaded = star.DimensionalModel.load(model, path.parent, raw)
         begin = _begin(model, environment.refined_dataset)
         if loaded.sources:
-            return begin, StarOverTables(raw, _quote(), loaded).tables()
+            return begin, StarOverTables(raw, _quote(), loaded)
         name = declaration.text(model["data_vault"], "data_vault")
         found, vault_begin = read_vault(path.parent / name, env_file_path)
-        sql = StarOverVault(raw, _quote(), loaded, found, vault_begin)
-        return begin, sql.tables()
+        return begin, StarOverVault(raw, _quote(), loaded, found, vault_begin)
 
 
 def read_vault(path: Path, env_file_path) -> tuple[vault.DataVault, str]:

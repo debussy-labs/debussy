@@ -332,12 +332,19 @@ class Window(QMainWindow):
         self.sidebar.setCurrentIndex(QModelIndex())
         self.data.show_databases(self.connections.names())
 
-    def _explore(self, operation: jobs.ListTables | jobs.ReadRows) -> None:
+    def _explore(
+        self, operation: jobs.ListTables | jobs.ReadRows | jobs.DrawSource
+    ) -> None:
         job = self._job(operation)
         for signal in (job.done, job.failed, job.cancelled):
             signal.connect(lambda *_: self.say(""))
-        reads = isinstance(operation, jobs.ReadRows)
-        job.done.connect(self.data.show_rows if reads else self.data.show_tables)
+        match operation:
+            case jobs.ListTables():
+                job.done.connect(self.data.show_tables)
+            case jobs.ReadRows():
+                job.done.connect(self.data.show_rows)
+            case jobs.DrawSource():
+                job.done.connect(self.data.show_diagram)
         job.failed.connect(lambda failure: self.data.show_problem(failure.message))
         job.cancelled.connect(lambda: self.data.show_problem("It was cancelled"))
         self._launch(job, "Reading the data...")
@@ -405,9 +412,10 @@ class Window(QMainWindow):
             self.say("Cancelling...")
             self.job.cancel()
 
-    def _read(self, plans: list[dict]) -> None:
-        self.plans = plans
-        self.work.show_plans(plans)
+    def _read(self, reading: jobs.Reading) -> None:
+        self.plans = reading.plans
+        self.work.show_plans(reading.plans)
+        self.work.show_model(reading.model)
         self.say("")
         self._enable()
 
@@ -416,15 +424,15 @@ class Window(QMainWindow):
             return
         self._start(jobs.ReadPipeline(self.pipeline), self._validated, "Validating...")
 
-    def _validated(self, plans: list[dict]) -> None:
-        self._read(plans)
+    def _validated(self, reading: jobs.Reading) -> None:
+        self._read(reading)
         problems = [
-            problem["message"] for plan in plans for problem in plan["problems"]
+            problem["message"] for plan in reading.plans for problem in plan["problems"]
         ]
         if problems:
             self.warn("The pipeline cannot run here", "\n\n".join(problems))
         else:
-            count = sum(len(plan["tasks"]) for plan in plans)
+            count = sum(len(plan["tasks"]) for plan in reading.plans)
             self.say(f"Valid: its {count} tasks can run on this machine")
 
     def run(self) -> None:
