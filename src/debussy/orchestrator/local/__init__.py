@@ -11,6 +11,7 @@ from debussy.orchestrator.local.plan import Group, Plan, PlannedTask
 from debussy.orchestrator.local.runner import (
     PlanNotRunnable,
     RunResult,
+    TaskListener,
     TaskRun,
     TaskState,
     run_plan,
@@ -27,6 +28,7 @@ __all__ = [
     "PlanNotRunnable",
     "Problem",
     "RunResult",
+    "TaskListener",
     "TaskRun",
     "TaskState",
     "actions",

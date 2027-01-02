@@ -12,6 +12,7 @@ from debussy.provider.platform.actian.catalog import (
 )
 from debussy.provider.platform.actian.connection import (
     DEFAULT_JDBC_PORT,
+    DEFAULT_PORT,
     JDBC_CLASS,
     READ_ONLY_SESSION,
     open_source,
@@ -32,6 +33,7 @@ __all__ = [
 ]
 
 ALIASES = ()
+PORT = DEFAULT_PORT
 #: A text is not compared with a time.
 TIMESTAMP_LITERAL = "TIMESTAMP '{value}'"
 #: The port is the Data Access Server's (``jdbc_port``), not the Ingres Net port of ODBC

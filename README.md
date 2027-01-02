@@ -173,6 +173,7 @@ Debussy needs Python 3.11.5+; the Airflow extras need Airflow 3.4+ (Python 3.14 
 | [Quickstart](https://github.com/debussy-labs/debussy/blob/main/docs/quickstart.md) | Your first pipeline, locally |
 | [User's Guide](https://github.com/debussy-labs/debussy/wiki/User's-Guide) | Install, define an environment and a pipeline, deploy to Airflow, the `debussy` command |
 | [Environment and data layers](https://github.com/debussy-labs/debussy/wiki/Environment-and-data-layers) | The environment file and the TRACER layers |
+| [Desktop app](https://github.com/debussy-labs/debussy/blob/main/docs/gui.md) (experimental) | Create and run pipelines with forms, in a window |
 | [Local runs](https://github.com/debussy-labs/debussy/blob/main/docs/local.md) | `debussy run` in depth: no cloud, Spark, credentials, partial reprocessing |
 | [Examples](https://github.com/debussy-labs/debussy/tree/main/examples) | Every pipeline type, ready to adapt |
 | [Architecture and decisions](https://github.com/debussy-labs/debussy/blob/main/docs/architecture.md) | How Debussy is built, in diagrams, and the [decision records](https://github.com/debussy-labs/debussy/tree/main/docs/adr) that explain why |

@@ -1,0 +1,59 @@
+# The desktop app
+
+`debussy-gui` is a desktop app for people who do not want to write YAML or use a terminal. It creates a project and its pipelines with forms, shows what each pipeline does, and runs it on your machine ([ADR-0057](adr/0057-a-desktop-app-in-qt.md)).
+
+It is an experiment in Debussy 2.0: any release may change it ([contract](contract.md)). The files that it writes are the ones of the `debussy` command, and are covered by the contract like them.
+
+![A pipeline after a run](images/gui.png)
+
+## Install and open it
+
+It runs on Windows, macOS and Linux, and needs Python 3.11.5 or later. There is no server to start.
+
+```bash
+pip install "debussy[gui,nocloud]"
+debussy-gui
+```
+
+`gui` is Qt, which takes about 250 MB. `nocloud` is DuckDB, to run with no cloud. Add the extras of your databases and clouds, as for the command. `debussy-gui <folder>` opens a project.
+
+## What it does
+
+**Home** has these steps too, with a mark on the ones that are done. To try Debussy with no database of your own, **Sample database** there creates a small shop in the project, with orders for each day from a month ago to a month from now, and sets the connection `sample` to it, now and each time that you open the project.
+
+1. **New project** creates a project folder: on this machine with no cloud, or on Google Cloud, AWS or Azure. **Open project** opens one that exists, also one made with `debussy new project`.
+2. **Connections** sets the connection to a database. The app keeps it in memory until you close it, and never writes it to a file ([ADR-0016](adr/0016-secrets-never-in-files-credentials-staged-per-run.md)). Each type of database proposes its port. For SQLite, it can create the file, empty or with sample data. It also finds the connections in the variables of the system, `DEBUSSY__CONNECTION__<ID>`.
+3. **New pipeline** has a form for each type of pipeline that [`debussy new pipeline`](local.md#debussy-new-pipeline-id) writes:
+
+| In the app | Type |
+| --- | --- |
+| Bring data in, from a database | `rdbms_ingestion` |
+| Bring data in, from BigQuery | `bigquery_ingestion` |
+| Transform it, with SQL | `sql_transformation` |
+| Transform it, with a dbt project | `dbt_transformation` |
+| Transform it, as a data vault | `data_vault` |
+| Transform it, as a star schema | `dimensional_model` |
+| Send data out, to a database | `reverse_etl_warehouse_to_rdbms` |
+| Send data out, to files | `reverse_etl_warehouse_to_storage` |
+| Create sample data | `synthetic_to_rdbms` |
+
+   **Schedule** writes the cron expression from how often, the days and the time, or takes an expression that you write, and shows its next runs in UTC.
+
+   What the form does not have, such as the tables to copy or the key of a table, is asked next, with what the source says as the proposal. **Accept this and the rest** takes the proposals for the questions that follow.
+4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in another app. The first time, it asks in which one: an editor that it finds on your machine, or another app. The arrow of the button changes the choice. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`, and **File** shows its text.
+5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. When the environment is in a cloud, it asks if this run uses DuckDB and local folders in its place. The wheel and the buttons in its corner zoom and move over it, and **Fit** shows it all again. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest, of this pipeline only. **Cancel** stops the run.
+
+Each operation runs in a process of its own, so the window does not freeze.
+
+**Theme**, at the right of the bar, shows the app with light or dark colors, or with the ones of the system, as it starts. The app keeps your choice.
+
+## What it does not do yet
+
+- Change the type of the platform or of the warehouse, or add a section to the environment: edit `environment.yaml`.
+- Change a pipeline that exists: edit its YAML, which the app then shows ([#289](https://github.com/debussy-labs/debussy/issues/289)).
+- Show the files before they are written ([#288](https://github.com/debussy-labs/debussy/issues/288)).
+- Create the buckets and the schemas of a cloud: use `debussy env create`.
+- Installers that bring their own Python ([#293](https://github.com/debussy-labs/debussy/issues/293)).
+- Schedules and production runs, which are the orchestrator's.
+
+On Windows, **Cancel** stops the run at once: a query that was sent to a server may still end there.

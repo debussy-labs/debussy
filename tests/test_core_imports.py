@@ -8,7 +8,8 @@ Motifs describe their work with the orchestrator-neutral task contract
 (debussy.core.contracts.tasks). Every other module has to import with Airflow
 and the Google Cloud libraries blocked, even when they are installed: the base
 install has neither. Modules that call Google Cloud import its client libraries
-inside the functions that need them.
+inside the functions that need them. The same goes for Qt, which only the modules that
+draw the desktop app import: the rest of debussy.interface.gui is checked without it.
 """
 
 import subprocess
@@ -20,14 +21,24 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src" / "debussy"
 # Modules that need Airflow.
 AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "orchestrator" / "airflow"
 
+# Modules that need Qt (the extra `gui`).
+GUI_DIR = PACKAGE_ROOT / "interface" / "gui"
+QT_ONLY = {
+    *(GUI_DIR / f"{name}.py" for name in ("app", "dialogs", "process", "settings")),
+    *(GUI_DIR / f"{name}.py" for name in ("sidebar", "theme", "widgets", "window")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("canvas", "environment", "file")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("home", "opening", "pipeline")),
+    GUI_DIR / "schedule/editor.py",
+}
 
-def _is_airflow_only(path: Path) -> bool:
-    return AIRFLOW_ONLY_DIR in path.parents
+
+def _needs_an_extra(path: Path) -> bool:
+    return AIRFLOW_ONLY_DIR in path.parents or path in QT_ONLY
 
 
 def _module_names():
     for path in sorted(PACKAGE_ROOT.rglob("*.py")):
-        if path.name == "__main__.py" or _is_airflow_only(path):
+        if path.name == "__main__.py" or _needs_an_extra(path):
             continue
         relative = path.relative_to(PACKAGE_ROOT.parent).with_suffix("")
         if path.name == "__init__.py":  # the package itself
@@ -42,6 +53,9 @@ def test_core_modules_import_without_airflow_or_google_cloud():
     assert "debussy.core.contracts.tasks.context" in modules
     assert "debussy.core.config.loading" in modules
     assert "debussy.interface.cli" in modules
+    assert "debussy.interface.gui" in modules
+    assert "debussy.interface.gui.jobs" in modules
+    assert "debussy.interface.gui.window" not in modules
     assert "debussy.application.runs" in modules
     assert "debussy.orchestrator.local.service" in modules
     assert "debussy.orchestrator.airflow.dag.service" not in modules
@@ -55,8 +69,9 @@ def test_core_modules_import_without_airflow_or_google_cloud():
         "import importlib, sys\n"
         "# Namespace package .pth files may load google.* at startup.\n"
         "before = set(sys.modules)\n"
-        "# Imports of airflow and google raise ImportError.\n"
+        "# Imports of airflow, google and PySide6 raise ImportError.\n"
         "sys.modules['airflow'] = sys.modules['google'] = None\n"
+        "sys.modules['PySide6'] = None\n"
         f"for name in {modules!r}:\n"
         "    importlib.import_module(name)\n"
         "leaked = sorted(m for m in set(sys.modules) - before "

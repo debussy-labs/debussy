@@ -54,6 +54,9 @@ Changelog = "https://github.com/debussy-labs/debussy/blob/main/CHANGELOG.md"
 [project.scripts]
 debussy = "debussy.interface.cli:entry_point"
 
+[project.gui-scripts]
+debussy-gui = "debussy.interface.gui:entry_point"
+
 # The packages Debussy finds by name (debussy.registry). Other distributions add theirs
 # to the same groups. They are read from the installed metadata: install the package
 # again after a change here (uv pip install -e .).
@@ -169,6 +172,9 @@ airflow-azure = [
     "debussy[airflow,azure]",
     "apache-airflow-providers-microsoft-azure>=15.3",
 ]
+# The desktop app (debussy-gui), an experiment in 2.0. It uses only QtCore, QtGui and
+# QtWidgets, which are under the LGPL (tests/interface_gui checks it).
+gui = ["PySide6-Essentials>=6.8,<7"]
 # Local runs with no cloud: DuckDB stands in for BigQuery
 # (debussy run --warehouse). DuckDB 2.0.1 has the fix of the Brotli decoder it
 # bundles to read Parquet: CVE-2026-111497.
@@ -211,8 +217,13 @@ where = ["src"]
 include = ["debussy*"]
 namespaces = true
 
+[tool.setuptools.package-data]
+"debussy.interface.gui.pages" = ["images/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test that hangs shows where, before CI stops the job.
+faulthandler_timeout = 300
 filterwarnings = [
     "ignore::FutureWarning",
     "ignore::DeprecationWarning",

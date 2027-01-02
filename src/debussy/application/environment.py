@@ -1,9 +1,11 @@
 """The environment file: find it, write a new one, and check what it names."""
 
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 from debussy.application.errors import (
     ApplicationError,
@@ -101,6 +103,128 @@ def write_environment(path: Path, environment: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(scaffold.render_environment(environment), encoding="utf-8")
     ConfigEnvironment.load_from_file(str(path))
+
+
+def uses_cloud(path: Path) -> bool:
+    """Whether the environment file ``path`` has a platform: a cloud with the buckets.
+
+    Every warehouse but the one of this machine needs one. A file that cannot be read
+    counts as one that has it.
+    """
+    try:
+        values = yaml.safe_load(_read(path))
+        environment = ConfigEnvironment.load_from_dict(values, source=str(path))
+    except (OSError, ValueError, yaml.YAMLError):
+        return True
+    return environment.platform is not None
+
+
+#: Where a value is in the file: the keys that lead to it, and the positions in a list.
+SettingPath = tuple[str | int, ...]
+_STRING = "tag:yaml.org,2002:str"
+
+
+@dataclass(frozen=True)
+class Setting:
+    """A value of an environment file."""
+
+    path: SettingPath
+    value: str
+    #: What ``debussy init`` asks about it, when it does.
+    about: str = ""
+
+
+@dataclass(frozen=True)
+class _Value:
+    """A value in the text of the file, from ``start`` to ``end``."""
+
+    value: str
+    start: int
+    end: int
+    is_text: bool
+
+
+def _values(
+    node: yaml.Node | None, path: SettingPath = ()
+) -> Iterator[tuple[SettingPath, _Value]]:
+    """The values under ``node`` that are on one line, and where each one is."""
+    if isinstance(node, yaml.MappingNode):
+        for key, value in node.value:
+            yield from _values(value, (*path, str(key.value)))
+    elif isinstance(node, yaml.SequenceNode):
+        for position, value in enumerate(node.value):
+            yield from _values(value, (*path, position))
+    elif isinstance(node, yaml.ScalarNode):
+        start, end = node.start_mark, node.end_mark
+        if start and end and start.line == end.line and start.index < end.index:
+            is_text = node.tag == _STRING
+            yield path, _Value(node.value, start.index, end.index, is_text)
+
+
+def _questions(platform: str) -> dict[SettingPath, str]:
+    """Where the answer to a question goes, for the ones whose key says it."""
+    providers, engines = scaffold.provider_scaffolds(), scaffold.engine_scaffolds()
+    asked = {("name",): "Tells this environment from the others, such as dev."}
+    asked["warehouse", "connection_id"] = (
+        "An Airflow connection, or DEBUSSY__CONNECTION__<ID> locally."
+    )
+    if platform in providers:
+        for question in providers[platform].QUESTIONS:
+            asked["platform", question.key] = question.text
+    for name, engine in engines.items():
+        for question in engine.QUESTIONS:
+            asked["engines", name, question.key] = question.text
+    return asked
+
+
+def _composed(text: str) -> dict[SettingPath, _Value]:
+    try:
+        return dict(_values(yaml.compose(text, yaml.SafeLoader)))
+    except yaml.YAMLError as error:
+        raise ApplicationError(f"The environment is not valid YAML: {error}") from None
+
+
+def environment_settings(path: Path) -> list[Setting]:
+    """The values of the environment file ``path``, in its order."""
+    found = _composed(_read(path))
+    platform = found.get(("platform", "type"))
+    questions = _questions(platform.value if platform else "")
+    return [
+        Setting(where, value.value, questions.get(where, ""))
+        for where, value in found.items()
+    ]
+
+
+def change_environment(path: Path, changes: Mapping[SettingPath, str]) -> None:
+    """Write new values in the environment file ``path``, and keep the rest of it.
+
+    The comments, the order and the layout stay as they are. A file that would not load
+    is not written.
+    """
+    text = _read(path)
+    before = _composed(text)
+    # From the end of the file, so that the places before it stay the same.
+    places = sorted(changes, key=lambda where: before[where].start)
+    for where in reversed(places):
+        old = before[where]
+        new = changes[where]
+        if old.is_text:
+            # In a list on one line, it gets the quotes that it may need anywhere.
+            listed = yaml.safe_dump(
+                [new], default_flow_style=True, allow_unicode=True, width=len(new) + 80
+            )
+            new = listed.strip().removeprefix("[").removesuffix("]")
+        text = text[: old.start] + new + text[old.end :]
+    expected = {where: old.value for where, old in before.items()} | dict(changes)
+    if {where: new.value for where, new in _composed(text).items()} != expected:
+        raise ApplicationError("These values do not fit in the file: edit it by hand")
+    ConfigEnvironment.load_from_dict(yaml.safe_load(text), source="The environment")
+    path.write_bytes(text.encode("utf-8"))
+
+
+def _read(path: Path) -> str:
+    """The text of ``path`` with its own line ends, which ``read_text`` changes."""
+    return path.read_bytes().decode("utf-8")
 
 
 @dataclass(frozen=True)

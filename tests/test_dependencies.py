@@ -28,7 +28,7 @@ PACKAGE = Path(__file__).resolve().parents[1] / "src" / "debussy"
 LAYERS = [
     ["debussy.__main__"],
     # The interfaces. None imports another: what they share is in the use cases below.
-    ["debussy.interface.cli"],
+    ["debussy.interface.cli", "debussy.interface.gui"],
     ["debussy.interface.__init__"],
     ["debussy.application"],
     ["debussy.orchestrator.airflow.integrations"],

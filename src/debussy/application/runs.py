@@ -15,6 +15,7 @@ from debussy.orchestrator.local import (
     Plan,
     PlanNotRunnable,
     RunResult,
+    TaskListener,
     TaskRun,
     TaskState,
     run_plan,
@@ -73,11 +74,13 @@ class RunOutcome:
         return self.not_runnable is None
 
 
-def run(request: RunRequest) -> Iterator[RunOutcome]:
+def run(
+    request: RunRequest, on_task: TaskListener | None = None
+) -> Iterator[RunOutcome]:
     """Run the pipeline: one outcome, or one per movement of a split pipeline.
 
     Each plan runs when the iterator gets to it, and one that fails does not stop the
-    next ones.
+    next ones. ``on_task`` is told of each task, as ``run_plan`` says.
     """
     _use_data(request)
     plans = build_plans(request.pipeline, request.environment_file, request.movement)
@@ -94,7 +97,7 @@ def run(request: RunRequest) -> Iterator[RunOutcome]:
             "(pipeline.split_by_movement: true), and the tasks and the summary are of one"
         )
     for plan in plans:
-        yield _run_one(request, plan, previous)
+        yield _run_one(request, plan, previous, on_task)
 
 
 def _use_data(request: RunRequest) -> None:
@@ -121,7 +124,12 @@ def _previous(request: RunRequest) -> RunResult | None:
         ) from None
 
 
-def _run_one(request: RunRequest, plan: Plan, previous: RunResult | None) -> RunOutcome:
+def _run_one(
+    request: RunRequest,
+    plan: Plan,
+    previous: RunResult | None,
+    on_task: TaskListener | None,
+) -> RunOutcome:
     context = _run_context(request, plan, previous)
     selected = _selection(request, plan, previous)
     if selected is not None and not selected:
@@ -133,6 +141,7 @@ def _run_one(request: RunRequest, plan: Plan, previous: RunResult | None) -> Run
             retry_delay=request.retry_delay,
             select=selected,
             previous=previous,
+            on_task=on_task,
         )
     except PlanNotRunnable as error:
         return RunOutcome(plan.dag_id, not_runnable=str(error))

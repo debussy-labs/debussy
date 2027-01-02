@@ -219,6 +219,8 @@ The commands `init`, `env check`, `env create`, `new project`, `new pipeline`, `
 - `state` is `ok`, `missing` or `unknown`: it could not be checked, and `error` says why.
 - `kind` is `bucket`, `folder`, `schema`, `file`, `rule` or `spark`, and `keys` are the environment's keys that name the resource. A minor release may add kinds.
 
+The [desktop app](gui.md), `debussy-gui`, is an experiment, and not part of this contract: any release may change it or its command.
+
 ### Exit codes
 
 | Code | Meaning |
