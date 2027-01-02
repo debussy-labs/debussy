@@ -9,19 +9,24 @@ The file is ``DEBUSSY__NOCLOUD__WAREHOUSE``; storage URIs go through the
 storage root (``debussy.provider.cloud.nocloud.local_uri``).
 """
 
+import logging
 import os
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from debussy.core.contracts.actions import warehouse as actions
-from debussy.core.local import system_path
+from debussy.core.local import WINDOWS, system_path
 from debussy.provider.cloud.nocloud import (
     STORAGE_ROOT_VARIABLE,
     default_warehouse_path,
     local_uri,
     warehouse_path,
 )
+
+log = logging.getLogger(__name__)
 
 #: Table metadata DuckDB has no place for: the time partitioning.
 METADATA_TABLE = "main._debussy_tables"
@@ -32,6 +37,10 @@ METADATA_TABLE = "main._debussy_tables"
 CATALOG_VARIABLE = "DEBUSSY__CATALOG"
 #: The catalog when the environment gives none.
 DEFAULT_CATALOG = "local"
+#: The seconds to wait for a file that another process has open: a task of another run may
+#: take minutes, and who reads is a person in front of a screen.
+WRITE_WAIT, READ_WAIT = 600.0, 30.0
+_TRY_AGAIN = 0.1
 #: Catalog names DuckDB keeps for itself.
 RESERVED_CATALOGS = frozenset({"memory", "system", "temp", "main"})
 
@@ -46,11 +55,52 @@ def attached_catalog() -> str:
     return DEFAULT_CATALOG if name.lower() in RESERVED_CATALOGS else name
 
 
+def _is_taken(error: Exception, path: Path) -> bool:
+    """Whether another process has the file ``path`` open, by what DuckDB says."""
+    # Windows says why in the language of the system, after these words of DuckDB.
+    taken = "Cannot open file" if WINDOWS else "Could not set lock on file"
+    return taken in str(error) and path.exists()
+
+
+def _attach(connection, path: Path, read_only: bool) -> None:
+    """Attach the file, when no other process is writing to it.
+
+    DuckDB lets one process at a time open a file to write, and each task opens it for
+    as long as it needs, so the tasks of two runs take turns.
+    """
+    import duckdb
+
+    statement = (
+        f"ATTACH {literal(str(path))} AS {quote(attached_catalog())}"
+        f"{' (READ_ONLY)' if read_only else ''}"
+    )
+    limit = READ_WAIT if read_only else WRITE_WAIT
+    end = time.monotonic() + limit
+    told = False
+    while True:
+        try:
+            connection.execute(statement)
+            return
+        except duckdb.IOException as error:
+            if not _is_taken(error, path):
+                raise
+            if time.monotonic() >= end:
+                raise TimeoutError(
+                    f"Another program has {path} open, and did not close it in "
+                    f"{limit:.0f} seconds. Close it and try again. DuckDB says: {error}"
+                ) from error
+        if not told:
+            log.info("Waiting for another program to close %s", path)
+            told = True
+        time.sleep(_TRY_AGAIN)
+
+
 @contextmanager
 def connect(read_only: bool = False) -> Generator[Any, None, None]:
     """A connection to the warehouse file, in UTC.
 
-    A ``read_only`` one needs the file, and does not create it.
+    A ``read_only`` one needs the file, and does not create it. When another process has
+    the file open, it waits.
     """
     try:
         import duckdb
@@ -66,10 +116,7 @@ def connect(read_only: bool = False) -> Generator[Any, None, None]:
     # catalog, and three-part names built by the pipeline resolve.
     connection = duckdb.connect(":memory:")
     try:
-        connection.execute(
-            f"ATTACH {literal(str(path))} AS {quote(attached_catalog())}"
-            f"{' (READ_ONLY)' if read_only else ''}"
-        )
+        _attach(connection, path, read_only)
         connection.execute(f"USE {quote(attached_catalog())}")
         connection.execute("SET TimeZone = 'UTC'")
         if not read_only:
