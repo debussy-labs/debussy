@@ -767,13 +767,42 @@ def test_the_diagram_of_the_warehouse(shown, tmp_path, monkeypatch):
     with closing(duckdb.connect(str(file))) as db:
         db.execute("CREATE SCHEMA debussy_raw")
         db.execute("CREATE TABLE debussy_raw.shop_orders (id BIGINT)")
+        db.execute("CREATE SCHEMA debussy_trusted")
+        db.execute("CREATE TABLE debussy_trusted.hub_order (id BIGINT)")
     page = shown.data
     shown.explore()
     wait(lambda: shown.job is None)
     page.tabs.setCurrentWidget(page.diagram)
     wait(lambda: shown.job is None and page.diagram.tables.items_by_name)
-    assert set(page.diagram.tables.items_by_name) == {"shop_orders"}
+    drawing = page.diagram.tables
+    assert set(drawing.items_by_name) == {"shop_orders", "hub_order"}
     assert "the lines are the ones of the data vaults" in page.diagram.note.text()
+    groups = ["Raw · debussy_raw", "Clean · debussy_trusted"]
+    assert [area.title for area in drawing.areas] == groups
+    before = drawing.areas[0].boundingRect()
+    drawing.items_by_name["shop_orders"].moveBy(0, 300)
+    assert drawing.areas[0].boundingRect().bottom() > before.bottom()
+    drawing.grab()
+
+    raw, clean = page.tables.groups.values()
+    assert [raw.text(0), clean.text(0)] == groups
+    page.tables.itemClicked.emit(raw, 0)  # a group has no rows
+    page.tables.itemDoubleClicked.emit(raw, 0)
+    assert page.sql.toPlainText() == ""
+    page.tables.itemClicked.emit(raw.child(0), 0)
+    assert page.sql.toPlainText().endswith("FROM debussy_raw.shop_orders")
+    page.filter.setText("hub")
+    assert raw.isHidden()
+    assert not clean.isHidden()
+    page.filter.clear()
+
+    assert list(page.layers) == ["Raw", "Clean"]
+    page.layers["Raw"].click()
+    wait(lambda: shown.job is None)
+    assert set(drawing.items_by_name) == {"hub_order"}
+    page.refresh()
+    wait(lambda: shown.job is None)
+    assert not page.layers["Raw"].isChecked()
 
 
 def test_the_sample_database_comes_with_its_project(shown, tmp_path):
@@ -1063,17 +1092,18 @@ def test_explore_the_data(shown, monkeypatch, tmp_path):
     page.databases.activated.emit(1)
     wait(lambda: shown.job is None)
     assert not page.schema.isHidden()
-    names = [page.tables.item(row).text() for row in range(page.tables.count())]
-    assert names == ["customers", "orders"]
+    first, second = page.tables.tables
+    assert [first.text(0), second.text(0)] == ["customers", "orders"]
+    assert page.layers == {}
     page.filter.setText("ord")
-    assert page.tables.item(0).isHidden()
+    assert first.isHidden()
     assert page.tables_note.text() == "1 of 2 tables"
     page.filter.clear()
 
     page.sql.setPlainText("mine")
-    page.tables.itemClicked.emit(page.tables.item(0))
+    page.tables.itemClicked.emit(first, 0)
     assert page.sql.toPlainText() == "SELECT *\nFROM customers"
-    page.tables.itemDoubleClicked.emit(page.tables.item(0))
+    page.tables.itemDoubleClicked.emit(first, 0)
     assert page.stop_button.isEnabled()
     page.run()  # one at a time
     wait(lambda: shown.job is None)

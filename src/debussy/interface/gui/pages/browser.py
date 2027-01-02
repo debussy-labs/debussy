@@ -6,11 +6,11 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFontDatabase, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QPlainTextEdit,
     QPushButton,
     QSplitter,
@@ -21,10 +21,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from debussy.application.browser import MOST_ROWS, Database, TextRows
+from debussy.application.browser import MOST_ROWS, Database, TableName, TextRows
 from debussy.application.modeling.diagram import Diagram
 from debussy.interface.gui.jobs import DrawSource, ListTables, ReadRows
 from debussy.interface.gui.pages.model import DiagramPanel
+from debussy.interface.gui.pages.tree import TableTree
 from debussy.interface.gui.widgets import Problem, plain_text, small_text, title_label
 
 _WAREHOUSE = "The warehouse of the project"
@@ -130,10 +131,10 @@ class BrowserPage(QWidget):
         self.filter = QLineEdit(placeholderText="Find a table")
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self._filter)
-        self.tables = QListWidget()
+        self.tables = TableTree()
         self.tables.setToolTip("A click writes its query, and two clicks run it")
-        self.tables.itemClicked.connect(lambda item: self.write_query(item.text()))
-        self.tables.itemDoubleClicked.connect(lambda _: self.run())
+        self.tables.chosen.connect(self.write_query)
+        self.tables.opened.connect(self.run)
         self.tables_note = small_text()
         self.tables_note.setWordWrap(True)
         for widget in (self.filter, self.tables, self.tables_note):
@@ -181,6 +182,10 @@ class BrowserPage(QWidget):
             "The ones in the list: write in “Find a table” to draw only some"
         )
         self.draw_button.clicked.connect(self.draw)
+        #: The layers of the warehouse. The ones with no mark are not drawn.
+        self.layers: dict[str, QCheckBox] = {}
+        self._layers_row = QHBoxLayout()
+        self.diagram.header.addLayout(self._layers_row)
         self.diagram.header.addWidget(self.draw_button)
         return self.diagram
 
@@ -193,7 +198,23 @@ class BrowserPage(QWidget):
     def draw(self) -> None:
         self._is_drawn = True
         self.diagram.show_text("Reading the tables and their keys...")
-        self.asked.emit(DrawSource(self.database, self.filter.text().strip()))
+        without = {name for name, box in self.layers.items() if not box.isChecked()}
+        self.asked.emit(
+            DrawSource(self.database, self.filter.text().strip(), frozenset(without))
+        )
+
+    def _show_layers(self, names: Sequence[str]) -> None:
+        """Offer the layers ``names``, and keep the choice when they are the same."""
+        if list(names) == list(self.layers):
+            return
+        for box in self.layers.values():
+            box.deleteLater()
+        self.layers = {name: QCheckBox(name) for name in names}
+        for box in self.layers.values():
+            box.setChecked(True)
+            box.setToolTip("Draw the tables of this layer")
+            box.toggled.connect(self.draw)
+            self._layers_row.addWidget(box)
 
     def show_diagram(self, diagram: Diagram) -> None:
         self.diagram.show_diagram(
@@ -220,9 +241,10 @@ class BrowserPage(QWidget):
         self._clear()
 
     def _clear(self) -> None:
-        self.tables.clear()
+        self.tables.show_tables([])
         self.rows.setRowCount(0)
         self.rows.setColumnCount(0)
+        self._show_layers([])
         self._is_drawn = False
         self.diagram.show_text("")
         for label in (self.note, self.tables_note, self.problem):
@@ -247,20 +269,16 @@ class BrowserPage(QWidget):
         self.tables_note.setText("Reading the tables...")
         self.asked.emit(ListTables(self.database))
 
-    def show_tables(self, names: Sequence[str]) -> None:
-        self.tables.clear()
-        self.tables.addItems(names)
+    def show_tables(self, tables: Sequence[TableName]) -> None:
+        self.tables.show_tables(tables)
+        layers = list(dict.fromkeys(t.layer for t in tables if t.layer))
+        self._show_layers(layers if len(layers) > 1 else [])
         self._filter()
         self._draw_once()
 
     def _filter(self, *_) -> None:
-        wanted, shown = self.filter.text().strip().lower(), 0
-        for row in range(self.tables.count()):
-            item = self.tables.item(row)
-            hidden = wanted not in item.text().lower()
-            item.setHidden(hidden)
-            shown += not hidden
-        count = self.tables.count()
+        wanted = self.filter.text().strip()
+        shown, count = self.tables.filter(wanted), len(self.tables.tables)
         if not count:
             text = "No table here"
             if not self.database.connection:
@@ -305,6 +323,7 @@ class BrowserPage(QWidget):
     def set_busy(self, busy: bool) -> None:
         for widget in (self.databases, self.schema, self.refresh_button, self.tables):
             widget.setEnabled(not busy)
-        self.draw_button.setEnabled(not busy)
+        for box in (self.draw_button, *self.layers.values()):
+            box.setEnabled(not busy)
         self.run_button.setEnabled(not busy)
         self.stop_button.setEnabled(busy)

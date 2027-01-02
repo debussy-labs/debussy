@@ -5,10 +5,13 @@ in each column near the ones that they relate to.
 """
 
 from collections.abc import Iterable, Mapping
+from math import sqrt
 
-from debussy.application.modeling.diagram import Diagram, Role
+from debussy.application.modeling.diagram import Diagram, DiagramTable, Role
 
 GAP_X, GAP_Y = 90, 28
+#: Between the tables of two groups.
+GAP_GROUP = 80
 #: How many times each column is sorted again by the places of the others.
 _SWEEPS = 6
 
@@ -17,7 +20,34 @@ Place = tuple[float, float]
 
 
 def place(diagram: Diagram, sizes: Mapping[str, Size]) -> dict[str, Place]:
-    """The left top corner of each table, whose width and height are in ``sizes``."""
+    """The left top corner of each table, whose width and height are in ``sizes``.
+
+    The tables of a group are together, and the groups go from left to right.
+    """
+    groups: dict[str, list[DiagramTable]] = {}
+    for table in diagram.tables:
+        groups.setdefault(table.group, []).append(table)
+    if len(groups) < 2:
+        return _place_group(diagram, sizes, 1200.0)
+    places: dict[str, Place] = {}
+    left = 0.0
+    for tables in groups.values():
+        names = {table.name for table in tables}
+        inside = [r for r in diagram.relations if {r.start, r.end} <= names]
+        rooms = [(sizes[n][0] + GAP_X / 2) * (sizes[n][1] + GAP_Y) for n in names]
+        # As wide as it is high, when no line says where its tables go.
+        found = _place_group(
+            Diagram(tuple(tables), tuple(inside)), sizes, sqrt(sum(rooms))
+        )
+        places |= {name: (left + x, y) for name, (x, y) in found.items()}
+        left = max(places[name][0] + sizes[name][0] for name in names) + GAP_GROUP
+    return places
+
+
+def _place_group(
+    diagram: Diagram, sizes: Mapping[str, Size], width: float
+) -> dict[str, Place]:
+    """Place the tables, with the ones that relate to no other in rows of ``width``."""
     related = {relation.start for relation in diagram.relations}
     related |= {relation.end for relation in diagram.relations}
     columns = _columns(diagram, related)
@@ -33,7 +63,7 @@ def place(diagram: Diagram, sizes: Mapping[str, Size]) -> dict[str, Place]:
         left += max(sizes[name][0] for name in column) + GAP_X
     alone = [table.name for table in diagram.tables if table.name not in related]
     top = tallest + 2 * GAP_Y if columns else 0.0
-    places.update(_rows(alone, sizes, top, max(left, 1200.0)))
+    places.update(_rows(alone, sizes, top, max(left, width)))
     return places
 
 

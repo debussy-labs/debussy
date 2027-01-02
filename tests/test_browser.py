@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from debussy.application import browser
-from debussy.application.browser import Database, list_tables, read_rows
+from debussy.application.browser import Database, TableName, list_tables, read_rows
 from debussy.application.errors import ApplicationError
 from debussy.connections import variable_name
 from debussy.core.config.environment import scaffold
@@ -62,8 +62,8 @@ def test_a_query_only_reads(sql, expected):
 
 def test_explore_a_source(project):
     shop = Database("shop")
-    assert list_tables(shop) == ["orders"]
-    assert list_tables(Database("shop", "main")) == ["main.orders"]
+    assert list_tables(shop) == [TableName("orders", "orders")]
+    assert list_tables(Database("shop", "main"))[0].sql == "main.orders"
     found = read_rows(shop, "SELECT * FROM orders;\n", limit=2)
     assert found.columns == ["id", "the note", "file"]
     assert found.rows == [["1", "a", "0x00ff"], ["2", None, None]]
@@ -97,12 +97,19 @@ def test_explore_the_warehouse(project):
 
     with connect() as connection:
         connection.execute("CREATE SCHEMA debussy_raw")
+        connection.execute("CREATE SCHEMA debussy_trusted")
+        connection.execute("CREATE TABLE debussy_trusted.a (id INTEGER)")
         connection.execute(
             'CREATE TABLE debussy_raw."My orders" AS '
             "SELECT TIMESTAMPTZ '2026-01-01 00:00:00+00' AS at, 1.50 AS total"
         )
         connection.execute("CREATE VIEW debussy_raw.v AS SELECT 1 AS n")
-    assert list_tables(warehouse) == ['debussy_raw."My orders"', "debussy_raw.v"]
+    found = list_tables(warehouse)
+    assert found[:2] == [
+        TableName('debussy_raw."My orders"', "My orders", "debussy_raw", "Raw"),
+        TableName("debussy_raw.v", "v", "debussy_raw", "Raw"),
+    ]
+    assert found[2].group == "Clean · debussy_trusted"
     found = read_rows(warehouse, 'SELECT * FROM debussy_raw."My orders"')
     assert found.rows == [["2026-01-01 00:00:00+00:00", "1.50"]]
     with pytest.raises(ApplicationError, match="CatalogException"):
@@ -111,6 +118,42 @@ def test_explore_the_warehouse(project):
 
     with pytest.raises(ValueError, match="Only one SELECT"):
         browse.read("COPY (SELECT 1) TO 'x.csv'", 1)
+
+
+def test_two_layers_in_one_dataset(project, monkeypatch):
+    """Nothing says of which one each table is. Each dataset is asked for once."""
+    file = project / "environment.yaml"
+    text = file.read_text(encoding="utf-8")
+    for name in ("trusted", "refined"):
+        text = text.replace(f"debussy_{name}", "dw")
+    file.write_text(text, encoding="utf-8")
+    asked = []
+
+    def tables(catalog, schemas, connection_id=None):
+        asked.extend(schemas)
+        return ["`p.DW.a`", "`p.other.b`", "`p.debussy_raw.c`"]
+
+    monkeypatch.setattr(
+        browser.warehouses,
+        "implementation",
+        lambda name: SimpleNamespace(tables=tables),
+    )
+    groups = [table.group for table in list_tables(Database())]
+    assert groups == ["Raw · debussy_raw", "Clean and Enhanced · DW", "other"]
+    assert asked == ["debussy_raw", "dw", "debussy_reverse_etl", "debussy_temp"]
+
+
+@pytest.mark.parametrize(
+    ("name", "place"),
+    [
+        ("`my-project.raw.orders`", ("raw", "orders")),
+        ('"ana"."My.orders"', ("ana", "My.orders")),
+        ("cat.raw.orders", ("raw", "orders")),
+        ('"orders"', ("", "orders")),
+    ],
+)
+def test_where_a_table_is(name, place):
+    assert browser.place_of(name) == place
 
 
 def test_a_warehouse_that_cannot_be_explored(project, monkeypatch):
