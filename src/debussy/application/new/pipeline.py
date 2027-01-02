@@ -23,7 +23,9 @@ from debussy.core.local import nearest_environment_file
 #: Pipeline type -> the module that writes it: ``write(request)`` returns its files.
 PIPELINE_TYPES = {
     "rdbms_ingestion": "debussy.application.new.ingestion",
+    "bigquery_ingestion": "debussy.application.new.bigquery_ingestion",
     "sql_transformation": "debussy.application.new.sql_transformation",
+    "dbt_transformation": "debussy.application.new.dbt_transformation",
     "data_vault": "debussy.application.new.data_vault",
     "dimensional_model": "debussy.application.new.dimensional_model",
     "reverse_etl_warehouse_to_rdbms": "debussy.application.new.reverse_etl",
@@ -33,7 +35,7 @@ PIPELINE_TYPES = {
 #: The types that are written from another pipeline of the project.
 _FROM_PIPELINE = ("sql_transformation", "data_vault", "dimensional_model")
 #: The types that are for a later release.
-LATER_TYPES = ("dbt_transformation", "warehouse_ingestion")
+LATER_TYPES = ("warehouse_ingestion",)
 PIPELINE_FILE = "composition.yaml"
 
 _ID = re.compile(r"[A-Za-z][\w.-]*", re.ASCII)
@@ -167,6 +169,47 @@ def read_query_file(path: str) -> str:
     return Path(path).expanduser().read_text(encoding="utf-8-sig")
 
 
+def ask_movements(request: "Request") -> list[dict]:
+    """The movements, asked one by one until an empty name."""
+    if request.dialog.no_input:
+        raise RequestError("Name the movements with {movements} NAME", "movements")
+    names = [request.dialog.require("Movement name", "movements")]
+    while name := request.dialog.answer("Another movement (Enter: no more)", ""):
+        names.append(name)
+    return [{"name": name} for name in names]
+
+
+#: The options of a movement that say what it reads.
+QUERY_OPTIONS = ("query", "query_file", "table")
+
+
+def query_or_table(
+    request: "Request", name: str, options: dict, text: str
+) -> tuple[str | None, str | None]:
+    """The query of the movement ``name``, or the table that it reads whole.
+
+    ``text`` is the question, for a movement that gives neither. An answer of one word is
+    a table.
+    """
+    given = one_option(name, options, QUERY_OPTIONS)
+    if given == "table":
+        return None, options["table"]
+    if given == "query_file":
+        return clean_query(name, read_query_file(options["query_file"])), None
+    query = options.get("query") or request.dialog.require(text, *QUERY_OPTIONS)
+    if len(query.split()) == 1:
+        return None, query
+    return clean_query(name, query), None
+
+
+def check_names(names: list[str]) -> None:
+    """Refuse two movements with one name."""
+    lower = [name.lower() for name in names]
+    repeated = sorted({name for name in lower if lower.count(name) > 1})
+    if repeated:
+        raise ApplicationError(f"More than one movement is named {', '.join(repeated)}")
+
+
 def clean_query(name: str, text: str) -> str:
     """The query without the semicolon at its end."""
     text = text.strip().rstrip(";").rstrip()
@@ -190,7 +233,7 @@ def _pipeline_type(given: str | None, dialog: Dialog) -> str:
     kinds = tuple(PIPELINE_TYPES)
     kind = given or dialog.choose("Pipeline type", kinds[0], kinds)
     if kind in LATER_TYPES:
-        raise ApplicationError(f"A new {kind} comes in Debussy 2.1")
+        raise ApplicationError(f"A new {kind} comes in a later release of Debussy")
     if kind not in PIPELINE_TYPES:
         raise RequestError(
             f"{{type}} {kind!r} is not one of {', '.join(kinds)}", "type"

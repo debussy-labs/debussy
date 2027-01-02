@@ -11,12 +11,13 @@ from debussy.application.errors import ApplicationError, RequestError
 from debussy.application.new.dialog import unset_connection
 from debussy.application.new.pipeline import (
     PIPELINE_FILE,
+    QUERY_OPTIONS,
     Request,
+    ask_movements,
+    check_names,
     check_options,
-    clean_query,
     identifier,
-    one_option,
-    read_query_file,
+    query_or_table,
     yaml_block,
     yaml_quoted,
 )
@@ -28,9 +29,8 @@ from debussy.routing import rdbms, storage
 TO_DATABASE = "reverse_etl_warehouse_to_rdbms"
 _LOCAL = "local"
 _FORMATS = ("CSV", "PARQUET")
-_QUERY_OPTIONS = ("query", "query_file", "table")
 _OPTIONS = (
-    *_QUERY_OPTIONS,
+    *QUERY_OPTIONS,
     *("destination_type", "destination", "connection", "format", "delimiter"),
 )
 _CONNECTION_EXAMPLE = (
@@ -70,12 +70,9 @@ def write(request: Request) -> dict[str, str]:
     defaults = request.given.movement_defaults
     for options in (defaults, *request.given.movements):
         check_options(request.type, options, _OPTIONS)
-    given = request.given.movements or _asked(request)
+    given = request.given.movements or ask_movements(request)
     movements = [_movement(request, {**defaults, **options}) for options in given]
-    names = [movement.name.lower() for movement in movements]
-    repeated = sorted({name for name in names if names.count(name) > 1})
-    if repeated:
-        raise ApplicationError(f"More than one movement is named {', '.join(repeated)}")
+    check_names([movement.name for movement in movements])
     for movement in {movement.connection: movement for movement in movements}.values():
         _explain_connection(movement, request)
     request.dialog.tell(
@@ -93,20 +90,15 @@ def _explain_connection(movement: Movement, request: Request) -> None:
         request.dialog.connection_not_set(unset)
 
 
-def _asked(request: Request) -> list[dict]:
-    """The movements, asked one by one until an empty name."""
-    if request.dialog.no_input:
-        raise RequestError("Name the movements with {movements} NAME", "movements")
-    names = [request.dialog.require("Movement name", "movements")]
-    while name := request.dialog.answer("Another movement (Enter: no more)", ""):
-        names.append(name)
-    return [{"name": name} for name in names]
-
-
 def _movement(request: Request, options: dict) -> Movement:
     dialog = request.dialog
     name = identifier(options["name"])
-    query = _query(name, options, request)
+    query, table = query_or_table(
+        request, name, options, f"{name}: warehouse query, or the table to send"
+    )
+    if query is None:
+        # The table is the user's own.
+        query = f"SELECT * FROM {table}"  # noqa: S608
     to_database = request.type == TO_DATABASE
     kinds = (
         tuple(sorted(rdbms.destinations()))
@@ -163,27 +155,6 @@ def _destination_form(kind: str, to_database: bool) -> str:
     if to_database:
         return "<schema>.<table>"
     return "the file's URI or path" if kind in FILE_DESTINATIONS else "the folder's URI"
-
-
-def _query(name: str, options: dict, request: Request) -> str:
-    given = one_option(name, options, _QUERY_OPTIONS)
-    if given == "query_file":
-        text = read_query_file(options["query_file"])
-    elif given == "table":
-        text = _whole_table(options["table"])
-    else:
-        text = options.get("query") or request.dialog.require(
-            f"{name}: warehouse query, or the table to send",
-            *_QUERY_OPTIONS,
-        )
-        if len(text.split()) == 1:
-            text = _whole_table(text)
-    return clean_query(name, text)
-
-
-def _whole_table(table: str) -> str:
-    # The table and the query are the user's own.
-    return f"SELECT * FROM {table}"  # noqa: S608
 
 
 def _composition(request: Request, movements: list[Movement], sql: dict) -> str:
