@@ -95,7 +95,7 @@ The date a run is for, and the window of data it covers (`data_interval_start` t
 
 ### Run summary
 
-The JSON file `debussy run` writes for each run (under `.debussy/local/runs/` by default): each task's params, result and error. `--resume` continues a run from it.
+The JSON file `debussy run` writes for each run (under `.debussy/local/runs/` by default): each task's state, times, result and error. It is written as the run goes, and its log is beside it, in a `.log` file. `--resume` continues a run from it, and the [desktop app](docs/gui.md#see-the-runs-of-a-pipeline) shows it.
 
 ### Project
 

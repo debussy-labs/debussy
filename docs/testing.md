@@ -50,7 +50,7 @@ $REPO/.debussy/
 │   │   ├── sources/     sakila.db: the SQLite source, and the reverse ETL destination (reverse_etl.db next to it)
 │   │   ├── storage/     the folder that stands in for cloud storage
 │   │   └── warehouse.duckdb
-│   └── runs/        the JSON summary of each `debussy run`
+│   └── runs/        the JSON summary and the log of each `debussy run`
 └── pipelines/    a copy of the branch's examples/, plus pipelines of your own (tests/)
 ```
 

@@ -41,12 +41,26 @@ debussy-gui
 
    What the form does not have, such as the tables to copy or the key of a table, is asked next, with what the source says as the proposal. **Accept this and the rest** takes the proposals for the questions that follow.
 4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in another app. The first time, it asks in which one: an editor that it finds on your machine, or another app. The arrow of the button changes the choice. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`, and **File** shows its text.
-5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. When the environment is in a cloud, it asks if this run uses DuckDB and local folders in its place. The wheel and the buttons in its corner zoom and move over it, and **Fit** shows it all again. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest, of this pipeline only. A data vault and a star schema also have **Model**, the diagram of the tables that they write: hubs, links and satellites, or dimensions and facts. A click on a table marks its lines and opens its form, and a drag moves it, until the pipeline opens again. See [Change a model](#change-a-model). **Cancel** stops the run.
+5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. When the pipeline cannot be read, **Problem** says why. When the environment is in a cloud, it asks if this run uses DuckDB and local folders in its place. The wheel and the buttons in its corner zoom and move over it, and **Fit** shows it all again. The steps change color as they run, and **Runs** has what each run did: see [See the runs of a pipeline](#see-the-runs-of-a-pipeline). A data vault and a star schema also have **Model**, the diagram of the tables that they write: hubs, links and satellites, or dimensions and facts. A click on a table marks its lines and opens its form, and a drag moves it, until the pipeline opens again. See [Change a model](#change-a-model). **Cancel** stops the run.
 6. **Data** shows the tables of the warehouse, or of a connection, and the first 500 rows of a query. The ones of the warehouse are in groups: each [layer](../GLOSSARY.md) with its dataset, as the environment has them. Transient has no group, since it only has files. A click on a table writes its query, and two clicks run it. It only reads: a query is one `SELECT`, in a read-only session. SQL Server has no such session, so grant its user only `SELECT`. On BigQuery, which charges by the bytes that a query reads, one that reads more than 10 GB does not run. **Diagram** draws the tables of a connection, with their columns, their primary keys (PK) and the foreign keys (FK) that the database declares. It draws the tables of the warehouse too: a warehouse declares no key, so the keys and the lines are the ones of the data vaults and star schemas of the project, and the raw tables have none. Each layer has an area, and the marks over the diagram choose which ones to draw. It has 60 tables at most: write a part of their names in **Find a table** to draw some of them.
 
 Each operation runs in a process of its own, so the window does not freeze.
 
 **Theme**, at the right of the bar, shows the app with light or dark colors, or with the ones of the system, as it starts. The app keeps your choice.
+
+## See the runs of a pipeline
+
+![The runs of a pipeline](images/gui-runs.png)
+
+The tab **Runs** of a pipeline has its runs on this machine, the newest first, also the ones of `debussy run` and the ones of before the app was open. The one that runs now shows as it goes. Each has:
+
+- **Summary:** how long it took, the rows that it read and wrote, and a row for each table, with its steps. Loads, queries, copies and synthetic data count their rows. A step that does not, such as one on Spark or of dbt, has no number.
+- **Timeline:** when each step began and ended, and the longest one.
+- **Log:** the whole log, or only its warnings and errors. It finds a text, goes to the error, and saves a copy.
+
+**Run again** runs the pipeline over the same data. When a run failed or was cancelled, **Continue** keeps what worked and runs the rest, in the same run, as `debussy run --resume` does. Both run in the cloud, or without it, as the first time.
+
+The page reads the [files that each run leaves](local.md#the-local-home), and shows the newest 100 runs. A run from before Debussy kept the logs has no log. To forget a run, delete its two files.
 
 ## Change a model
 

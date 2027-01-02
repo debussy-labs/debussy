@@ -14,6 +14,13 @@ from debussy.provider.cloud.gcp.bigquery.client import (
     create_table,
     insert_job,
     update_table,
+    write_rows,
 )
 
-__all__ = ["bigquery_client", "create_table", "insert_job", "update_table"]
+__all__ = [
+    "bigquery_client",
+    "create_table",
+    "insert_job",
+    "update_table",
+    "write_rows",
+]

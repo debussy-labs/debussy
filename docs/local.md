@@ -53,7 +53,7 @@ Common options:
 | `--data-interval-start DATE`, `--data-interval-end DATE` | The data interval. Both default to the logical date, so set `--data-interval-end` for windows such as `${PREFIX}_WINDOW_END`. |
 | `--param KEY=VALUE` | A run parameter, available in templates as `{{ params.KEY }}`. Numbers and `true`/`false` are typed; everything else is a string. |
 | `--run-id ID` | The run id. Default: `local__<start time>`. |
-| `--summary FILE` | Where to write the JSON run summary. Default: `runs/<pipeline>/<run id>.json` in the [local home](#the-local-home). |
+| `--summary FILE` | Where to write the JSON run summary. Default: `runs/<pipeline>/<run id>.json` in the [local home](#the-local-home). The log of the run goes beside it, with the same name and `.log`. |
 | `--local` | Run with no cloud in the [local home](#the-local-home): `--storage-root <home>/data/storage` and `--warehouse <home>/data/warehouse.duckdb`, unless those are given. |
 | `-q` | Log only warnings and errors. |
 
@@ -270,7 +270,7 @@ Local runs keep their files in one folder, `.debussy/local` in the project root,
 │   ├── storage/        # cloud storage with no cloud: gs://<bucket>/<path> is storage/<bucket>/<path>
 │   ├── warehouse.duckdb  # the DuckDB warehouse
 │   └── sources/        # source databases, such as the examples' sakila.db
-├── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json
+├── runs/               # the JSON summary of each run, runs/<pipeline>/<run id>.json, and its log, <run id>.log
 └── cache/jars/         # JARs the local Spark runner downloads, such as the Cloud Storage connector
 ```
 
@@ -285,7 +285,8 @@ A pipeline names its own files (schemas, a dbt project) with `${DEBUSSY__PIPELIN
 - A failed task is retried as many times as its `retries` say (`--retry-delay` waits between attempts).
 - `run_start` is when the run started. Build raw vault paths with it rather than `dag_run.start_date`: on Airflow it comes from the movement's `begin_dag` task, so it survives clearing tasks of a finished run, and locally `--resume` keeps it.
 - After the first failure no other task runs, except `always_run` tasks such as a cluster cleanup. This is stricter than Airflow, where a task after a successful cleanup would still run.
-- Logs are `key=value` lines on the `debussy.run` logger, and the JSON summary records every task's state, attempts, times, result and error.
+- Logs are `key=value` lines on the `debussy.run` logger, and the JSON summary records every task's state, attempts, times, result and error. The log is also in a file beside the summary, whole even with `--quiet`.
+- The summary is written when the run starts and at each task, so a run that did not end leaves one too. Its state is `cancelled` after Ctrl-C, and stays `running` when its process was stopped. Both can go on with `--resume`.
 
 ## Partial reprocessing
 

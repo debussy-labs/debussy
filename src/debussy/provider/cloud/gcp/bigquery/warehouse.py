@@ -298,13 +298,16 @@ def update_table(**params) -> str:
 
 
 def load(**params) -> str:
-    """``warehouse.load`` on BigQuery: a load job. Returns the job id."""
-    return _run(warehouse.LOAD, params)
+    """``warehouse.load`` on BigQuery: a load job. Returns the number of rows."""
+    return bigquery.write_rows(**bigquery_request(warehouse.LOAD, params)[1])
 
 
 def query(**params) -> str:
-    """``warehouse.query`` on BigQuery: a query job. Returns the job id."""
-    return _run(warehouse.QUERY, params)
+    """``warehouse.query`` on BigQuery: a query job.
+
+    Returns the number of rows that it wrote.
+    """
+    return bigquery.write_rows(**bigquery_request(warehouse.QUERY, params)[1])
 
 
 def extract(**params) -> str:

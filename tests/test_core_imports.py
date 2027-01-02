@@ -32,6 +32,10 @@ QT_ONLY = {
         GUI_DIR / f"pages/{name}.py"
         for name in ("file", "home", "opening", "pipeline", "tree")
     ),
+    *(
+        GUI_DIR / f"pages/runs/{name}.py"
+        for name in ("log", "page", "summary", "timeline")
+    ),
     GUI_DIR / "schedule/editor.py",
     *(GUI_DIR / f"drawing/{name}.py" for name in ("steps", "tables", "view")),
 }

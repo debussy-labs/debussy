@@ -35,23 +35,46 @@ def without_none(value):
     return value
 
 
-def insert_job(
+def run_job(
     configuration: dict,
     gcp_conn_id: str = DEFAULT_CONN_ID,
     project_id: str | None = None,
     location: str | None = None,
     **_,
-) -> str:
-    """Run a BigQuery job (query, load, extract or copy) and wait for it.
+):
+    """Run a BigQuery job (query, load, extract or copy), and wait for it.
 
-    Returns the job id. ``configuration`` is the REST job configuration.
+    Returns the job and its result. ``configuration`` is the REST job configuration.
     """
     client = bigquery_client(gcp_conn_id, project_id, location)
     job = client.create_job(without_none(configuration))
     log.info("BigQuery job %s started", job.job_id)
-    job.result()
+    result = job.result()
     log.info("BigQuery job %s done", job.job_id)
+    return job, result
+
+
+def insert_job(**params) -> str:
+    """Run a BigQuery job, as ``run_job`` does. Returns the job id."""
+    job, _ = run_job(**params)
     return job.job_id
+
+
+def write_rows(**params) -> str:
+    """Run a job that loads files or runs a query. Returns the number of rows written.
+
+    A query that writes to no table gives the rows that it changed, or ``0``.
+    """
+    configuration = without_none(params["configuration"])
+    job, result = run_job(**params)
+    if "load" in configuration:
+        rows = job.output_rows
+    elif "destinationTable" in configuration["query"]:
+        rows = result.total_rows
+    else:
+        rows = job.num_dml_affected_rows
+    log.info("BigQuery job %s wrote rows=%s", job.job_id, rows or 0)
+    return str(rows or 0)
 
 
 def _table(project_id, dataset_id, table_id, table_resource):

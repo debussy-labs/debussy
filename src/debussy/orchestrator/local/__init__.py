@@ -14,6 +14,7 @@ from debussy.orchestrator.local.runner import (
     TaskListener,
     TaskRun,
     TaskState,
+    local_run_id,
     run_plan,
 )
 from debussy.orchestrator.local.service import LocalWorkflowService
@@ -32,6 +33,7 @@ __all__ = [
     "TaskRun",
     "TaskState",
     "actions",
+    "local_run_id",
     "run_plan",
     "validate_plan",
 ]

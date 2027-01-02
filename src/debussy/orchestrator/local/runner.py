@@ -27,8 +27,12 @@ log = logging.getLogger("debussy.run")
 
 
 class TaskState(StrEnum):
+    #: In a summary that has no end, the process of the run ended first.
+    RUNNING = "running"
     SUCCESS = "success"
     FAILED = "failed"
+    #: The run was cancelled while it ran.
+    CANCELLED = "cancelled"
     #: Not run, because an upstream task failed.
     UPSTREAM_FAILED = "upstream_failed"
     #: Not run, because the run stopped after a failure elsewhere.
@@ -62,6 +66,8 @@ class TaskRun:
     #: The task's return value, when it succeeded.
     result: Any = None
     error: str | None = None
+    #: What it does, such as ``warehouse.load``, when it is a named action.
+    action: str | None = None
 
     @property
     def duration(self) -> float | None:
@@ -79,6 +85,7 @@ class TaskRun:
             "duration_seconds": self.duration,
             "result": _json_safe(self.result),
             "error": self.error,
+            "action": self.action,
         }
 
 
@@ -88,7 +95,10 @@ TaskListener = Callable[[str, TaskRun | None], None]
 
 @dataclass
 class RunResult:
-    """The outcome of a run, written as the JSON run summary."""
+    """The outcome of a run, written as the JSON run summary.
+
+    While it runs, the tasks that it did not get to are ``not_run``.
+    """
 
     dag_id: str
     run_id: str
@@ -96,6 +106,9 @@ class RunResult:
     tasks: list[TaskRun] = field(default_factory=list)
     started_at: datetime | None = None
     ended_at: datetime | None = None
+    cancelled: bool = False
+    #: Whether it left the cloud out. ``None`` in an older summary, which does not say.
+    local: bool | None = None
 
     @property
     def succeeded(self) -> bool:
@@ -103,10 +116,14 @@ class RunResult:
 
         Tasks a partial run did not select do not count.
         """
-        return all(task.state in _DONE for task in self.tasks)
+        return not self.cancelled and all(task.state in _DONE for task in self.tasks)
 
     @property
     def state(self) -> str:
+        if self.cancelled:
+            return "cancelled"
+        if self.ended_at is None:
+            return "running"
         return "success" if self.succeeded else "failed"
 
     def task(self, task_id: str) -> TaskRun:
@@ -126,6 +143,7 @@ class RunResult:
             "data_interval_end": _iso(context.data_interval_end),
             "run_start": _iso(context.run_start),
             "params": _json_safe(dict(context.params)),
+            "local": self.local,
             "started_at": _iso(self.started_at),
             "ended_at": _iso(self.ended_at),
             "tasks": [task.to_dict() for task in self.tasks],
@@ -135,7 +153,7 @@ class RunResult:
     def from_dict(cls, data: dict) -> "RunResult":
         """Read back what ``to_dict`` wrote."""
         context = RunContext(
-            logical_date=_parse(data["logical_date"]),
+            logical_date=datetime.fromisoformat(data["logical_date"]),
             data_interval_start=_parse(data.get("data_interval_start")),
             data_interval_end=_parse(data.get("data_interval_end")),
             run_start=_parse(data.get("run_start")),
@@ -152,6 +170,7 @@ class RunResult:
                 ended_at=_parse(task.get("ended_at")),
                 result=task.get("result"),
                 error=task.get("error"),
+                action=task.get("action"),
             )
             for task in data.get("tasks", [])
         ]
@@ -162,6 +181,8 @@ class RunResult:
             tasks,
             started_at=_parse(data.get("started_at")),
             ended_at=_parse(data.get("ended_at")),
+            cancelled=data.get("state") == "cancelled",
+            local=data.get("local"),
         )
 
     @classmethod
@@ -170,14 +191,29 @@ class RunResult:
         return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
     def write(self, path: str | Path) -> Path:
-        """Write the run summary as JSON to ``path`` and return it."""
+        """Write the run summary as JSON to ``path`` and return it.
+
+        The file is whole at any moment, for who reads it while the run goes on.
+        """
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        text = json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        if path.exists() and not path.is_file():  # such as /dev/null
+            path.write_text(text, encoding="utf-8")
+            return path
+        new = path.with_name(f"{path.name}.new")
+        new.write_text(text, encoding="utf-8")
+        try:
+            new.replace(path)
+        except PermissionError:  # on Windows, while another program reads it
+            path.write_text(text, encoding="utf-8")
+            new.unlink()
         return path
+
+
+def local_run_id(context: RunContext) -> str:
+    """The id of a run that got none."""
+    return f"local__{(context.run_start or context.logical_date).isoformat()}"
 
 
 def run_plan(
@@ -189,6 +225,7 @@ def run_plan(
     select: Iterable[str] | None = None,
     previous: RunResult | None = None,
     on_task: TaskListener | None = None,
+    save: Callable[[RunResult], object] | None = None,
 ) -> RunResult:
     """Run every task of ``plan`` in topological order and return what happened.
 
@@ -208,7 +245,11 @@ def run_plan(
     dates, including ``dag_run.start_date``.
 
     ``on_task`` is called when each task starts, with its id and ``None``, and when it
-    ends, with its id and its ``TaskRun``.
+    ends, with its id and its ``TaskRun``. ``save`` is called with the run so far when it
+    starts, when each task starts and ends, and at the end.
+
+    A run that Ctrl-C stops is ``cancelled``: it is saved, and the ``KeyboardInterrupt``
+    goes on.
 
     Raises ``PlanNotRunnable`` before running anything if the local orchestrator
     cannot run some selected task (see ``validate_plan``).
@@ -224,12 +265,18 @@ def run_plan(
         raise PlanNotRunnable(plan.dag_id, problems)
 
     context = replace(context, dag_id=context.dag_id or plan.dag_id)
-    run_id = context.run_id or f"local__{context.run_start.isoformat()}"
+    run_id = context.run_id or local_run_id(context)
     context = replace(context, run_id=run_id)
+    order = plan.topological_order()
     run = RunResult(plan.dag_id, run_id, context, started_at=_now())
-    states: dict[str, TaskState] = {}
-    results: dict[str, Any] = dict(context.results)
-    failed = False
+    run.tasks = [
+        TaskRun(task.id, TaskState.NOT_RUN, action=_action(task))
+        if task.id in selected
+        else earlier.get(task.id) or TaskRun(task.id, TaskState.SKIPPED)
+        for task in order
+    ]
+    save = save or (lambda run: None)
+    save(run)
 
     log.info(
         "run started environment=%s dag_id=%s run_id=%s",
@@ -237,47 +284,78 @@ def run_plan(
         plan.dag_id,
         run_id,
     )
+    try:
+        _run_tasks(run, order, selected, registry, retry_delay, plan, on_task, save)
+    except KeyboardInterrupt:
+        run.cancelled = True
+        for task_run in run.tasks:
+            if task_run.state is TaskState.RUNNING:
+                task_run.state, task_run.ended_at = TaskState.CANCELLED, _now()
+        raise
+    finally:
+        run.ended_at = _now()
+        save(run)
+        log.info(
+            "run finished dag_id=%s run_id=%s state=%s", plan.dag_id, run_id, run.state
+        )
+    return run
+
+
+def _action(task: PlannedTask) -> str | None:
+    action = task.spec.action
+    return action if isinstance(action, str) else None
+
+
+def _run_tasks(
+    run: RunResult,
+    order: list[PlannedTask],
+    selected: set[str],
+    registry: ActionRegistry,
+    retry_delay: float,
+    plan: Plan,
+    on_task: TaskListener | None,
+    save: Callable[[RunResult], object],
+) -> None:
+    """Run the tasks in ``order``, each into its place in ``run.tasks``."""
     report = on_task or (lambda task_id, task_run: None)
-    for task in plan.topological_order():
+    states: dict[str, TaskState] = {}
+    results: dict[str, Any] = dict(run.context.results)
+    failed = False
+    for task, task_run in zip(order, run.tasks, strict=True):
         if task.id not in selected:
-            kept = earlier.get(task.id) or TaskRun(task.id, TaskState.SKIPPED)
-            states[task.id] = kept.state
-            run.tasks.append(kept)
-            report(task.id, kept)
-            if kept.state is TaskState.SUCCESS:
-                results[task.id] = kept.result
+            states[task.id] = task_run.state
+            report(task.id, task_run)
+            if task_run.state is TaskState.SUCCESS:
+                results[task.id] = task_run.result
             continue
         upstream_failed = any(states[up] not in _DONE for up in task.upstream)
         if not task.spec.always_run and (failed or upstream_failed):
-            state = TaskState.UPSTREAM_FAILED if upstream_failed else TaskState.NOT_RUN
-            states[task.id] = state
-            run.tasks.append(TaskRun(task.id, state))
-            report(task.id, run.tasks[-1])
-            log.info("task skipped task_id=%s state=%s", task.id, state.value)
+            if upstream_failed:
+                task_run.state = TaskState.UPSTREAM_FAILED
+            states[task.id] = task_run.state
+            report(task.id, task_run)
+            log.info("task skipped task_id=%s state=%s", task.id, task_run.state.value)
             continue
 
+        task_run.state, task_run.started_at = TaskState.RUNNING, _now()
+        save(run)
         report(task.id, None)
-        task_run = _run_task(
+        _run_task(
             task,
-            context,
+            task_run,
+            run.context,
             results,
             registry,
             retry_delay,
             plan.dag_kwargs.get("retries"),
         )
         states[task.id] = task_run.state
-        run.tasks.append(task_run)
+        save(run)
         report(task.id, task_run)
         if task_run.state is TaskState.SUCCESS:
             results[task.id] = task_run.result
         else:
             failed = True
-
-    run.ended_at = _now()
-    log.info(
-        "run finished dag_id=%s run_id=%s state=%s", plan.dag_id, run_id, run.state
-    )
-    return run
 
 
 def _task_context(
@@ -294,15 +372,17 @@ def _task_context(
 
 def _run_task(
     task: PlannedTask,
+    task_run: TaskRun,
     context: RunContext,
     results: dict[str, Any],
     registry: ActionRegistry,
     retry_delay: float,
     default_retries: int | None = None,
-) -> TaskRun:
+) -> None:
+    """Run ``task``, and write in ``task_run`` what happened."""
     spec = task.spec
     implementation = registry.resolve_spec(spec)
-    task_run = TaskRun(task.id, TaskState.FAILED, started_at=_now())
+    state = TaskState.FAILED
     retries = spec.retries if spec.retries is not None else default_retries
     max_attempts = 1 + (retries or 0)
     while task_run.attempts < max_attempts:
@@ -329,10 +409,10 @@ def _run_task(
             if task_run.attempts < max_attempts and retry_delay:
                 time.sleep(retry_delay)
             continue
-        task_run.state = TaskState.SUCCESS
+        state = TaskState.SUCCESS
         task_run.error = None
         break
-    task_run.ended_at = _now()
+    task_run.state, task_run.ended_at = state, _now()
     log.info(
         "task finished task_id=%s state=%s attempts=%d duration=%.3fs",
         task.id,
@@ -340,7 +420,6 @@ def _run_task(
         task_run.attempts,
         task_run.duration,
     )
-    return task_run
 
 
 def _wants_context(implementation) -> bool:

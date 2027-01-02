@@ -23,7 +23,15 @@ _TITLES = {
 }
 _WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 #: The states of the tasks of a box that give its own, the first found.
-_ORDER = ("failed", "running", "upstream_failed", "not_run", "skipped", "success")
+_ORDER = (
+    "failed",
+    "cancelled",
+    "running",
+    "upstream_failed",
+    "not_run",
+    "skipped",
+    "success",
+)
 WAITING = "waiting"
 
 
@@ -63,16 +71,17 @@ class Flow:
     arrows: list[tuple[str, str]]
 
 
-def _title(name: str) -> str:
+def step_title(name: str) -> str:
+    """What a phrase does, in words."""
     if name in _TITLES:
         return _TITLES[name]
     return " ".join(_WORD.findall(name.removesuffix("Phrase"))).capitalize() or name
 
 
-def _movement_title(movement: str) -> str:
+def movement_title(movement: str) -> str:
     """The name of the movement, or what it does when it has none."""
     kind, _, name = movement.partition("Movement_")
-    return name or _title(kind.removesuffix("Movement"))
+    return name or step_title(kind.removesuffix("Movement"))
 
 
 def _path(group: str | None, groups: Mapping[str, dict]) -> list[str]:
@@ -93,12 +102,12 @@ def flow(plan: Mapping) -> Flow:
     for task in tasks:
         path = _path(task["group"], groups)
         movement = path[0] if path else plan["dag_id"]
-        title = _movement_title(movement) if path else movement
+        title = movement_title(movement) if path else movement
         if movement not in lanes:
             lanes[movement] = Lane(movement, title)
         box = path[1] if len(path) > 1 else task["id"]
         if box not in boxes:
-            boxes[box] = Box(box, _title(box.removeprefix(f"{movement}.")))
+            boxes[box] = Box(box, step_title(box.removeprefix(f"{movement}.")))
             lanes[movement].boxes.append(boxes[box])
         boxes[box].tasks.append(task["id"])
         box_of[task["id"]] = box
