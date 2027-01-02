@@ -42,6 +42,8 @@ And, only for the databases they apply to:
 
 * ``table_comment(connection, table)``: the comment of ``table`` as named in a query,
   or ``None`` if it has none. Optional for databases without table comments.
+* ``LIMIT_ROWS``: the SQL that makes the session return ``{limit}`` rows at most, for a
+  database whose driver reads every row of a query (``Source.read``).
 * ``SUPPORTS_FROM_ONLY``: ``True`` when ``ONLY`` can precede a table name in a
   ``FROM`` clause. Otherwise the query reader treats it as a name.
 * ``exact_times(execute, query, columns)``: the SQL that reads ``query`` with the times

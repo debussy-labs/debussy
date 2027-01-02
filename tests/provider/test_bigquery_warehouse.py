@@ -1,9 +1,10 @@
 """The warehouse actions on BigQuery: neutral params -> BigQuery requests."""
 
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
+from debussy.core.contracts.rows import Rows
 from debussy.provider.cloud.gcp.bigquery import client, warehouse
 from debussy.provider.cloud.gcp.bigquery.types import ISO_TYPES
 from debussy.provider.cloud.gcp.bigquery.warehouse import bigquery_request
@@ -408,3 +409,56 @@ def test_a_bigquery_type_comes_back_the_same_from_iso(name):
     (field,) = params["table_resource"]["schema"]["fields"]
     assert field["type"] == SYNONYMS.get(name, name)
     assert not {"precision", "scale", "maxLength"} & set(field)
+
+
+@pytest.fixture
+def explored(monkeypatch):
+    pytest.importorskip("google.cloud.bigquery")
+    fake = Mock()
+    monkeypatch.setattr(
+        warehouse.bigquery, "bigquery_client", lambda *args, **kwargs: fake
+    )
+    return fake
+
+
+def test_the_tables_of_the_datasets(explored):
+    from google.api_core.exceptions import NotFound
+
+    def listed(dataset):
+        if dataset == "p.gone":
+            raise NotFound("missing")
+        return [Mock(table_id="b"), Mock(table_id="a")]
+
+    explored.list_tables.side_effect = listed
+    assert warehouse.tables("p", ["raw", "gone"]) == ["`p.raw.a`", "`p.raw.b`"]
+
+
+def test_the_first_rows_of_a_query(explored):
+    plan = Mock(statement_type="SELECT", total_bytes_processed=10)
+    job = Mock()
+    column = Mock()
+    column.name = "id"
+    result = MagicMock(schema=[column])
+    result.__iter__.return_value = iter([{"id": 1}, {"id": 2}])
+    job.result.return_value = result
+    explored.create_job.side_effect = [plan, job]
+    assert warehouse.read("SELECT 1", 1) == Rows(["id"], [(1,)], True)
+    dry, run = (call.args[0] for call in explored.create_job.call_args_list)
+    assert dry["dryRun"]
+    assert run["query"]["maximumBytesBilled"] == str(warehouse.MOST_BYTES)
+    assert job.result.call_args.kwargs == {"max_results": 2}
+
+
+@pytest.mark.parametrize(
+    ("kind", "size", "reason"),
+    [
+        ("DELETE", 0, "Only a SELECT"),
+        ("SELECT", 20 * 1024**3, r"reads 20\.0 GB, and the limit here is 10 GB"),
+    ],
+)
+def test_a_query_that_does_not_run(explored, kind, size, reason):
+    plan = Mock(statement_type=kind, total_bytes_processed=size)
+    explored.create_job.return_value = plan
+    with pytest.raises(ValueError, match=reason):
+        warehouse.read("SELECT 1", 1)
+    assert explored.create_job.call_count == 1

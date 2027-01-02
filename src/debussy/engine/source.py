@@ -1,6 +1,6 @@
 """The source database of an ingestion, its tables, columns and comments.
 
-The session is read-only and no query reads a row. No error shows the connection's host,
+The session is read-only, and only ``Source.read`` reads a row. No error shows the connection's host,
 user or password.
 """
 
@@ -14,6 +14,7 @@ from types import ModuleType
 from typing import Any
 
 from debussy.connections import read_only
+from debussy.core.contracts.rows import Rows, cut_rows, first_rows
 from debussy.core.contracts.types import NativeColumn
 from debussy.engine.pandas.rdbms import connection_url, make_read_only
 from debussy.registry.providers import missing_extra
@@ -74,6 +75,31 @@ class Source:
                 f"{what}: more than one column is named {', '.join(twice)}"
             )
         return columns
+
+    def read(self, query: str, limit: int) -> Rows:
+        """The first ``limit`` rows of ``query``."""
+        return self._ask("The query failed", self._read, query, limit)
+
+    def _read(self, connection: Any, query: str, limit: int) -> Rows:
+        if not hasattr(connection, "exec_driver_sql"):  # a connection of its own
+            cursor = connection.cursor()
+            try:
+                cursor.execute(query)
+                return first_rows(cursor, limit)
+            finally:
+                cursor.close()
+        # Some drivers read every row, even those that nobody asks for.
+        limit_rows = getattr(self.entry, "LIMIT_ROWS", None)
+        if limit_rows:
+            connection.exec_driver_sql(limit_rows.format(limit=limit + 1))
+        # Without parameters, a % and a : are only text.
+        options = {"stream_results": True, "no_parameters": True}
+        result = connection.exec_driver_sql(query, execution_options=options)
+        try:
+            # Not with its cursor: SQLAlchemy has read some of the rows already.
+            return cut_rows(result.keys(), result.fetchmany(limit + 1), limit)
+        finally:
+            result.close()
 
     def query_info(self, sql: str) -> Query:
         """Identify the table and columns using the source's SQL syntax."""

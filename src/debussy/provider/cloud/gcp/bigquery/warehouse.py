@@ -13,6 +13,7 @@ import logging
 
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse
+from debussy.core.contracts.rows import Rows, cut_rows
 from debussy.provider.cloud.gcp import bigquery
 from debussy.provider.cloud.gcp.bigquery.client import without_none
 from debussy.provider.cloud.gcp.bigquery.jobs import (
@@ -333,6 +334,49 @@ def describe(query: str, connection_id: str | None = None) -> list[types.NativeC
         )
         for column in (item.to_api_repr() for item in job.schema)
     ]
+
+
+#: What a query of ``read`` may read, since BigQuery charges by the bytes.
+MOST_BYTES = 10 * 1024**3
+
+
+def tables(
+    catalog: str, schemas: list[str], connection_id: str | None = None
+) -> list[str]:
+    """The tables and the views of the datasets ``schemas`` that exist."""
+    from google.api_core.exceptions import NotFound
+
+    client = bigquery.bigquery_client(connection_id)
+    found = []
+    for schema in schemas:
+        try:
+            names = [
+                item.table_id for item in client.list_tables(f"{catalog}.{schema}")
+            ]
+        except NotFound:
+            continue
+        found += [f"`{catalog}.{schema}.{name}`" for name in sorted(names)]
+    return found
+
+
+def read(query: str, limit: int, connection_id: str | None = None) -> Rows:
+    """The first rows of ``query``, a ``SELECT`` that reads ``MOST_BYTES`` at most."""
+    client = bigquery.bigquery_client(connection_id)
+    configuration = {"query": query, "useLegacySql": False}
+    plan = client.create_job({"query": configuration, "dryRun": True})
+    if plan.statement_type != "SELECT":
+        raise ValueError("Only a SELECT can run here")
+    if plan.total_bytes_processed > MOST_BYTES:
+        raise ValueError(
+            f"The query reads {plan.total_bytes_processed / 1024**3:.1f} GB, and the "
+            f"limit here is {MOST_BYTES / 1024**3:.0f} GB: name fewer columns, or "
+            "filter by the partition"
+        )
+    limited = {**configuration, "maximumBytesBilled": str(MOST_BYTES)}
+    result = client.create_job({"query": limited}).result(max_results=limit + 1)
+    return cut_rows(
+        [item.name for item in result.schema], [row.values() for row in result], limit
+    )
 
 
 def schema_exists(

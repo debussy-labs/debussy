@@ -14,6 +14,7 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 
+from debussy.application.browser import Database, TextRows, list_tables, read_rows
 from debussy.application.errors import (
     USER_ERRORS,
     RequestError,
@@ -164,7 +165,30 @@ class RunPipeline:
         return found
 
 
-Operation = CreateProject | CreatePipeline | ReadPipeline | RunPipeline
+@dataclass(frozen=True)
+class ListTables:
+    """The tables of a database, as a query names them."""
+
+    database: Database
+
+    def do(self, connection: Connection) -> list[str]:
+        return list_tables(self.database)
+
+
+@dataclass(frozen=True)
+class ReadRows:
+    """The first rows of a query."""
+
+    database: Database
+    sql: str
+
+    def do(self, connection: Connection) -> TextRows:
+        return read_rows(self.database, self.sql)
+
+
+Operation = (
+    CreateProject | CreatePipeline | ReadPipeline | RunPipeline | ListTables | ReadRows
+)
 
 
 class _LogHandler(logging.Handler):

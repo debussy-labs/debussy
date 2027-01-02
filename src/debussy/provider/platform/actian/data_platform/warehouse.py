@@ -42,7 +42,10 @@ from urllib.parse import unquote
 
 from debussy.core.contracts import types
 from debussy.core.contracts.actions import warehouse as actions
+from debussy.core.contracts.rows import Rows, first_rows
 from debussy.provider.platform.actian import WAREHOUSE_FILE_TYPES
+from debussy.provider.platform.actian.catalog import tables as catalog_tables
+from debussy.provider.platform.actian.connection import READ_ONLY_SESSION
 from debussy.provider.platform.actian.data_platform import comments
 from debussy.provider.platform.actian.data_platform import sql as db
 from debussy.provider.platform.actian.data_platform.sql import quote, table_name
@@ -65,7 +68,9 @@ __all__ = [
     "extract",
     "load",
     "query",
+    "read",
     "schema_exists",
+    "tables",
     "update_table",
 ]
 
@@ -103,6 +108,46 @@ def create_schema(catalog: str, schema: str, connection_id=None, location=None) 
     schema = db.owner(connection_id) or schema
     _run(connection_id, lambda cursor: db.ensure_schema(cursor, schema))
     return schema
+
+
+# -- to explore it --------------------------------------------------------
+def tables(catalog: str, schemas: list[str], connection_id=None) -> list[str]:
+    """The tables of the connection's user.
+
+    The ones of the datasets ``schemas`` have the name that a pipeline gives them.
+    """
+    owner = db.owner(connection_id)
+    connection = db.open_connection(connection_id)
+    try:
+        names = catalog_tables(connection, owner)
+    finally:
+        connection.close()
+    datasets = {db.locate(schema, "", owner)[1].lower(): schema for schema in schemas}
+    found = []
+    for name in names:
+        prefix, separator, table = name.partition(db.DATASET_SEPARATOR)
+        dataset = datasets.get(f"{prefix}{separator}".lower())
+        if dataset and table:
+            found.append(f"{dataset}.{table}")
+        elif name != db.PARTITIONING_TABLE:
+            found.append(table_name(owner, name) if owner else quote(name))
+    return sorted(found)
+
+
+def read(query: str, limit: int, connection_id=None) -> Rows:
+    """The first rows of ``query``, in a session that is read-only."""
+    text = db.rewrite(query, db.owner(connection_id))
+    connection = db.open_connection(connection_id)
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(READ_ONLY_SESSION)
+            cursor.execute(text)
+            return first_rows(cursor, limit)
+        finally:
+            cursor.close()
+    finally:
+        connection.close()
 
 
 # -- tables ---------------------------------------------------------------

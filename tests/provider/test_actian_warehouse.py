@@ -10,6 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from debussy.core.config.environment import ConfigEnvironment
+from debussy.core.contracts.rows import Rows
 from debussy.provider.platform.actian.data_platform import comments, warehouse
 from debussy.provider.platform.actian.data_platform import sql as db
 
@@ -817,3 +818,32 @@ def test_the_reverse_etl_query_reads_the_users_schema(user_database):
 )
 def test_strings_and_comments_are_never_rewritten(sql, expected):
     assert db.rewrite(sql, "debussy") == expected
+
+
+@pytest.mark.parametrize(
+    ("owner", "expected"),
+    [
+        ("ana", ['"ana"."mine"', "debussy_raw.film", "sales.total__day"]),
+        (None, ['"mine"', '"raw__film"', '"sales__total__day"']),
+    ],
+)
+def test_the_tables_have_the_names_of_the_datasets(
+    database, monkeypatch, owner, expected
+):
+    monkeypatch.setattr(db, "owner", lambda connection_id: owner)
+    names = ["raw__film", "sales__total__day", "mine", db.PARTITIONING_TABLE]
+    database.answer = lambda statement, parameters: ([(name,) for name in names], -1)
+    assert warehouse.tables("my-db", ["debussy_raw", "sales"]) == expected
+
+
+def test_the_first_rows_of_a_query(database, monkeypatch):
+    monkeypatch.setattr(db, "owner", lambda connection_id: "ana")
+    database.extract_columns = ["id"]
+    database.extract_rows = [(1,), (2,)]
+    found = warehouse.read("SELECT * FROM debussy_raw.film", 1)
+    assert found == Rows(["id"], [(1,)], True)
+    assert database.statements == [
+        "SET SESSION READ ONLY",
+        'SELECT * FROM "ana"."raw__film"',
+    ]
+    assert not database.committed

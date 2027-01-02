@@ -32,6 +32,30 @@ _NOT_ONE_TABLE = {
 _AFTER_TABLES = {"FETCH", "FOR", "LIMIT", "OFFSET", "ORDER", "WHERE"}
 
 
+#: What changes data, or runs what may change it.
+_CHANGES = {
+    *("ALTER", "CALL", "CREATE", "DELETE", "DROP", "EXEC", "EXECUTE"),
+    *("INSERT", "INTO", "MERGE", "TRUNCATE", "UPDATE"),
+}
+
+
+def is_select(sql: str) -> bool:
+    """Whether ``sql`` is one query that only reads.
+
+    It is for the mistakes of a person: who wants to change data has other ways.
+    """
+    tokens = [match for match in _TOKEN.finditer(sql) if match.lastgroup != "comment"]
+    words = [
+        token.group().upper()
+        for token in tokens
+        if token.lastgroup in ("word", "symbol")
+    ]
+    first = next((word for word in words if word != "("), "")
+    return (
+        first in ("SELECT", "WITH") and ";" not in words and not _CHANGES & set(words)
+    )
+
+
 def table_parts(table: str) -> list[str]:
     """The unquoted parts of a table name, keeping dots inside identifiers."""
     names = []

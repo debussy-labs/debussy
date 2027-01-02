@@ -26,8 +26,8 @@ GUI_DIR = PACKAGE_ROOT / "interface" / "gui"
 QT_ONLY = {
     *(GUI_DIR / f"{name}.py" for name in ("app", "dialogs", "process", "settings")),
     *(GUI_DIR / f"{name}.py" for name in ("sidebar", "theme", "widgets", "window")),
-    *(GUI_DIR / f"pages/{name}.py" for name in ("canvas", "environment", "file")),
-    *(GUI_DIR / f"pages/{name}.py" for name in ("home", "opening", "pipeline")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("browser", "canvas", "environment")),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("file", "home", "opening", "pipeline")),
     GUI_DIR / "schedule/editor.py",
 }
 

@@ -7,7 +7,10 @@ warehouse. Each provider package declares the warehouses it implements in
 cannot run raises ``NotImplementedError``), plus, optionally,
 ``column_type`` (the warehouse's type of an ISO SQL column, a ``ValueError`` when it has
 none: ``check_columns`` calls it before a run), ``describe`` (the columns of a query, with ISO
-types, for a pipeline that reads from the warehouse), and ``schema_exists`` and
+types, for a pipeline that reads from the warehouse), ``tables(catalog, schemas,
+connection_id)`` (at least the tables of ``schemas``, as a query names them) and
+``read(query, limit, connection_id)`` (the first rows, as ``Rows``, of a query that can
+only read) for ``debussy.application.browser``, and ``schema_exists`` and
 ``create_schema`` for ``debussy env check`` and
 ``debussy env create`` (``debussy.routing.resources``). This module collects them
 (``debussy.registry.providers.declared``), and the orchestrators run the configured one

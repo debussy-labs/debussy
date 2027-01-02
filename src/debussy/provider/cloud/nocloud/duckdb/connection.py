@@ -47,8 +47,11 @@ def attached_catalog() -> str:
 
 
 @contextmanager
-def connect() -> Generator[Any, None, None]:
-    """A connection to the warehouse file, in UTC."""
+def connect(read_only: bool = False) -> Generator[Any, None, None]:
+    """A connection to the warehouse file, in UTC.
+
+    A ``read_only`` one needs the file, and does not create it.
+    """
     try:
         import duckdb
     except ImportError:
@@ -56,7 +59,8 @@ def connect() -> Generator[Any, None, None]:
             'The DuckDB warehouse needs duckdb: pip install "debussy[nocloud]"'
         ) from None
     path = warehouse_path() or default_warehouse_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if not read_only:
+        path.parent.mkdir(parents=True, exist_ok=True)
     # Attached under the environment's catalog, so table names are qualified
     # with it: a schema called "temp" would otherwise clash with DuckDB's temp
     # catalog, and three-part names built by the pipeline resolve.
@@ -64,14 +68,16 @@ def connect() -> Generator[Any, None, None]:
     try:
         connection.execute(
             f"ATTACH {literal(str(path))} AS {quote(attached_catalog())}"
+            f"{' (READ_ONLY)' if read_only else ''}"
         )
         connection.execute(f"USE {quote(attached_catalog())}")
         connection.execute("SET TimeZone = 'UTC'")
-        connection.execute(
-            f"CREATE TABLE IF NOT EXISTS {METADATA_TABLE} "
-            "(dataset VARCHAR, name VARCHAR, partition_type VARCHAR, "
-            "partition_field VARCHAR, PRIMARY KEY (dataset, name))"
-        )
+        if not read_only:
+            connection.execute(
+                f"CREATE TABLE IF NOT EXISTS {METADATA_TABLE} "
+                "(dataset VARCHAR, name VARCHAR, partition_type VARCHAR, "
+                "partition_field VARCHAR, PRIMARY KEY (dataset, name))"
+            )
         yield connection
     finally:
         connection.close()
