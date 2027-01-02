@@ -52,7 +52,7 @@ Each operation runs in a process of its own, so the window does not freeze.
 
 The tab **Model** of a data vault and of a star schema also changes them, with no YAML to write:
 
-- **A click on a table** opens its form at the right: its source, its keys, its columns and, in a star schema, the dimensions and the links to follow. **Apply** draws the model again.
+- **A click on a table** opens its form at the right: its source, its keys, its columns and, in a star schema, the dimensions, the keys with no dimension (degenerate ones, such as the order of an item) and the links to follow. **Apply** draws the model again.
 - **Add** has a new hub, link, satellite, reference table, dimension, fact or source. With no table chosen, the sources are at the right.
 - **A line from the dot of a table to another one** relates them: two hubs get a link, a link gets one more hub, a fact gets a dimension, and a satellite gets a reference table for the column with its key.
 - **Remove** takes a table out, with what has no meaning without it, and says what went out. Another name changes everywhere.

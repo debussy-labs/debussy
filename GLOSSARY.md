@@ -173,6 +173,10 @@ _Avoid:_ "vault" alone where it may be read as the [raw vault](#raw-vault), whic
 
 A star schema: facts, such as sales, that point to dimensions, such as customers and products, for reports. A `dimensional_model` pipeline declares it in YAML, over raw tables or over a [data vault](#data-vault), and Debussy writes its SQL.
 
+### Degenerate dimension
+
+A key in a fact with no dimension of its own, such as the number of the order that an item is of. The facts of a [dimensional model](#dimensional-model) over a [data vault](#data-vault) list them in `keys`; over raw tables, it is a column like any other.
+
 ### Diagram
 
 The tables of a [data vault](#data-vault), of a [dimensional model](#dimensional-model) or of a source database, with their columns and the lines between their keys (`debussy.application.modeling.diagram`). An [interface](#interface) draws it.

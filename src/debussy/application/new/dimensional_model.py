@@ -1,7 +1,7 @@
 """A new ``dimensional_model``, from the keys of an ingestion's source or a data vault.
 
 A table that others refer to is a dimension, and one that refers to others and has numbers
-is a fact. The user chooses among them.
+is a fact. The header of a fact is neither: see ``headers``. The user chooses among them.
 """
 
 import re
@@ -10,6 +10,7 @@ from os.path import relpath
 from pathlib import Path
 
 from debussy.application.errors import ApplicationError, RequestError
+from debussy.application.new.headers import header_note, headers, with_header
 from debussy.application.new.keys import (
     KeyedTable,
     definition_lines,
@@ -145,7 +146,17 @@ def _over_tables(request: Request) -> list[str]:
         if table.references and (table.has_numbers or name not in referred)
     ]
     facts = _choose(request, "Facts", keyed, guess)
-    others = [name for name in keyed if name not in facts]
+    singulars = {name: table.singular for name, table in keyed.items()}
+    header_of = headers(
+        {
+            table.singular: [singulars.get(of, of) for of in table.references.values()]
+            for table in keyed.values()
+        }
+    )
+    in_facts = {header_of.get(singulars[name]) for name in facts}
+    others = [
+        name for name in keyed if name not in facts and singulars[name] not in in_facts
+    ]
     dimensions = _choose(request, "Dimensions", keyed, others)
     updated_at, updated_at_line = updated_at_lines(keyed.values())
     sources = {name: _source(table, keyed, updated_at) for name, table in keyed.items()}
@@ -167,7 +178,13 @@ def _over_tables(request: Request) -> list[str]:
     for name in facts:
         table = keyed[name]
         fact = {"from": name, "dimensions": [], "columns": _own_columns(table, "")}
-        notes[table.singular] = star.add_dimensions(table.singular, fact, dims)
+        about = []
+        if header := _header_table(table, keyed, header_of, dimensions):
+            about = _add_header(star, fact, table, header, header.name in facts)
+        notes[table.singular] = [
+            *about,
+            *star.add_dimensions(table.singular, fact, dims),
+        ]
         found[table.singular] = fact
     star.check(dims, found)
     return [
@@ -183,6 +200,46 @@ def _over_tables(request: Request) -> list[str]:
         *_section("dimensions", _DIMENSIONS_NOTE, dims, {}),
         *_section("facts", _FACTS_NOTE, found, notes),
     ]
+
+
+def _header_table(
+    table: KeyedTable,
+    keyed: Mapping[str, KeyedTable],
+    header_of: Mapping[str, str],
+    dimensions: list[str],
+) -> KeyedTable | None:
+    """The header of ``table``, unless the user wants a dimension of it."""
+    name = header_of.get(table.singular)
+    found = [
+        keyed[of]
+        for of in table.references.values()
+        if of in keyed and keyed[of].singular == name and of not in dimensions
+    ]
+    return found[0] if len(found) == 1 else None  # two would not say which one
+
+
+def _add_header(
+    star: _Star, fact: dict, table: KeyedTable, header: KeyedTable, is_fact: bool
+) -> list[str]:
+    """Give ``fact`` the key and the columns of its header, and the note about them.
+
+    One that is also a fact has its columns there, where a sum of them is right.
+    """
+    name = header.singular
+    column = next(c for c, of in table.references.items() if of == header.name)
+    own = {f"{name}_id": f"{table.name}.{column}", **_named(fact["columns"])}
+    fact["columns"] = own
+    if is_fact or not (more := _named(_own_columns(header, ""))):
+        return []
+    columns = with_header(own, name, more)
+    if star.error({}, {table.singular: {**fact, "columns": columns}}):
+        return []  # another table leads to the header too
+    fact["columns"] = columns
+    return [header_note(name)]
+
+
+def _named(columns: Iterable[str]) -> dict[str, str]:
+    return {column.partition(".")[2]: column for column in columns}
 
 
 def _source(table: KeyedTable, keyed: Mapping, updated_at: str | None) -> dict:
@@ -240,7 +297,9 @@ def _over_vault(request: Request, given: str) -> list[str]:
     }
     guess = [key for key in described if key in driving and key not in given_by_links]
     facts = _choose(request, "Facts", described, guess)
-    others = [key for key in described if key not in facts]
+    header_of = _headers_of(vault)
+    in_facts = {header_of.get(key) for key in facts}
+    others = [key for key in described if key not in facts and key not in in_facts]
     dimensions = _choose(request, "Dimensions", described, others)
     star = _Star(
         lambda values: StarOverVault(
@@ -255,13 +314,21 @@ def _over_vault(request: Request, given: str) -> list[str]:
     dims = {key: {"key": key, **_said(vault, key, f"{key}_id")} for key in dimensions}
     found, notes = {}, {}
     for key in facts:
-        through, note = links_to(vault, key, dimensions)
+        header = header_of.get(key)
+        keys = [header] if header and header not in dimensions else []
+        through, note = links_to(vault, key, [*dimensions, *keys])
         found[key] = {
             "key": key,
             "through": through,
             "dimensions": [],
+            "keys": keys,
             **_said(vault, key, ""),
         }
+        if keys and header not in facts:
+            more = _said(vault, keys[0], "")["columns"]
+            columns = with_header(found[key]["columns"], keys[0], more)
+            found[key]["columns"] = columns
+            note = [*note, *([header_note(keys[0])] if more else [])]
         notes[key] = [*note, *star.add_dimensions(key, found[key], dims)]
     star.check(dims, found)
     return [
@@ -269,6 +336,16 @@ def _over_vault(request: Request, given: str) -> list[str]:
         *_section("dimensions", _DIMENSIONS_NOTE, dims, {}),
         *_section("facts", _FACTS_NOTE, found, notes),
     ]
+
+
+def _headers_of(vault: DataVault) -> dict[str, str]:
+    references: dict[str, list[str]] = {key: [] for key in vault.hubs}
+    for link in vault.links.values():
+        for key in link.driving:
+            references[key] += [
+                other for other in link.keys if other not in link.driving
+            ]
+    return headers(references)
 
 
 def _said(vault: DataVault, key: str, taken: str) -> dict:
