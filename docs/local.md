@@ -284,6 +284,7 @@ A pipeline names its own files (schemas, a dbt project) with `${DEBUSSY__PIPELIN
 - A task's return value is passed on to later tasks, by task id (`ti.xcom_pull`) and by name within the motif (`result_of()`).
 - A failed task is retried as many times as its `retries` say (`--retry-delay` waits between attempts).
 - `run_start` is when the run started. Build raw vault paths with it rather than `dag_run.start_date`: on Airflow it comes from the movement's `begin_dag` task, so it survives clearing tasks of a finished run, and locally `--resume` keeps it.
+- Two runs at once are two processes, each with its own pipeline. On the DuckDB warehouse, which one process at a time opens, their tasks take turns: a task waits up to 10 minutes for the file. dbt and a program of yours that keeps the file open do not take turns, so close it before a run.
 - After the first failure no other task runs, except `always_run` tasks such as a cluster cleanup. This is stricter than Airflow, where a task after a successful cleanup would still run.
 - Logs are `key=value` lines on the `debussy.run` logger, and the JSON summary records every task's state, attempts, times, result and error.
 

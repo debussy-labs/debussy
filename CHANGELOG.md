@@ -164,6 +164,7 @@ Each item has its migration step. The [migration guide](https://github.com/debus
 
 ### Fixed
 
+- **Two runs at once in a project with DuckDB no longer fail** ([#316](https://github.com/debussy-labs/debussy/issues/316)) with "Could not set lock on file": their tasks take turns. A task waits up to 10 minutes for another program to close the warehouse file, and the desktop app up to 30 seconds to read it.
 - A reverse ETL on Airflow can load decimals such as `0.000000000` into SQL Server without rounding them in the query. The database hook now receives decimal text without exponents.
 - The pandas RDBMS tests now run without the Google Cloud libraries. Only the end-to-end test that uses BigQuery is skipped when the client is missing.
 - The pandas engine can extract whole numbers from SQLite into a narrow `DECIMAL` column when the values fit its precision and scale.
