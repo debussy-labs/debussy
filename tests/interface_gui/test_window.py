@@ -15,7 +15,13 @@ pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 pytest.importorskip("duckdb")
 
 from PySide6.QtCore import QPoint, QPointF, QProcess, QSettings, Qt, QTime
-from PySide6.QtGui import QDesktopServices, QPalette, QWheelEvent
+from PySide6.QtGui import (
+    QDesktopServices,
+    QNativeGestureEvent,
+    QPalette,
+    QPointingDevice,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -31,12 +37,13 @@ from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
 from debussy.interface.gui import app as gui_app
-from debussy.interface.gui import dialogs, jobs, process, project, theme, window
+from debussy.interface.gui import dialogs, flow, jobs, process, project, theme, window
 from debussy.interface.gui import settings as app_settings
 from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.forms import Field, Kind
 from debussy.interface.gui.pages import editors, opening
 from debussy.interface.gui.pages import file as file_page
+from debussy.interface.gui.pages.canvas import Canvas
 from debussy.interface.gui.pages.environment import EnvironmentPage
 from debussy.interface.gui.pages.home import SAMPLE
 from debussy.interface.gui.schedule.cron import Every
@@ -825,25 +832,105 @@ def test_the_list_of_pipelines_to_choose(app):
     assert widget.value == ()
 
 
-def test_the_wheel_zooms_the_drawing(shown):
-    canvas = shown.work.canvas
-    canvas.show_text("nothing")
-    before = canvas.transform().m11()
-    for turn in (120, 120, -120):
-        event = QWheelEvent(
-            QPointF(5, 5),
-            QPointF(5, 5),
-            QPoint(),
-            QPoint(0, turn),
-            Qt.MouseButton.NoButton,
-            Qt.KeyboardModifier.NoModifier,
-            Qt.ScrollPhase.NoScrollPhase,
-            False,
+def turn(canvas, wheel, sideways=0):
+    place = QPointF(5, 5)
+    event = QWheelEvent(
+        *(place, place, QPoint(), QPoint(sideways, wheel)),
+        *(Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier),
+        *(Qt.ScrollPhase.NoScrollPhase, False),
+    )
+    canvas.wheelEvent(event)
+
+
+@pytest.fixture
+def canvas(app):
+    """A drawing that fits in its window, and is smaller than its real size."""
+    lanes = [
+        flow.Lane(f"t{n}", "T", [flow.Box(f"{n}{c}", "A", [], c) for c in range(5)])
+        for n in range(6)
+    ]
+    found = Canvas()
+    found.resize(500, 300)
+    found.show()
+    found.draw(flow.Flow(lanes, []), {})
+    yield found
+    found.close()
+
+
+def size(canvas):
+    return canvas.transform().m11()
+
+
+def sees_it_all(canvas):
+    """Whether the whole drawing is in the window."""
+    shown = canvas.mapToScene(canvas.viewport().rect()).boundingRect()
+    return shown.adjusted(-2, -2, 2, 2).contains(canvas.sceneRect())
+
+
+def test_the_wheel_zooms_and_never_loses_the_drawing(canvas):
+    smallest = size(canvas)
+    assert smallest < 1
+    assert sees_it_all(canvas)
+    for _ in range(3):
+        turn(canvas, 120)
+    larger = size(canvas)
+    assert larger > smallest
+    turn(canvas, 0, sideways=40)  # a touchpad
+    assert size(canvas) == larger
+    for _ in range(50):
+        turn(canvas, -120)
+    assert size(canvas) == pytest.approx(smallest)
+    assert sees_it_all(canvas)
+    for _ in range(50):
+        turn(canvas, 120)
+    assert size(canvas) == pytest.approx(3)
+    canvas.resize(450, 280)
+    assert size(canvas) == pytest.approx(3)
+
+
+def test_the_window_grows_over_a_small_zoom(canvas):
+    canvas.zoom(1.05)
+    canvas.resize(1000, 600)
+    assert sees_it_all(canvas)
+
+
+def test_the_buttons_move_over_the_drawing(canvas):
+    def enabled():
+        return {name for name, item in canvas.buttons.items() if item.isEnabled()}
+
+    assert enabled() == {"Zoom in"}
+    for _ in range(6):
+        canvas.buttons["Zoom in"].click()
+    assert enabled() == set(canvas.buttons)
+    across, along = canvas.horizontalScrollBar(), canvas.verticalScrollBar()
+    for name, bar, way in (
+        ("Move to the right", across, 1),
+        ("Move to the left", across, -1),
+        ("Move down", along, 1),
+        ("Move up", along, -1),
+    ):
+        before = bar.value()
+        canvas.buttons[name].click()
+        assert (bar.value() - before) * way > 0
+    while canvas.buttons["Move up"].isEnabled():
+        canvas.buttons["Move up"].click()
+    assert along.value() == along.minimum()
+    canvas.buttons["Zoom out"].click()
+    canvas.buttons["Show it all"].click()
+    assert sees_it_all(canvas)
+    assert enabled() == {"Zoom in"}
+
+
+def test_a_pinch_zooms(canvas):
+    before = size(canvas)
+    place = QPointF(5, 5)
+    for kind in (Qt.NativeGestureType.ZoomNativeGesture, Qt.NativeGestureType(0)):
+        event = QNativeGestureEvent(
+            *(kind, QPointingDevice.primaryPointingDevice(), 2),
+            *(place, place, place, 0.2, QPointF()),
         )
-        canvas.wheelEvent(event)
-    assert canvas.transform().m11() > before
-    canvas.resize(300, 200)
-    assert canvas.transform().m11() > before
+        canvas.viewportEvent(event)
+    assert size(canvas) == pytest.approx(before * 1.2)
 
 
 def test_the_command_opens_a_project(shown, monkeypatch):
