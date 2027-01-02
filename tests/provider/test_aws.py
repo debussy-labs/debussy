@@ -7,6 +7,7 @@ from unittest import mock
 
 import pytest
 
+from debussy.connections import resolve_connection
 from debussy.core.config.environment import ConfigEnvironment, EnvironmentConfigError
 from debussy.provider.cloud.aws import credentials, spark
 from debussy.provider.cloud.aws import storage as s3_storage
@@ -187,6 +188,36 @@ def test_credentials_from_the_connection_variable(monkeypatch):
     assert endpoint == "http://minio:9000"
     assert session.region_name == "eu-west-1"
     assert session.get_credentials().access_key == "AK"
+
+
+ARN = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:mysql-AbCdEf"
+
+
+@pytest.mark.parametrize("name", ["debussy/mysql_dev", ARN])
+@pytest.mark.parametrize(
+    "value",
+    [{"SecretString": '{"user": "u"}'}, {"SecretBinary": b'{"user": "u"}'}],
+    ids=["text", "binary"],
+)
+def test_a_connection_kept_in_secrets_manager(monkeypatch, name, value):
+    calls = []
+
+    def call(client, operation, params):
+        calls.append((client.meta.endpoint_url, operation, params))
+        return value
+
+    monkeypatch.setattr("botocore.client.BaseClient._make_api_call", call)
+    settings = {"region_name": "eu-west-1", "endpoint_url": "http://minio:9000"}
+    monkeypatch.setenv("DEBUSSY__AWS__AWS_DEBUSSY", json.dumps(settings))
+
+    assert resolve_connection(f"aws-sm:{name}", "aws_debussy") == {"user": "u"}
+    assert calls == [
+        (
+            "https://secretsmanager.eu-west-1.amazonaws.com",
+            "GetSecretValue",
+            {"SecretId": name},
+        )
+    ]
 
 
 def test_spark_gets_hadoop_aws_and_the_credentials_off_the_command_line(

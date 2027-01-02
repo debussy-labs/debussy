@@ -58,7 +58,7 @@ def read_only(settings: dict) -> bool:
 def resolve_connection(connection: str, storage_conn_id: str | None = None) -> dict:
     """The settings of ``connection``, a secret URI or a connection id.
 
-    ``storage_conn_id`` selects the credentials of secrets kept in Google Cloud.
+    ``storage_conn_id`` selects the credentials of secrets kept in a cloud.
     """
     if not connection:
         raise ValueError("No connection given")

@@ -5,6 +5,8 @@
   ``aws`` connection).
 * ``storage``: S3 files and buckets, for every part of Debussy that reads or
   writes storage, and ``debussy env check/create``.
+* ``secrets_manager``: the connections kept in Secrets Manager
+  (``aws-sm:<name>``).
 * ``spark``: S3A for the local Spark runner.
 * ``scaffold``: ``debussy init`` with platform ``aws``.
 * ``airflow``: the S3 hooks of Debussy's own Airflow operators.
@@ -40,6 +42,10 @@ SPARK_DEFAULT_RUNNERS = {"aws": "local"}
 #: URI scheme -> the module whose ``local_config(connection_id)`` gives a
 #: local Spark job what it needs to read and write that scheme.
 SPARK_STORAGE = {"s3": "debussy.provider.cloud.aws.spark"}
+
+#: Secret URI prefix -> the function that reads such a secret
+#: (``debussy.connections.secrets``).
+SECRET_STORES = {"aws-sm:": "debussy.provider.cloud.aws.secrets_manager:read"}
 
 #: Top-level module -> the extra that installs it (``debussy.registry.providers.missing_extra``).
 EXTRAS = {"boto3": "aws", "botocore": "aws"}

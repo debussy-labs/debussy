@@ -6,7 +6,9 @@ A secret URI names a JSON object:
 * ``file:<path>``: a file.
 * a secret kept by a provider, by the prefix it declares in
   ``SECRET_STORES``: ``projects/<project>/secrets/<name>`` is a Google Cloud
-  Secret Manager secret (``debussy.provider.cloud.gcp``, extra ``gcp``).
+  Secret Manager secret (``debussy.provider.cloud.gcp``, extra ``gcp``), and
+  ``aws-sm:<name>`` an AWS Secrets Manager one (``debussy.provider.cloud.aws``,
+  extra ``aws``).
 """
 
 import json

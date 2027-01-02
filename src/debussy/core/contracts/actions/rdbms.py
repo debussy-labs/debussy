@@ -9,8 +9,8 @@ into a table.
     result as one ``file_format`` file (``parquet``) under ``output_uri``,
     replacing the files of earlier tries. ``column_types`` casts columns to
     the raw table's types, named in ``type_system`` (``iso``; without it, as in a
-    table definition that names none); ``storage_conn_id`` reads the secrets kept in Google
-    Cloud and writes the file. Returns the rows and the file written.
+    table definition that names none); ``storage_conn_id`` reads the secrets kept in a
+    cloud and writes the file. Returns the rows and the file written.
 ``rdbms.merge``
     Move the rows of ``source_table`` (a staging table) into ``table_name``
     (both ``<schema>.<table>`` or ``<table>``) of the database of
@@ -22,8 +22,8 @@ into a table.
     Drop ``table_name`` of the database of ``connection``, if it exists.
 
 ``storage_conn_id`` is the connection of the platform's storage (the
-platform's own ``connection_id``), which also reads the secrets kept in
-Google Cloud. The pandas engine
+platform's own ``connection_id``), which also reads the secrets kept in a
+cloud. The pandas engine
 implements ``rdbms.to_storage`` (``debussy.engine.pandas.rdbms``), and the
 Spark engine extracts with the ``spark.*`` actions instead. ``rdbms.merge``
 and ``rdbms.drop_table`` finish the Spark engine's reverse ETL, which writes

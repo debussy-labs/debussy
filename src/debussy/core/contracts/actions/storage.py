@@ -19,7 +19,7 @@ Actions and their params:
     or a connection id), of type ``rdbms_type``, in batches of ``batch_size``
     rows (an int, or None for the implementation's default), each committed
     on its own. ``storage_conn_id`` reads the files and the secrets kept in
-    Google Cloud. Returns the rows written.
+    a cloud. Returns the rows written.
 
 Each orchestrator implements them with what it has: the local orchestrator
 with ``debussy.routing.storage`` and the pandas engine, the Airflow
