@@ -36,7 +36,7 @@ from debussy.core.local import (
     LOCAL_HOME_VARIABLE,
     WINDOWS,
 )
-from debussy.interface.cli import migrate, new, schema
+from debussy.interface.cli import connection, migrate, new, schema
 from debussy.interface.cli.environment import cmd_env, cmd_init
 from debussy.interface.cli.errors import (
     EXIT_FAILED,
@@ -186,6 +186,7 @@ def make_parser() -> argparse.ArgumentParser:
             add_json_argument(action)
 
     new.add_parser(commands, add_environment_arguments)
+    connection.add_parser(commands)
     schema.add_parser(commands)
 
     plan = commands.add_parser(
@@ -321,6 +322,7 @@ COMMANDS = {
     "init": cmd_init,
     "env": cmd_env,
     "new": new.cmd_new,
+    "connection": connection.cmd_connection,
     "schema": schema.cmd_schema,
     "plan": cmd_plan,
     "validate": cmd_validate,

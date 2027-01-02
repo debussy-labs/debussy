@@ -10,6 +10,8 @@ A pipeline names a connection in one of two ways:
   environment variable ``DEBUSSY__CONNECTION__<ID>`` (the id in upper case,
   with ``-`` and ``.`` as ``_``). For example
   ``DEBUSSY__CONNECTION__MYSQL_DEV='{"type": "mysql", "host": "db", ...}'``.
+  Without the variable, it is the connection that the user saved on the machine
+  (``debussy.connections.saved``).
 
 This is how plain Python functions find a connection. On Airflow, the
 actions are operators that read Airflow connections with the providers' hooks.
@@ -22,6 +24,7 @@ SQLAlchemy URL), or ``type``, ``host``, ``port``, ``user``, ``password``,
 import json
 import os
 
+from debussy.connections import saved
 from debussy.connections.secrets import read_secret
 from debussy.registry.providers import declared
 
@@ -39,6 +42,14 @@ def is_secret_uri(connection: str) -> bool:
 def variable_name(conn_id: str) -> str:
     """The environment variable that holds ``conn_id`` outside Airflow."""
     return VARIABLE_PREFIX + conn_id.upper().replace("-", "_").replace(".", "_")
+
+
+def saved_name(conn_id: str) -> str:
+    """The name of ``conn_id`` among the saved connections.
+
+    Two ids with one variable are one connection there too.
+    """
+    return variable_name(conn_id).removeprefix(VARIABLE_PREFIX).lower()
 
 
 def read_only(settings: dict) -> bool:
@@ -67,10 +78,13 @@ def resolve_connection(connection: str, storage_conn_id: str | None = None) -> d
     variable = variable_name(connection)
     raw = os.environ.get(variable)
     if raw is None:
+        kept = saved.load(saved_name(connection))
+        if kept is not None:
+            return kept
         raise ValueError(
             f"Connection {connection!r} is not set: set {variable} to a JSON "
-            "object, or name the connection with a secret URI (env:, file: or "
-            "a provider's secret store)"
+            "object, save it on this machine (debussy connection add), or name the "
+            "connection with a secret URI (env:, file: or a provider's secret store)"
         )
     try:
         data = json.loads(raw)

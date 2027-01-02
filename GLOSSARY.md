@@ -195,9 +195,17 @@ A schema of the warehouse that holds one layer's tables (`raw_dataset`, `trusted
 
 ### Connection
 
-How a pipeline names credentials without holding them: a connection id (locally `DEBUSSY__CONNECTION__<ID>`, on Airflow an Airflow connection), `env:<VARIABLE>`, `file:<path>` or a secret manager reference ([ADR-0016](docs/adr/0016-secrets-never-in-files-credentials-staged-per-run.md)).
+How a pipeline names credentials without holding them: a connection id (locally `DEBUSSY__CONNECTION__<ID>` or a _saved connection_, on Airflow an Airflow connection), `env:<VARIABLE>`, `file:<path>` or a secret manager reference ([ADR-0016](docs/adr/0016-secrets-never-in-files-credentials-staged-per-run.md)).
 
 _Avoid:_ "secret" for the reference; the secret is what the reference points to.
+
+### Saved connection
+
+A connection that a user keeps on their machine with `debussy connection add` or the desktop app, for every project there: its password is in the vault, and the rest in a file of the user ([ADR-0058](docs/adr/0058-connections-in-the-system-vault.md)).
+
+### Vault
+
+Where the system keeps passwords: Keychain on macOS, Credential Locker on Windows, Secret Service or KWallet on Linux. It is not the raw vault, which has files, nor the data vault, which is a model.
 
 ### Extra
 

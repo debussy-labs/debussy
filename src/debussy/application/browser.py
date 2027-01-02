@@ -179,11 +179,16 @@ def _ask(work: Callable[[], Any]) -> Any:
 def open_database(database: Database) -> Generator[Source]:
     """The source that the connection of ``database`` goes to, open."""
     settings = resolve_connection(database.connection)
+    with open_settings(database.connection, settings) as source:
+        yield source
+
+
+@contextmanager
+def open_settings(name: str, settings: dict) -> Generator[Source]:
+    """The source that ``settings``, of the connection ``name``, go to, open."""
     kind = settings.get("type")
     if not kind:
-        raise ApplicationError(
-            f"The connection {database.connection} does not say its type"
-        )
+        raise ApplicationError(f"The connection {name} does not say its type")
     with open_source(kind, settings, settings.get("database") or "") as source:
         yield source
 

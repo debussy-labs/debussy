@@ -238,7 +238,8 @@ The [desktop app](gui.md), `debussy-gui`, is an experiment, and not part of this
 | `DEBUSSY_ENVIRONMENT_FILE` | The environment file to use. Its folder is the project root. |
 | `DEBUSSY__DAGS_FOLDER` | The folder `${DEBUSSY__DAGS_FOLDER}` stands for in pipeline files (`debussy run --root`). |
 | `DEBUSSY__LOCAL__HOME` | The local home of `debussy run` (default `.debussy/local` in the project root, the folder of the environment file). |
-| `DEBUSSY__CONNECTION__<ID>` | A connection for local runs, as JSON. |
+| `DEBUSSY__CONNECTION__<ID>` | A connection for local runs, as JSON. It wins over a saved one. |
+| `DEBUSSY__CONFIG_HOME` | The folder of the user's settings, with the saved connections (default: `~/.config/debussy` on Linux, `~/Library/Application Support/debussy` on macOS, `%APPDATA%\debussy` on Windows). |
 | `DEBUSSY__GCP__<ID>`, `DEBUSSY__AWS__<ID>`, `DEBUSSY__AZURE__<ID>` | A cloud connection's settings for local runs, as JSON. |
 | `DEBUSSY__NOCLOUD__STORAGE_ROOT`, `DEBUSSY__NOCLOUD__WAREHOUSE` | Run with local folders and a DuckDB file (`debussy run --storage-root`, `--warehouse`). |
 | `DEBUSSY__AIRFLOW__USE_PROVIDER_OPERATORS` | `false` runs every cloud action in the task, with `DebussyActionOperator`, even when the provider's operators are installed. |

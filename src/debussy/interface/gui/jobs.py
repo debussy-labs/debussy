@@ -10,7 +10,7 @@ import os
 import re
 import signal
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ from debussy.application.browser import (
     list_tables,
     read_rows,
 )
+from debussy.application.connections import try_connection
 from debussy.application.errors import (
     USER_ERRORS,
     RequestError,
@@ -222,6 +223,18 @@ class DrawSource:
         return source_diagram(self.database, self.containing)
 
 
+@dataclass(frozen=True)
+class TryConnection:
+    """Connect to a database, and count its tables."""
+
+    name: str
+    #: They have the password, which an error of this class would show.
+    settings: dict = field(repr=False)
+
+    def do(self, connection: Connection) -> int:
+        return try_connection(self.name, self.settings)
+
+
 Operation = (
     CreateProject
     | CreatePipeline
@@ -230,6 +243,7 @@ Operation = (
     | ListTables
     | ReadRows
     | DrawSource
+    | TryConnection
 )
 
 

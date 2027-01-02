@@ -354,7 +354,7 @@ def test_help_flags_show_the_commands(flag, capsys):
     out = capsys.readouterr().out
     commands = re.findall(r"^    ([a-z]+) ", out, re.MULTILINE)
     assert commands == [
-        *("init", "env", "new", "schema"),
+        *("init", "env", "new", "connection", "schema"),
         *("plan", "validate", "run", "migrate"),
     ]
 
