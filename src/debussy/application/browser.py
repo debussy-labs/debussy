@@ -1,7 +1,7 @@
 """Explore the databases of a project: their tables, and the first rows of a query."""
 
 import datetime as dt
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import ModuleType
@@ -44,19 +44,36 @@ class TextRows:
 def list_tables(database: Database, environment_file: str | None = None) -> list[str]:
     """The tables of ``database``, each with the name that a query gives it."""
     if not database.connection:
-        environment, warehouse = _warehouse(environment_file, "tables")
-        schemas = [getattr(environment, key) for key in SCHEMA_KEYS]
-        return _ask(
-            lambda: warehouse.tables(
-                environment.catalog,
-                [schema for schema in schemas if schema],
-                connection_id=environment.warehouse_connection_id,
-            )
-        )
+        return warehouse_tables(environment_file)
     with open_database(database) as source:
         schema = database.schema or None
         prefix = f"{source.quote(schema)}." if schema else ""
         return [f"{prefix}{source.quote(table)}" for table in source.tables(schema)]
+
+
+def warehouse_tables(environment_file: str | None = None) -> list[str]:
+    """The tables of the warehouse, each with the name that a query gives it."""
+    environment, warehouse = _warehouse(environment_file, "tables")
+    schemas = [getattr(environment, key) for key in SCHEMA_KEYS]
+    return _ask(
+        lambda: warehouse.tables(
+            environment.catalog,
+            [schema for schema in schemas if schema],
+            connection_id=environment.warehouse_connection_id,
+        )
+    )
+
+
+def warehouse_columns(
+    tables: Sequence[str], environment_file: str | None = None
+) -> dict[str, list[tuple[str, str]]]:
+    """The name and the type of each column of ``tables``, named as in a query."""
+    environment, warehouse = _warehouse(environment_file, "columns")
+    return _ask(
+        lambda: warehouse.columns(
+            tables, connection_id=environment.warehouse_connection_id
+        )
+    )
 
 
 def read_rows(

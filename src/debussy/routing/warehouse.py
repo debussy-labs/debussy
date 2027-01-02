@@ -8,7 +8,9 @@ cannot run raises ``NotImplementedError``), plus, optionally,
 ``column_type`` (the warehouse's type of an ISO SQL column, a ``ValueError`` when it has
 none: ``check_columns`` calls it before a run), ``describe`` (the columns of a query, with ISO
 types, for a pipeline that reads from the warehouse), ``tables(catalog, schemas,
-connection_id)`` (at least the tables of ``schemas``, as a query names them) and
+connection_id)`` (at least the tables of ``schemas``, as a query names them),
+``columns(tables, connection_id)`` (each of these ``tables`` -> the names and the types of
+its columns) and
 ``read(query, limit, connection_id)`` (the first rows, as ``Rows``, of a query that can
 only read) for ``debussy.application.browser``, and ``schema_exists`` and
 ``create_schema`` for ``debussy env check`` and

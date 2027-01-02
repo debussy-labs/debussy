@@ -433,6 +433,18 @@ def test_the_tables_of_the_datasets(explored):
     assert warehouse.tables("p", ["raw", "gone"]) == ["`p.raw.a`", "`p.raw.b`"]
 
 
+def test_the_columns_of_the_tables(explored):
+    from google.cloud.bigquery import SchemaField
+
+    explored.get_table.return_value.schema = [
+        SchemaField("id", "INTEGER"),
+        SchemaField("tags", "STRING", mode="REPEATED"),
+    ]
+    found = warehouse.columns(["`p.raw.a`"])
+    assert found == {"`p.raw.a`": [("id", "bigint"), ("tags", "varchar array")]}
+    explored.get_table.assert_called_once_with("p.raw.a")
+
+
 def test_the_first_rows_of_a_query(explored):
     plan = Mock(statement_type="SELECT", total_bytes_processed=10)
     job = Mock()

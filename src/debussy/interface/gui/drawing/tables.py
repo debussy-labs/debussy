@@ -55,6 +55,7 @@ class _Table(QGraphicsItem):
             for column in table.columns
             if not view.only_keys or column.is_key or column.name.lower() in self._names
         ]
+        self._about = " · ".join(filter(None, (table.role, table.dataset)))
         self._small = QFont(view.font().family(), 8)
         self._normal = QFont(view.font().family(), 9)
         self._title = QFont(view.font().family(), 10)
@@ -79,7 +80,8 @@ class _Table(QGraphicsItem):
         )
         if self._view.can_relate:
             title += 2 * _DOT + 6
-        width = max(title, widest) + 2 * _PAD + 2
+        about = small.horizontalAdvance(self._about)
+        width = max(title, about, widest) + 2 * _PAD + 2
         return min(max(width, _LEAST_WIDTH), _MOST_WIDTH)
 
     @property
@@ -132,7 +134,7 @@ class _Table(QGraphicsItem):
         self._write(painter, self._title, colors.text, (_PAD, 4, inside, 18))
         painter.setFont(self._small)
         painter.setPen(QColor(colors.muted))
-        painter.drawText(QRectF(_PAD, 21, inside, 15), 0, str(self.table.role))
+        painter.drawText(QRectF(_PAD, 21, inside, 15), 0, self._about)
         inside = self.width - 2 * _PAD
         for at, column in enumerate(self.columns):
             self._paint_column(painter, column, _HEADER + 4 + at * _ROW, inside)
