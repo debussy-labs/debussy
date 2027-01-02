@@ -6,7 +6,13 @@ from itertools import islice
 import pytest
 
 from debussy.application.new.pipeline import check_schedule
-from debussy.interface.gui.schedule import PRESETS, Every, Schedule, next_runs, read
+from debussy.interface.gui.schedule.cron import (
+    PRESETS,
+    Every,
+    Schedule,
+    next_runs,
+    read,
+)
 
 #: A Saturday.
 NOW = dt.datetime(2026, 8, 1, 12, 15, 30, tzinfo=dt.UTC)

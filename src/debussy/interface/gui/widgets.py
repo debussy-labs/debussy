@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from debussy.interface.gui.forms import Field, Form, Kind
+from debussy.interface.gui.theme import is_dark
 
 _LIST_HEIGHT = 90
 _LINE_LENGTH = 60
@@ -47,10 +48,11 @@ class Problem(QLabel):
         super().__init__()
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setStyleSheet("color: #b3261e")
         self.hide()
 
     def say(self, text: str) -> None:
+        red = "#ff9a92" if is_dark(self.palette()) else "#b3261e"
+        self.setStyleSheet(f"color: {red}")
         self.setText(text)
         self.setVisible(bool(text))
 

@@ -4,6 +4,7 @@ import datetime as dt
 from itertools import islice
 
 from PySide6.QtCore import QTime, Signal
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -16,8 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from debussy.interface.gui import schedule
-from debussy.interface.gui.schedule import Every, Schedule
+from debussy.interface.gui.schedule import cron
+from debussy.interface.gui.schedule.cron import Every, Schedule
 from debussy.interface.gui.widgets import small_text
 
 #: The week from Monday, each day with its number in a cron expression.
@@ -26,6 +27,16 @@ _WEEK = (
     *(("Fri", 5), ("Sat", 6), ("Sun", 0)),
 )
 _SHOWN_RUNS = 3
+
+
+def _mark(button: QToolButton) -> None:
+    """Show if ``button`` is chosen, which the style hardly does in a dark theme."""
+    palette = QPalette()
+    if button.isChecked():
+        role = QPalette.ColorRole
+        palette.setColor(role.Button, button.palette().color(role.Highlight))
+        palette.setColor(role.ButtonText, button.palette().color(role.HighlightedText))
+    button.setPalette(palette)
 
 
 class ScheduleEditor(QWidget):
@@ -88,7 +99,7 @@ class ScheduleEditor(QWidget):
     @property
     def value(self) -> str:
         """The cron expression, a preset such as ``@daily``, or ``none``."""
-        return self.cron.text().strip() or schedule.NONE
+        return self.cron.text().strip() or cron.NONE
 
     @value.setter
     def value(self, expression: str) -> None:
@@ -110,9 +121,9 @@ class ScheduleEditor(QWidget):
             self.cron.setText(found.expression())
             self._show_parts(found)
         else:
-            if self.value == schedule.NONE:
+            if self.value == cron.NONE:
                 self.cron.setText("0 0 * * *")
-            self.cron.setText(schedule.PRESETS.get(self.value, self.value))
+            self.cron.setText(cron.PRESETS.get(self.value, self.value))
             self._show_parts(Schedule(every))
             self.cron.setFocus()
         self._preview()
@@ -120,7 +131,7 @@ class ScheduleEditor(QWidget):
     def _from_cron(self, *_) -> None:
         """Show the parts of the expression."""
         try:
-            found = schedule.read(self.value)
+            found = cron.read(self.value)
         except ValueError:
             found = None
         self._show_parts(found or Schedule(Every.CUSTOM))
@@ -141,6 +152,7 @@ class ScheduleEditor(QWidget):
         for number, button in self.weekdays.items():
             if every is Every.WEEK:
                 button.setChecked(number in found.weekdays)
+            _mark(button)
             button.setVisible(every is Every.WEEK)
         for widget in (*widgets, *self.weekdays.values()):
             widget.blockSignals(False)
@@ -157,11 +169,11 @@ class ScheduleEditor(QWidget):
 
     def _next(self) -> str:
         """What the orchestrator will do with the schedule."""
-        if self.value == schedule.NONE:
+        if self.value == cron.NONE:
             return "No schedule: run it here, or with debussy run."
         now = dt.datetime.now(dt.UTC)
         try:
-            runs = list(islice(schedule.next_runs(self.value, now), _SHOWN_RUNS))
+            runs = list(islice(cron.next_runs(self.value, now), _SHOWN_RUNS))
         except ValueError as error:
             return f"{error}."
         if not runs:

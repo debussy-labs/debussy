@@ -27,8 +27,8 @@ QT_ONLY = {
     GUI_DIR / f"{name}.py"
     for name in (
         "app",
-        *("canvas", "dialogs", "pages", "process", "scheduling", "sidebar"),
-        *("widgets", "window"),
+        *("canvas", "dialogs", "pages", "process", "schedule/editor", "sidebar"),
+        *("theme", "widgets", "window"),
     )
 }
 

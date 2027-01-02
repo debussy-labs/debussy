@@ -4,18 +4,21 @@ import datetime as dt
 from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, QSize
-from PySide6.QtGui import QAction, QFontDatabase
+from PySide6.QtGui import QAction, QActionGroup, QFontDatabase
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -23,8 +26,8 @@ from PySide6.QtWidgets import (
 from debussy.application.runs import RunRequest
 from debussy.application.sample import create_sample_database
 from debussy.core.local import DEFAULT_LOCAL_HOME, ENVIRONMENT_FILE_NAMES
-from debussy.interface.gui import jobs
-from debussy.interface.gui.canvas import STATES, Canvas
+from debussy.interface.gui import jobs, theme
+from debussy.interface.gui.canvas import SAYS, Canvas
 from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.dialogs import (
     ConnectionDialog,
@@ -49,6 +52,7 @@ from debussy.interface.gui.project import (
     project_pipelines,
 )
 from debussy.interface.gui.sidebar import Kind, Place, Sidebar
+from debussy.interface.gui.theme import Theme
 from debussy.interface.gui.widgets import Choices
 
 _COLUMNS = ("Movement", "Step", "State", "Seconds", "Error")
@@ -107,10 +111,30 @@ class Window(QMainWindow):
             action = bar.addAction(name, slot)
             action.setToolTip(tip)
             self.actions_by_name[name] = action
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        bar.addWidget(space)
+        bar.addWidget(self._theme_button())
         # Only the first page has it.
         sample = QAction(SAMPLE, self)
         sample.triggered.connect(self.use_sample)
         self.actions_by_name[SAMPLE] = sample
+
+    def _theme_button(self) -> QToolButton:
+        self.themes = QActionGroup(self)  # only one is checked
+        menu = QMenu(self)
+        for item in Theme:
+            action = menu.addAction(str(item))
+            action.setCheckable(True)
+            action.setChecked(item is theme.saved())
+            action.triggered.connect(lambda _=False, item=item: theme.choose(item))
+            self.themes.addAction(action)
+        button = QToolButton()
+        button.setText("Theme")
+        button.setToolTip("Show the app with light or dark colors")
+        button.setMenu(menu)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        return button
 
     def _add_parts(self) -> None:
         left = QWidget()
@@ -380,7 +404,7 @@ class Window(QMainWindow):
         task, state, seconds, error = told
         self.states[task] = state
         row = self._rows[task]
-        shown = (STATES[state][1], "" if seconds is None else f"{seconds:.1f}", error)
+        shown = (SAYS[state], "" if seconds is None else f"{seconds:.1f}", error)
         for column, text in enumerate(shown, start=2):
             self.tasks.setItem(row, column, QTableWidgetItem(text or ""))
         self._draw()

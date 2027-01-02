@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter
 from PySide6.QtWidgets import QStyle, QTreeWidget, QTreeWidgetItem
 
 from debussy.interface.gui.project import (
@@ -18,6 +19,8 @@ from debussy.interface.gui.project import (
 )
 
 _PLACE = Qt.ItemDataRole.UserRole
+#: The pixels of a picture, which Qt makes smaller.
+_PICTURE = 64
 
 
 class Kind(Enum):
@@ -41,6 +44,16 @@ _ICONS = {
     Kind.PIPELINE: QStyle.StandardPixmap.SP_MediaPlay,
     Kind.FILE: QStyle.StandardPixmap.SP_FileIcon,
 }
+
+
+def _painted(icon: QIcon) -> QIcon:
+    """``icon``, which is black, in a color that a dark theme shows too."""
+    picture = icon.pixmap(_PICTURE)
+    painter = QPainter(picture)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(picture.rect(), QColor("#3d9a5f"))
+    painter.end()
+    return QIcon(picture)
 
 
 class Sidebar(QTreeWidget):
@@ -110,7 +123,10 @@ class Sidebar(QTreeWidget):
             item.setData(0, _PLACE, place)
             item.setToolTip(0, str(place.path))
             icon = _ICONS[place.kind]
-        item.setIcon(0, self.style().standardIcon(icon))
+        picture = self.style().standardIcon(icon)
+        if icon is QStyle.StandardPixmap.SP_MediaPlay:
+            picture = _painted(picture)
+        item.setIcon(0, picture)
         return item
 
     def choose(self, place: Place) -> None:

@@ -14,8 +14,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 pytest.importorskip("duckdb")
 
-from PySide6.QtCore import QPoint, QPointF, Qt, QTime
-from PySide6.QtGui import QDesktopServices, QWheelEvent
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt, QTime
+from PySide6.QtGui import QDesktopServices, QPalette, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -31,14 +31,15 @@ from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
 from debussy.interface.gui import app as gui_app
-from debussy.interface.gui import dialogs, jobs, pages, process, project, window
+from debussy.interface.gui import dialogs, jobs, pages, process, project, theme, window
 from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.forms import Field, Kind
-from debussy.interface.gui.schedule import Every
-from debussy.interface.gui.scheduling import ScheduleEditor
+from debussy.interface.gui.schedule.cron import Every
+from debussy.interface.gui.schedule.editor import ScheduleEditor
 from debussy.interface.gui.sidebar import Kind as PlaceKind
 from debussy.interface.gui.sidebar import Place
-from debussy.interface.gui.widgets import Choices, FieldWidget
+from debussy.interface.gui.theme import Theme
+from debussy.interface.gui.widgets import Choices, FieldWidget, Problem
 
 DAY = dt.date(2026, 1, 1)
 SECONDS = 90
@@ -47,6 +48,21 @@ SECONDS = 90
 @pytest.fixture(scope="module")
 def app():
     return QApplication.instance() or QApplication([])
+
+
+#: The one of the app, which ``settings`` replaces. Nothing is written with it here.
+_REAL_SETTINGS = theme._settings
+
+
+@pytest.fixture(autouse=True)
+def settings(tmp_path, monkeypatch):
+    """The settings of the app, in a file of the test."""
+    path = str(tmp_path / "settings.ini")
+    monkeypatch.setattr(
+        theme, "_settings", lambda: QSettings(path, QSettings.Format.IniFormat)
+    )
+    yield
+    theme.apply(Theme.SYSTEM)
 
 
 def wait(condition):
@@ -496,6 +512,49 @@ def test_a_new_connection_is_a_sqlite_file(app, monkeypatch):
     assert dialog._connections.settings("crm") == {"type": "mysql", "port": 5433}
 
 
+def test_the_settings_are_of_the_app():
+    assert _REAL_SETTINGS().applicationName() == "debussy-gui"
+
+
+def test_choose_a_theme(app):
+    shown = window.Window()
+    shown.show()
+    system, light, dark = shown.themes.actions()
+    assert system.isChecked()
+    shown.canvas.show_text("Nothing yet")
+    before = app.palette()
+
+    dark.trigger()
+    QApplication.processEvents()
+    assert theme.is_dark(shown.palette())
+    assert shown.canvas.backgroundBrush().color().lightness() < 50
+    problem = Problem()
+    problem.say("Wrong")
+    assert "#ff9a92" in problem.styleSheet()
+    # A drawing changes with the theme too.
+    shown._read(
+        [
+            {
+                "dag_id": "x",
+                "groups": {},
+                "tasks": [{"id": "a", "group": None, "upstream": []}],
+            }
+        ]
+    )
+    light.trigger()
+    QApplication.processEvents()
+    assert not theme.is_dark(shown.palette())
+    assert shown.canvas.backgroundBrush().color().lightness() > 200
+
+    # The next time, the app opens with it.
+    assert theme.saved() is Theme.LIGHT
+    assert window.Window().themes.checkedAction().text() == "Light"
+    system.trigger()
+    QApplication.processEvents()
+    assert app.palette() == before
+    shown.close()
+
+
 def test_create_the_file_of_a_connection(app, monkeypatch, tmp_path):
     dialog = dialogs.ConnectionDialog(Connections())
     chosen = []
@@ -560,6 +619,14 @@ def test_the_parts_of_a_schedule_write_its_expression(app):
     assert editor.value == "30 2 * * 1"
     editor.weekdays[5].click()
     assert editor.value == "30 2 * * 1,5"
+    # The color tells the days that are chosen.
+    role = QPalette.ColorRole
+    marked = editor.palette().color(role.Highlight)
+    assert [
+        day
+        for day, button in editor.weekdays.items()
+        if button.palette().color(role.Button) == marked
+    ] == [1, 5]
     assert "Next runs" in editor.preview.text()
     every(Every.MONTH)
     editor.day.setValue(15)

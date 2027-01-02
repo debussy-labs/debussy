@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -92,6 +92,21 @@ def _title(text: str, larger: int) -> QLabel:
     font.setBold(True)
     label.setFont(font)
     return label
+
+
+class Link(QLabel):
+    """A link that changes its color with the theme, which a label does not do."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.setOpenExternalLinks(True)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() is QEvent.Type.PaletteChange:
+            text = self.text()
+            self.clear()
+            self.setText(text)
 
 
 def _scrolled(page: QWidget) -> QScrollArea:
@@ -240,9 +255,7 @@ def _plain(text: str) -> QLabel:
 
 
 def _link(address: str, text: str) -> QLabel:
-    label = QLabel(f'<a href="{address}">{text}</a>')
-    label.setOpenExternalLinks(True)
-    return label
+    return Link(f'<a href="{address}">{text}</a>')
 
 
 def _open_button(page: "FilePage | EnvironmentPage") -> QPushButton:

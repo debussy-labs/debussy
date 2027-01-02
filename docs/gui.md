@@ -45,6 +45,8 @@ debussy-gui
 
 Each operation runs in a process of its own, so the window does not freeze.
 
+**Theme**, at the right of the bar, shows the app with light or dark colors, or with the ones of the system, as it starts. The app keeps your choice.
+
 ## What it does not do yet
 
 - Change the type of the platform or of the warehouse, or add a section to the environment: edit `environment.yaml`.

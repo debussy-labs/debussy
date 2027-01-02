@@ -37,7 +37,7 @@ from debussy.interface.gui import jobs
 from debussy.interface.gui.connections import SETTINGS, Connections
 from debussy.interface.gui.forms import Field, Form, FormError, Kind, forms, read
 from debussy.interface.gui.process import Job
-from debussy.interface.gui.scheduling import ScheduleEditor
+from debussy.interface.gui.schedule.editor import ScheduleEditor
 from debussy.interface.gui.widgets import (
     Choices,
     Fields,
