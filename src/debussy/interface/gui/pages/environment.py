@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -19,6 +20,7 @@ from debussy.application.environment import (
     environment_settings,
 )
 from debussy.application.errors import USER_ERRORS, error_message
+from debussy.interface.gui.pages.file import FileText
 from debussy.interface.gui.pages.opening import OpenButton
 from debussy.interface.gui.widgets import (
     Problem,
@@ -85,11 +87,20 @@ class EnvironmentPage(QWidget):
                 "Every pipeline of the project uses it."
             )
         )
-        layout.addWidget(self._area, stretch=1)
-        layout.addLayout(footer)
+        form = QWidget()
+        form.setAutoFillBackground(True)  # a tab is white
+        column = QVBoxLayout(form)
+        column.addWidget(self._area, stretch=1)
+        column.addLayout(footer)
+        self.text = FileText()
+        self.tabs = QTabWidget()
+        self.tabs.addTab(form, "Form")
+        self.tabs.addTab(self.text, "File")
+        layout.addWidget(self.tabs, stretch=1)
 
     def show_environment(self, path: Path) -> None:
         """Show the file, or what the user was changing in it."""
+        self.text.read(path)
         if path == self.path and self.changes():
             return
         self.path = path
@@ -165,4 +176,5 @@ class EnvironmentPage(QWidget):
             self.problem.say(error_message(error))
             return
         self._reload()
+        self.text.read(self.path)
         self.saved.emit()

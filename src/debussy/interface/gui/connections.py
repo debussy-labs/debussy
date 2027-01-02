@@ -31,6 +31,10 @@ class Connections:
         """The settings of a connection that was set in the window."""
         return json.loads(self.variables.get(variable_name(name), "{}"))
 
+    def forget(self, name: str) -> None:
+        """Forget a connection that was set in the window."""
+        self.variables.pop(variable_name(name), None)
+
     def set(self, name: str, settings: Mapping[str, str], others: str = "") -> None:
         """Keep a connection. ``others`` are more settings, as a JSON object."""
         if not name.strip():

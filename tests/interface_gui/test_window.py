@@ -350,6 +350,8 @@ def test_change_the_environment(shown):
     page.save_button.click()
     assert path.read_text(encoding="utf-8") == before.replace("debussy_raw", "raw_data")
     assert shown.statusBar().currentMessage() == "The environment was saved"
+    page.tabs.setCurrentWidget(page.text)
+    assert page.text.toPlainText() == path.read_text(encoding="utf-8")
 
 
 def test_an_environment_that_is_broken(app, tmp_path):
@@ -681,6 +683,26 @@ def test_try_debussy_with_the_sample_database(shown, monkeypatch):
         shown.run_day(today)
         wait(lambda: shown.job is None)
         assert shown.statusBar().currentMessage() == "The run succeeded"
+
+
+def test_the_sample_database_comes_with_its_project(shown, tmp_path):
+    shown.use_sample()
+    project, other = shown.project, tmp_path / "other"
+    other.mkdir()
+    (other / "environment.yaml").touch()
+    again = window.Window()  # as when the app opens again
+    again.open_project(project)
+    assert again.connections.settings("sample")["path"] == str(
+        project / window._SAMPLE_FILE
+    )
+    assert again.home.marks[1].text() == "✓"
+    again.open_project(other)
+    assert "sample" not in again.connections.names()
+
+    mine = {"type": "sqlite", "path": "mine.db"}
+    again.connections.set("sample", mine)
+    again.open_project(project)
+    assert again.connections.settings("sample") == mine
 
 
 def test_the_parts_of_a_schedule_write_its_expression(app):

@@ -45,6 +45,15 @@ from debussy.interface.gui.sidebar import Kind, Place, Sidebar
 from debussy.interface.gui.theme import Theme
 from debussy.interface.gui.widgets import Choices
 
+#: The connection to the sample database, and its file in the project: with the other
+#: data of local runs, which git ignores.
+_SAMPLE = "sample"
+_SAMPLE_FILE = Path(DEFAULT_LOCAL_HOME) / "data/sources/sample.db"
+
+
+def _sample_settings(project: Path) -> dict[str, str]:
+    return {"type": "sqlite", "path": str(project / _SAMPLE_FILE)}
+
 
 class Window(QMainWindow):
     def __init__(self) -> None:
@@ -203,6 +212,7 @@ class Window(QMainWindow):
                 "open the folder of one.",
             )
             return
+        self._change_sample(folder)
         self.project = folder
         self.project_label.setText(folder.name)
         self.project_label.setToolTip(str(folder))
@@ -277,13 +287,25 @@ class Window(QMainWindow):
         if self.pages.currentWidget() is self.home:
             self.show_home()
 
+    def _change_sample(self, folder: Path) -> None:
+        """Set the connection to the sample database of ``folder``, when it has one.
+
+        It has no password, so nothing is asked again. The user may have another
+        connection with this name, which stays.
+        """
+        if self.project is not None:
+            last = _sample_settings(self.project)
+            if self.connections.settings(_SAMPLE) == last:
+                self.connections.forget(_SAMPLE)
+        if (folder / _SAMPLE_FILE).exists() and _SAMPLE not in self.connections.names():
+            self.connections.set(_SAMPLE, _sample_settings(folder))
+
     def use_sample(self) -> None:
         """Create a database to try Debussy with, and set the connection to it."""
-        # With the other data of local runs, which git ignores.
-        path = self._opened() / DEFAULT_LOCAL_HOME / "data/sources/sample.db"
+        path = self._opened() / _SAMPLE_FILE
         if not path.exists():
             create_sample_database(path)
-        self.connections.set("sample", {"type": "sqlite", "path": str(path)})
+        self.connections.set(_SAMPLE, _sample_settings(self._opened()))
         self.show_home()
         self.inform(
             "The sample database is ready",

@@ -19,7 +19,7 @@ debussy-gui
 
 ## What it does
 
-**Home** has these steps too, with a mark on the ones that are done. To try Debussy with no database of your own, **Sample database** there creates a small shop in the project, with orders for each day from a month ago to a month from now, and sets the connection `sample` to it.
+**Home** has these steps too, with a mark on the ones that are done. To try Debussy with no database of your own, **Sample database** there creates a small shop in the project, with orders for each day from a month ago to a month from now, and sets the connection `sample` to it, now and each time that you open the project.
 
 1. **New project** creates a project folder: on this machine with no cloud, or on Google Cloud, AWS or Azure. **Open project** opens one that exists, also one made with `debussy new project`.
 2. **Connections** sets the connection to a database. The app keeps it in memory until you close it, and never writes it to a file ([ADR-0016](adr/0016-secrets-never-in-files-credentials-staged-per-run.md)). Each type of database proposes its port. For SQLite, it can create the file, empty or with sample data. It also finds the connections in the variables of the system, `DEBUSSY__CONNECTION__<ID>`.
@@ -40,7 +40,7 @@ debussy-gui
    **Schedule** writes the cron expression from how often, the days and the time, or takes an expression that you write, and shows its next runs in UTC.
 
    What the form does not have, such as the tables to copy or the key of a table, is asked next, with what the source says as the proposal. **Accept this and the rest** takes the proposals for the questions that follow.
-4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in another app. The first time, it asks in which one: an editor that it finds on your machine, or another app. The arrow of the button changes the choice. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`.
+4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in another app. The first time, it asks in which one: an editor that it finds on your machine, or another app. The arrow of the button changes the choice. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`, and **File** shows its text.
 5. **A pipeline** has its actions next to its name. **Flow** draws it: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. The wheel and the buttons in its corner zoom and move over it, and **Fit** shows it all again. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest, of this pipeline only. **Cancel** stops the run.
 
 Each operation runs in a process of its own, so the window does not freeze.

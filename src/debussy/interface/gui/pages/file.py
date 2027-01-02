@@ -12,6 +12,24 @@ from debussy.interface.gui.widgets import title_label
 _MOST_TEXT = 200_000
 
 
+class FileText(QPlainTextEdit):
+    """What is in a file, to read only."""
+
+    def __init__(self) -> None:
+        super().__init__(readOnly=True)
+        self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+
+    def read(self, path: Path) -> None:
+        with path.open(encoding="utf-8", errors="replace") as file:
+            text = file.read(_MOST_TEXT + 1)
+        if len(text) > _MOST_TEXT:
+            text = f"{text[:_MOST_TEXT]}\n\n... The file goes on: open it in an editor."
+        if "\0" in text:
+            text = "This file is not a text."
+        self.setPlainText(text)
+
+
 class FilePage(QWidget):
     """The text of a file, to read."""
 
@@ -19,9 +37,7 @@ class FilePage(QWidget):
         super().__init__()
         self.path = Path()
         self.title = title_label("", 1)
-        self.text = QPlainTextEdit(readOnly=True)
-        self.text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.text = FileText()
         header = QHBoxLayout()
         header.addWidget(self.title, stretch=1)
         header.addWidget(OpenButton(self))
@@ -32,10 +48,4 @@ class FilePage(QWidget):
     def show_file(self, path: Path, name: str) -> None:
         self.path = path
         self.title.setText(name)
-        with path.open(encoding="utf-8", errors="replace") as file:
-            text = file.read(_MOST_TEXT + 1)
-        if len(text) > _MOST_TEXT:
-            text = f"{text[:_MOST_TEXT]}\n\n... The file goes on: open it in an editor."
-        if "\0" in text:
-            text = "This file is not a text."
-        self.text.setPlainText(text)
+        self.text.read(path)
