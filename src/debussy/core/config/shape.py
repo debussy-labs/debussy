@@ -17,6 +17,7 @@ migrate`` rewrites them). Giving both forms of a key is an error.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from yaml_env_var_parser import load as yaml_load
 
@@ -211,16 +212,21 @@ def normalize(config: dict, shape: YamlShape, source: str = "") -> dict:
 
 
 def load_yaml(
-    composition_config_file_path, env_file_path, shape: YamlShape
+    composition_config_file_path,
+    env_file_path,
+    shape: YamlShape,
+    text: str | None = None,
 ) -> tuple[dict, list]:
     """A pipeline YAML file as config fields, with its environment.
 
     The movements list stays as written (still to be turned into movement parameters).
+    ``text`` is read in place of the file, when it is not saved yet.
     """
     # The environment first: it exports the DEBUSSY__ variables the YAML uses.
     environment = ConfigEnvironment.load_from_file(env_file_path)
-    with open(composition_config_file_path, encoding="utf-8") as file:
-        config = yaml_load(file)
+    if text is None:
+        text = Path(composition_config_file_path).read_text(encoding="utf-8")
+    config = yaml_load(text)
     drop_loader_keys(config)
     normalize(config, shape, str(composition_config_file_path))
     config["environment"] = environment
