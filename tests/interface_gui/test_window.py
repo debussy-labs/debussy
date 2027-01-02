@@ -400,6 +400,19 @@ def test_closing_a_form_cancels_its_job(shown):
     assert dialog.status.text() == ""
 
 
+def test_a_process_that_leaves_the_pipe_open(app):
+    """As on Windows, when it is stopped before it takes its end of the pipe."""
+    job = process.Job(Dies(), None, {})
+    kept = os.dup(job._theirs.fileno()) if not WINDOWS else None
+    ended = []
+    job.failed.connect(ended.append)
+    job.start()
+    wait(lambda: ended)
+    assert "code 3" in ended[0].message
+    if kept is not None:
+        os.close(kept)
+
+
 def test_remove_a_movement(shown):
     dialog = dialogs.NewPipelineDialog(shown.project, Choices(), shown.connections)
     dialog.choose("sql_transformation")

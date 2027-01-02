@@ -84,6 +84,8 @@ class Job(QObject):
             jobs.DONE: self.done,
             jobs.FAILED: self.failed,
         }
+        # Before the messages: what it sent before it ended is still in the pipe.
+        ended = not self._process.is_alive()
         try:
             while self._connection.poll():
                 kind, value = self._connection.recv()
@@ -96,16 +98,21 @@ class Job(QObject):
                 if not self.running or kind == jobs.ASK:
                     return
         except (EOFError, OSError):
-            self._end()
-            if self._stopping:
-                self.cancelled.emit()
-            else:
-                code = self._process.exitcode
-                self.failed.emit(
-                    jobs.Failure(
-                        f"The process of the operation ended, with code {code}"
-                    )
-                )
+            ended = True
+        # On Windows the pipe stays open when the process is stopped as it starts.
+        if ended:
+            self._ended_alone()
+
+    def _ended_alone(self) -> None:
+        """The process ended without its last message."""
+        self._end()
+        if self._stopping:
+            self.cancelled.emit()
+        else:
+            code = self._process.exitcode
+            self.failed.emit(
+                jobs.Failure(f"The process of the operation ended, with code {code}")
+            )
 
     def _end(self) -> None:
         self._timer.stop()
