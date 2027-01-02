@@ -19,8 +19,10 @@ debussy-gui
 
 ## What it does
 
+**Home** has these steps too, with a mark on the ones that are done.
+
 1. **New project** creates a project folder: on this machine with no cloud, or on Google Cloud, AWS or Azure. **Open project** opens one that exists, also one made with `debussy new project`.
-2. **Connections** sets the connection to a database. The app keeps it in memory until you close it, and never writes it to a file ([ADR-0016](adr/0016-secrets-never-in-files-credentials-staged-per-run.md)). It also finds the connections in the variables of the system, `DEBUSSY__CONNECTION__<ID>`.
+2. **Connections** sets the connection to a database. The app keeps it in memory until you close it, and never writes it to a file ([ADR-0016](adr/0016-secrets-never-in-files-credentials-staged-per-run.md)). Each type of database proposes its port. It also finds the connections in the variables of the system, `DEBUSSY__CONNECTION__<ID>`.
 3. **New pipeline** has a form for each type of pipeline that [`debussy new pipeline`](local.md#debussy-new-pipeline-id) writes:
 
 | In the app | Type |
@@ -35,13 +37,17 @@ debussy-gui
 | Send data out, to files | `reverse_etl_warehouse_to_storage` |
 | Create sample data | `synthetic_to_rdbms` |
 
+   **Schedule** writes the cron expression from how often, the days and the time, or takes an expression that you write, and shows its next runs in UTC.
+
    What the form does not have, such as the tables to copy or the key of a table, is asked next, with what the source says as the proposal. **Accept this and the rest** takes the proposals for the questions that follow.
-4. **Flow** draws the pipeline: a lane for each table, with its steps. **Files** shows what was written. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest. **Cancel** stops the run.
+4. **The side bar** shows the project: its environment, each pipeline with its files, and the other files. A file opens to read, and **Open in an editor** opens it in the app that your system has for it. The environment opens as a form, which changes the values and keeps the comments of `environment.yaml`.
+5. **Flow** draws the pipeline: a lane for each table, with its steps. **Validate** says what stops the pipeline from running on this machine, and **Run** runs it over the data of one day. The steps change color as they run, **Steps** has the time and the error of each one, and **Log** has the rest. **Cancel** stops the run.
 
 Each operation runs in a process of its own, so the window does not freeze.
 
 ## What it does not do yet
 
+- Change the type of the platform or of the warehouse, or add a section to the environment: edit `environment.yaml`.
 - Change a pipeline that exists: edit its YAML, which the app then shows ([#289](https://github.com/debussy-labs/debussy/issues/289)).
 - Show the files before they are written ([#288](https://github.com/debussy-labs/debussy/issues/288)).
 - Create the buckets and the schemas of a cloud: use `debussy env create`.

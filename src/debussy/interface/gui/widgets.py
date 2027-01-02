@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from debussy.interface.gui.forms import Field, Form, Kind
 
 _LIST_HEIGHT = 90
+_LINE_LENGTH = 60
 
 Editor = QLineEdit | QPlainTextEdit | QListWidget | QComboBox
 
@@ -36,6 +38,32 @@ class Choices:
     connections: Callable[[], Sequence[str]] = tuple
     #: Opens the window of the connections, on the one with this name.
     set_connection: Callable[[str], None] = lambda name: None
+
+
+class Problem(QLabel):
+    """Why the window cannot go on, in words and in red."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setStyleSheet("color: #b3261e")
+        self.hide()
+
+    def say(self, text: str) -> None:
+        self.setText(text)
+        self.setVisible(bool(text))
+
+
+def small_text(text: str = "") -> QLabel:
+    """A help below a field, in the muted color of the system."""
+    label = QLabel(text)
+    # Qt keeps room for more lines under a text that may wrap.
+    label.setWordWrap(len(text) > _LINE_LENGTH)
+    label.setAlignment(Qt.AlignmentFlag.AlignTop)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+    return label
 
 
 def check_list(names: Sequence[str], checked: bool) -> QListWidget:
@@ -159,6 +187,8 @@ class Fields(QWidget):
         for item in fields:
             label = QLabel(f"{item.label}{' *' if item.required else ''}")
             layout.addRow(label, self.widgets[item.name])
+            if item.help:
+                layout.addRow("", small_text(item.help))
 
     def values(self) -> dict:
         return {name: widget.value for name, widget in self.widgets.items()}

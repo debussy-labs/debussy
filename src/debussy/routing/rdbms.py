@@ -7,6 +7,8 @@ need from it. Each provider package declares its databases in ``RDBMS``: databas
 name -> ``"module"``. That module is the entry, with these names:
 
 * ``ALIASES``: the other names of the database.
+* ``PORT``: the port its servers listen on when nothing changes it, which a new connection
+  proposes. A database that is a file has none.
 * ``JDBC``: the class of its JDBC driver and the URL the Spark jobs fill
   (``debussy.engine.spark.jdbc``), and ``JDBC_ARTIFACT``, the Maven ``group:artifact`` of
   the driver.

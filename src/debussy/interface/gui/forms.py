@@ -40,6 +40,8 @@ class Field:
     hint: str = ""
     choices: tuple[str, ...] = ()
     required: bool = False
+    #: What to write in it, for who does not know Debussy. It shows under the field.
+    help: str = ""
 
 
 @dataclass(frozen=True)
@@ -71,7 +73,11 @@ _INGESTIONS = ("rdbms_ingestion", "bigquery_ingestion")
 _NAME = Field("name", "Name", required=True, hint="letters, digits and _")
 _QUERY = Field("query", "Query", Kind.SQL, hint="SELECT ...")
 _FROM_INGESTIONS = Field(
-    "from_pipeline", "Ingestions to read", Kind.PIPELINES, choices=_INGESTIONS
+    "from_pipeline",
+    "Ingestions to read",
+    Kind.PIPELINES,
+    choices=_INGESTIONS,
+    help="The pipelines that bring the tables. Their sources say the keys.",
 )
 
 
@@ -86,8 +92,19 @@ def forms() -> tuple[Form, ...]:
             "and the columns from the source, and then asks which ones to copy.",
             BRING,
             (
-                Field("source", "Source", Kind.CONNECTION, required=True),
-                Field("schema", "Schema", hint="the default one of the source"),
+                Field(
+                    "source",
+                    "Source",
+                    Kind.CONNECTION,
+                    required=True,
+                    help="The connection to the database. “Set...” creates one.",
+                ),
+                Field(
+                    "schema",
+                    "Schema",
+                    hint="the default one of the source",
+                    help="Where the tables are in the database. Most need none.",
+                ),
             ),
         ),
         Form(
@@ -103,7 +120,12 @@ def forms() -> tuple[Form, ...]:
                 _NAME,
                 Field("table", "Table", hint="project.dataset.table"),
                 Field("query", "Or a query", Kind.SQL, hint="SELECT ..."),
-                Field("columns", "Columns", hint="read from BigQuery when empty"),
+                Field(
+                    "columns",
+                    "Columns",
+                    hint="read from BigQuery when empty",
+                    help="Such as: id integer, name varchar(100)",
+                ),
             ),
             movement_label="Table",
             any_of=("movements",),
@@ -120,6 +142,7 @@ def forms() -> tuple[Form, ...]:
                     "Clean the tables of",
                     Kind.PIPELINE,
                     choices=_INGESTIONS,
+                    help="Leave it empty to write only the tables of your SQL.",
                 ),
             ),
             movement=(
@@ -140,7 +163,13 @@ def forms() -> tuple[Form, ...]:
             "Runs a dbt project that exists.",
             TRANSFORM,
             shared=(
-                Field("dbt_project", "dbt project", Kind.FOLDER, required=True),
+                Field(
+                    "dbt_project",
+                    "dbt project",
+                    Kind.FOLDER,
+                    required=True,
+                    help="The folder that has the dbt_project.yml.",
+                ),
                 Field(
                     "profiles_dir",
                     "Folder of profiles.yml",
@@ -148,7 +177,12 @@ def forms() -> tuple[Form, ...]:
                     hint="the project's, or ~/.dbt",
                 ),
                 Field("target", "Target", hint="the default one of the profile"),
-                Field("select", "Models to run", hint="all"),
+                Field(
+                    "select",
+                    "Models to run",
+                    hint="all",
+                    help="A selection of dbt, such as staging+ or tag:daily.",
+                ),
             ),
         ),
         Form(
@@ -196,7 +230,13 @@ def forms() -> tuple[Form, ...]:
                 _NAME,
                 Field("table", "Table to send", hint="dataset.table"),
                 Field("query", "Or a query", Kind.SQL, hint="SELECT ..."),
-                Field("destination", "Destination", hint="schema.table", required=True),
+                Field(
+                    "destination",
+                    "Destination",
+                    hint="schema.table",
+                    required=True,
+                    help="The table to fill. Its rows with the same key are updated.",
+                ),
             ),
             movement_label="Table",
             any_of=("movements",),
@@ -220,6 +260,7 @@ def forms() -> tuple[Form, ...]:
                     "Connection",
                     Kind.CONNECTION,
                     hint="none for local",
+                    help="The one of the storage or of the SFTP server.",
                 ),
                 Field("format", "Format", Kind.CHOICE, choices=("CSV", "PARQUET")),
                 Field("delimiter", "Delimiter of a CSV", hint=","),
@@ -256,8 +297,14 @@ def forms() -> tuple[Form, ...]:
                     "Columns",
                     hint="name varchar(100), price decimal(8,2)",
                     required=True,
+                    help="Name and type. The name says what data to make: email, city...",
                 ),
-                Field("references", "Tables it refers to", hint="customers, products"),
+                Field(
+                    "references",
+                    "Tables it refers to",
+                    hint="customers, products",
+                    help="Other tables of the list. It gets a foreign key to each.",
+                ),
                 Field("rows", "Rows at the start", Kind.WHOLE, hint="1000"),
                 Field("per_day", "New rows a day", Kind.NUMBER, hint="0"),
                 Field(

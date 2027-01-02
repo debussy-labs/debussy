@@ -53,6 +53,8 @@ def test_every_entry_has_what_the_router_documents(name):
     assert callable(entry.column_type)
     assert callable(entry.iso_type)
     assert hasattr(entry, "DRIVER") != hasattr(entry, "read_query")
+    # A server has a port to propose, and a file has none.
+    assert hasattr(entry, "PORT") != getattr(entry, "IS_FILE", False)
 
 
 def test_an_alias_two_databases_have_is_an_error(monkeypatch):

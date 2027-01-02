@@ -16,6 +16,7 @@ __all__ = [
 ]
 
 ALIASES = ("sqlserver",)
+PORT = 1433
 #: pymssql (``debussy[mssql]``), which needs no ODBC driver.
 DRIVER = "mssql+pymssql"
 JDBC = (

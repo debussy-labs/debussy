@@ -11,11 +11,13 @@ from PySide6.QtWidgets import (
     QDateEdit,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QPlainTextEdit,
+    QPushButton,
     QScrollArea,
     QSplitter,
     QStackedWidget,
@@ -31,18 +33,22 @@ from debussy.interface.gui import jobs
 from debussy.interface.gui.connections import SETTINGS, Connections
 from debussy.interface.gui.forms import Field, Form, FormError, Kind, forms, read
 from debussy.interface.gui.process import Job
+from debussy.interface.gui.scheduling import ScheduleEditor
 from debussy.interface.gui.widgets import (
     Choices,
     Fields,
     FieldWidget,
     Movements,
+    Problem,
     check_list,
     checked_names,
+    small_text,
 )
 from debussy.routing import rdbms
 
 _ACCEPT = QDialogButtonBox.ButtonRole.AcceptRole
-_SCHEDULES = ("@daily", "@hourly", "@weekly", "@monthly", "none")
+#: The type of a new connection: it needs no server.
+_FIRST_TYPE = "sqlite"
 _PLATFORMS = {
     "none": "This machine, with no cloud (DuckDB and local folders)",
     "gcp": "Google Cloud",
@@ -56,21 +62,6 @@ def _wrapped(text: str) -> QLabel:
     label.setWordWrap(True)
     label.setTextFormat(Qt.TextFormat.PlainText)
     return label
-
-
-class _Problem(QLabel):
-    """Why the window cannot go on, in words and in red."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setWordWrap(True)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setStyleSheet("color: #b3261e")
-        self.hide()
-
-    def say(self, text: str) -> None:
-        self.setText(text)
-        self.setVisible(bool(text))
 
 
 class QuestionDialog(QDialog):
@@ -164,26 +155,36 @@ class ConnectionDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(
             _wrapped(
-                "Debussy keeps it until you close the app, and never writes it to a file."
+                "How to reach a database. The pipelines name it, and Debussy keeps it "
+                "until you close the app, and never writes it to a file."
             )
         )
         form = QFormLayout()
         self.name = QComboBox(editable=True)
         self.name.addItems(connections.names())
         self.type = QComboBox(editable=True)
-        self.type.addItems(sorted(set(rdbms.names().values())))
+        types = set(rdbms.names().values())
+        self.type.addItems(sorted(types, key=lambda kind: (kind != _FIRST_TYPE, kind)))
         form.addRow("Name *", self.name)
+        form.addRow("", small_text("A name of your choice, such as shop_db."))
         form.addRow("Type *", self.type)
         self.settings = {key: QLineEdit() for key in SETTINGS}
         self.settings["password"].setEchoMode(QLineEdit.EchoMode.Password)
-        self.settings["path"].setPlaceholderText("the file of a SQLite database")
+        self.settings["host"].setPlaceholderText("localhost")
+        #: The port that the window proposed, which another type replaces.
+        self._proposed = ""
         for key, editor in self.settings.items():
             form.addRow(key.capitalize(), editor)
+        browse = QPushButton("Browse...", autoDefault=False)
+        browse.clicked.connect(self._browse)
+        self._browse_row = form.rowCount()
+        form.addRow("", browse)
+        self._form = form
         self.others = QPlainTextEdit(placeholderText='{"schema": "sales"}')
         self.others.setMaximumHeight(60)
         form.addRow("Other settings, as JSON", self.others)
         layout.addLayout(form)
-        self.problem = _Problem()
+        self.problem = Problem()
         layout.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         buttons.addButton("Set", _ACCEPT)
@@ -191,21 +192,52 @@ class ConnectionDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.name.currentTextChanged.connect(self._fill)
+        self.type.currentTextChanged.connect(self._choose_type)
         self.name.setCurrentText(name)
         self._fill(name)
+        self._choose_type(self.type.currentText())
 
     def _fill(self, name: str) -> None:
         """Show the settings of a connection of this session."""
         settings = self._connections.settings(name) if name.strip() else {}
+        if not settings:  # a new name keeps what the user filled already
+            return
         if "type" in settings:
             self.type.setCurrentText(settings.pop("type"))
         for key, editor in self.settings.items():
             editor.setText(str(settings.pop(key, "")))
         self.others.setPlainText(json.dumps(settings) if settings else "")
 
+    def _choose_type(self, kind: str) -> None:
+        """Show the settings that the type has, and propose its port."""
+        entry = rdbms.find(kind.strip())
+        is_file = bool(getattr(entry, "IS_FILE", False))
+        for key, editor in self.settings.items():
+            self._form.setRowVisible(editor, is_file == (key == "path"))
+        self._form.setRowVisible(self._browse_row, is_file)
+        port = self.settings["port"]
+        if port.text() in ("", self._proposed):
+            self._proposed = str(getattr(entry, "PORT", ""))
+            port.setText(self._proposed)
+        self.adjustSize()
+
+    def _browse(self) -> None:
+        # A file that does not exist yet is a new database.
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "The file of the database",
+            options=QFileDialog.Option.DontConfirmOverwrite,
+        )
+        if path:
+            self.settings["path"].setText(path)
+
     def _set(self) -> None:
         settings = {"type": self.type.currentText().strip()}
-        settings.update((key, item.text()) for key, item in self.settings.items())
+        settings.update(
+            (key, editor.text())
+            for key, editor in self.settings.items()
+            if self._form.isRowVisible(editor)
+        )
         try:
             self._connections.set(
                 self.name.currentText(), settings, self.others.toPlainText()
@@ -224,7 +256,7 @@ class _JobDialog(QDialog):
         self.result_of_job: object = None
         #: What the use case said to the user.
         self.notes: list[str] = []
-        self.problem = _Problem()
+        self.problem = Problem()
         self.status = QLabel()
         self.buttons = QDialogButtonBox()
         self.start_button = self.buttons.addButton(button, _ACCEPT)
@@ -307,8 +339,16 @@ class NewProjectDialog(_JobDialog):
             self.platform.addItem(_PLATFORMS.get(kind, kind), kind)
         self.airflow = QCheckBox("Write the file that gives Airflow the pipelines")
         form.addRow("Name *", self.name)
+        form.addRow("", small_text("The name of the project, and of its folder."))
         form.addRow("Create it in", self.folder)
         form.addRow("Where the data lives", self.platform)
+        form.addRow(
+            "",
+            small_text(
+                "To learn Debussy, choose this machine: it needs no account. The next "
+                "questions have answers that you can accept."
+            ),
+        )
         form.addRow("", self.airflow)
         layout.addLayout(form)
         self._add_footer(layout)
@@ -352,14 +392,13 @@ class NewPipelineDialog(_JobDialog):
         column = QVBoxLayout(right)
         common = QFormLayout()
         self.name = QLineEdit(placeholderText="letters, digits, _, - and .")
-        self.schedule = QComboBox(editable=True)
-        self.schedule.addItems(list(_SCHEDULES))
-        self.schedule.setToolTip("Or a cron expression, such as 30 2 * * *")
+        self.schedule = ScheduleEditor()
         today = dt.datetime.now(dt.UTC).date()
         self.start_date = _date_edit(today)
         common.addRow("Name *", self.name)
         common.addRow("Schedule", self.schedule)
         common.addRow("First day", self.start_date)
+        common.addRow("", small_text("The day of the oldest data that it reads."))
         column.addLayout(common)
         self.pages = QStackedWidget()
         self._fields: list[tuple[Fields, Fields, Movements | None]] = [
@@ -434,7 +473,7 @@ class NewPipelineDialog(_JobDialog):
         given = read(
             self.forms[self.pages.currentIndex()],
             self.name.text(),
-            self.schedule.currentText(),
+            self.schedule.value,
             _date(self.start_date),
             {**fields.values(), **shared.values()},
             movements.values() if movements else (),

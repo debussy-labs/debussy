@@ -25,7 +25,11 @@ AIRFLOW_ONLY_DIR = PACKAGE_ROOT / "orchestrator" / "airflow"
 GUI_DIR = PACKAGE_ROOT / "interface" / "gui"
 QT_ONLY = {
     GUI_DIR / f"{name}.py"
-    for name in ("app", "canvas", "dialogs", "process", "widgets", "window")
+    for name in (
+        "app",
+        *("canvas", "dialogs", "pages", "process", "scheduling", "sidebar"),
+        *("widgets", "window"),
+    )
 }
 
 

@@ -3,17 +3,16 @@
 import datetime as dt
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QModelIndex, QSize
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -21,9 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from debussy.application.new.project import PIPELINES_FOLDER
 from debussy.application.runs import RunRequest
-from debussy.core.config.loading import composition_type_of
 from debussy.core.local import ENVIRONMENT_FILE_NAMES
 from debussy.interface.gui import jobs
 from debussy.interface.gui.canvas import STATES, Canvas
@@ -36,35 +33,34 @@ from debussy.interface.gui.dialogs import (
 )
 from debussy.interface.gui.flow import Flow, flow
 from debussy.interface.gui.forms import forms
+from debussy.interface.gui.pages import (
+    EnvironmentPage,
+    FilePage,
+    HomePage,
+    Progress,
+    icon,
+)
 from debussy.interface.gui.process import Job
+from debussy.interface.gui.project import (
+    environment_file,
+    pipeline_name,
+    project_pipelines,
+)
+from debussy.interface.gui.sidebar import Kind, Place, Sidebar
 from debussy.interface.gui.widgets import Choices
 
-_FILE = Qt.ItemDataRole.UserRole
 _COLUMNS = ("Movement", "Step", "State", "Seconds", "Error")
-
-
-def project_pipelines(project: Path) -> dict[Path, str]:
-    """The pipeline files of the project -> their types."""
-    found = {}
-    for path in sorted((project / PIPELINES_FOLDER).rglob("*")):
-        kind = composition_type_of(path)
-        if kind:
-            found[path] = kind
-    return found
-
-
-def _name(path: Path, project: Path) -> str:
-    """The name of a pipeline in the project: its folder's, or its file's."""
-    folder = path.parent.relative_to(project / PIPELINES_FOLDER).as_posix()
-    return folder if path.stem == "composition" else f"{folder}/{path.stem}"
 
 
 class Window(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Debussy (experimental)")
+        self.setWindowIcon(icon())
         self.resize(1200, 720)
         self.project: Path | None = None
+        #: The file of the pipeline that is open.
+        self.pipeline: Path | None = None
         self.connections = Connections()
         self.job: Job | None = None
         #: The plans of the pipeline that shows, as data.
@@ -73,7 +69,6 @@ class Window(QMainWindow):
         #: Task -> its row in the steps.
         self._rows: dict[str, int] = {}
         self.states: dict[str, str] = {}
-        self._titles = {form.type: form.title for form in forms()}
         self._add_actions()
         self._add_parts()
         self._show_none()
@@ -83,18 +78,33 @@ class Window(QMainWindow):
         bar.setMovable(False)
         bar.setIconSize(QSize(0, 0))
         self.actions_by_name = {}
-        for name, slot in (
-            ("New project", self.new_project),
-            ("Open project", self.choose_project),
-            ("New pipeline", self.new_pipeline),
-            ("Connections", lambda: self.set_connection()),
-            ("Validate", self.validate),
-            ("Run", self.run),
-            ("Cancel", self.cancel),
+        for name, slot, tip in (
+            ("Home", self.show_home, "How to start, step by step"),
+            ("New project", self.new_project, "Create the folder of a project"),
+            ("Open project", self.choose_project, "Open the folder of a project"),
+            (
+                "New pipeline",
+                self.new_pipeline,
+                "Bring data in, transform it or send it out. Needs a project",
+            ),
+            (
+                "Connections",
+                lambda: self.set_connection(),
+                "Say how to reach a database. It is kept until you close the app",
+            ),
+            (
+                "Validate",
+                self.validate,
+                "Check that the pipeline can run on this machine, without running it",
+            ),
+            ("Run", self.run, "Run the pipeline on this machine, for a day of data"),
+            ("Cancel", self.cancel, "Stop what is running"),
         ):
-            if name in ("New pipeline", "Validate"):
+            if name in ("New project", "New pipeline", "Validate"):
                 bar.addSeparator()
-            self.actions_by_name[name] = bar.addAction(name, slot)
+            action = bar.addAction(name, slot)
+            action.setToolTip(tip)
+            self.actions_by_name[name] = action
 
     def _add_parts(self) -> None:
         left = QWidget()
@@ -102,21 +112,11 @@ class Window(QMainWindow):
         column.setContentsMargins(6, 6, 0, 6)
         self.project_label = QLabel()
         self.project_label.setWordWrap(True)
-        self.pipelines = QListWidget()
-        self.pipelines.currentItemChanged.connect(self._open_pipeline)
+        self.sidebar = Sidebar({form.type: form.title for form in forms()})
+        self.sidebar.opened.connect(self._open)
         column.addWidget(self.project_label)
-        column.addWidget(self.pipelines)
+        column.addWidget(self.sidebar)
         self.canvas = Canvas()
-        self.files = QListWidget()
-        self.files.currentItemChanged.connect(self._show_file)
-        self.text = QPlainTextEdit(readOnly=True)
-        fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        self.text.setFont(fixed)
-        self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        files = QSplitter()
-        files.addWidget(self.files)
-        files.addWidget(self.text)
-        files.setSizes([240, 760])
         self.tasks = QTableWidget(0, len(_COLUMNS))
         self.tasks.setHorizontalHeaderLabels(list(_COLUMNS))
         self.tasks.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -126,26 +126,34 @@ class Window(QMainWindow):
         for position, width in enumerate((180, 360, 80, 70)):
             self.tasks.setColumnWidth(position, width)
         self.log = QPlainTextEdit(readOnly=True)
-        self.log.setFont(fixed)
+        self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.tabs = QTabWidget()
         for widget, title in (
             (self.canvas, "Flow"),
-            (self.files, "Files"),
             (self.tasks, "Steps"),
             (self.log, "Log"),
         ):
-            self.tabs.addTab(files if widget is self.files else widget, title)
+            self.tabs.addTab(widget, title)
+        self.home = HomePage()
+        self.home.asked.connect(lambda name: self.actions_by_name[name].trigger())
+        self.environment = EnvironmentPage()
+        self.environment.saved.connect(self._environment_saved)
+        self.file = FilePage()
+        self.pages = QStackedWidget()
+        for page in (self.home, self.environment, self.file, self.tabs):
+            self.pages.addWidget(page)
         split = QSplitter()
         split.addWidget(left)
-        split.addWidget(self.tabs)
+        split.addWidget(self.pages)
         split.setStretchFactor(1, 1)
-        split.setSizes([240, 960])
+        split.setSizes([260, 940])
         self.setCentralWidget(split)
 
     def _enable(self) -> None:
         """Let the user do only what can be done now."""
         busy = self.job is not None
         has = {
+            "Home": not busy,
             "New project": not busy,
             "Open project": not busy,
             "New pipeline": self.project is not None and not busy,
@@ -156,7 +164,8 @@ class Window(QMainWindow):
         }
         for name, enabled in has.items():
             self.actions_by_name[name].setEnabled(enabled)
-        self.pipelines.setEnabled(not busy)
+        self.home.enable(has)
+        self.sidebar.setEnabled(not busy)
 
     def say(self, text: str) -> None:
         """A word about what happens, in the status bar."""
@@ -182,7 +191,7 @@ class Window(QMainWindow):
 
     def open_project(self, folder: Path) -> None:
         folder = folder.expanduser().resolve()
-        if not any((folder / name).is_file() for name in ENVIRONMENT_FILE_NAMES):
+        if environment_file(folder) is None:
             self.warn(
                 "Not a project",
                 f"{folder} has no {ENVIRONMENT_FILE_NAMES[0]}. Create a project, or "
@@ -192,28 +201,52 @@ class Window(QMainWindow):
         self.project = folder
         self.project_label.setText(folder.name)
         self.project_label.setToolTip(str(folder))
-        self._list_pipelines()
+        self._list_files()
 
-    def _list_pipelines(self, chosen: Path | None = None) -> None:
+    def _list_files(self, chosen: Path | None = None) -> None:
+        """Show the files of the project, and open the pipeline ``chosen``."""
         project = self._opened()
-        self.pipelines.blockSignals(True)
-        self.pipelines.clear()
-        for path, kind in project_pipelines(project).items():
-            title = self._titles.get(kind, kind)
-            item = QListWidgetItem(f"{_name(path, project)}\n{title}")
-            item.setData(_FILE, path)
-            self.pipelines.addItem(item)
-            if path == chosen:
-                self.pipelines.setCurrentItem(item)
-        if self.pipelines.currentItem() is None:
-            self.pipelines.setCurrentRow(0)
-        self.pipelines.blockSignals(False)
-        self._open_pipeline()
+        self.sidebar.show_project(project)
+        self._show_none()
+        pipelines = list(project_pipelines(project))
+        if pipelines:
+            path = chosen if chosen in pipelines else pipelines[0]
+            self.sidebar.choose(Place(Kind.PIPELINE, path, path))
+        else:
+            self.show_home()
 
-    @property
-    def pipeline(self) -> Path | None:
-        item = self.pipelines.currentItem()
-        return item.data(_FILE) if item else None
+    def show_home(self) -> None:
+        """How to start, and what is done of it."""
+        pipelines = project_pipelines(self.project) if self.project else {}
+        self.home.show_progress(
+            Progress(
+                self.project.name if self.project else "",
+                tuple(self.connections.names()),
+                len(pipelines),
+            )
+        )
+        self.pages.setCurrentWidget(self.home)
+        self.sidebar.setCurrentIndex(QModelIndex())
+
+    def _open(self, place: Place) -> None:
+        """Show what the user chose in the side bar."""
+        if place.kind is Kind.ENVIRONMENT:
+            self.environment.show_environment(place.path)
+            self.pages.setCurrentWidget(self.environment)
+        elif place.kind is Kind.FILE:
+            self.file.show_file(
+                place.path, place.path.relative_to(self._opened()).as_posix()
+            )
+            self.pages.setCurrentWidget(self.file)
+        else:
+            self.pages.setCurrentWidget(self.tabs)
+            # The one that is open keeps the states of its last run.
+            if place.path != self.pipeline:
+                self._open_pipeline(place.path)
+
+    def _environment_saved(self) -> None:
+        self._show_none()  # the pipeline reads the new values when it opens again
+        self.say("The environment was saved")
 
     def _opened(self) -> Path:
         """The project that is open, which the actions on its pipelines need."""
@@ -224,48 +257,33 @@ class Window(QMainWindow):
     def new_pipeline(self) -> None:
         project = self._opened()
         pipelines = {
-            _name(path, project): found
+            pipeline_name(path, project): found
             for path, found in project_pipelines(project).items()
         }
         choices = Choices(pipelines, self.connections.names, self.set_connection)
         dialog = NewPipelineDialog(project, choices, self.connections, self)
         if dialog.exec():
-            self._list_pipelines(dialog.created)
+            self._list_files(dialog.created)
             if dialog.notes:
                 self.inform("The pipeline was created", "\n\n".join(dialog.notes))
 
     def set_connection(self, name: str = "") -> None:
         ConnectionDialog(self.connections, name, self).exec()
+        if self.pages.currentWidget() is self.home:
+            self.show_home()
 
     # -- the pipeline -----------------------------------------------------
     def _show_none(self) -> None:
+        self.pipeline = None
         self.plans, self._flow, self.states = [], None, {}
-        self.files.clear()
-        self.text.clear()
         self.tasks.setRowCount(0)
-        text = "Create a pipeline with “New pipeline”."
-        if self.project is None:
-            text = "Create a project, or open one."
-        self.canvas.show_text(text)
         self._enable()
 
-    def _open_pipeline(self, *_) -> None:
+    def _open_pipeline(self, path: Path) -> None:
         self._show_none()
-        if self.pipeline is None:
-            return
-        folder = self.pipeline.parent
-        for path in sorted(path for path in folder.rglob("*") if path.is_file()):
-            item = QListWidgetItem(path.relative_to(folder).as_posix(), self.files)
-            item.setData(_FILE, path)
-            if path == self.pipeline:
-                self.files.setCurrentItem(item)
+        self.pipeline = path
         self.canvas.show_text("Reading the pipeline...")
-        self._start(jobs.ReadPipeline(self.pipeline), self._read, "Reading...")
-
-    def _show_file(self, item: QListWidgetItem | None, *_) -> None:
-        if item is not None:
-            path = item.data(_FILE)
-            self.text.setPlainText(path.read_text(encoding="utf-8", errors="replace"))
+        self._start(jobs.ReadPipeline(path), self._read, "Reading...")
 
     def _start(self, operation: jobs.Operation, done, text: str) -> None:
         job = Job(operation, self.project, self.connections.variables, self)
@@ -381,6 +399,7 @@ class Window(QMainWindow):
         self.states = {}
         self._list_tasks()
         self._draw()
+        self.pages.setCurrentWidget(self.tabs)
         self._start(jobs.RunPipeline(request), self._ran, "Running...")
 
     def _ran(self, outcomes: dict[str, str | None]) -> None:

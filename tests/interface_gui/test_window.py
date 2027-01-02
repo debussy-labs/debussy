@@ -6,6 +6,7 @@ import signal
 import sqlite3
 import time
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -13,8 +14,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 pytest.importorskip("duckdb")
 
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QPoint, QPointF, Qt, QTime
+from PySide6.QtGui import QDesktopServices, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -23,15 +24,20 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMessageBox,
+    QPushButton,
 )
 
 from debussy.core import local
 from debussy.core.local import WINDOWS
 from debussy.interface import gui
 from debussy.interface.gui import app as gui_app
-from debussy.interface.gui import dialogs, jobs, process, window
+from debussy.interface.gui import dialogs, jobs, pages, process, project, window
 from debussy.interface.gui.connections import Connections
 from debussy.interface.gui.forms import Field, Kind
+from debussy.interface.gui.schedule import Every
+from debussy.interface.gui.scheduling import ScheduleEditor
+from debussy.interface.gui.sidebar import Kind as PlaceKind
+from debussy.interface.gui.sidebar import Place
 from debussy.interface.gui.widgets import Choices, FieldWidget
 
 DAY = dt.date(2026, 1, 1)
@@ -131,9 +137,8 @@ def create(shown, monkeypatch, kind, name, values, movements=()):
 def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "shop_db"})
     assert asked[-1].choices == ("customers", "orders")
-    assert shown.pipelines.currentItem().text() == "sales\nFrom a database"
-    assert shown.files.count() == 3
-    assert "composition_type: rdbms_ingestion" in shown.text.toPlainText()
+    assert shown.sidebar.currentItem().text(0) == "sales\nFrom a database"
+    assert shown.pages.currentWidget() is shown.tabs
     assert shown.canvas.scene().items()
 
     shown.validate()
@@ -156,6 +161,106 @@ def test_from_the_form_to_a_run(shown, monkeypatch, asked):
     shown.run_day(DAY)
     wait(lambda: shown.job is None)
     assert shown.statusBar().currentMessage() == "The run succeeded"
+
+
+def texts(shown):
+    """The items of the side bar that open something."""
+    return [item.text(0) for item in shown.sidebar.places().values()]
+
+
+def test_the_side_bar_shows_the_files_of_the_project(shown, monkeypatch):
+    assert texts(shown) == ["Environment\nenvironment.yaml", "README.md"]
+    # A new project has no pipeline: the first page says what comes next.
+    assert shown.pages.currentWidget() is shown.home
+    assert [mark.text() for mark in shown.home.marks] == ["✓", "2", "3", "4"]
+
+    create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "shop_db"})
+    assert set(texts(shown)) == {
+        *("Environment\nenvironment.yaml", "README.md", "sales\nFrom a database"),
+        *("composition.yaml", "table_schemas/customers.yaml"),
+        "table_schemas/orders.yaml",
+    }
+    shown.show_home()
+    assert [mark.text() for mark in shown.home.marks] == ["✓", "✓", "✓", "4"]
+    assert shown.sidebar.place() is None
+
+    composition = shown.project / "pipelines/sales/composition.yaml"
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", opened.append)
+    shown.sidebar.choose(Place(PlaceKind.FILE, composition, composition))
+    assert shown.pages.currentWidget() is shown.file
+    assert "composition_type: rdbms_ingestion" in shown.file.text.toPlainText()
+    shown.file.findChild(QPushButton).click()
+    assert Path(opened[0].toLocalFile()) == composition
+
+    # The pipeline that is open is not read again, and keeps what its run left.
+    shown.states = {"a": "success"}
+    shown.sidebar.choose(Place(PlaceKind.PIPELINE, composition, composition))
+    shown.sidebar.choose(Place(PlaceKind.PIPELINE, composition, composition))
+    assert shown.job is None
+    assert shown.states == {"a": "success"}
+
+
+def test_a_long_file_shows_its_start(app, tmp_path):
+    (tmp_path / "data.csv").write_text("x" * (pages._MOST_TEXT + 1))
+    page = pages.FilePage()
+    page.show_file(tmp_path / "data.csv", "data.csv")
+    assert page.text.toPlainText().endswith("The file goes on: open it in an editor.")
+
+
+def test_the_buttons_of_the_first_page(shown, monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        dialogs.ConnectionDialog, "exec", lambda dialog: asked.append("connection")
+    )
+    shown.home.buttons["Connections"].click()
+    assert asked == ["connection"]
+    assert shown.home.marks[1].text() == "✓"
+
+
+def test_a_folder_with_too_many_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(project, "_MOST_FILES", 2)
+    for name in ("a", "b", "c", ".hidden"):
+        (tmp_path / name).touch()
+    (tmp_path / "venv").mkdir()
+    (tmp_path / "venv/pyvenv.cfg").touch()
+    assert [path.name for path in project.other_files(tmp_path)] == ["a", "b"]
+
+
+def test_change_the_environment(shown):
+    path = shown.project / "environment.yaml"
+    path.write_text("# mine\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+    place = Place(PlaceKind.ENVIRONMENT, path)
+    shown.sidebar.choose(place)
+    page = shown.environment
+    assert shown.pages.currentWidget() is page
+    assert not page.save_button.isEnabled()
+    assert not page.editors["warehouse", "type"].isEnabled()
+    dataset = page.editors["layers", "raw", "raw_dataset"]
+
+    page.editors["name",].setText("no name: x{")
+    page.save()
+    assert "name" in page.problem.text()
+    assert path.read_text(encoding="utf-8") == before
+    page.undo_button.click()
+    assert page.editors["name",].text() == "dev"
+
+    dataset = page.editors["layers", "raw", "raw_dataset"]
+    dataset.setText("raw_data")
+    shown.show_home()
+    shown.sidebar.choose(place)  # it keeps what was not saved
+    page.save_button.click()
+    assert path.read_text(encoding="utf-8") == before.replace("debussy_raw", "raw_data")
+    assert shown.statusBar().currentMessage() == "The environment was saved"
+
+
+def test_an_environment_that_is_broken(app, tmp_path):
+    page = pages.EnvironmentPage()
+    (tmp_path / "environment.yaml").write_text("a: [")
+    page.show_environment(tmp_path / "environment.yaml")
+    assert "not valid YAML" in page.problem.text()
+    assert page.editors == {}
 
 
 def test_a_form_with_movements(shown, monkeypatch):
@@ -185,7 +290,7 @@ def test_a_pipeline_that_cannot_be_read(shown):
     (folder / "nightly.yaml").write_text("composition_type: rdbms_ingestion\n")
     shown.open_project(shown.project)
     wait(lambda: shown.job is None)
-    assert shown.pipelines.currentItem().text().startswith("broken/nightly")
+    assert shown.sidebar.currentItem().text(0).startswith("broken/nightly")
     assert shown.told[-1][0] == "It failed"
     assert not shown.actions_by_name["Run"].isEnabled()
 
@@ -279,7 +384,7 @@ def test_closing_the_window_stops_the_run(shown):
 def test_nothing_is_open(app):
     empty = window.Window()
     enabled = {name for name, act in empty.actions_by_name.items() if act.isEnabled()}
-    assert enabled == {"New project", "Open project", "Connections"}
+    assert enabled == {"Home", "New project", "Open project", "Connections"}
     empty.validate()
     empty._list_tasks()
     assert empty.job is None
@@ -359,6 +464,79 @@ def test_the_window_of_a_connection(app):
     assert again.type.currentText() == "mysql"
     assert again.settings["port"].text() == "3306"
     assert again.others.toPlainText() == '{"ssl": true}'
+
+
+def test_a_new_connection_is_a_sqlite_file(app, monkeypatch):
+    dialog = dialogs.ConnectionDialog(Connections())
+    assert dialog.type.currentText() == "sqlite"
+
+    def shows(name):
+        return dialog._form.isRowVisible(dialog.settings[name])
+
+    assert (shows("path"), shows("host")) == (True, False)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_, **__: ("a.db", ""))
+    dialog._browse()
+    assert dialog.settings["path"].text() == "a.db"
+
+    # Each type proposes its port, until the user writes another.
+    for kind, port in (("mysql", "3306"), ("postgresql", "5432"), ("mssql", "1433")):
+        dialog.type.setCurrentText(kind)
+        assert dialog.settings["port"].text() == port
+    dialog.settings["port"].setText("5433")
+    dialog.type.setCurrentText("mysql")
+    assert dialog.settings["port"].text() == "5433"
+    assert (shows("path"), shows("host")) == (False, True)
+    # A name does not clear what is filled, and the path is not of this type.
+    dialog.name.setCurrentText("crm")
+    dialog._set()
+    assert dialog._connections.settings("crm") == {"type": "mysql", "port": 5433}
+
+
+def test_the_parts_of_a_schedule_write_its_expression(app):
+    editor = ScheduleEditor()
+    assert editor.value == "@daily"
+    editor.time.setTime(QTime(2, 30))
+    assert editor.value == "30 2 * * *"
+
+    def every(item):
+        editor.every.setCurrentText(item)
+        editor.every.activated.emit(0)
+
+    every(Every.WEEK)
+    assert editor.value == "30 2 * * 1"
+    editor.weekdays[5].click()
+    assert editor.value == "30 2 * * 1,5"
+    assert "Next runs" in editor.preview.text()
+    every(Every.MONTH)
+    editor.day.setValue(15)
+    assert editor.value == "30 2 15 * *"
+    every(Every.HOUR)
+    editor.minute.setValue(5)
+    assert editor.value == "5 * * * *"
+    every(Every.NEVER)
+    assert editor.value == "none"
+    assert editor.cron.isHidden()
+    every(Every.CUSTOM)
+    assert editor.value == "0 0 * * *"
+
+
+@pytest.mark.parametrize(
+    ("expression", "every", "says"),
+    [
+        ("0 4 * * 1-5", Every.WEEK, "Next runs"),
+        ("*/10 * * * *", Every.CUSTOM, "Next runs"),
+        ("0 0 31 2 *", Every.CUSTOM, "It never runs"),
+        ("0 0 * *", Every.CUSTOM, "has 5 fields"),
+        ("0 25 * * *", Every.CUSTOM, "'25' is not valid as the hour"),
+    ],
+)
+def test_an_expression_shows_its_parts(app, expression, every, says):
+    editor = ScheduleEditor()
+    editor.cron.setText(expression)
+    editor.cron.textEdited.emit(expression)
+    assert editor.every.currentText() == every
+    assert says in editor.preview.text()
+    assert editor.value == expression
 
 
 def test_the_form_asks_for_the_connection_that_is_not_set(shown, monkeypatch, tmp_path):

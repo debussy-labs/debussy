@@ -217,6 +217,9 @@ where = ["src"]
 include = ["debussy*"]
 namespaces = true
 
+[tool.setuptools.package-data]
+"debussy.interface.gui" = ["images/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # A test that hangs shows where, before CI stops the job.
