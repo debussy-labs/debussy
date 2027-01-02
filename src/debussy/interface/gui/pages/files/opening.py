@@ -8,7 +8,11 @@ from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QToolButton
 
 from debussy.core.local import WINDOWS
-from debussy.interface.gui.pages.editors import Editor, editor_at, installed_editors
+from debussy.interface.gui.pages.files.editors import (
+    Editor,
+    editor_at,
+    installed_editors,
+)
 from debussy.interface.gui.settings import settings
 
 _KEY = "editor"

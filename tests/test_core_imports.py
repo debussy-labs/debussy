@@ -28,14 +28,13 @@ QT_ONLY = {
     *(GUI_DIR / f"{name}.py" for name in ("sidebar", "theme", "widgets", "window")),
     *(GUI_DIR / f"pages/{name}.py" for name in ("browser", "environment", "model")),
     *(GUI_DIR / f"pages/{name}.py" for name in ("columns", "modeler", "parts")),
-    *(
-        GUI_DIR / f"pages/{name}.py"
-        for name in ("file", "home", "opening", "pipeline", "tree")
-    ),
+    *(GUI_DIR / f"pages/{name}.py" for name in ("home", "pipeline", "tree")),
     *(
         GUI_DIR / f"pages/runs/{name}.py"
         for name in ("log", "page", "summary", "timeline")
     ),
+    *(GUI_DIR / f"pages/files/{name}.py" for name in ("opening", "page", "panel")),
+    *(GUI_DIR / f"pages/files/{name}.py" for name in ("code", "colors", "texts")),
     GUI_DIR / "schedule/editor.py",
     *(GUI_DIR / f"drawing/{name}.py" for name in ("steps", "tables", "view")),
 }

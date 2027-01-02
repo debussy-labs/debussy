@@ -36,12 +36,15 @@ from debussy.interface.gui.dialogs import (
 from debussy.interface.gui.forms import forms
 from debussy.interface.gui.pages.browser import BrowserPage
 from debussy.interface.gui.pages.environment import EnvironmentPage
-from debussy.interface.gui.pages.file import FilePage
+from debussy.interface.gui.pages.files.page import FilePage
+from debussy.interface.gui.pages.files.panel import TextPanel
+from debussy.interface.gui.pages.files.texts import Texts
 from debussy.interface.gui.pages.home import SAMPLE, HomePage, Progress, icon
 from debussy.interface.gui.pages.pipeline import PipelinePage
 from debussy.interface.gui.process import Job
 from debussy.interface.gui.project import (
     environment_file,
+    pipeline_files,
     pipeline_name,
     project_pipelines,
 )
@@ -151,18 +154,23 @@ class Window(QMainWindow):
         column.addWidget(self.sidebar)
         self.home = HomePage()
         self.home.asked.connect(lambda name: self.actions_by_name[name].trigger())
-        self.environment = EnvironmentPage()
+        self.texts = Texts()
+        self.environment = EnvironmentPage(self._text_panel())
         self.environment.saved.connect(self._environment_saved)
-        self.file = FilePage()
+        self.file = FilePage(self._text_panel())
+        self.file.text.saved.connect(self._text_saved)
         self.work = PipelinePage(
-            [self.actions_by_name[name] for name in ("Validate", "Run", "Cancel")]
+            [self.actions_by_name[name] for name in ("Validate", "Run", "Cancel")],
+            self._text_panel(),
         )
+        self.work.text.saved.connect(self._text_saved)
         self.work.model.saved.connect(self._model_saved)
         self.work.runs.again.connect(self.run_again)
         self.work.runs.resumed.connect(self.resume)
         self.pages = QStackedWidget()
         self.data = BrowserPage()
         self.data.asked.connect(self._explore)
+        self.data.wanted.connect(self._read_columns)
         self.data.stopped.connect(self.cancel)
         for page in (self.home, self.environment, self.file, self.work, self.data):
             self.pages.addWidget(page)
@@ -172,6 +180,10 @@ class Window(QMainWindow):
         split.setStretchFactor(1, 1)
         split.setSizes([260, 940])
         self.setCentralWidget(split)
+
+    def _text_panel(self) -> TextPanel:
+        """An editor of files, which share their changes."""
+        return TextPanel(self.texts, self.connections.names)
 
     def _enable(self) -> None:
         """Let the user do only what can be done now."""
@@ -194,6 +206,8 @@ class Window(QMainWindow):
         self.data.set_busy(busy)
         self.work.runs.set_busy(busy or not self.plans)
         self.sidebar.setEnabled(not busy)
+        for page in (self.work, self.file, self.environment):
+            page.text.set_busy(busy)
 
     def say(self, text: str) -> None:
         """A word about what happens, in the status bar."""
@@ -361,6 +375,12 @@ class Window(QMainWindow):
         job.cancelled.connect(lambda: self.data.show_problem("It was cancelled"))
         self._launch(job, "Reading the data...")
 
+    def _read_columns(self, operation: jobs.ReadColumns) -> None:
+        """Read the columns to propose, without stopping the rest of the window."""
+        job = Job(operation, self.project, self.connections.variables, self)
+        job.done.connect(lambda found: self.data.show_columns(operation, found))
+        job.start()
+
     # -- the pipeline -----------------------------------------------------
     def _show_none(self) -> None:
         self.pipeline = None
@@ -372,10 +392,12 @@ class Window(QMainWindow):
         self._show_none()
         self.pipeline = path
         project = self._opened()
-        kind = project_pipelines(project).get(path, "")
+        pipelines = project_pipelines(project)
+        kind = pipelines.get(path, "")
         self.work.show_name(
             pipeline_name(path, project),
             f"{self._titles.get(kind, kind)} · {path.relative_to(project).as_posix()}",
+            pipeline_files(path, pipelines),
         )
         self._start(jobs.ReadPipeline(path), self._read, "Reading...")
 
@@ -438,10 +460,26 @@ class Window(QMainWindow):
     def _model_saved(self) -> None:
         """Draw the steps of the new tables."""
         if self.pipeline is not None:
+            self.work.text.show_file(self.work.text.path)  # the file has the new model
             self._start(jobs.ReadPipeline(self.pipeline), self._read, "Reading...")
 
-    def _has_unsaved_model(self) -> bool:
-        """Whether the model has changes, which a run would not see."""
+    def _text_saved(self, path: Path) -> None:
+        """Read the pipeline again, when the file is of it."""
+        self.say(f"{path.name} was saved")
+        if self.pipeline is not None and self.pipeline.parent in path.parents:
+            self._start(jobs.ReadPipeline(self.pipeline), self._read, "Reading...")
+
+    def _has_unsaved(self) -> bool:
+        """Whether the pipeline has changes that a run would not see."""
+        folder = self.pipeline and self.pipeline.parent
+        texts = [path.name for path in self.texts.changed() if folder in path.parents]
+        if texts:
+            self.warn(
+                "The text is not saved",
+                f"{', '.join(texts)} has changes that are not in the file. Save them in "
+                "YAML, or undo them, and try again.",
+            )
+            return True
         if self.pipeline not in self.work.model.unsaved():
             return False
         self.warn(
@@ -452,7 +490,7 @@ class Window(QMainWindow):
         return True
 
     def validate(self) -> None:
-        if self.pipeline is None or self._has_unsaved_model():
+        if self.pipeline is None or self._has_unsaved():
             return
         self._start(jobs.ReadPipeline(self.pipeline), self._validated, "Validating...")
 
@@ -468,7 +506,7 @@ class Window(QMainWindow):
             self.say(f"Valid: its {count} tasks can run on this machine")
 
     def run(self) -> None:
-        if self._has_unsaved_model():
+        if self._has_unsaved():
             return
         start = next((plan["start_date"] for plan in self.plans), None)
         first = start or dt.datetime.now(dt.UTC) - dt.timedelta(days=1)
@@ -513,7 +551,7 @@ class Window(QMainWindow):
 
     def _run_as(self, run: SavedRun, request: RunRequest) -> None:
         """Run where ``run`` did: in the cloud, or without it."""
-        if self._has_unsaved_model():
+        if self._has_unsaved():
             return
         local = run.result.local
         environment = self.pipeline and find_environment_file(self.pipeline)
@@ -540,11 +578,12 @@ class Window(QMainWindow):
             self.say("The run succeeded")
 
     def closeEvent(self, event) -> None:
-        """Stop the run that the window started, unless a model is not saved."""
-        unsaved = [f"{p.parent.name}/{p.name}" for p in self.work.model.unsaved()]
+        """Stop the run that the window started, unless something is not saved."""
+        paths = dict.fromkeys([*self.work.model.unsaved(), *self.texts.changed()])
+        unsaved = [f"{path.parent.name}/{path.name}" for path in paths]
         if unsaved and not self.confirm(
             "Close without saving?",
-            f"The model of {', '.join(unsaved)} has changes that are not saved.",
+            f"{', '.join(unsaved)} has changes that are not saved.",
         ):
             event.ignore()
             return

@@ -21,6 +21,7 @@ from debussy.application.browser import (
     TextRows,
     list_tables,
     read_rows,
+    table_columns,
 )
 from debussy.application.errors import (
     USER_ERRORS,
@@ -197,6 +198,17 @@ class ListTables:
 
 
 @dataclass(frozen=True)
+class ReadColumns:
+    """The columns of some tables."""
+
+    database: Database
+    tables: tuple[str, ...]
+
+    def do(self, connection: Connection) -> dict[str, list[tuple[str, str]]]:
+        return table_columns(self.database, self.tables)
+
+
+@dataclass(frozen=True)
 class ReadRows:
     """The first rows of a query."""
 
@@ -228,6 +240,7 @@ Operation = (
     | ReadPipeline
     | RunPipeline
     | ListTables
+    | ReadColumns
     | ReadRows
     | DrawSource
 )

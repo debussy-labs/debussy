@@ -2443,6 +2443,7 @@ gcp = [
     { name = "google-cloud-storage" },
 ]
 gui = [
+    { name = "pygments" },
     { name = "pyside6-essentials" },
 ]
 mssql = [
@@ -2520,6 +2521,7 @@ requires-dist = [
     { name = "paramiko", marker = "extra == 'sftp'" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'postgresql'" },
     { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "pygments", marker = "extra == 'gui'", specifier = ">=2.18" },
     { name = "pymssql", marker = "extra == 'mssql'" },
     { name = "pymysql", marker = "extra == 'mysql'" },
     { name = "pyodbc", marker = "extra == 'actian'", specifier = ">=5" },

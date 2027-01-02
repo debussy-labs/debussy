@@ -128,6 +128,19 @@ def warehouse_columns(
     )
 
 
+def table_columns(
+    database: Database, tables: Sequence[str]
+) -> dict[str, list[tuple[str, str]]]:
+    """The name and the type of each column of ``tables``, named as in a query."""
+    if not database.connection:
+        return warehouse_columns(tables)
+    with open_database(database) as source:
+        return {
+            table: [(c.name, c.type.lower()) for c in source.describe_table(table)]
+            for table in tables
+        }
+
+
 def read_rows(
     database: Database,
     sql: str,
