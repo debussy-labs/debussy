@@ -551,9 +551,11 @@ def _date(editor: QDateEdit) -> dt.date:
 
 
 class RunDialog(QDialog):
-    """The day to run."""
+    """The day to run and, for an environment in a cloud, whether to leave it out."""
 
-    def __init__(self, date: dt.date, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, date: dt.date, in_cloud: bool, parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Run the pipeline")
         layout = QVBoxLayout(self)
@@ -564,7 +566,8 @@ class RunDialog(QDialog):
         self._date = _date_edit(date)
         self._local = QCheckBox("With DuckDB and local folders, in place of the cloud")
         form.addRow("Day", self._date)
-        form.addRow("", self._local)
+        if in_cloud:
+            form.addRow("", self._local)
         layout.addLayout(form)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         buttons.addButton("Run", _ACCEPT)

@@ -2,10 +2,15 @@
 
 import pytest
 
-from debussy.application.environment import change_environment, environment_settings
+from debussy.application.environment import (
+    change_environment,
+    environment_settings,
+    uses_cloud,
+    write_environment,
+)
 from debussy.application.errors import ApplicationError
 from debussy.application.new.project import create_project
-from debussy.core.config.environment import ConfigEnvironment
+from debussy.core.config.environment import ConfigEnvironment, scaffold
 from debussy.interface.cli.questions import Questions
 
 RAW = ("layers", "raw", "raw_dataset")
@@ -98,3 +103,14 @@ def test_the_values_of_a_list_have_their_positions(file):
         (("a", 0), "x"),
         (("a", 1, "b"), "y"),
     ]
+
+
+def test_whether_an_environment_is_in_a_cloud(tmp_path):
+    path = tmp_path / "environment.yaml"
+    for platform, expected in (("none", False), ("gcp", True)):
+        given = {"platform": platform, "name": "dev"}
+        answers = scaffold.ask_all(lambda question, default: default or "x", given)
+        write_environment(path, scaffold.build_environment(answers))
+        assert uses_cloud(path) is expected
+    path.write_text("layers: [", encoding="utf-8")
+    assert uses_cloud(path)
