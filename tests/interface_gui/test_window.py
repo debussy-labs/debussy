@@ -870,3 +870,19 @@ class FakeApplication:
 
     def exec(self):
         return 0
+
+
+def test_the_log_is_of_the_pipeline_that_shows(shown, monkeypatch):
+    create(shown, monkeypatch, "rdbms_ingestion", "sales", {"source": "shop_db"})
+    first = shown.pipeline
+    shown.run_day(DAY)
+    wait(lambda: shown.job is None)
+    assert "run finished" in shown.work.log.toPlainText()
+
+    create(shown, monkeypatch, "data_vault", "vault", {"from_pipeline": ("sales",)})
+    assert shown.pipeline != first
+    assert "run finished" not in shown.work.log.toPlainText()
+
+    shown.sidebar.choose(Place(PlaceKind.PIPELINE, first, first))
+    wait(lambda: shown.job is None)
+    assert "run finished" in shown.work.log.toPlainText()

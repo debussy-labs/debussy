@@ -305,6 +305,7 @@ class Window(QMainWindow):
         project = self._opened()
         kind = project_pipelines(project).get(path, "")
         self.work.show_name(
+            path,
             pipeline_name(path, project),
             f"{self._titles.get(kind, kind)} · {path.relative_to(project).as_posix()}",
         )

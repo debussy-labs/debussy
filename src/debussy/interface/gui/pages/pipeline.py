@@ -1,6 +1,7 @@
 """The pipeline that is open: what the user can do with it, its drawing and its runs."""
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from PySide6.QtGui import QAction, QFontDatabase
 from PySide6.QtWidgets import (
@@ -30,6 +31,9 @@ class PipelinePage(QWidget):
         #: Task -> its row in the steps.
         self._rows: dict[str, int] = {}
         self.states: dict[str, str] = {}
+        #: The pipeline that shows, and the logs of the ones that showed before.
+        self._path: Path | None = None
+        self._logs: dict[Path | None, str] = {}
         self.name = title_label("", 4)
         self.about = small_text()
         header = QHBoxLayout()
@@ -65,7 +69,11 @@ class PipelinePage(QWidget):
         layout.addLayout(header)
         layout.addWidget(self.tabs, stretch=1)
 
-    def show_name(self, name: str, about: str) -> None:
+    def show_name(self, path: Path, name: str, about: str) -> None:
+        """Start to show the pipeline ``path``, with the log that it had."""
+        self._logs[self._path] = self.log.toPlainText()
+        self._path = path
+        self.log.setPlainText(self._logs.get(path, ""))
         self.name.setText(name)
         self.about.setText(about)
         self.canvas.show_text("Reading the pipeline...")
